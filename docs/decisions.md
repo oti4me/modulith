@@ -16,6 +16,7 @@ that link here.
 | [D-008](#d-008-ui-rendering-backend) | UI rendering backend | Later | Open |
 | [D-009](#d-009-performance-budgets) | Performance budgets | S7 | Open (needs P0 data) |
 | [D-010](#d-010-product-version-vs-preset-format-version) | Product version vs preset format version | S6 | Decided for now (2026-11-21) |
+| [D-011](#d-011-dependency-management) | Dependency management | S4 | Decided (2026-11-21) |
 
 ---
 
@@ -95,6 +96,10 @@ that link here.
   slots + macros.
 - **Proposal:** 128 automation slots, 16 macros (up from 4; convert old macros 1–4 to
   1–4), plus fixed globals (master volume, bypass, polyphony, pitch bend range…).
+- **Implementation option:** a fixed slot layout is a natural fit for JUCE's
+  `AudioProcessorValueTreeState` (stable parameter IDs, host automation, undo, state
+  save/restore), replacing the hand-written `ValueBridge` for host-facing parameters.
+  Internal module parameters stay in the engine's own registry.
 - **Decision:** —
 
 ## D-006: Backward-compatibility guarantees
@@ -150,3 +155,24 @@ that link here.
   [04](04-modular-architecture.md#preset-format-v2)). Migrations key off `format` (and the
   legacy `synth_version` for old files only). The product version is then free to
   follow its own scheme (e.g. `0.x` → `1.0` for the first Modulith release).
+
+## D-011: Dependency management
+
+- **Status:** Decided (2026-11-21)
+- **Context:** we compared this build with a `cmake-init`/vcpkg-based JUCE plugin
+  project. vcpkg gives a manifest and binary caching. But every contributor has to
+  install it and set `VCPKG_ROOT`, its JUCE port lags releases (8.0.7 there vs 9.0.6
+  here), and local JUCE fixes become impractical.
+- **Decision:**
+  - **JUCE:** git submodule pinned to a release tag (shallow clone). No package manager.
+  - **Build-time and dev dependencies** (Catch2, Google Benchmark): `FetchContent` in
+    `cmake/Dependencies.cmake`, pinned by commit hash, fetched only in developer mode.
+    CI tools such as pluginval are downloaded by the workflow as pinned release
+    binaries.
+  - **Header libraries already in `third_party/`** (nlohmann/json, concurrentqueue,
+    kissfft): keep vendored and record versions in `NOTICE`. Move them to FetchContent
+    when they are next updated.
+  - **No vcpkg/Conan for now.** Revisit if Modulith grows non-trivial compiled
+    dependencies (e.g. a codec or CLAP helpers with their own dependencies).
+- **Consequences:** a fresh clone builds with `git submodule update --init --depth 1`
+  plus CMake and Ninja. CI caches the FetchContent download directory.

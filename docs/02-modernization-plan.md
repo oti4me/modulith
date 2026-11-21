@@ -15,10 +15,15 @@ E → S5 (detailed in [03](03-testing-strategy.md)), F → S6, G → S15.
 CMakeLists.txt
 CMakePresets.json
 cmake/
-  Dependencies.cmake      # JUCE + header libs (FetchContent/CPM, pinned)
-  CompilerWarnings.cmake  # per-target warning sets
-  Simd.cmake              # SSE2/NEON (later AVX2) flags
+  Dependencies.cmake      # FetchContent deps pinned by commit (Catch2, Google Benchmark); JUCE stays a submodule
+  ModulithTargets.cmake   # shared target settings (exists since S1)
+  CompilerWarnings.cmake  # per-compiler strict warning sets, applied per target
+  DevMode.cmake           # MODULITH_DEVELOPER_MODE: tests, lint/spell targets, coverage, docs
+  Lint.cmake, Spell.cmake # `cmake -P` scripts: clang-format and codespell check/fix
   Sanitizers.cmake        # asan/ubsan/tsan options
+  Coverage.cmake          # llvm-cov / gcovr report target
+scripts/                  # run-standalone.sh, run-quick.sh, install-plugins.sh
+.github/workflows/        # ci.yml (main + PRs), nightly.yml
 resources/                # fonts, icons, tunings, default.modulithskin → juce_add_binary_data
 src/
   dsp/                    # modulith_dsp     — JUCE-free static lib (today: src/synthesis/*)
@@ -39,6 +44,46 @@ Dependency direction is enforced by CMake target links:
 
 > The physical move from `src/synthesis` → `src/dsp` etc. happens in Phase F, after CMake
 > is the only build. Phase A builds the existing layout as-is.
+
+### Build conventions
+
+These conventions come from comparing this build with a `cmake-init`-based JUCE plugin
+project (2026-11-21). Dependency choices are recorded in
+[D-011](decisions.md#d-011-dependency-management).
+
+**Adopt:**
+- **Developer mode.** `MODULITH_DEVELOPER_MODE` (off by default, on in the dev and CI
+  presets) gates tests, lint/spell targets, coverage and docs. Plain builds only build
+  the product.
+- **Lint and spell as build targets.** `format-check` / `format-fix` (clang-format) and
+  `spell-check` / `spell-fix` (codespell), implemented as `cmake -P` scripts so CI and
+  developers run the same thing.
+- **Analysis as opt-in presets.** Hidden `clang-tidy` and `cppcheck` configure presets
+  that you combine with a build preset.
+- **Strict warnings per target.** Per-compiler warning lists (GCC/Clang, AppleClang,
+  MSVC) applied with `modulith_enable_strict_warnings(<target>)` to our own libraries.
+- **Catch2** for new unit tests, linked against the split libraries (see F1).
+- **Convenience scripts** in `scripts/` to build, run and install.
+
+**Avoid:**
+- **JUCE through a package manager** (vcpkg/Conan). It adds a setup step for every
+  contributor, lags JUCE releases, and blocks local JUCE fixes. JUCE stays a pinned
+  submodule.
+- **Required presets in `CMakeUserPresets.json`.** Every preset the docs or scripts refer
+  to lives in the tracked `CMakePresets.json`. The user file is git-ignored and only for
+  personal overrides.
+- **Global warning flags** (`CMAKE_CXX_FLAGS`). They also hit JUCE's module sources and
+  inherited code. Warnings go on targets.
+- **A single monolithic plugin target.** It can't be unit-tested. Shared code lives in
+  libraries that the plugin, apps and tests all link (F1).
+- **Template leftovers:**
+  - placeholder project metadata;
+  - stub tests and docs pipelines that aren't wired up;
+  - dependencies that nothing uses;
+  - CI pointed at the wrong branch. Every CI change is checked with a green run on
+    `main` before it is relied on.
+- **Side effects in default builds.** `COPY_PLUGIN_AFTER_BUILD` stays off. Installing into
+  the system plugin folders is an explicit script/target.
 
 ---
 
@@ -170,11 +215,11 @@ How S1 was actually done, where it differs from the plan above:
 | ~~`third_party/firebase_cpp_sdk/` (136 MB)~~ | Only upstream account auth | **Done in S0** |
 | `src/common/authentication.h`, `editor_sections/authentication_section.*`, `UpdateMemory`/download checker paths | Talks to upstream services (forbidden for forks) | Nothing; remove UI entry points |
 | `third_party/VST_SDK/` | JUCE bundles VST3 SDK | JUCE's copy |
-| `*/modulith.jucer` (generated `JuceLibraryCode/`, `builds/` already removed in S0) | Projucer | CMake |
+| `*/modulith.jucer` (generated `JuceLibraryCode/`, `builds/` already removed in S0) | Projucer; stale since S2 (still describe JUCE 6 and C++14) | CMake (already the only working build) |
 | Root `Makefile`, `debian/` rules that call it | Linux-only, broken targets | CMake `install()` rules + CPack (DEB/RPM/tar) |
-| `src/unity_build/` | Hand-maintained | CMake `UNITY_BUILD` |
+| `src/unity_build/` | Hand-maintained, hides missing includes | Explicit per-file source lists in CMake (fix any missing includes they expose); optional `UNITY_BUILD` per target for speed |
 | `src/synthesis/effects_engine/` + ModulithFX targets | Sources missing | Decide in [D-004](decisions.md#d-004-effects-plugin-modulithfx): restore as a CMake target sharing the engine, or delete |
-| JUCE splash-screen config | Not needed under GPL/AGPL JUCE | — |
+| ~~JUCE splash-screen config~~ | Not needed under GPL/AGPL JUCE | **Done in S2** (JUCE 8+ has no splash screen) |
 
 **Exit criteria:** see [roadmap S3](00-roadmap.md#s3--remove-dead-weight).
 
@@ -182,29 +227,55 @@ How S1 was actually done, where it differs from the plan above:
 
 ## Phase D — Tooling and CI
 
-*Stage S4.*
+*Stage S4. Follows the [build conventions](#build-conventions).*
 
-1. **`.clang-format`** matching the existing style (2-space indent, `force_inline`, 120
-   cols — calibrate on a few files so the diff is minimal). Apply once in a dedicated
-   commit; add its SHA to `.git-blame-ignore-revs`.
-2. **`.clang-tidy`** with a focused set: `bugprone-*`, `performance-*`,
-   `modernize-use-override`, `modernize-use-nullptr`, `readability-braces-around-statements`
-   (off if too noisy), `cppcoreguidelines-pro-type-member-init`. Warnings only at first;
-   gate new libraries (`modulith_dsp`) once clean.
-3. **Warnings:** `-Wall -Wextra -Wshadow -Wconversion` (conversion as warning only in
-   legacy code); `-Werror` on `modulith_dsp` and new code.
-4. **Precompiled headers** for JUCE modules (`target_precompile_headers`) to cut build
+1. **Developer mode** (`cmake/DevMode.cmake`): `MODULITH_DEVELOPER_MODE` option. Tests,
+   lint/spell targets, coverage and docs are only configured when it is on. The `debug`
+   and CI presets turn it on; `release` for packaging leaves it off.
+2. **`.clang-format`** matching the existing style (2-space indent, `force_inline`, 120
+   cols; calibrate on a few files so the diff is minimal). Apply once in a dedicated
+   commit and add its SHA to `.git-blame-ignore-revs`. Exposed as `format-check` /
+   `format-fix` targets via `cmake/Lint.cmake` (`cmake -D FIX=YES -P cmake/Lint.cmake`).
+3. **Spelling:** `.codespellrc` (skip `third_party/`, binary resources) plus
+   `spell-check` / `spell-fix` targets via `cmake/Spell.cmake`.
+4. **`.clang-tidy`** with a focused set: `bugprone-*`, `performance-*`,
+   `modernize-use-override`, `modernize-use-nullptr`,
+   `cppcoreguidelines-pro-type-member-init`, and `readability-braces-around-statements`
+   (turned off if too noisy). Exposed as a hidden `clang-tidy` preset
+   (`CMAKE_CXX_CLANG_TIDY`, header filter limited to `src/`), plus a `cppcheck` preset.
+   Warnings only at first; gate new libraries (`modulith_dsp`) once clean.
+5. **Warnings** (`cmake/CompilerWarnings.cmake`): per-compiler lists (GCC/Clang:
+   `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wold-style-cast
+   -Wnon-virtual-dtor -Woverloaded-virtual -Wdouble-promotion -Wimplicit-fallthrough
+   …`; MSVC: `/W4 /permissive- …`). Applied per target with
+   `modulith_enable_strict_warnings()`, with `-Werror` on `modulith_dsp` and new code.
+   Legacy targets get the base set only. Never set them in `CMAKE_CXX_FLAGS`.
+6. **Presets hygiene:** all presets used by docs, scripts and CI live in the tracked
+   `CMakePresets.json`. Add `dev` (debug + developer mode), `ci-<os>`,
+   `ci-sanitize` and `ci-coverage`.
+7. **Precompiled headers** for JUCE modules (`target_precompile_headers`) to cut build
    time; measure clean-build and incremental-build times before/after.
-5. **ccache/sccache** support via `CMAKE_CXX_COMPILER_LAUNCHER`.
-6. **GitHub Actions** (`.github/workflows/ci.yml`):
-   - Matrix: macOS arm64 (+ universal), Windows x64 (MSVC), Ubuntu x64 (GCC + Clang).
-   - Steps: configure → build → `ctest` → pluginval (strictness 5+) on VST3/AU →
-     golden-audio suite → upload artifacts.
-   - Nightly: ASan/UBSan and TSan runs, benchmark run with regression check (see [06](06-performance-plan.md)).
-7. **Editor support:** `compile_commands.json` for clangd/CLion; `.vscode/` and CLion
-   presets optional, not committed by default.
-8. **PR template** with checklist: tests, golden suite, perf numbers (if relevant), docs
-   updated.
+8. **ccache/sccache** support via `CMAKE_CXX_COMPILER_LAUNCHER`.
+9. **Scripts** (`scripts/`):
+   - `run-standalone.sh`: build, then launch the standalone;
+   - `run-quick.sh`: launch without building;
+   - `install-plugins.sh`: copy VST3/AU/LV2 into the user plugin folders.
+   `COPY_PLUGIN_AFTER_BUILD` stays off, behind an opt-in `MODULITH_COPY_PLUGIN_AFTER_BUILD`.
+10. **GitHub Actions:**
+    - `.github/workflows/ci.yml` triggers on pushes to **`main`** and on pull requests.
+    - **Jobs:** `format-check` + `spell-check`; a build matrix (macOS arm64 + universal,
+      Windows x64 MSVC, Ubuntu x64 GCC + Clang) that runs configure → build → `ctest` →
+      pluginval (strictness 5+) on VST3/AU/LV2 → golden-audio suite → upload artifacts;
+      `ci-sanitize` (ASan/UBSan); `ci-coverage` (report uploaded as an artifact).
+    - **Submodules:** checkout uses `submodules: true` (shallow) for JUCE.
+    - **Nightly (`nightly.yml`):** TSan, RTSan and benchmark regression check (see
+      [06](06-performance-plan.md)).
+    - **Validation:** lint the workflow files with `actionlint`, and only count CI as done
+      after a green run on `main`.
+11. **Editor support:** `compile_commands.json` for clangd/CLion; `.vscode/` and CLion
+    presets optional, not committed.
+12. **PR template** with checklist: tests, golden suite, perf numbers (if relevant), docs
+    updated.
 
 **Exit criteria:** see [roadmap S4](00-roadmap.md#s4--tooling-and-ci).
 
@@ -226,6 +297,16 @@ How S1 was actually done, where it differs from the plan above:
   `src/interface` → `src/ui`, entry points → `src/apps/*`.
 - One CMake target per library; private vs public include dirs so UI cannot include DSP
   internals it should not touch.
+- **Testable by construction:** the plugin, both apps, headless and the tests all link
+  the same libraries, so unit tests never need the plugin target.
+  - `modulith_dsp` is a plain static library (no JUCE).
+  - Code that uses JUCE modules (`modulith_engine`, `modulith_ui`) follows JUCE's CMake
+    guidance: JUCE modules are compiled once per final target. So these are INTERFACE
+    (or OBJECT) libraries carrying sources and module links, the "SharedCode" pattern
+    used by JUCE plugin templates such as Pamplejuce. They are not separate static
+    libraries that each compile JUCE.
+- Builds on S3's per-file source lists (Phase C removes `src/unity_build/`); each library
+  lists its own sources and may opt into `UNITY_BUILD`.
 
 ### F2. JUCE-free DSP
 - Replace `JUCE_LEAK_DETECTOR` with `MODULITH_LEAK_DETECTOR` (no-op in release, optional

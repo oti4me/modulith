@@ -97,12 +97,19 @@ history carried over):
 ### S3 — Remove dead weight
 - Already done in S0: Firebase SDK, `JuceLibraryCode/`, `builds/` removed; auth compiled out.
 - **Exit:** no auth/download/store code, VST_SDK, `.jucer`, root Makefile, `debian/`
-  hand-rolled packaging; CMake is the only build.
+  hand-rolled packaging, or `src/unity_build/` (replaced by per-file source lists); CMake
+  is the only build.
 
 ### S4 — Tooling and CI
-- **Exit:** `.clang-format` applied (commit listed in `.git-blame-ignore-revs`),
-  `.clang-tidy` checks run in CI, GitHub Actions builds macOS/Windows/Linux and runs tests
-  + pluginval on every PR.
+- **Exit:**
+  - developer mode, `format-check`/`format-fix` and `spell-check`/`spell-fix` targets,
+    `clang-tidy`/`cppcheck` presets and per-target strict warnings exist;
+  - `.clang-format` applied (commit listed in `.git-blame-ignore-revs`);
+  - every preset used by docs, scripts and CI is in `CMakePresets.json`;
+  - GitHub Actions runs on `main` and PRs: lint/spell, macOS/Windows/Linux build,
+    tests, pluginval, sanitizers;
+  - **a green run on `main` exists** (not just a workflow file).
+- Conventions: [02 §Build conventions](02-modernization-plan.md#build-conventions).
 
 ### S5 — Test safety net + perf baseline
 - **Exit:** existing JUCE unit tests run under CTest; golden-audio suite covers ≥ 30

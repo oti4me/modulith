@@ -10,7 +10,7 @@ breaking presets, or getting slower.
 
 | Layer | Tool | Runs | Catches |
 |-------|------|------|---------|
-| Unit (DSP) | Catch2, against `modulith_dsp` only | Every PR, seconds | Math/DSP regressions in processors, filters, oscillators, utils |
+| Unit (DSP/engine) | Catch2 (FetchContent, pinned commit; registered with `catch_discover_tests`), linked against the split libraries (`modulith_dsp`, later `modulith_engine`). Never the plugin target | Every PR, seconds | Math/DSP regressions in processors, filters, oscillators, utils; serialization |
 | Unit (legacy) | Existing JUCE `UnitTest` suites in [`tests/`](../tests/), via CTest | Every PR | Whatever they covered before (synthesis, interface, stress) |
 | Golden audio | `modulith_headless` + compare tool | Every PR | Any audible change to preset output |
 | Preset round-trip | `modulith_headless --roundtrip` | Every PR | Serialization/migration bugs |
@@ -66,6 +66,22 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
 - From M1 onward ([05](05-modular-roadmap.md)) the v1 → v2 converter is tested on the
   whole corpus: converted preset must render identically to the original.
 
+## Test infrastructure
+
+- Tests are configured only in **developer mode** (`MODULITH_DEVELOPER_MODE`, on in the
+  `dev` and CI presets), so product builds don't fetch or build test dependencies.
+- New tests use **Catch2 v3** from `cmake/Dependencies.cmake` (FetchContent, pinned by
+  commit; see [D-011](decisions.md#d-011-dependency-management)). Each test file is
+  discovered individually, so `ctest` reports per-test results.
+- The legacy JUCE `UnitTest` runner stays a single CTest test until its suites are
+  ported. GUI suites get a separate CTest label (`gui`) so headless CI can skip them.
+- Tests link libraries, not the plugin: the F1 library split
+  ([02 §F1](02-modernization-plan.md#f1-library-split-and-physical-layout)) is what makes
+  DSP/engine unit tests possible. Until then, new tests compile the specific sources they
+  need.
+- A placeholder test (`REQUIRE(true)`) doesn't count as a test layer. A layer is "on"
+  only when it exercises real code.
+
 ## Unit test priorities (new tests)
 
 1. `framework/`: `ProcessorRouter` add/remove/reorder, voice cloning, `poly_float` ops
@@ -107,6 +123,8 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
 | Unit tests | required | required |
 | Golden audio + round-trip | required | required |
 | pluginval | required | required (higher strictness) |
+| `format-check`, `spell-check` | required | — |
 | clang-tidy | advisory → required for `modulith_dsp` | — |
+| Coverage report | artifact (informational) | artifact |
 | ASan/UBSan, TSan, RTSan | — | required |
 | Benchmarks | optional (label-triggered) | required, fails on > 5% regression vs baseline |
