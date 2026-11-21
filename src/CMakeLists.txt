@@ -3,6 +3,7 @@
 add_subdirectory(dsp)     # modulith_dsp: static library, no JUCE
 add_subdirectory(engine)  # modulith_engine: INTERFACE (JUCE shared-code pattern)
 add_subdirectory(ui)      # modulith_ui: INTERFACE
+add_subdirectory(ui2)     # modulith_ui2: INTERFACE, the engine v2 editor
 
 set(MODULITH_APPS "${MODULITH_SRC}/apps")
 
@@ -71,12 +72,14 @@ if(MODULITH_BUILD_PLUGIN)
     HARDENED_RUNTIME_ENABLED TRUE
     COPY_PLUGIN_AFTER_BUILD ${MODULITH_COPY_PLUGIN_AFTER_BUILD})
 
+  # Engine v2 (docs/07-engine-v2.md): the processor drives the engine host; the editor is
+  # the generated Phase Plant style UI (src/ui2).
   target_sources(modulith_plugin PRIVATE
-    "${MODULITH_APPS}/plugin/synth_editor.cpp"
-    "${MODULITH_APPS}/plugin/synth_plugin.cpp")
+    "${MODULITH_APPS}/plugin/modulith_editor.cpp"
+    "${MODULITH_APPS}/plugin/modulith_processor.cpp")
   modulith_configure_target(modulith_plugin GUI
     EXTRA_INCLUDE_DIRS "${MODULITH_APPS}/plugin")
-  target_link_libraries(modulith_plugin PRIVATE modulith_ui juce::juce_audio_plugin_client)
+  target_link_libraries(modulith_plugin PRIVATE modulith_ui2 juce::juce_audio_plugin_client)
 endif()
 
 # ---------------------------------------------------------------------------------------

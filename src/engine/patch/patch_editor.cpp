@@ -474,6 +474,25 @@ namespace modulith::patch {
     return true;
   }
 
+  bool PatchEditor::setParamFromHost(const std::string& module_id, const std::string& param, float value) {
+    Module* module = patch_.findModule(module_id);
+    if (!module)
+      return false;
+    const graph::NodeType* type = graph::findNodeType(module->type);
+    for (const graph::ParamSpec& spec : type->params) {
+      if (spec.name != param)
+        continue;
+      value = std::clamp(value, spec.min, spec.max);
+      if (value == spec.default_value)
+        module->params.erase(param);
+      else
+        module->params[param] = value;
+      revision_++;
+      return true;
+    }
+    return false;
+  }
+
   bool PatchEditor::setRouting(const Routing& routing) {
     Routing* current = patch_.findRouting(routing.id);
     if (!current)

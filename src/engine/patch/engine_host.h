@@ -67,12 +67,16 @@ namespace modulith::patch {
       // Where a host parameter writes: an immutable snapshot, swapped atomically.
       struct Binding {
           std::shared_ptr<graph::Node> node;
+          std::string module_id;
+          std::string param_name;
           int param = -1;
           mono_float min = 0.0f;
           mono_float max = 1.0f;
       };
 
       void refreshBindings();
+      // Writes values the host set into the patch, so rebuilds and saves keep them.
+      void syncHostValues();
       void publishBinding(int index, std::unique_ptr<Binding> binding);
 
       graph::GraphEngine engine_;
@@ -84,6 +88,7 @@ namespace modulith::patch {
       std::array<std::atomic<const Binding*>, kNumHostParameters> bindings_;
       std::array<std::unique_ptr<Binding>, kNumHostParameters> live_;
       std::array<std::atomic<float>, kNumHostParameters> values_;
+      std::array<std::atomic<bool>, kNumHostParameters> dirty_;
       // Replaced bindings, freed a couple of seconds later so a host thread that just read
       // one never sees it freed (setHostParameter holds the pointer for microseconds).
       struct Retired {

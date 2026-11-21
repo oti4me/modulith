@@ -1,0 +1,434 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "module_panel.h"
+
+#include "line_generator.h"
+#include "sample_source.h"
+#include "synth_constants.h"
+#include "wavetable.h"
+#include "wavetable_creator.h"
+
+namespace modulith::ui2 {
+  namespace {
+    constexpr int kHeaderHeight = 26;
+    constexpr int kExtraHeight = 64;
+    constexpr int kFmRowHeight = 26;
+    constexpr int kPadding = 6;
+
+    json shapeState(int shape) {
+      LineGenerator line;
+      switch (shape) {
+        case 0: line.initSin(); break;
+        case 1: line.initTriangle(); break;
+        case 2: line.initSawUp(); break;
+        case 3: line.initSawDown(); break;
+        default: line.initSquare(); break;
+      }
+      return line.stateToJson();
+    }
+
+    const char* const kShapeNames[] = { "Sine", "Triangle", "Saw Up", "Saw Down", "Square" };
+  } // namespace
+
+  // Drag this onto any control to modulate it.
+  class ModulePanel::DragHandle : public juce::Component, public juce::SettableTooltipClient {
+    public:
+      explicit DragHandle(std::string source) : source_(std::move(source)) {
+        setTooltip("Drag onto a control to modulate it");
+        setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+      }
+      void paint(juce::Graphics& g) override {
+        auto bounds = getLocalBounds().toFloat().reduced(3.0f);
+        g.setColour(colours::kModulation);
+        g.fillEllipse(bounds.withSizeKeepingCentre(bounds.getHeight(), bounds.getHeight()));
+        g.setColour(colours::kBackground);
+        auto dot = bounds.withSizeKeepingCentre(bounds.getHeight() * 0.35f, bounds.getHeight() * 0.35f);
+        g.fillEllipse(dot);
+      }
+      void mouseDrag(const juce::MouseEvent&) override {
+        if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this))
+          if (!container->isDragAndDropActive())
+            container->startDragging(dragSource(source_), this);
+      }
+
+    private:
+      std::string source_;
+  };
+
+  // The oscillator's first wavetable frame, or the LFO shape.
+  class ModulePanel::Waveform : public juce::Component {
+    public:
+      Waveform(UiContext& context, std::string module_id) : context_(context), module_id_(std::move(module_id)) { }
+      void paint(juce::Graphics& g) override {
+        auto bounds = getLocalBounds().toFloat();
+        g.setColour(colours::kBackground);
+        g.fillRoundedRectangle(bounds, 4.0f);
+        graph::Node* node = context_.host().builder().node(module_id_);
+        if (!node)
+          return;
+        juce::Path path;
+        if (Wavetable* wavetable = graph::nodeWavetable(*node)) {
+          const mono_float* frame = wavetable->getBuffer(0);
+          int size = Wavetable::kWaveformSize;
+          for (int i = 0; i <= size; i += 4) {
+            float x = bounds.getX() + bounds.getWidth() * i / size;
+            float y = bounds.getCentreY() - frame[i % size] * bounds.getHeight() * 0.42f;
+            if (i == 0)
+              path.startNewSubPath(x, y);
+            else
+              path.lineTo(x, y);
+          }
+        }
+        else if (::LineGenerator* shape = graph::nodeLfoShape(*node)) {
+          for (int i = 0; i <= 128; ++i) {
+            float phase = i / 128.0f;
+            float value = shape->valueAtPhase(phase);
+            float x = bounds.getX() + bounds.getWidth() * phase;
+            float y = bounds.getBottom() - value * bounds.getHeight() * 0.9f - bounds.getHeight() * 0.05f;
+            if (i == 0)
+              path.startNewSubPath(x, y);
+            else
+              path.lineTo(x, y);
+          }
+        }
+        g.setColour(colours::kAccent);
+        g.strokePath(path, juce::PathStrokeType(1.5f));
+      }
+
+    private:
+      UiContext& context_;
+      std::string module_id_;
+  };
+
+  ModulePanel::ModulePanel(UiContext& context, const patch::Module& module, PanelRole role) :
+      context_(context), module_id_(module.id), type_(module.type), role_(role) {
+    name_.setText(module.name, juce::dontSendNotification);
+    name_.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
+    name_.setColour(juce::Label::textColourId, module.enabled ? colours::kText : colours::kDimText);
+    name_.setEditable(false, true);
+    name_.onTextChange = [this] {
+      context_.check(context_.editor().rename(module_id_, name_.getText().toStdString()));
+    };
+    addAndMakeVisible(name_);
+
+    bool can_toggle = role == PanelRole::kSource || role == PanelRole::kInsert || role == PanelRole::kEffect ||
+        role == PanelRole::kModulator;
+    if (can_toggle) {
+      power_.setToggleState(module.enabled, juce::dontSendNotification);
+      power_.setTooltip("On / off");
+      power_.onClick = [this] { context_.check(context_.editor().setEnabled(module_id_, power_.getToggleState())); };
+      addAndMakeVisible(power_);
+      menu_.onClick = [this] { showModuleMenu(); };
+      addAndMakeVisible(menu_);
+    }
+
+    const graph::NodeType* type = graph::findNodeType(module.type);
+    if (type && type->num_mod_outputs > 0) {
+      handle_ = std::make_unique<DragHandle>(module.id);
+      addAndMakeVisible(*handle_);
+    }
+
+    if (module.type == "gen.wavetable" || module.type.rfind("mod.lfo", 0) == 0) {
+      waveform_ = std::make_unique<Waveform>(context, module.id);
+      addAndMakeVisible(*waveform_);
+      extra_button_.setButtonText(module.type == "gen.wavetable" ? "Wave" : "Shape");
+      extra_button_.onClick = [this] {
+        if (type_ == "gen.wavetable")
+          showWaveMenu();
+        else
+          showShapeMenu();
+      };
+      addAndMakeVisible(extra_button_);
+    }
+    else if (module.type == "gen.sampler") {
+      extra_button_.setButtonText("Load Sample...");
+      extra_button_.onClick = [this] { loadSample(); };
+      addAndMakeVisible(extra_button_);
+    }
+
+    if (module.type == "gen.wavetable") {
+      fm_choices_.push_back("");
+      for (const patch::Chain& chain : context.patch().chains) {
+        for (const patch::Module& source : chain.sources) {
+          if (source.id != module.id)
+            fm_choices_.push_back(source.id);
+        }
+      }
+      for (juce::ComboBox* box : { &fm_a_, &fm_b_ }) {
+        box->addItem(box == &fm_a_ ? "FM/RM A: none" : "FM/RM B: none", 1);
+        for (size_t i = 1; i < fm_choices_.size(); ++i) {
+          const patch::Module* source = context.patch().findModule(fm_choices_[i]);
+          box->addItem((box == &fm_a_ ? "A: " : "B: ") + juce::String(source ? source->name : fm_choices_[i]),
+                       static_cast<int>(i) + 1);
+        }
+        const std::string& current = box == &fm_a_ ? module.fm_a : module.fm_b;
+        auto found = std::find(fm_choices_.begin(), fm_choices_.end(), current);
+        box->setSelectedItemIndex(found == fm_choices_.end() ? 0 : static_cast<int>(found - fm_choices_.begin()),
+                                  juce::dontSendNotification);
+        box->setTooltip("Generator used by the FM/RM A or B distortion types");
+        int slot = box == &fm_a_ ? 0 : 1;
+        box->onChange = [this, slot, box] { setFm(slot, *box); };
+        addAndMakeVisible(*box);
+      }
+    }
+
+    if (type) {
+      for (const graph::ParamSpec& spec : type->params) {
+        auto control = std::make_unique<ParamControl>(context, module.id, spec, roleColour());
+        addAndMakeVisible(*control);
+        controls_.push_back(std::move(control));
+      }
+    }
+  }
+
+  ModulePanel::~ModulePanel() = default;
+
+  juce::Colour ModulePanel::roleColour() const {
+    switch (role_) {
+      case PanelRole::kEffect:
+      case PanelRole::kFader: return colours::kEffect;
+      case PanelRole::kModulator:
+      case PanelRole::kMacro: return colours::kModulation;
+      default: return colours::kAccent;
+    }
+  }
+
+  int ModulePanel::columnsFor(int width) const {
+    return std::max(1, (width - 2 * kPadding) / ParamControl::kWidth);
+  }
+
+  int ModulePanel::preferredHeight(int width) const {
+    int columns = columnsFor(width);
+    int rows = 0;
+    int column = columns;
+    for (const auto& control : controls_) {
+      int span = std::min(control->span(), columns);
+      if (column + span > columns) {
+        rows++;
+        column = 0;
+      }
+      column += span;
+    }
+    int height = kHeaderHeight + kPadding + rows * ParamControl::kHeight + kPadding;
+    if (waveform_ || extra_button_.isVisible())
+      height += kExtraHeight;
+    if (type_ == "gen.wavetable")
+      height += kFmRowHeight;
+    return height;
+  }
+
+  void ModulePanel::resized() {
+    auto bounds = getLocalBounds();
+    auto header = bounds.removeFromTop(kHeaderHeight).reduced(4, 2);
+    if (power_.isVisible())
+      power_.setBounds(header.removeFromLeft(24));
+    if (handle_)
+      handle_->setBounds(header.removeFromRight(22));
+    if (menu_.isVisible())
+      menu_.setBounds(header.removeFromRight(28).reduced(0, 1));
+    name_.setBounds(header);
+
+    bounds.reduce(kPadding, kPadding);
+    if (waveform_ || extra_button_.isVisible()) {
+      auto extra = bounds.removeFromTop(kExtraHeight - kPadding);
+      bounds.removeFromTop(kPadding);
+      auto button = extra.removeFromRight(waveform_ ? 70 : extra.getWidth());
+      extra_button_.setBounds(button.withSizeKeepingCentre(button.getWidth() - 6, 26));
+      if (waveform_)
+        waveform_->setBounds(extra.reduced(0, 2));
+    }
+    if (type_ == "gen.wavetable") {
+      auto row = bounds.removeFromTop(kFmRowHeight - 4);
+      bounds.removeFromTop(4);
+      fm_a_.setBounds(row.removeFromLeft(row.getWidth() / 2).reduced(2, 0));
+      fm_b_.setBounds(row.reduced(2, 0));
+    }
+
+    int columns = columnsFor(getWidth());
+    int row = -1;
+    int column = columns;
+    for (auto& control : controls_) {
+      int span = std::min(control->span(), columns);
+      if (column + span > columns) {
+        row++;
+        column = 0;
+      }
+      control->setBounds(bounds.getX() + column * ParamControl::kWidth, bounds.getY() + row * ParamControl::kHeight,
+                         span * ParamControl::kWidth, ParamControl::kHeight);
+      column += span;
+    }
+  }
+
+  void ModulePanel::paint(juce::Graphics& g) {
+    auto bounds = getLocalBounds().toFloat().reduced(1.0f);
+    g.setColour(colours::kPanel);
+    g.fillRoundedRectangle(bounds, 6.0f);
+    g.setColour(colours::kHeader);
+    g.fillRoundedRectangle(bounds.withHeight(kHeaderHeight), 6.0f);
+    g.setColour(roleColour().withAlpha(0.8f));
+    g.fillRect(bounds.withHeight(2.0f).withTrimmedLeft(6.0f).withTrimmedRight(6.0f));
+    g.setColour(colours::kOutline);
+    g.drawRoundedRectangle(bounds, 6.0f, 1.0f);
+  }
+
+  void ModulePanel::refresh() {
+    for (auto& control : controls_)
+      control->refresh();
+    if (waveform_)
+      waveform_->repaint();
+  }
+
+  void ModulePanel::setFm(int slot, juce::ComboBox& box) {
+    int index = box.getSelectedItemIndex();
+    if (index < 0 || index >= static_cast<int>(fm_choices_.size()))
+      return;
+    context_.check(context_.editor().setFmSource(module_id_, slot, fm_choices_[index]));
+  }
+
+  void ModulePanel::showModuleMenu() {
+    juce::PopupMenu menu;
+    menu.addItem(1, "Duplicate");
+    menu.addItem(2, "Move Up");
+    menu.addItem(3, "Move Down");
+    menu.addSeparator();
+    menu.addItem(4, "Remove");
+    juce::Component::SafePointer<ModulePanel> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&menu_), [safe](int result) {
+      if (!safe || result == 0)
+        return;
+      UiContext& context = safe->context_;
+      std::string id = safe->module_id_;
+      const patch::Patch& patch = context.patch();
+      if (result == 1)
+        context.check(context.editor().duplicateModule(id));
+      else if (result == 4)
+        context.check(context.editor().removeModule(id));
+      else {
+        // Find the container and position to move within it.
+        auto findIn = [&](const std::vector<patch::Module>& list, const std::string& container) -> bool {
+          for (size_t i = 0; i < list.size(); ++i) {
+            if (list[i].id == id) {
+              int target = static_cast<int>(i) + (result == 2 ? -1 : 2);
+              if (target >= 0 && target <= static_cast<int>(list.size()))
+                context.check(context.editor().moveModule(id, container, target));
+              return true;
+            }
+          }
+          return false;
+        };
+        for (const patch::Chain& chain : patch.chains) {
+          if (findIn(chain.sources, chain.id) || findIn(chain.inserts, chain.id))
+            return;
+        }
+        for (const patch::Lane& lane : patch.lanes) {
+          if (findIn(lane.effects, lane.id))
+            return;
+        }
+        findIn(patch.master.effects, patch::kMasterId);
+      }
+    });
+  }
+
+  void ModulePanel::showWaveMenu() {
+    juce::PopupMenu menu;
+    menu.addItem(1, "Init (Saw)");
+    for (int shape = 0; shape < 5; ++shape)
+      menu.addItem(10 + shape, kShapeNames[shape]);
+    menu.addSeparator();
+    menu.addItem(2, "Load Audio as Wavetable...");
+    juce::Component::SafePointer<ModulePanel> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&extra_button_), [safe](int result) {
+      if (!safe || result == 0)
+        return;
+      if (result == 1)
+        safe->context_.check(safe->context_.editor().setState(safe->module_id_, json()));
+      else if (result == 2)
+        safe->loadWavetableAudio();
+      else {
+        LineGenerator line;
+        line.jsonToState(shapeState(result - 10));
+        line.render();
+        Wavetable wavetable(kNumOscillatorWaveFrames);
+        WavetableCreator creator(&wavetable);
+        creator.initFromLineGenerator(&line);
+        safe->context_.check(safe->context_.editor().setState(safe->module_id_, creator.stateToJson()));
+      }
+    });
+  }
+
+  void ModulePanel::showShapeMenu() {
+    juce::PopupMenu menu;
+    for (int shape = 0; shape < 5; ++shape)
+      menu.addItem(shape + 1, kShapeNames[shape]);
+    juce::Component::SafePointer<ModulePanel> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&extra_button_), [safe](int result) {
+      if (!safe || result == 0)
+        return;
+      safe->context_.check(safe->context_.editor().setState(safe->module_id_, shapeState(result - 1)));
+    });
+  }
+
+  void ModulePanel::loadWavetableAudio() {
+    chooser_ =
+        std::make_unique<juce::FileChooser>("Load audio as a wavetable", juce::File(), "*.wav;*.aif;*.aiff;*.flac");
+    juce::Component::SafePointer<ModulePanel> safe(this);
+    chooser_->launchAsync(
+        juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [safe](const juce::FileChooser& chooser) {
+          if (!safe || chooser.getResult() == juce::File())
+            return;
+          juce::AudioFormatManager formats;
+          formats.registerBasicFormats();
+          std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(chooser.getResult()));
+          if (!reader)
+            return;
+          int samples = static_cast<int>(std::min<juce::int64>(reader->lengthInSamples, 1 << 22));
+          juce::AudioBuffer<float> audio(1, samples);
+          reader->read(&audio, 0, samples, 0, true, false);
+          Wavetable wavetable(kNumOscillatorWaveFrames);
+          WavetableCreator creator(&wavetable);
+          creator.initFromAudioFile(audio.getReadPointer(0), samples, static_cast<int>(reader->sampleRate),
+                                    WavetableCreator::kWavetableSplice, FileSource::kWaveBlend);
+          creator.setName(chooser.getResult().getFileNameWithoutExtension().toStdString());
+          safe->context_.check(safe->context_.editor().setState(safe->module_id_, creator.stateToJson()));
+        });
+  }
+
+  void ModulePanel::loadSample() {
+    chooser_ = std::make_unique<juce::FileChooser>("Load a sample", juce::File(), "*.wav;*.aif;*.aiff;*.flac");
+    juce::Component::SafePointer<ModulePanel> safe(this);
+    chooser_->launchAsync(
+        juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [safe](const juce::FileChooser& chooser) {
+          if (!safe || chooser.getResult() == juce::File())
+            return;
+          juce::AudioFormatManager formats;
+          formats.registerBasicFormats();
+          std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(chooser.getResult()));
+          if (!reader)
+            return;
+          int samples = static_cast<int>(std::min<juce::int64>(reader->lengthInSamples, 1 << 22));
+          juce::AudioBuffer<float> audio(2, samples);
+          reader->read(&audio, 0, samples, 0, true, true);
+          Sample sample;
+          sample.loadSample(audio.getReadPointer(0), audio.getReadPointer(1), samples,
+                            static_cast<int>(reader->sampleRate));
+          sample.setName(chooser.getResult().getFileNameWithoutExtension().toStdString());
+          safe->context_.check(safe->context_.editor().setState(safe->module_id_, sample.stateToJson()));
+        });
+  }
+} // namespace modulith::ui2

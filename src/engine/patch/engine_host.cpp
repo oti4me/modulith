@@ -26,11 +26,30 @@ namespace modulith::patch {
       binding.store(nullptr);
     for (auto& value : values_)
       value.store(0.0f);
+    for (auto& dirty : dirty_)
+      dirty.store(false);
   }
 
   EngineHost::~EngineHost() = default;
 
+  void EngineHost::syncHostValues() {
+    // Host values do not change the bindings; keep them current unless an edit is pending.
+    bool bindings_current = bound_revision_ == editor_->revision();
+    for (int i = 0; i < kNumHostParameters; ++i) {
+      if (!dirty_[i].exchange(false))
+        continue;
+      const Binding* binding = live_[i].get();
+      if (!binding)
+        continue;
+      float value = binding->min + values_[i].load() * (binding->max - binding->min);
+      editor_->setParamFromHost(binding->module_id, binding->param_name, value);
+    }
+    if (bindings_current)
+      bound_revision_ = editor_->revision();
+  }
+
   void EngineHost::prepare(double sample_rate) {
+    syncHostValues();
     engine_.setSampleRate(static_cast<int>(sample_rate));
     builder_->reprepare(editor_->patch());
     refreshBindings();
@@ -39,6 +58,7 @@ namespace modulith::patch {
   void EngineHost::idle() {
     static constexpr int kRetireTicks = 60;
     tick_++;
+    syncHostValues();
     editor_->idle();
     if (bound_revision_ != editor_->revision())
       refreshBindings();
@@ -64,6 +84,8 @@ namespace modulith::patch {
         if (param >= 0) {
           binding = std::make_unique<Binding>();
           binding->node = node;
+          binding->module_id = module_id;
+          binding->param_name = param_name;
           binding->param = param;
           binding->min = node->type().params[param].min;
           binding->max = node->type().params[param].max;
@@ -112,6 +134,7 @@ namespace modulith::patch {
   void EngineHost::setHostParameter(int index, float normalized) {
     normalized = std::clamp(normalized, 0.0f, 1.0f);
     values_[index].store(normalized, std::memory_order_relaxed);
+    dirty_[index].store(true, std::memory_order_release);
     const Binding* binding = bindings_[index].load(std::memory_order_acquire);
     if (binding && binding->node)
       binding->node->param(binding->param).set(binding->min + normalized * (binding->max - binding->min));

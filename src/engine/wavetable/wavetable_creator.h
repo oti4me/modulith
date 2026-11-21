@@ -74,13 +74,14 @@ class WavetableCreator {
     void jsonToState(json data);
 
     modulith::Wavetable* getWavetable() { return wavetable_; }
+    // Engine v2 editor: a single-frame wavetable from a shape.
+    void initFromLineGenerator(LineGenerator* line_generator);
 
   protected:
     void initFromSplicedAudioFile(const float* audio_buffer, int num_samples, int sample_rate,
                                   FileSource::FadeStyle fade_style);
     void initFromVocodedAudioFile(const float* audio_buffer, int num_samples, int sample_rate, bool ttwt);
     void initFromPitchedAudioFile(const float* audio_buffer, int num_samples, int sample_rate);
-    void initFromLineGenerator(LineGenerator* line_generator);
 
     modulith::WaveFrame compute_frame_combine_;
     modulith::WaveFrame compute_frame_;

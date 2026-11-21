@@ -85,3 +85,15 @@ catch_discover_tests(modulith_engine_tests TEST_PREFIX "engine." PROPERTIES LABE
 # Engine v2 CPU benchmark (not a test): the stress_classic patch as a v2 graph.
 add_executable(modulith_graph_bench "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_bench.cpp")
 target_link_libraries(modulith_graph_bench PRIVATE modulith_dsp)
+
+# Engine v2 editor: off-screen snapshot tool and smoke test (builds and paints every panel).
+juce_add_console_app(modulith_ui_snapshot
+  PRODUCT_NAME "modulith-ui-snapshot"
+  COMPANY_NAME "Modulith"
+  BUNDLE_ID "io.github.oti4me.modulith.uisnapshot"
+  VERSION "${PROJECT_VERSION}")
+target_sources(modulith_ui_snapshot PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui2/ui_snapshot.cpp")
+modulith_configure_target(modulith_ui_snapshot GUI)
+target_link_libraries(modulith_ui_snapshot PRIVATE modulith_ui2)
+add_test(NAME ui2_snapshot COMMAND modulith_ui_snapshot "${CMAKE_CURRENT_BINARY_DIR}/ui2_snapshot.png")
+set_tests_properties(ui2_snapshot PROPERTIES LABELS "unit")

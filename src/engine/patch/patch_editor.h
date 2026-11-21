@@ -78,6 +78,8 @@ namespace modulith::patch {
       bool setParam(const std::string& module_id, const std::string& param, float value);
       bool setRouting(const Routing& routing);
       bool setMacroName(int index, const std::string& name);
+      // A value the host automated: stored in the patch without an undo step.
+      bool setParamFromHost(const std::string& module_id, const std::string& param, float value);
 
       // A drag records one undo step for all the value changes in between.
       void beginGesture();

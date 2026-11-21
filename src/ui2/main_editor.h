@@ -1,0 +1,69 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// The engine v2 editor: a Phase Plant style page. Generator chains run down the left, effect
+// lanes and the master sit to the right, modulators and macros along the bottom. Every
+// panel is built from the patch, and rebuilt when its structure changes.
+
+#pragma once
+
+#include "module_panel.h"
+
+#include <memory>
+#include <vector>
+
+namespace modulith::ui2 {
+  class MainEditor : public juce::Component, public juce::DragAndDropContainer, private juce::Timer {
+    public:
+      static constexpr int kDefaultWidth = 1400;
+      static constexpr int kDefaultHeight = 860;
+
+      explicit MainEditor(UiContext& context);
+      ~MainEditor() override;
+
+      void resized() override;
+      void paint(juce::Graphics& g) override;
+      bool keyPressed(const juce::KeyPress& key) override;
+
+    private:
+      class Column;
+      class TopBar;
+
+      void timerCallback() override;
+      std::string structureSignature() const;
+      void rebuild();
+      void layoutCanvas();
+      void showAddMenu(juce::Component& anchor, const std::vector<std::pair<std::string, juce::String>>& types,
+                       std::function<void(const std::string&)> add);
+
+      UiContext& context_;
+      LookAndFeel look_;
+      juce::TooltipWindow tooltips_{ this, 600 };
+      std::unique_ptr<TopBar> top_bar_;
+      juce::Viewport main_view_;
+      juce::Component canvas_;
+      juce::Viewport modulator_view_;
+      juce::Component modulator_canvas_;
+      std::vector<std::unique_ptr<Column>> columns_;
+      std::vector<std::unique_ptr<ModulePanel>> modulator_panels_;
+      std::vector<std::unique_ptr<ModulePanel>> macro_panels_;
+      std::unique_ptr<juce::TextButton> add_modulator_;
+      std::unique_ptr<juce::TextButton> add_chain_;
+      std::unique_ptr<juce::TextButton> add_lane_;
+      std::string signature_;
+      int revision_ = -1;
+  };
+} // namespace modulith::ui2

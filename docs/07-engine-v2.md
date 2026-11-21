@@ -377,3 +377,57 @@ In [`src/engine/patch/`](../src/engine/patch):
   without a rebuild, live edits without clicks, and the engine host (MIDI in 512-sample
   blocks, master volume, slots, macros).
 
+### E5 — The plugin runs engine v2 (2026-11-21, part)
+- `modulith_plugin` (VST3, AU, LV2 and the JUCE Standalone app) is now
+  `ModulithProcessor` ([`src/apps/plugin/modulith_processor.h`](../src/apps/plugin/modulith_processor.h))
+  on `patch::EngineHost`:
+  - Host parameters: master volume, Macro 1–16 and Slot 1–128. A slot's name follows its
+    assignment, updated through `updateHostDisplay`.
+  - Values the host sets are written back into the patch, so they survive initialisation
+    and saving (this was needed for auval).
+  - State is the format 3 patch JSON.
+  - Changing the oversampling suspends processing while the nodes are prepared again.
+- The old plugin sources (`synth_plugin`, `value_bridge`, `automation_slot_bridge`) are
+  deleted. auval passes. The standalone app launches.
+- **Not yet deleted:** the old engine (`SynthBase`, `SoundEngine`, `*_module`, the parameter
+  table's classic registry, preset migrations) and the old UI (`src/ui`). Only the legacy
+  app (now off by default: `MODULITH_BUILD_STANDALONE_APP`), the old golden suite and the
+  interface tests still build them. They go once the v2 editor has the wavetable, LFO and
+  envelope editors the old UI provides.
+
+### E6 — The engine v2 editor (2026-11-21, part)
+[`src/ui2/`](../src/ui2), plain JUCE components (screenshot: [images/engine-v2-editor.png](images/engine-v2-editor.png)):
+- **Page:**
+  - Generators column on the left: per chain, its sources, "+ Source", inserts,
+    "+ Insert", the output fader, and options (send to lanes, remove).
+  - One column per lane (effects, "+ Effect", fader, output and remove), then the master.
+  - Modulators and the 16 macros along the bottom.
+  - Top bar: name, Init, Load and Save (`.modulith`, format 3, in
+    `~/Music/Modulith/Presets`), Undo and Redo (also ⌘Z / ⇧⌘Z), the voice panel (glide,
+    bend range, tune), legato, polyphony and oversampling.
+- **Panels are generated** from each node type's parameter schema: knobs (values shown with
+  the upstream display rules), menus for named choices, and toggles. Each panel has a power
+  toggle and a menu (duplicate, move up or down, remove).
+- **Panel extras:**
+  - oscillators: waveform view, wave menu (init, five shapes, "Load audio as wavetable"),
+    and FM/RM A and B sources;
+  - samplers: load a sample;
+  - LFOs: shape view and shape menu.
+- **Modulation:**
+  - Drag a modulator's or macro's orange handle onto any knob to add a routing (50%).
+  - Routings show as orange arcs around the knob.
+  - Right-click a knob for each routing's amount, bipolar, bypass and remove; automation
+    slot assign or clear; and reset.
+- **Rebuilding:** the page is rebuilt when the patch structure changes. Value changes only
+  refresh the controls.
+- **`modulith_ui_snapshot`** renders the editor off-screen to a PNG (it runs as the
+  `ui2_snapshot` test).
+- **Still to do for E6:**
+  - the full wavetable editor;
+  - graphical LFO and envelope editors;
+  - dragging modulation depth directly on the knob;
+  - drag-and-drop reordering (menus do it for now);
+  - a preset browser;
+  - module copy and paste between patches;
+  - per-module CPU meters (E7).
+
