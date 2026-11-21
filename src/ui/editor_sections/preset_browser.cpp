@@ -18,7 +18,9 @@
 
 #include "skin.h"
 #include "fonts.h"
-#include "load_save.h"
+#include "preset_serializer.h"
+#include "user_config.h"
+#include "user_paths.h"
 #include "paths.h"
 #include "synth_gui_interface.h"
 #include "open_gl_component.h"
@@ -79,7 +81,7 @@ PresetList::PresetList() :
   highlight_.setAdditive(true);
   hover_.setAdditive(true);
 
-  favorites_ = LoadSave::getFavorites();
+  favorites_ = UserConfig::getFavorites();
 }
 
 void PresetList::paintBackground(Graphics& g) {
@@ -285,11 +287,11 @@ void PresetList::leftClick(const MouseEvent& e) {
       std::string path = preset.getFullPathName().toStdString();
       if (favorites_.count(path)) {
         favorites_.erase(path);
-        LoadSave::removeFavorite(preset);
+        UserConfig::removeFavorite(preset);
       }
       else {
         favorites_.insert(path);
-        LoadSave::addFavorite(preset);
+        UserConfig::addFavorite(preset);
       }
       redoCache();
     }
@@ -358,7 +360,7 @@ void PresetList::reloadPresets() {
   if (current_folder_.exists() && current_folder_.isDirectory())
     current_folder_.findChildFiles(presets_, File::findFiles, true, "*." + modulith::kPresetExtension);
   else
-    LoadSave::getAllPresets(presets_);
+    UserPaths::getAllPresets(presets_);
   sort();
   redoCache();
 }
@@ -605,14 +607,14 @@ PresetBrowser::PresetBrowser() : SynthSection("preset_browser") {
   folder_list_->addFavoritesOption();
   folder_list_->addListener(this);
   addSubSection(folder_list_.get());
-  folder_list_->setPassthroughFolderName(LoadSave::kPresetFolderName);
-  std::vector<File> directories = LoadSave::getPresetDirectories();
+  folder_list_->setPassthroughFolderName(UserPaths::kPresetFolderName);
+  std::vector<File> directories = UserPaths::getPresetDirectories();
   Array<File> selections;
   for (const File& directory : directories)
     selections.add(directory);
   folder_list_->setSelections(selections);
 
-  for (int i = 0; i < LoadSave::kNumPresetStyles; ++i) {
+  for (int i = 0; i < PresetSerializer::kNumPresetStyles; ++i) {
     style_buttons_[i] = std::make_unique<OpenGlToggleButton>(strings::kPresetStyleNames[i]);
     style_buttons_[i]->addListener(this);
     style_buttons_[i]->setLookAndFeel(TextLookAndFeel::instance());
@@ -650,7 +652,7 @@ PresetBrowser::PresetBrowser() : SynthSection("preset_browser") {
 #endif
 
   Array<File> presets;
-  LoadSave::getAllPresets(presets);
+  UserPaths::getAllPresets(presets);
   preset_list_->setPresets(presets);
 
   setWantsKeyboardFocus(true);
@@ -756,8 +758,8 @@ void PresetBrowser::resized() {
   int style_filter_x = search_rect.getX() + left_padding;
   int style_filter_width = search_rect.getWidth() - 2 * left_padding + widget_margin;
 
-  int num_in_row = LoadSave::kNumPresetStyles / 3;
-  for (int i = 0; i < LoadSave::kNumPresetStyles; ++i) {
+  int num_in_row = PresetSerializer::kNumPresetStyles / 3;
+  for (int i = 0; i < PresetSerializer::kNumPresetStyles; ++i) {
     int column = i % num_in_row;
     int x = style_filter_x + (style_filter_width * column) / num_in_row;
     int next_x = style_filter_x + (style_filter_width * (column + 1)) / num_in_row;
@@ -819,7 +821,7 @@ void PresetBrowser::loadPresets() {
   preset_list_->reloadPresets();
   preset_list_->filter("", std::set<std::string>());
 
-  std::vector<File> directories = LoadSave::getPresetDirectories();
+  std::vector<File> directories = UserPaths::getPresetDirectories();
   Array<File> selections;
   for (const File& directory : directories)
     selections.add(directory);
@@ -828,7 +830,7 @@ void PresetBrowser::loadPresets() {
 
 void PresetBrowser::filterPresets() {
   std::set<std::string> styles;
-  for (int i = 0; i < LoadSave::kNumPresetStyles; ++i) {
+  for (int i = 0; i < PresetSerializer::kNumPresetStyles; ++i) {
     if (style_buttons_[i]->getToggleState()) {
       String name = strings::kPresetStyleNames[i];
       styles.insert(name.toLowerCase().toStdString());
@@ -886,7 +888,7 @@ bool PresetBrowser::keyStateChanged(bool is_key_down, Component* origin) {
 }
 
 void PresetBrowser::jumpToPreset(int indices) {
-  static const LoadSave::FileSorterAscending kFileSorter;
+  static const UserPaths::FileSorterAscending kFileSorter;
 
   File parent = external_preset_.getParentDirectory();
   if (parent.exists()) {
@@ -984,8 +986,8 @@ void PresetBrowser::setPresetInfo(File& preset) {
   if (preset.exists()) {
     try {
       json parsed_json_state = json::parse(preset.loadFileAsString().toStdString(), nullptr, false);
-      author_ = LoadSave::getAuthorFromFile(preset);
-      license_ = LoadSave::getLicense(parsed_json_state);
+      author_ = PresetSerializer::getAuthorFromFile(preset);
+      license_ = PresetSerializer::getLicense(parsed_json_state);
     }
     catch (const json::exception& e) {
     }
@@ -1013,16 +1015,16 @@ void PresetBrowser::newSelection(File selection) {
 
 void PresetBrowser::allSelected() {
   Array<File> presets;
-  LoadSave::getAllPresets(presets);
+  UserPaths::getAllPresets(presets);
   preset_list_->setPresets(presets);
 }
 
 void PresetBrowser::favoritesSelected() {
   Array<File> presets;
-  LoadSave::getAllPresets(presets);
+  UserPaths::getAllPresets(presets);
 
   Array<File> favorites;
-  std::set<std::string> favorite_lookup = LoadSave::getFavorites();
+  std::set<std::string> favorite_lookup = UserConfig::getFavorites();
 
   for (const File& file : presets) {
     if (favorite_lookup.count(file.getFullPathName().toStdString()))

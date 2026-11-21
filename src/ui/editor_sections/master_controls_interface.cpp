@@ -21,7 +21,8 @@
 #include "fonts.h"
 #include "full_interface.h"
 #include "skin.h"
-#include "load_save.h"
+#include "user_config.h"
+#include "user_paths.h"
 #include "synth_gui_interface.h"
 #include "synth_button.h"
 #include "synth_slider.h"
@@ -380,18 +381,18 @@ class DisplaySettings : public SynthSection {
 
       frequency_display_ = std::make_unique<TextSelector>("frequency_display");
       frequency_display_->setRange(0.0, 1.0, 1.0);
-      frequency_display_->setValue(LoadSave::displayHzFrequency());
+      frequency_display_->setValue(UserConfig::displayHzFrequency());
       addSlider(frequency_display_.get());
       frequency_display_->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
       frequency_display_->setLookAndFeel(TextLookAndFeel::instance());
       frequency_display_->setStringLookup(kFrequencyDisplayNames);
       frequency_display_->setLongStringLookup(kFrequencyDisplayNames);
 
-      LoadSave::getAllSkins(skins_);
-      File default_skin = LoadSave::getDefaultSkin();
+      UserPaths::getAllSkins(skins_);
+      File default_skin = UserPaths::getDefaultSkin();
       skin_value_ = 0;
       if (default_skin.exists()) {
-        String skin_name = LoadSave::getLoadedSkin();
+        String skin_name = UserConfig::getLoadedSkin();
         for (int i = 0; i < skins_.size(); ++i) {
           if (skins_[i].getFileNameWithoutExtension() == skin_name)
             skin_value_ = i + 1;
@@ -471,10 +472,10 @@ class DisplaySettings : public SynthSection {
     void sliderValueChanged(Slider* changed_slider) override {
       if (changed_slider == frequency_display_.get()) {
         setDisplayValue(Skin::kFrequencyDisplay, frequency_display_->getValue());
-        LoadSave::saveDisplayHzFrequency(frequency_display_->getValue() != 0.0f);
+        UserConfig::saveDisplayHzFrequency(frequency_display_->getValue() != 0.0f);
       }
       else if (changed_slider == skin_.get()) {
-        File default_skin = LoadSave::getDefaultSkin();
+        File default_skin = UserPaths::getDefaultSkin();
         if (skin_->getValue() == 0.0f) {
           if (default_skin.exists() && default_skin.hasWriteAccess())
             default_skin.deleteFile();
@@ -487,7 +488,7 @@ class DisplaySettings : public SynthSection {
           FileChooser open_box("Open Skin", File(), String("*.") + modulith::kSkinExtension);
           if (open_box.browseForFileToOpen()) {
             File skin_file = open_box.getResult();
-            skin_file.copyFileTo(LoadSave::getDefaultSkin());
+            skin_file.copyFileTo(UserPaths::getDefaultSkin());
             Skin skin;
 
             skin.loadFromFile(skin_file);
@@ -500,7 +501,7 @@ class DisplaySettings : public SynthSection {
           if (!skin_file.exists())
             return;
 
-          LoadSave::saveLoadedSkin(skin_file.getFileNameWithoutExtension().toStdString());
+          UserConfig::saveLoadedSkin(skin_file.getFileNameWithoutExtension().toStdString());
           skin_file.copyFileTo(default_skin);
           skin.loadFromFile(skin_file);
           loadSkin(skin);

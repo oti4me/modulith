@@ -18,7 +18,8 @@
 
 #include "skin.h"
 #include "fonts.h"
-#include "load_save.h"
+#include "user_config.h"
+#include "user_paths.h"
 #include "paths.h"
 #include "open_gl_component.h"
 #include "synth_section.h"
@@ -391,7 +392,7 @@ SelectionList::SelectionList() :
   highlight_.setAdditive(true);
   hover_.setAdditive(true);
 
-  favorites_ = LoadSave::getFavorites();
+  favorites_ = UserConfig::getFavorites();
 }
 
 void SelectionList::resized() {
@@ -529,7 +530,7 @@ void SelectionList::addAdditionalFolder() {
     File result = open_box.getResult();
     if (result.exists()) {
       if (isAcceptableRoot(result)) {
-        std::vector<std::string> roots = LoadSave::getAdditionalFolders(additional_roots_name_);
+        std::vector<std::string> roots = UserConfig::getAdditionalFolders(additional_roots_name_);
         for (const std::string& root : roots) {
           if (result == File(root)) {
             NativeMessageBox::showMessageBoxAsync(AlertWindow::WarningIcon, "Error Adding Folder",
@@ -544,7 +545,7 @@ void SelectionList::addAdditionalFolder() {
         }
         additional_roots_.add(result);
         roots.push_back(result.getFullPathName().toStdString());
-        LoadSave::saveAdditionalFolders(additional_roots_name_, roots);
+        UserConfig::saveAdditionalFolders(additional_roots_name_, roots);
         sort();
         redoCache();
       }
@@ -556,12 +557,12 @@ void SelectionList::addAdditionalFolder() {
 
 void SelectionList::removeAdditionalFolder(const File& folder) {
   additional_roots_.removeFirstMatchingValue(folder);
-  std::vector<std::string> roots = LoadSave::getAdditionalFolders(additional_roots_name_);
+  std::vector<std::string> roots = UserConfig::getAdditionalFolders(additional_roots_name_);
   std::string path = folder.getFullPathName().toStdString();
   const auto& pos = std::find(roots.begin(), roots.end(), path);
   if (pos != roots.end())
     roots.erase(pos);
-  LoadSave::saveAdditionalFolders(additional_roots_name_, roots);
+  UserConfig::saveAdditionalFolders(additional_roots_name_, roots);
 
   sort();
   redoCache();
@@ -604,11 +605,11 @@ void SelectionList::toggleFavorite(const File& selection) {
   std::string path = selection.getFullPathName().toStdString();
   if (favorites_.count(path)) {
     favorites_.erase(path);
-    LoadSave::removeFavorite(selection);
+    UserConfig::removeFavorite(selection);
   }
   else {
     favorites_.insert(path);
-    LoadSave::addFavorite(selection);
+    UserConfig::addFavorite(selection);
   }
   redoCache();
 }
@@ -670,7 +671,7 @@ void SelectionList::setAdditionalRootsName(const std::string& name) {
   additional_roots_name_ = name;
   additional_roots_.clear();
   if (!name.empty()) {
-    std::vector<std::string> roots = LoadSave::getAdditionalFolders(additional_roots_name_);
+    std::vector<std::string> roots = UserConfig::getAdditionalFolders(additional_roots_name_);
     for (const std::string& root : roots) {
       File file(root);
       if (file.exists())
@@ -1231,7 +1232,7 @@ void PopupBrowser::favoritesSelected() {
       folder.findChildFiles(files, File::findFiles, true, extensions_);
   }
   Array<File> favorites;
-  std::set<std::string> favorite_lookup = LoadSave::getFavorites();
+  std::set<std::string> favorite_lookup = UserConfig::getFavorites();
   for (const File& file : files) {
     if (favorite_lookup.count(file.getFullPathName().toStdString()))
       favorites.add(file);
@@ -1290,7 +1291,7 @@ void PopupBrowser::loadPresets(std::vector<File> directories, const String& exte
   folder_list_->setSelections(folders);
 
   if (!additional_folders_name.empty()) {
-    std::vector<std::string> additional = LoadSave::getAdditionalFolders(additional_folders_name);
+    std::vector<std::string> additional = UserConfig::getAdditionalFolders(additional_folders_name);
     for (const std::string& path : additional)
       directories.emplace_back(File(path));
   }
@@ -1299,7 +1300,7 @@ void PopupBrowser::loadPresets(std::vector<File> directories, const String& exte
   selection_list_->setSelected(File());
   folder_list_->filter("");
   if (!folder_list_->selected().exists()) {
-    LoadSave::getAllFilesOfTypeInDirectories(presets, extensions_, directories);
+    UserPaths::getAllFilesOfTypeInDirectories(presets, extensions_, directories);
     selection_list_->setSelections(presets);
   }
   selection_list_->filter("");

@@ -16,7 +16,7 @@
 
 #include "sample_section.h"
 
-#include "load_save.h"
+#include "user_paths.h"
 #include "skin.h"
 #include "fonts.h"
 #include "paths.h"
@@ -336,8 +336,8 @@ void SampleSection::toggleFilterInput(int filter_index, bool on) {
 }
 
 void SampleSection::prevClicked() {
-  File sample_file = LoadSave::getShiftedFile(LoadSave::kSampleFolderName, modulith::kSampleExtensionsList,
-                                              LoadSave::kAdditionalSampleFoldersName, getCurrentFile(), -1);
+  File sample_file = UserPaths::getShiftedFile(UserPaths::kSampleFolderName, modulith::kSampleExtensionsList,
+                                               UserPaths::kAdditionalSampleFoldersName, getCurrentFile(), -1);
   if (sample_file.exists())
     loadFile(sample_file);
 
@@ -345,8 +345,8 @@ void SampleSection::prevClicked() {
 }
 
 void SampleSection::nextClicked() {
-  File sample_file = LoadSave::getShiftedFile(LoadSave::kSampleFolderName, modulith::kSampleExtensionsList,
-                                              LoadSave::kAdditionalSampleFoldersName, getCurrentFile(), 1);
+  File sample_file = UserPaths::getShiftedFile(UserPaths::kSampleFolderName, modulith::kSampleExtensionsList,
+                                               UserPaths::kAdditionalSampleFoldersName, getCurrentFile(), 1);
   if (sample_file.exists())
     loadFile(sample_file);
 
@@ -360,8 +360,8 @@ void SampleSection::textMouseDown(const MouseEvent& e) {
   Rectangle<int> bounds(preset_selector_->getRight(), preset_selector_->getY(), kBrowserWidth * size_ratio_,
                         kBrowserHeight * size_ratio_);
   bounds = getLocalArea(this, bounds);
-  showPopupBrowser(this, bounds, LoadSave::getSampleDirectories(), modulith::kSampleExtensionsList,
-                   LoadSave::kSampleFolderName, LoadSave::kAdditionalSampleFoldersName);
+  showPopupBrowser(this, bounds, UserPaths::getSampleDirectories(), modulith::kSampleExtensionsList,
+                   UserPaths::kSampleFolderName, UserPaths::kAdditionalSampleFoldersName);
 }
 
 void SampleSection::quantizeUpdated() {

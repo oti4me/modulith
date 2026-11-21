@@ -15,18 +15,18 @@
  */
 
 #include "startup.h"
-#include "load_save.h"
+#include "user_config.h"
 #include "JuceHeader.h"
 #include "synth_base.h"
 
 void Startup::doStartupChecks(MidiManager* midi_manager, modulith::StringLayout* layout) {
-  if (!LoadSave::isInstalled())
+  if (!UserConfig::isInstalled())
     return;
 
-  if (LoadSave::wasUpgraded())
-    LoadSave::saveVersionConfig();
+  if (UserConfig::wasUpgraded())
+    UserConfig::saveVersionConfig();
 
-  LoadSave::loadConfig(midi_manager, layout);
+  UserConfig::loadConfig(midi_manager, layout);
 }
 
 bool Startup::isComputerCompatible() {

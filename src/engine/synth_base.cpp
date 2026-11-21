@@ -18,7 +18,7 @@
 
 #include "sample_source.h"
 #include "sound_engine.h"
-#include "load_save.h"
+#include "preset_serializer.h"
 #include "memory.h"
 #include "modulation_connection_processor.h"
 #include "startup.h"
@@ -295,7 +295,7 @@ LineGenerator* SynthBase::getLfoSource(int index) {
 }
 
 json SynthBase::saveToJson() {
-  return LoadSave::stateToJson(this, getCriticalSection());
+  return PresetSerializer::stateToJson(this, getCriticalSection());
 }
 
 int SynthBase::getSampleRate() {
@@ -332,7 +332,7 @@ void SynthBase::loadInitPreset() {
   pauseProcessing(true);
   engine_->allSoundsOff();
   initEngine();
-  LoadSave::initSaveInfo(save_info_);
+  PresetSerializer::initSaveInfo(save_info_);
   pauseProcessing(false);
 }
 
@@ -340,7 +340,7 @@ bool SynthBase::loadFromJson(const json& data) {
   pauseProcessing(true);
   engine_->allSoundsOff();
   try {
-    bool result = LoadSave::jsonToState(this, save_info_, data);
+    bool result = PresetSerializer::jsonToState(this, save_info_, data);
     pauseProcessing(false);
     return result;
   }

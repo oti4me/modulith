@@ -62,7 +62,7 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
 
 - **Cases:** `tests/golden/cases/*.json`, 66 of them. Each case is a partial preset:
   control overrides and modulation routes applied on top of the init preset (or a
-  `"preset"` file), loaded through the normal `LoadSave::jsonToState` path. It also holds
+  `"preset"` file), loaded through the normal `PresetSerializer::jsonToState` path. It also holds
   the render script: sample rate, block size, BPM, length, seed, and events (note on/off,
   mod wheel, pitch bend, aftertouch, channel pressure, sustain, parameter automation).
   - One file per case replaced the planned `presets/*.modulith` + `spec.json` pair, so
@@ -104,9 +104,16 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
 
 ## Preset compatibility
 
+- **Built in S6/F3** (`modulith_engine_tests`, label `engine`):
+  - `PresetMigrations` is an ordered table of 31 steps. The tests check its order and
+    names.
+  - A current-version preset must pass through unchanged.
+  - The table must match the verbatim upstream migration
+    (`tests/engine/legacy_migration.cpp`) on 520 generated old presets.
+  - Selected steps have hand-checked expectations. New migration steps get one.
 - Keep a **migration corpus**: presets saved by each historic upstream version that matters
-  (`synth_version` field). Every migration step in `preset_migrations` gets a unit test
-  (old JSON → expected new JSON).
+  (`synth_version` field). We can only commit presets we are allowed to; until such a
+  corpus exists, the generated presets above stand in for it.
 - From M1 onward ([05](05-modular-roadmap.md)) the v1 → v2 converter is tested on the
   whole corpus: converted preset must render identically to the original.
 

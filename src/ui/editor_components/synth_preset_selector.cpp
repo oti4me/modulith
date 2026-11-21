@@ -20,7 +20,8 @@
 #include "skin.h"
 #include "default_look_and_feel.h"
 #include "fonts.h"
-#include "load_save.h"
+#include "user_config.h"
+#include "user_paths.h"
 #include "full_interface.h"
 #include "save_section.h"
 #include "synth_gui_interface.h"
@@ -191,7 +192,7 @@ void SynthPresetSelector::showPopupMenu(Component* anchor) {
   if (!hasDefaultTuning())
     options.addItem(kClearTuning, "Clear Tuning: " + getTuningName());
 
-  if (LoadSave::getDefaultSkin().exists()) {
+  if (UserPaths::getDefaultSkin().exists()) {
     options.addItem(-1, "");
     options.addItem(kClearSkin, "Load Default Skin");
   }
@@ -205,7 +206,7 @@ void SynthPresetSelector::showAlternatePopupMenu(Component* anchor) {
   options.addItem(kOpenSkinDesigner, "Open Skin Designer");
   options.addItem(kLoadSkin, "Load Skin");
 
-  if (LoadSave::getDefaultSkin().exists())
+  if (UserPaths::getDefaultSkin().exists())
     options.addItem(kClearSkin, "Load Default Skin");
 
   showPopupSelector(this, Point<int>(anchor->getX(), anchor->getBottom()), options,
@@ -299,21 +300,21 @@ void SynthPresetSelector::importBank() {
     File result = import_box.getResult();
     FileInputStream input_stream(result);
     if (input_stream.openedOk()) {
-      File data_directory = LoadSave::getDataDirectory();
+      File data_directory = UserPaths::getDataDirectory();
       data_directory.createDirectory();
-      if (!LoadSave::hasDataDirectory())
-        LoadSave::saveDataDirectory(data_directory);
+      if (!UserConfig::hasDataDirectory())
+        UserConfig::saveDataDirectory(data_directory);
 
       ZipFile import_zip(input_stream);
       Result unzip_result = import_zip.uncompressTo(data_directory);
       if (unzip_result != Result::ok())
-        LoadSave::writeErrorLog("Unzipping bank failed!");
+        UserConfig::writeErrorLog("Unzipping bank failed!");
 
       for (Listener* listener : listeners_)
         listener->bankImported();
     }
     else
-      LoadSave::writeErrorLog("Opening file stream to bank failed!");
+      UserConfig::writeErrorLog("Opening file stream to bank failed!");
   }
 }
 
@@ -363,14 +364,14 @@ void SynthPresetSelector::loadSkin() {
   FileChooser open_box("Open Skin", File(), String("*.") + modulith::kSkinExtension);
   if (open_box.browseForFileToOpen()) {
     File loaded = open_box.getResult();
-    loaded.copyFileTo(LoadSave::getDefaultSkin());
+    loaded.copyFileTo(UserPaths::getDefaultSkin());
     full_skin_->loadFromFile(loaded);
     repaintWithSkin();
   }
 }
 
 void SynthPresetSelector::clearSkin() {
-  File default_skin = LoadSave::getDefaultSkin();
+  File default_skin = UserPaths::getDefaultSkin();
   if (default_skin.exists() && default_skin.hasWriteAccess())
     default_skin.deleteFile();
 

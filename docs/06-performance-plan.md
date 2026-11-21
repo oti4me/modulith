@@ -115,7 +115,7 @@ Known issues from the audit ([01 §6](01-current-state.md#6-threading-and-real-t
    [`synth_section.cpp:636-642`](../src/ui/editor_sections/synth_section.cpp)
    enters `getCriticalSection()`. Replace with a message to the audio thread via the
    existing concurrent queues.
-2. **State save takes the audio lock** — `LoadSave::stateToJson(this, getCriticalSection())`.
+2. **State save takes the audio lock** — `PresetSerializer::stateToJson(this, getCriticalSection())`.
    Instead, keep a message-thread-owned mirror of all control values (already largely
    exists: GUI-side `controls_` values are updated via `ValueChangedCallback`) and
    serialize from that snapshot; wavetable/LFO state is already message-thread owned.

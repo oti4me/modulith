@@ -18,7 +18,8 @@
 
 #include "JuceHeader.h"
 #include "delete_section.h"
-#include "load_save.h"
+#include "preset_serializer.h"
+#include "user_config.h"
 #include "open_gl_image.h"
 #include "open_gl_image_component.h"
 #include "open_gl_multi_image.h"
@@ -33,7 +34,7 @@ class PresetInfoCache {
     std::string getAuthor(const File& preset) {
       std::string path = preset.getFullPathName().toStdString();
       if (author_cache_.count(path) == 0)
-        author_cache_[path] = LoadSave::getAuthorFromFile(preset).toStdString();
+        author_cache_[path] = PresetSerializer::getAuthorFromFile(preset).toStdString();
 
       return author_cache_[path];
     }
@@ -41,7 +42,7 @@ class PresetInfoCache {
     std::string getStyle(const File& preset) {
       std::string path = preset.getFullPathName().toStdString();
       if (style_cache_.count(path) == 0)
-        style_cache_[path] = LoadSave::getStyleFromFile(preset).toLowerCase().toStdString();
+        style_cache_[path] = PresetSerializer::getStyleFromFile(preset).toLowerCase().toStdString();
 
       return style_cache_[path];
     }
@@ -178,7 +179,7 @@ class PresetList : public SynthSection, public TextEditor::Listener, ScrollBar::
 
     class FavoriteComparator {
       public:
-        FavoriteComparator() { favorites_ = LoadSave::getFavorites(); }
+        FavoriteComparator() { favorites_ = UserConfig::getFavorites(); }
 
         bool isFavorite(const File& file) { return favorites_.count(file.getFullPathName().toStdString()); }
 
@@ -371,7 +372,7 @@ class PresetBrowser : public SynthSection,
     std::unique_ptr<SelectionList> folder_list_;
     std::unique_ptr<PlainTextComponent> preset_text_;
     std::unique_ptr<PlainTextComponent> author_text_;
-    std::unique_ptr<OpenGlToggleButton> style_buttons_[LoadSave::kNumPresetStyles];
+    std::unique_ptr<OpenGlToggleButton> style_buttons_[PresetSerializer::kNumPresetStyles];
 
     SaveSection* save_section_;
     DeleteSection* delete_section_;

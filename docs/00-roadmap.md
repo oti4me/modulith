@@ -38,7 +38,7 @@ Release                                                          S15
 | S3 | Remove dead weight | [02 §C](02-modernization-plan.md#phase-c--remove-dead-weight) | S2 | ☑ Done (2026-11-21) |
 | S4 | Tooling and CI | [02 §D](02-modernization-plan.md#phase-d--tooling-and-ci) | S1 (CI needs S2) | ◐ Implemented; first green CI run pending |
 | S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☑ Done (2026-11-21) |
-| S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ◐ F1, F2 done; F3 next |
+| S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ☑ Done (2026-11-21) |
 | S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☐ |
 | S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☐ |
 | S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☐ |
@@ -155,6 +155,21 @@ history carried over):
     - Layering `dsp ← engine ← ui ← apps` is enforced by a CTest/CI check.
     - The golden suite is bit-exact.
     - Details: [02 §F1 as built](02-modernization-plan.md#f1-as-built-2026-11-21).
+  - **F3 done (2026-11-21):**
+    - `load_save.cpp` is split into `PresetSerializer`, `PresetMigrations` (an ordered,
+      tested step table, proven equivalent to the original), `UserConfig` and
+      `UserPaths`.
+    - D-010 is resolved: the file-format version is decoupled from the product version.
+    - Details: [02 §F3 as built](02-modernization-plan.md#f3-as-built-2026-11-21).
+- **Exit met (2026-11-21):**
+  - `modulith_dsp` builds and links without JUCE.
+  - Layering is enforced.
+  - `load_save.cpp` is split.
+  - All 66 golden cases are bit-exact against the S5 baselines throughout.
+- **Carried forward:**
+  - The `modulation_manager.cpp` split, before S9.
+  - The `full_interface.cpp` split, with the S2 UI investigation.
+  - F4–F9, as noted under Scope.
 
 ### S7 — Performance pass 1
 - **Exit:** no locks/allocations on the audio thread in steady state (verified by RT-safety

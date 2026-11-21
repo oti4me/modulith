@@ -442,6 +442,45 @@ How S1 was actually done, where it differs from the plan above:
   slider registry (the registry is needed for dynamic modules in M2).
 - **`full_interface.cpp`** → layout, OpenGL lifecycle, popups/overlays.
 
+#### F3 as built (2026-11-21)
+
+- **`load_save.{h,cpp}` is gone.** Its 78 static methods moved, unchanged, into four
+  engine classes:
+
+  | Class | File | Responsibility |
+  |-------|------|----------------|
+  | `PresetSerializer` | `preset_serializer.*` | synth state ↔ preset JSON, preset metadata (author, style, license) |
+  | `PresetMigrations` | `preset_migrations.*` | upgrading old presets, version comparison, buffer re-encoding |
+  | `UserConfig` | `user_config.*` | settings file, favorites, MIDI map, window/skin/keyboard settings, logs |
+  | `UserPaths` | `user_paths.*` | data, user and extra folders; file listing; preset browsing |
+
+  The 32 calling files now include only the headers they use.
+- **Migrations:** `updateFromOldVersion` became `PresetMigrations::migrate()` over an
+  ordered table of 31 steps.
+  - Steps are named `migrate_0_2_0` … `migrate_0_9_0`; the two 0.7.6 blocks are `_a`
+    and `_b`.
+  - Each step is the original version-gated block moved verbatim into a function, with
+    its original condition. It sees the same four values the original kept as locals
+    (`settings`, `modulations`, `sample`, `wavetables`).
+  - The one unconditional statement between blocks (re-reading `wavetables` after 0.2.1)
+    is folded into step 0.2.1. Only that step changes `settings["wavetables"]` before it.
+- **Tests:** `modulith_engine_tests` (Catch2, label `engine`).
+  - The test-only file `tests/engine/legacy_migration.cpp` keeps the original function
+    verbatim. The step table must match it on 520 generated old presets: every step
+    version and the version just below it, with random values for all 96 legacy keys
+    and random modulation routes. No mismatches; none rejected.
+  - Hand-checked expectations for steps 0.2.0, 0.2.4, 0.5.8, 0.7.6, 0.8.1 and 0.9.0.
+  - A deliberate one-value change in a step fails both kinds of test.
+- **D-010 resolved:** presets, wavetables and skins are stamped with, and compared
+  against, `PresetMigrations::kFormatVersion` (`"1.0.6"`), not the product version.
+  Saved files are unchanged today, and the product version is now free
+  ([D-010](decisions.md#d-010-product-version-vs-preset-format-version)).
+- **Not done (follow-ups):**
+  - The `modulation_manager.cpp` split, which is needed for the slider registry
+    before M2 (S9).
+  - The `full_interface.cpp` split, to do with the Ableton UI investigation (S2 open
+    item), since the scaling code lives there.
+
 ### F4. Header hygiene
 - Replace `#include "JuceHeader.h"` (137 files) with per-module includes
   (`<juce_gui_basics/juce_gui_basics.h>` etc.) and forward declarations; remove

@@ -17,7 +17,7 @@
 #include "synth_gui_interface.h"
 #include "modulation_connection_processor.h"
 #include "sound_engine.h"
-#include "load_save.h"
+#include "user_config.h"
 #include "synth_base.h"
 
 SynthGuiData::SynthGuiData(SynthBase* synth_base) : synth(synth_base) {
@@ -184,7 +184,7 @@ void SynthGuiInterface::setGuiSize(float scale) {
   float window_size = scale / display.scale;
   window_size = std::min(window_size, display_area.getWidth() * 1.0f / modulith::kDefaultWindowWidth);
   window_size = std::min(window_size, display_area.getHeight() * 1.0f / modulith::kDefaultWindowHeight);
-  LoadSave::saveWindowSize(window_size);
+  UserConfig::saveWindowSize(window_size);
 
   int width = std::round(window_size * modulith::kDefaultWindowWidth);
   int height = std::round(window_size * modulith::kDefaultWindowHeight);

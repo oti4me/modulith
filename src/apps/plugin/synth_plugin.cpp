@@ -17,7 +17,7 @@
 #include "synth_plugin.h"
 #include "synth_editor.h"
 #include "sound_engine.h"
-#include "load_save.h"
+#include "preset_serializer.h"
 
 SynthPlugin::SynthPlugin() : AudioProcessor(BusesProperties().withOutput("Output", AudioChannelSet::stereo(), true)) {
   last_seconds_time_ = 0.0;
@@ -189,7 +189,7 @@ void SynthPlugin::parameterChanged(std::string name, modulith::mono_float value)
 }
 
 void SynthPlugin::getStateInformation(MemoryBlock& dest_data) {
-  json data = LoadSave::stateToJson(this, getCallbackLock());
+  json data = PresetSerializer::stateToJson(this, getCallbackLock());
   data["tuning"] = getTuning()->stateToJson();
 
   String data_string = data.dump();
@@ -205,7 +205,7 @@ void SynthPlugin::setStateInformation(const void* data, int size_in_bytes) {
   pauseProcessing(true);
   try {
     json json_data = json::parse(data_string.toStdString());
-    LoadSave::jsonToState(this, save_info_, json_data);
+    PresetSerializer::jsonToState(this, save_info_, json_data);
 
     if (json_data.count("tuning"))
       getTuning()->jsonToState(json_data["tuning"]);

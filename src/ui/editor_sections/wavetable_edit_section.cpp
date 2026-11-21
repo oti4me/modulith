@@ -22,7 +22,7 @@
 #include "filter_section.h"
 #include "full_interface.h"
 #include "bar_renderer.h"
-#include "load_save.h"
+#include "user_paths.h"
 #include "oscillator_section.h"
 #include "synth_slider.h"
 #include "synth_gui_interface.h"
@@ -373,15 +373,15 @@ void WavetableEditSection::frameChanged() {
 }
 
 void WavetableEditSection::prevClicked() {
-  File wavetable_file = LoadSave::getShiftedFile(LoadSave::kWavetableFolderName, modulith::kWavetableExtensionsList,
-                                                 LoadSave::kAdditionalWavetableFoldersName, getCurrentFile(), -1);
+  File wavetable_file = UserPaths::getShiftedFile(UserPaths::kWavetableFolderName, modulith::kWavetableExtensionsList,
+                                                  UserPaths::kAdditionalWavetableFoldersName, getCurrentFile(), -1);
   if (wavetable_file.exists())
     loadFile(wavetable_file);
 }
 
 void WavetableEditSection::nextClicked() {
-  File wavetable_file = LoadSave::getShiftedFile(LoadSave::kWavetableFolderName, modulith::kWavetableExtensionsList,
-                                                 LoadSave::kAdditionalWavetableFoldersName, getCurrentFile(), 1);
+  File wavetable_file = UserPaths::getShiftedFile(UserPaths::kWavetableFolderName, modulith::kWavetableExtensionsList,
+                                                  UserPaths::kAdditionalWavetableFoldersName, getCurrentFile(), 1);
   if (wavetable_file.exists())
     loadFile(wavetable_file);
 }
@@ -392,8 +392,8 @@ void WavetableEditSection::textMouseDown(const MouseEvent& e) {
   Rectangle<int> bounds(preset_selector_->getX(), preset_selector_->getBottom(), kBrowserWidth * size_ratio_,
                         kBrowserHeight * size_ratio_);
   bounds = getLocalArea(this, bounds);
-  showPopupBrowser(this, bounds, LoadSave::getWavetableDirectories(), modulith::kWavetableExtensionsList,
-                   LoadSave::kWavetableFolderName, LoadSave::kAdditionalWavetableFoldersName);
+  showPopupBrowser(this, bounds, UserPaths::getWavetableDirectories(), modulith::kWavetableExtensionsList,
+                   UserPaths::kWavetableFolderName, UserPaths::kAdditionalWavetableFoldersName);
 }
 
 void WavetableEditSection::setPresetSelectorText() {

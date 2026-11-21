@@ -15,7 +15,7 @@ that link here.
 | [D-007](#d-007-simd-strategy) | SIMD strategy | S14 | Open (needs P0 data) |
 | [D-008](#d-008-ui-rendering-backend) | UI rendering backend | Later | Open |
 | [D-009](#d-009-performance-budgets) | Performance budgets | S7 | Open (needs P0 data) |
-| [D-010](#d-010-product-version-vs-preset-format-version) | Product version vs preset format version | S6 | Decided for now (2026-11-21) |
+| [D-010](#d-010-product-version-vs-preset-format-version) | Product version vs preset format version | S6 | Decided (2026-11-21) |
 | [D-011](#d-011-dependency-management) | Dependency management | S4 | Decided (2026-11-21) |
 | [D-012](#d-012-golden-audio-baselines-and-comparison) | Golden-audio baselines and comparison | S5 | Decided (2026-11-21) |
 | [D-013](#d-013-preset-save-fixes-found-by-the-round-trip-test) | Preset save fixes found by the round-trip test | S5 | Decided (2026-11-21) |
@@ -147,7 +147,7 @@ that link here.
 
 ## D-010: Product version vs preset format version
 
-- **Status:** Decided for now (2026-11-21); revisit in S6 (F3, `load_save` split)
+- **Status:** Decided (2026-11-21, S6/F3)
 - **Context:** presets store `synth_version = ProjectInfo::versionString`, and
   `LoadSave::updateFromOldVersion` runs every migration whose threshold is above the
   stored version (`compareVersionStrings(version, "0.2.0") < 0`, …). If the product
@@ -155,10 +155,16 @@ that link here.
   old migrations on its own presets and corrupt them.
 - **Decision:** keep the CMake `project(VERSION)` at **1.0.6** until the preset format
   version is decoupled from the product version.
-- **Plan (S6/F3):** add an explicit `"format"` integer (see preset v2 in
-  [04](04-modular-architecture.md#preset-format-v2)). Migrations key off `format` (and the
-  legacy `synth_version` for old files only). The product version is then free to
-  follow its own scheme (e.g. `0.x` → `1.0` for the first Modulith release).
+- **Resolution (S6/F3):** file formats no longer use the product version.
+  - `PresetMigrations::kFormatVersion = "1.0.6"`, frozen, is what presets
+    (`synth_version`), wavetables (`version`) and skins (`synth_version` as `0x10006`) are
+    stamped with. Loading and the migrations compare against it.
+  - The product version (`project(VERSION)`) is now free to follow its own scheme, e.g.
+    `0.x` → `1.0` for the first Modulith release. It still drives the About box and the
+    config's "was upgraded" check.
+  - Preset v2 adds an explicit `"format": 2`
+    ([04](04-modular-architecture.md#preset-format-v2)). Files without it are v1, judged
+    by `synth_version`.
 
 ## D-011: Dependency management
 
@@ -228,7 +234,7 @@ that link here.
     4 samples.
   - `utils::floatToPcmData` truncated instead of rounding, so pcm → float → pcm moved
     some samples by one 16-bit step. The same function also writes embedded wavetable
-    audio (`load_save.cpp`, `file_source.cpp`).
+    audio (then `load_save.cpp`, now `preset_migrations.cpp`; and `file_source.cpp`).
 - **Decision:** fix both. Save from after the padding, and round to nearest.
 - **Consequences:**
   - Loading is unchanged, so every existing preset loads and sounds exactly as before

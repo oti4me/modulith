@@ -22,7 +22,7 @@
 #include "paths.h"
 #include "fonts.h"
 #include "full_interface.h"
-#include "load_save.h"
+#include "user_paths.h"
 #include "preset_selector.h"
 #include "producers_module.h"
 #include "synth_strings.h"
@@ -721,8 +721,8 @@ void OscillatorSection::setIndexSelected() {
 }
 
 void OscillatorSection::prevClicked() {
-  File wavetable_file = LoadSave::getShiftedFile(LoadSave::kWavetableFolderName, modulith::kWavetableExtensionsList,
-                                                 LoadSave::kAdditionalWavetableFoldersName, current_file_, -1);
+  File wavetable_file = UserPaths::getShiftedFile(UserPaths::kWavetableFolderName, modulith::kWavetableExtensionsList,
+                                                  UserPaths::kAdditionalWavetableFoldersName, current_file_, -1);
   if (wavetable_file.exists())
     loadFile(wavetable_file);
 
@@ -730,8 +730,8 @@ void OscillatorSection::prevClicked() {
 }
 
 void OscillatorSection::nextClicked() {
-  File wavetable_file = LoadSave::getShiftedFile(LoadSave::kWavetableFolderName, modulith::kWavetableExtensionsList,
-                                                 LoadSave::kAdditionalWavetableFoldersName, current_file_, 1);
+  File wavetable_file = UserPaths::getShiftedFile(UserPaths::kWavetableFolderName, modulith::kWavetableExtensionsList,
+                                                  UserPaths::kAdditionalWavetableFoldersName, current_file_, 1);
   if (wavetable_file.exists())
     loadFile(wavetable_file);
 
@@ -744,8 +744,8 @@ void OscillatorSection::textMouseDown(const MouseEvent& e) {
   Rectangle<int> bounds(unison_voices_->getX(), preset_selector_->getY(), kBrowserWidth * size_ratio_,
                         kBrowserHeight * size_ratio_);
   bounds = getLocalArea(this, bounds);
-  showPopupBrowser(this, bounds, LoadSave::getWavetableDirectories(), modulith::kWavetableExtensionsList,
-                   LoadSave::kWavetableFolderName, LoadSave::kAdditionalWavetableFoldersName);
+  showPopupBrowser(this, bounds, UserPaths::getWavetableDirectories(), modulith::kWavetableExtensionsList,
+                   UserPaths::kWavetableFolderName, UserPaths::kAdditionalWavetableFoldersName);
 }
 
 void OscillatorSection::quantizeUpdated() {

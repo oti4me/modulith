@@ -17,7 +17,7 @@
 #include "midi_manager.h"
 #include "sound_engine.h"
 #include "synth_types.h"
-#include "load_save.h"
+#include "user_config.h"
 #include "synth_base.h"
 
 namespace {
@@ -68,7 +68,7 @@ void MidiManager::clearMidiLearn(const std::string& name) {
   for (auto& controls : midi_learn_map_) {
     if (controls.second.count(name)) {
       midi_learn_map_[controls.first].erase(name);
-      LoadSave::saveMidiMapConfig(this);
+      UserConfig::saveMidiMapConfig(this);
     }
   }
 }
@@ -79,7 +79,7 @@ void MidiManager::midiInput(int midi_id, modulith::mono_float value) {
     armed_value_ = nullptr;
 
     // TODO: Probably shouldn't write this config on the audio thread.
-    LoadSave::saveMidiMapConfig(this);
+    UserConfig::saveMidiMapConfig(this);
   }
 
   if (midi_learn_map_.count(midi_id)) {

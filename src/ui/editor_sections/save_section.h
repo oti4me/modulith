@@ -18,7 +18,8 @@
 
 #include "JuceHeader.h"
 
-#include "load_save.h"
+#include "preset_serializer.h"
+#include "user_paths.h"
 #include "open_gl_multi_quad.h"
 #include "overlay.h"
 #include "synth_constants.h"
@@ -76,7 +77,7 @@ class SaveSection : public Overlay, public TextEditor::Listener {
       if (preset) {
         setFileExtension(modulith::kPresetExtension);
         setFileType("Preset");
-        setDirectory(LoadSave::getUserPresetDirectory());
+        setDirectory(UserPaths::getUserPresetDirectory());
       }
     }
 
@@ -106,7 +107,7 @@ class SaveSection : public Overlay, public TextEditor::Listener {
     std::unique_ptr<OpenGlToggleButton> overwrite_button_;
     std::unique_ptr<OpenGlToggleButton> cancel_button_;
 
-    std::unique_ptr<OpenGlToggleButton> style_buttons_[LoadSave::kNumPresetStyles];
+    std::unique_ptr<OpenGlToggleButton> style_buttons_[PresetSerializer::kNumPresetStyles];
 
     std::unique_ptr<PlainTextComponent> preset_text_;
     std::unique_ptr<PlainTextComponent> author_text_;

@@ -18,7 +18,7 @@
 
 #include "skin.h"
 #include "fonts.h"
-#include "load_save.h"
+#include "user_paths.h"
 #include "paths.h"
 #include "open_gl_component.h"
 #include "open_gl_image.h"
@@ -586,32 +586,32 @@ void BankExporter::exportBank() {
   if (presets.empty() && wavetables.empty() && lfos.empty() && samples.empty())
     return;
 
-  String preset_path = bank_name + "/" + LoadSave::kPresetFolderName + "/";
+  String preset_path = bank_name + "/" + UserPaths::kPresetFolderName + "/";
   for (const std::string& path : presets) {
     File preset(path);
     if (preset.exists())
-      bank_zip.addFile(preset, 9, preset_path + getRelativePath(preset, LoadSave::kPresetFolderName));
+      bank_zip.addFile(preset, 9, preset_path + getRelativePath(preset, UserPaths::kPresetFolderName));
   }
 
-  String wavetable_path = bank_name + "/" + LoadSave::kWavetableFolderName + "/";
+  String wavetable_path = bank_name + "/" + UserPaths::kWavetableFolderName + "/";
   for (const std::string& path : wavetables) {
     File wavetable(path);
     if (wavetable.exists())
-      bank_zip.addFile(wavetable, 9, wavetable_path + getRelativePath(wavetable, LoadSave::kWavetableFolderName));
+      bank_zip.addFile(wavetable, 9, wavetable_path + getRelativePath(wavetable, UserPaths::kWavetableFolderName));
   }
 
-  String lfo_path = bank_name + "/" + LoadSave::kLfoFolderName + "/";
+  String lfo_path = bank_name + "/" + UserPaths::kLfoFolderName + "/";
   for (const std::string& path : lfos) {
     File lfo(path);
     if (lfo.exists())
-      bank_zip.addFile(lfo, 9, lfo_path + getRelativePath(lfo, LoadSave::kLfoFolderName));
+      bank_zip.addFile(lfo, 9, lfo_path + getRelativePath(lfo, UserPaths::kLfoFolderName));
   }
 
-  String sample_path = bank_name + "/" + LoadSave::kSampleFolderName + "/";
+  String sample_path = bank_name + "/" + UserPaths::kSampleFolderName + "/";
   for (const std::string& path : samples) {
     File sample(path);
     if (sample.exists())
-      bank_zip.addFile(sample, 9, sample_path + getRelativePath(sample, LoadSave::kSampleFolderName));
+      bank_zip.addFile(sample, 9, sample_path + getRelativePath(sample, UserPaths::kSampleFolderName));
   }
 
   File file = File::getCurrentWorkingDirectory().getChildFile(bank_name + "." + modulith::kBankExtension);
@@ -628,19 +628,19 @@ void BankExporter::exportBank() {
 
 void BankExporter::loadFiles() {
   Array<File> presets;
-  LoadSave::getAllUserPresets(presets);
+  UserPaths::getAllUserPresets(presets);
   preset_list_->setContent(presets);
 
   Array<File> wavetables;
-  LoadSave::getAllUserWavetables(wavetables);
+  UserPaths::getAllUserWavetables(wavetables);
   wavetable_list_->setContent(wavetables);
 
   Array<File> lfos;
-  LoadSave::getAllUserLfos(lfos);
+  UserPaths::getAllUserLfos(lfos);
   lfo_list_->setContent(lfos);
 
   Array<File> samples;
-  LoadSave::getAllUserSamples(samples);
+  UserPaths::getAllUserSamples(samples);
   sample_list_->setContent(samples);
 }
 

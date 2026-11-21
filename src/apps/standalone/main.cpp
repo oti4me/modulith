@@ -18,7 +18,7 @@
 #include "wav_clm_chunk.h"
 #include "border_bounds_constrainer.h"
 #include "full_interface.h"
-#include "load_save.h"
+#include "user_config.h"
 #include "startup.h"
 #include "synth_editor.h"
 #include "tuning.h"
@@ -29,7 +29,7 @@
 #endif
 
 void handleModulithCrash(void* data) {
-  LoadSave::writeCrashLog(SystemStats::getStackBacktrace());
+  UserConfig::writeCrashLog(SystemStats::getStackBacktrace());
 }
 
 String getArgumentValue(const StringArray& args, const String& flag, const String& full_flag) {

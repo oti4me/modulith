@@ -21,7 +21,7 @@
 #include "synth_computer_keyboard.h"
 #include "synth_constants.h"
 #include "sound_engine.h"
-#include "load_save.h"
+#include "user_config.h"
 #include "startup.h"
 #include "utils.h"
 
@@ -65,7 +65,7 @@ SynthEditor::SynthEditor(bool use_gui) : SynthGuiInterface(this, use_gui) {
     Rectangle<int> total_bounds = Desktop::getInstance().getDisplays().getTotalBounds(true);
     total_bounds.removeFromBottom(kHeightBuffer);
 
-    float window_size = LoadSave::loadWindowSize();
+    float window_size = UserConfig::loadWindowSize();
     window_size = std::min(window_size, total_bounds.getWidth() / (1.0f * modulith::kDefaultWindowWidth));
     window_size = std::min(window_size, total_bounds.getHeight() / (1.0f * modulith::kDefaultWindowHeight));
     int width = std::round(window_size * modulith::kDefaultWindowWidth);

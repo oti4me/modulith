@@ -1,0 +1,305 @@
+/* Copyright 2013-2019 Matt Tytel
+ *
+ * vital is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * vital is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with vital.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "preset_serializer.h"
+
+#include "midi_manager.h"
+#include "modulation_connection_processor.h"
+#include "preset_migrations.h"
+#include "sample_source.h"
+#include "sound_engine.h"
+#include "synth_base.h"
+#include "synth_constants.h"
+#include "synth_oscillator.h"
+#include "user_config.h"
+
+json PresetSerializer::stateToJson(SynthBase* synth, const CriticalSection& critical_section) {
+  json settings_data;
+  modulith::control_map& controls = synth->getControls();
+  for (auto& control : controls)
+    settings_data[control.first] = control.second->value();
+
+  modulith::Sample* sample = synth->getSample();
+  if (sample)
+    settings_data["sample"] = sample->stateToJson();
+
+  json modulations;
+  modulith::ModulationConnectionBank& modulation_bank = synth->getModulationBank();
+  for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
+    modulith::ModulationConnection* connection = modulation_bank.atIndex(i);
+    json modulation_data;
+    modulation_data["source"] = connection->source_name;
+    modulation_data["destination"] = connection->destination_name;
+
+    LineGenerator* line_mapping = connection->modulation_processor->lineMapGenerator();
+    if (!line_mapping->linear())
+      modulation_data["line_mapping"] = line_mapping->stateToJson();
+
+    modulations.push_back(modulation_data);
+  }
+
+  settings_data["modulations"] = modulations;
+
+  if (synth->getWavetableCreator(0)) {
+    json wavetables;
+    for (int i = 0; i < modulith::kNumOscillators; ++i) {
+      WavetableCreator* wavetable_creator = synth->getWavetableCreator(i);
+      wavetables.push_back(wavetable_creator->stateToJson());
+    }
+
+    settings_data["wavetables"] = wavetables;
+  }
+
+  json lfos;
+  for (int i = 0; i < modulith::kNumLfos; ++i) {
+    LineGenerator* lfo_source = synth->getLfoSource(i);
+    lfos.push_back(lfo_source->stateToJson());
+  }
+
+  settings_data["lfos"] = lfos;
+
+  json data;
+  data["synth_version"] = PresetMigrations::kFormatVersion;
+  data["preset_name"] = synth->getPresetName().toStdString();
+  data["author"] = synth->getAuthor().toStdString();
+  data["comments"] = synth->getComments().toStdString();
+  data["preset_style"] = synth->getStyle().toStdString();
+  for (int i = 0; i < modulith::kNumMacros; ++i) {
+    std::string name = synth->getMacroName(i).toStdString();
+    data["macro" + std::to_string(i + 1)] = name;
+  }
+  data["settings"] = settings_data;
+  return data;
+}
+
+void PresetSerializer::loadControls(SynthBase* synth, const json& data) {
+  modulith::control_map controls = synth->getControls();
+  for (auto& control : controls) {
+    std::string name = control.first;
+    if (data.count(name)) {
+      modulith::mono_float value = data[name];
+      control.second->set(value);
+    }
+    else {
+      modulith::ValueDetails details = modulith::Parameters::getDetails(name);
+      control.second->set(details.default_value);
+    }
+  }
+
+  synth->modWheelGuiChanged(controls["mod_wheel"]->value());
+}
+
+void PresetSerializer::loadModulations(SynthBase* synth, const json& modulations) {
+  synth->clearModulations();
+  modulith::ModulationConnectionBank& modulation_bank = synth->getModulationBank();
+  int index = 0;
+  for (const json& modulation : modulations) {
+    std::string source = modulation["source"];
+    std::string destination = modulation["destination"];
+    modulith::ModulationConnection* connection = modulation_bank.atIndex(index);
+    index++;
+
+    if (synth->getEngine()->getModulationSource(source) == nullptr ||
+        synth->getEngine()->getMonoModulationDestination(destination) == nullptr) {
+      continue;
+    }
+
+    if (source.length() && destination.length()) {
+      connection->source_name = source;
+      connection->destination_name = destination;
+      synth->connectModulation(connection);
+    }
+
+    if (modulation.count("line_mapping"))
+      connection->modulation_processor->lineMapGenerator()->jsonToState(modulation["line_mapping"]);
+    else
+      connection->modulation_processor->lineMapGenerator()->initLinear();
+  }
+}
+
+void PresetSerializer::loadSample(SynthBase* synth, const json& json_sample) {
+  modulith::Sample* sample = synth->getSample();
+  if (sample)
+    sample->jsonToState(json_sample);
+}
+
+void PresetSerializer::loadWavetables(SynthBase* synth, const json& wavetables) {
+  if (synth->getWavetableCreator(0) == nullptr)
+    return;
+
+  int i = 0;
+  for (const json& wavetable : wavetables) {
+    WavetableCreator* wavetable_creator = synth->getWavetableCreator(i);
+    wavetable_creator->jsonToState(wavetable);
+    wavetable_creator->render();
+    i++;
+  }
+}
+
+void PresetSerializer::loadLfos(SynthBase* synth, const json& lfos) {
+  int i = 0;
+  for (const json& lfo : lfos) {
+    LineGenerator* lfo_source = synth->getLfoSource(i);
+    lfo_source->jsonToState(lfo);
+    lfo_source->render();
+    i++;
+  }
+}
+
+void PresetSerializer::loadSaveState(std::map<std::string, String>& state, json data) {
+  if (data.count("preset_name")) {
+    std::string preset_name = data["preset_name"];
+    state["preset_name"] = preset_name;
+  }
+
+  if (data.count("author")) {
+    std::string author = data["author"];
+    state["author"] = author;
+  }
+
+  if (data.count("comments")) {
+    std::string comments = data["comments"];
+    state["comments"] = comments;
+  }
+
+  if (data.count("preset_style")) {
+    std::string style = data["preset_style"];
+    state["style"] = style;
+  }
+
+  for (int i = 0; i < modulith::kNumMacros; ++i) {
+    std::string key = "macro" + std::to_string(i + 1);
+    if (data.count(key)) {
+      std::string name = data[key];
+      state[key] = name;
+    }
+    else
+      state[key] = "MACRO " + std::to_string(i + 1);
+  }
+}
+
+void PresetSerializer::initSaveInfo(std::map<std::string, String>& save_info) {
+  save_info["preset_name"] = "";
+  save_info["author"] = "";
+  save_info["comments"] = "";
+  save_info["style"] = "";
+
+  for (int i = 0; i < modulith::kNumMacros; ++i)
+    save_info["macro" + std::to_string(i + 1)] = "MACRO " + std::to_string(i + 1);
+}
+
+bool PresetSerializer::jsonToState(SynthBase* synth, std::map<std::string, String>& save_info, json data) {
+  std::string version = data["synth_version"];
+
+  int compare_feature_versions =
+      PresetMigrations::compareFeatureVersionStrings(version, PresetMigrations::kFormatVersion);
+  if (compare_feature_versions > 0)
+    return false;
+
+  int compare_versions = PresetMigrations::compareVersionStrings(version, PresetMigrations::kFormatVersion);
+  if (compare_versions < 0 || data["settings"].count("sub_octave"))
+    data = PresetMigrations::migrate(data);
+
+  json settings = data["settings"];
+  json modulations = settings["modulations"];
+  json sample = settings["sample"];
+  json wavetables = settings["wavetables"];
+  json lfos = settings["lfos"];
+
+  loadControls(synth, settings);
+  loadModulations(synth, modulations);
+  loadSample(synth, sample);
+  loadWavetables(synth, wavetables);
+  loadLfos(synth, lfos);
+  loadSaveState(save_info, data);
+  synth->checkOversampling();
+
+  return true;
+}
+
+String PresetSerializer::getAuthorFromFile(const File& file) {
+  static constexpr int kMaxCharacters = 40;
+  static constexpr int kMinSize = 60;
+  FileInputStream file_stream(file);
+
+  if (file_stream.getTotalLength() < kMinSize)
+    return "";
+
+  file_stream.readByte();
+  file_stream.readByte();
+  MemoryBlock author_memory_block;
+  file_stream.readIntoMemoryBlock(author_memory_block, 6);
+
+  char end_quote = file_stream.readByte();
+  char colon = file_stream.readByte();
+  char begin_quote = file_stream.readByte();
+  if (author_memory_block.toString() != "author" || end_quote != '"' || colon != ':' || begin_quote != '"') {
+    try {
+      json parsed_json_state = json::parse(file.loadFileAsString().toStdString(), nullptr, false);
+      return getAuthor(parsed_json_state);
+    }
+    catch (const json::exception& e) {
+      return "";
+    }
+  }
+
+  MemoryBlock name_memory_block;
+  file_stream.readIntoMemoryBlock(name_memory_block, kMaxCharacters);
+  String name = name_memory_block.toString();
+
+  if (!name.contains("\""))
+    return name.toStdString();
+
+  StringArray tokens;
+  tokens.addTokens(name, "\"", "");
+
+  return tokens[0];
+}
+
+String PresetSerializer::getStyleFromFile(const File& file) {
+  static constexpr int kMinSize = 5000;
+  FileInputStream file_stream(file);
+
+  if (file_stream.getTotalLength() < kMinSize)
+    return "";
+
+  MemoryBlock style_memory_block;
+  file_stream.readIntoMemoryBlock(style_memory_block, kMinSize);
+
+  StringArray tokens;
+  tokens.addTokens(style_memory_block.toString(), "\"", "");
+  bool found_style = false;
+  for (String token : tokens) {
+    if (found_style && token.trim() != ":")
+      return token;
+    if (token == "preset_style")
+      found_style = true;
+  }
+
+  return "";
+}
+
+std::string PresetSerializer::getAuthor(json data) {
+  if (data.count("author"))
+    return data["author"];
+  return "";
+}
+
+std::string PresetSerializer::getLicense(json data) {
+  if (data.count("license"))
+    return data["license"];
+  return "";
+}

@@ -18,7 +18,8 @@
 
 #include "skin.h"
 #include "fonts.h"
-#include "load_save.h"
+#include "preset_serializer.h"
+#include "user_config.h"
 #include "synth_gui_interface.h"
 #include "synth_strings.h"
 
@@ -44,14 +45,14 @@ SaveSection::SaveSection(String name) :
 
   author_ = std::make_unique<OpenGlTextEditor>("Author");
   author_->addListener(this);
-  author_->setText(LoadSave::getAuthor());
+  author_->setText(UserConfig::getAuthor());
   addAndMakeVisible(author_.get());
   addOpenGlComponent(author_->getImageComponent());
 
   comments_ = std::make_unique<OpenGlTextEditor>("Comments");
   comments_->addListener(this);
   comments_->setReturnKeyStartsNewLine(true);
-  comments_->setInputRestrictions(LoadSave::kMaxCommentLength);
+  comments_->setInputRestrictions(PresetSerializer::kMaxCommentLength);
   addAndMakeVisible(comments_.get());
   addOpenGlComponent(comments_->getImageComponent());
   comments_->setMultiLine(true);
@@ -108,7 +109,7 @@ SaveSection::SaveSection(String name) :
   overwrite_text_->setTextSize(kLabelHeight);
   overwrite_text_->setJustification(Justification::centred);
 
-  for (int i = 0; i < LoadSave::kNumPresetStyles; ++i) {
+  for (int i = 0; i < PresetSerializer::kNumPresetStyles; ++i) {
     style_buttons_[i] = std::make_unique<OpenGlToggleButton>(strings::kPresetStyleNames[i]);
     style_buttons_[i]->addListener(this);
     addAndMakeVisible(style_buttons_[i].get());
@@ -183,7 +184,7 @@ void SaveSection::setSaveBounds() {
   name_->setVisible(true);
   author_->setVisible(true);
   comments_->setVisible(saving_preset_);
-  for (int i = 0; i < LoadSave::kNumPresetStyles; ++i)
+  for (int i = 0; i < PresetSerializer::kNumPresetStyles; ++i)
     style_buttons_[i]->setVisible(saving_preset_);
 
   int editor_height = kTextEditorHeight * size_ratio_;
@@ -195,8 +196,8 @@ void SaveSection::setSaveBounds() {
 
   int style_width = editor_width + style_padding_x;
   int style_y = save_rect.getY() + 3 * padding_y + 2 * editor_height + extra_top_padding;
-  int num_in_row = LoadSave::kNumPresetStyles / 3;
-  for (int i = 0; i < LoadSave::kNumPresetStyles; ++i) {
+  int num_in_row = PresetSerializer::kNumPresetStyles / 3;
+  for (int i = 0; i < PresetSerializer::kNumPresetStyles; ++i) {
     int column = i % num_in_row;
     int x = editor_x + (style_width * column) / num_in_row;
     int next_x = editor_x + (style_width * (column + 1)) / num_in_row;
@@ -237,7 +238,7 @@ void SaveSection::setOverwriteBounds() {
   author_->setVisible(false);
   comments_->setVisible(false);
 
-  for (int i = 0; i < LoadSave::kNumPresetStyles; ++i)
+  for (int i = 0; i < PresetSerializer::kNumPresetStyles; ++i)
     style_buttons_[i]->setVisible(false);
 
   Rectangle<int> overwrite_rect = getOverwriteRect();
@@ -283,7 +284,7 @@ void SaveSection::setVisible(bool should_be_visible) {
       name_->setText(parent->getSynth()->getPresetName());
       comments_->setText(parent->getSynth()->getComments());
       String style = parent->getSynth()->getStyle();
-      for (int i = 0; i < LoadSave::kNumPresetStyles; ++i)
+      for (int i = 0; i < PresetSerializer::kNumPresetStyles; ++i)
         style_buttons_[i]->setToggleState(style == String(strings::kPresetStyleNames[i]), dontSendNotification);
     }
   }
@@ -313,7 +314,7 @@ void SaveSection::buttonClicked(Button* clicked_button) {
   else if (clicked_button == cancel_button_.get())
     setVisible(false);
   else {
-    for (int i = 0; i < LoadSave::kNumPresetStyles; ++i) {
+    for (int i = 0; i < PresetSerializer::kNumPresetStyles; ++i) {
       if (style_buttons_[i].get() != clicked_button)
         style_buttons_[i]->setToggleState(false, dontSendNotification);
     }
@@ -351,13 +352,13 @@ void SaveSection::save() {
   }
 
   if (saving_preset_) {
-    LoadSave::saveAuthor(author_->getText().trim().toStdString());
+    UserConfig::saveAuthor(author_->getText().trim().toStdString());
     SynthGuiInterface* parent = findParentComponentOfClass<SynthGuiInterface>();
     if (parent) {
       parent->getSynth()->setAuthor(author_->getText().trim().removeCharacters("\""));
       parent->getSynth()->setComments(comments_->getText().trim().removeCharacters("\""));
       String style = "";
-      for (int i = 0; i < LoadSave::kNumPresetStyles; ++i) {
+      for (int i = 0; i < PresetSerializer::kNumPresetStyles; ++i) {
         if (style_buttons_[i]->getToggleState())
           style = style_buttons_[i]->getName();
       }

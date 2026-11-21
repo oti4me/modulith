@@ -16,7 +16,7 @@
 
 #include "border_bounds_constrainer.h"
 #include "full_interface.h"
-#include "load_save.h"
+#include "user_config.h"
 #include "synth_gui_interface.h"
 
 void BorderBoundsConstrainer::checkBounds(Rectangle<int>& bounds, const Rectangle<int>& previous,
@@ -91,7 +91,7 @@ void BorderBoundsConstrainer::resizeStart() {
 
 void BorderBoundsConstrainer::resizeEnd() {
   if (gui_) {
-    LoadSave::saveWindowSize(gui_->getLogicalBounds().getWidth() / (1.0f * modulith::kDefaultWindowWidth));
+    UserConfig::saveWindowSize(gui_->getLogicalBounds().getWidth() / (1.0f * modulith::kDefaultWindowWidth));
     gui_->enableRedoBackground(true);
   }
 }

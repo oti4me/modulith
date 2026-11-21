@@ -26,7 +26,7 @@
 #include "fonts.h"
 #include "sound_engine.h"
 #include "keyboard_interface.h"
-#include "load_save.h"
+#include "user_paths.h"
 #include "master_controls_interface.h"
 #include "modulation_interface.h"
 #include "modulation_manager.h"
@@ -823,7 +823,7 @@ void FullInterface::saveWavetable(int index) {
   save_section_->setSaveBounds();
   save_section_->setFileExtension(modulith::kWavetableExtension);
   save_section_->setFileType("Wavetable");
-  File destination = LoadSave::getUserWavetableDirectory();
+  File destination = UserPaths::getUserWavetableDirectory();
   if (!destination.exists())
     destination.createDirectory();
   save_section_->setDirectory(destination);
@@ -835,7 +835,7 @@ void FullInterface::saveLfo(const json& data) {
   save_section_->setIsPreset(false);
   save_section_->setFileExtension(modulith::kLfoExtension);
   save_section_->setFileType("LFO");
-  save_section_->setDirectory(LoadSave::getUserLfoDirectory());
+  save_section_->setDirectory(UserPaths::getUserLfoDirectory());
   save_section_->setFileData(data);
   save_section_->setVisible(true);
 }

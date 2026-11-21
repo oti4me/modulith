@@ -16,7 +16,7 @@
 
 #include "wavetable_creator.h"
 #include "line_generator.h"
-#include "load_save.h"
+#include "preset_migrations.h"
 #include "synth_constants.h"
 #include "wave_frame.h"
 #include "wave_line_source.h"
@@ -319,7 +319,7 @@ json WavetableCreator::updateJson(json data) {
     version = ver;
   }
 
-  if (LoadSave::compareVersionStrings(version, "0.3.3") < 0) {
+  if (PresetMigrations::compareVersionStrings(version, "0.3.3") < 0) {
     const std::string kOldOrder[] = { "Wave Source",  "Line Source", "Audio File Source",
                                       "Phase Shift",  "Wave Window", "Frequency Filter",
                                       "Slew Limiter", "Wave Folder", "Wave Warp" };
@@ -340,7 +340,7 @@ json WavetableCreator::updateJson(json data) {
     data["groups"] = new_groups;
   }
 
-  if (LoadSave::compareVersionStrings(version, "0.3.7") < 0) {
+  if (PresetMigrations::compareVersionStrings(version, "0.3.7") < 0) {
     json json_groups = data["groups"];
     json new_groups;
     for (json json_group : json_groups) {
@@ -349,7 +349,7 @@ json WavetableCreator::updateJson(json data) {
       for (json json_component : json_components) {
         std::string type = json_component["type"];
         if (type == "Audio File Source")
-          LoadSave::convertBufferToPcm(json_component, "audio_file");
+          PresetMigrations::convertBufferToPcm(json_component, "audio_file");
 
         new_components.push_back(json_component);
       }
@@ -361,10 +361,11 @@ json WavetableCreator::updateJson(json data) {
     data["groups"] = new_groups;
   }
 
-  if (LoadSave::compareVersionStrings(version, "0.3.8") < 0)
+  if (PresetMigrations::compareVersionStrings(version, "0.3.8") < 0)
     data["remove_all_dc"] = false;
 
-  if (LoadSave::compareVersionStrings(version, "0.3.9") < 0 && LoadSave::compareVersionStrings(version, "0.3.7") >= 0) {
+  if (PresetMigrations::compareVersionStrings(version, "0.3.9") < 0 &&
+      PresetMigrations::compareVersionStrings(version, "0.3.7") >= 0) {
     json json_groups = data["groups"];
     json new_groups;
     for (json json_group : json_groups) {
@@ -376,7 +377,7 @@ json WavetableCreator::updateJson(json data) {
           json old_keyframes = json_component["keyframes"];
           json new_keyframes;
           for (json json_keyframe : old_keyframes) {
-            LoadSave::convertPcmToFloatBuffer(json_keyframe, "wave_data");
+            PresetMigrations::convertPcmToFloatBuffer(json_keyframe, "wave_data");
             new_keyframes.push_back(json_keyframe);
           }
 
@@ -393,10 +394,10 @@ json WavetableCreator::updateJson(json data) {
     data["groups"] = new_groups;
   }
 
-  if (LoadSave::compareVersionStrings(version, "0.4.7") < 0)
+  if (PresetMigrations::compareVersionStrings(version, "0.4.7") < 0)
     data["full_normalize"] = false;
 
-  if (LoadSave::compareVersionStrings(version, "0.7.7") < 0) {
+  if (PresetMigrations::compareVersionStrings(version, "0.7.7") < 0) {
     LineGenerator line_converter;
 
     json json_groups = data["groups"];
@@ -470,7 +471,7 @@ json WavetableCreator::stateToJson() {
     { "groups", json_groups },
     { "name", wavetable_->getName() },
     { "author", wavetable_->getAuthor() },
-    { "version", ProjectInfo::versionString },
+    { "version", PresetMigrations::kFormatVersion },
     { "remove_all_dc", remove_all_dc_ },
     { "full_normalize", full_normalize_ },
   };

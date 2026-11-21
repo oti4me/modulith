@@ -16,7 +16,7 @@
 
 #include "lfo_section.h"
 
-#include "load_save.h"
+#include "user_paths.h"
 #include "skin.h"
 #include "paths.h"
 #include "lfo_editor.h"
@@ -358,7 +358,7 @@ void LfoSection::togglePaintMode(bool enabled, bool temporary_switch) {
 }
 
 void LfoSection::importLfo() {
-  FileChooser import_box("Import LFO", LoadSave::getUserLfoDirectory(), String("*.") + modulith::kLfoExtension);
+  FileChooser import_box("Import LFO", UserPaths::getUserLfoDirectory(), String("*.") + modulith::kLfoExtension);
   if (!import_box.browseForFileToOpen())
     return;
 
@@ -367,7 +367,7 @@ void LfoSection::importLfo() {
 }
 
 void LfoSection::exportLfo() {
-  FileChooser export_box("Export LFO", LoadSave::getUserLfoDirectory(), String("*.") + modulith::kLfoExtension);
+  FileChooser export_box("Export LFO", UserPaths::getUserLfoDirectory(), String("*.") + modulith::kLfoExtension);
   if (!export_box.browseForFileToSave(true))
     return;
 
@@ -387,8 +387,8 @@ void LfoSection::fileLoaded() {
 }
 
 void LfoSection::prevClicked() {
-  File lfo_file = LoadSave::getShiftedFile(LoadSave::kLfoFolderName, String("*.") + modulith::kLfoExtension, "",
-                                           getCurrentFile(), -1);
+  File lfo_file = UserPaths::getShiftedFile(UserPaths::kLfoFolderName, String("*.") + modulith::kLfoExtension, "",
+                                            getCurrentFile(), -1);
   if (lfo_file.exists())
     loadFile(lfo_file);
 
@@ -396,8 +396,8 @@ void LfoSection::prevClicked() {
 }
 
 void LfoSection::nextClicked() {
-  File lfo_file = LoadSave::getShiftedFile(LoadSave::kLfoFolderName, String("*.") + modulith::kLfoExtension, "",
-                                           getCurrentFile(), 1);
+  File lfo_file = UserPaths::getShiftedFile(UserPaths::kLfoFolderName, String("*.") + modulith::kLfoExtension, "",
+                                            getCurrentFile(), 1);
   if (lfo_file.exists())
     loadFile(lfo_file);
 
@@ -412,8 +412,8 @@ void LfoSection::textMouseDown(const MouseEvent& e) {
   int browser_height = kBrowserHeight * size_ratio_;
   Rectangle<int> bounds(preset_selector_->getRight() - browser_width, -browser_height, browser_width, browser_height);
   bounds = getLocalArea(this, bounds);
-  showPopupBrowser(this, bounds, LoadSave::getLfoDirectories(), String("*.") + modulith::kLfoExtension,
-                   LoadSave::kLfoFolderName, "");
+  showPopupBrowser(this, bounds, UserPaths::getLfoDirectories(), String("*.") + modulith::kLfoExtension,
+                   UserPaths::kLfoFolderName, "");
 }
 
 void LfoSection::setSmoothModeSelected(int result) {

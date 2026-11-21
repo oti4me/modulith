@@ -17,6 +17,7 @@
 #include "skin.h"
 #include "default_look_and_feel.h"
 #include "full_interface.h"
+#include "preset_migrations.h"
 #include "synth_constants.h"
 #include "synth_section.h"
 #include "wavetable_3d.h"
@@ -187,7 +188,7 @@ bool Skin::shouldScaleValue(ValueId value_id) {
 }
 
 Skin::Skin() {
-  File default_skin = LoadSave::getDefaultSkin();
+  File default_skin = UserPaths::getDefaultSkin();
   if (default_skin.exists()) {
     if (!loadFromFile(default_skin))
       loadDefaultSkin();
@@ -346,7 +347,7 @@ json Skin::stateToJson() {
   }
 
   data["overrides"] = overrides;
-  data["synth_version"] = ProjectInfo::versionNumber;
+  data["synth_version"] = PresetMigrations::kFormatVersionNumber;
 
   return data;
 }

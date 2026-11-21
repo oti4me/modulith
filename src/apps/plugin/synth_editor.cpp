@@ -18,7 +18,7 @@
 
 #include "default_look_and_feel.h"
 #include "synth_plugin.h"
-#include "load_save.h"
+#include "user_config.h"
 
 SynthEditor::SynthEditor(SynthPlugin& synth) :
     AudioProcessorEditor(&synth), SynthGuiInterface(&synth), synth_(synth), was_animating_(true) {
@@ -29,7 +29,7 @@ SynthEditor::SynthEditor(SynthPlugin& synth) :
   gui_->reset();
   gui_->setOscilloscopeMemory(synth.getOscilloscopeMemory());
   gui_->setAudioMemory(synth.getAudioMemory());
-  gui_->animate(LoadSave::shouldAnimateWidgets());
+  gui_->animate(UserConfig::shouldAnimateWidgets());
 
   constrainer_.setMinimumSize(modulith::kMinWindowWidth, modulith::kMinWindowHeight);
   double ratio = (1.0 * modulith::kDefaultWindowWidth) / modulith::kDefaultWindowHeight;
@@ -41,7 +41,7 @@ SynthEditor::SynthEditor(SynthPlugin& synth) :
   total_bounds.removeFromBottom(kHeightBuffer);
 
   addAndMakeVisible(gui_.get());
-  float window_size = LoadSave::loadWindowSize();
+  float window_size = UserConfig::loadWindowSize();
   window_size = std::min(window_size, total_bounds.getWidth() / (1.0f * modulith::kDefaultWindowWidth));
   window_size = std::min(window_size, total_bounds.getHeight() / (1.0f * modulith::kDefaultWindowHeight));
   int width = std::round(window_size * modulith::kDefaultWindowWidth);
