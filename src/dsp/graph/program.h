@@ -96,6 +96,23 @@ namespace modulith::graph {
       Output voice_accumulator;
   };
 
+  // The previous block of a node output, per voice pair, for a feedback input. Shared across
+  // programs so the loop keeps its state through edits.
+  struct FeedbackStore {
+      explicit FeedbackStore(bool poly) {
+        int slots = poly ? kNumStateSlots : 1;
+        for (int i = 0; i < slots; ++i)
+          buffers.push_back(std::make_unique<Output>(kMaxBufferSize, kMaxOversample));
+      }
+      Output* buffer(int slot) { return buffers.size() == 1 ? buffers[0].get() : buffers[slot].get(); }
+      std::vector<std::unique_ptr<Output>> buffers;
+  };
+
+  struct FeedbackWrite {
+      const Output* source = nullptr;
+      FeedbackStore* store = nullptr;
+  };
+
   struct InputRef {
       int index = 0;
       const Output* source = nullptr;
@@ -104,6 +121,8 @@ namespace modulith::graph {
       Fade fade;
       int previous = -1; // same input in the previous program
       std::unique_ptr<Output> mix; // scratch for the crossfade
+      // Set when this input closes a cycle: read the source's previous block from here.
+      std::shared_ptr<FeedbackStore> feedback;
   };
 
   struct SendRef {
@@ -146,6 +165,7 @@ namespace modulith::graph {
       int first_mod = 0, num_mods = 0;
       int first_send = 0, num_sends = 0;
       int first_capture = 0, num_captures = 0;
+      int first_feedback = 0, num_feedback = 0;
   };
 
   struct ParamEntry {
@@ -175,6 +195,8 @@ namespace modulith::graph {
       std::vector<ParamMod> mods;
       std::vector<CaptureRef> captures;
       std::vector<CaptureRef> voice_captures; // voice sources read by mono targets
+      std::vector<FeedbackWrite> feedback_writes;
+      std::unordered_map<std::string, std::shared_ptr<FeedbackStore>> feedback_stores;
       std::vector<ParamEntry> params;
       std::vector<Node*> lifetime_nodes;
       bool has_departing = false;

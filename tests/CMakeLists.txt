@@ -41,7 +41,8 @@ add_executable(modulith_dsp_tests
   "${CMAKE_CURRENT_SOURCE_DIR}/dsp/dsp_tests.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_test_nodes.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_tests.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_node_tests.cpp")
+  "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_node_tests.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_voice_tests.cpp")
 target_link_libraries(modulith_dsp_tests PRIVATE modulith_dsp Catch2::Catch2WithMain)
 catch_discover_tests(modulith_dsp_tests TEST_PREFIX "dsp." PROPERTIES LABELS "dsp")
 
@@ -79,3 +80,7 @@ target_sources(modulith_engine_tests PRIVATE
 modulith_configure_target(modulith_engine_tests HEADLESS EXTRA_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/engine")
 target_link_libraries(modulith_engine_tests PRIVATE modulith_engine Catch2::Catch2WithMain)
 catch_discover_tests(modulith_engine_tests TEST_PREFIX "engine." PROPERTIES LABELS "engine")
+
+# Engine v2 CPU benchmark (not a test): the stress_classic patch as a v2 graph.
+add_executable(modulith_graph_bench "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_bench.cpp")
+target_link_libraries(modulith_graph_bench PRIVATE modulith_dsp)

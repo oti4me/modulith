@@ -54,6 +54,8 @@ namespace modulith::graph {
         const Output* previous_source = nullptr;
         Fade fade;
         int previous = -1;
+        bool feedback = false;
+        int feedback_source_info = -1;
     };
 
     struct SendDraft {
@@ -410,21 +412,17 @@ namespace modulith::graph {
       for (const SendDraft& send : infos[i].sends)
         bus_producers[send.bus].push_back(static_cast<int>(i));
     }
+    // Bus readers depend on the bus's producers in the same phase.
     for (size_t i = 0; i < infos.size(); ++i) {
       NodeInfo& info = infos[i];
       for (const InputDraft& input : info.inputs) {
         for (const Output* source : { input.source, input.previous_source }) {
-          if (source == nullptr || source == Node::silence())
-            continue;
-          auto owner = owner_of.find(source);
-          if (owner != owner_of.end() && owner->second != static_cast<int>(i))
-            edges[owner->second].insert(static_cast<int>(i));
           auto bus = bus_of_buffer.find(source);
-          if (bus != bus_of_buffer.end()) {
-            for (int producer : bus_producers[bus->second]) {
-              if (infos[producer].phase == info.phase && producer != static_cast<int>(i))
-                edges[producer].insert(static_cast<int>(i));
-            }
+          if (bus == bus_of_buffer.end())
+            continue;
+          for (int producer : bus_producers[bus->second]) {
+            if (infos[producer].phase == info.phase && producer != static_cast<int>(i))
+              edges[producer].insert(static_cast<int>(i));
           }
         }
       }
@@ -432,7 +430,36 @@ namespace modulith::graph {
     for (size_t i = 0; i < infos.size(); ++i) {
       for (int next : edges[i]) {
         if (reaches(edges, next, static_cast<int>(i)))
-          return fail("audio cycle through " + infos[i].node->id());
+          return fail("bus cycle through " + infos[i].node->id());
+      }
+    }
+
+    // Node-to-node inputs, in patch order. One that would close a cycle becomes a feedback
+    // input: it reads the source's previous block (e.g. two oscillators FMing each other).
+    for (size_t i = 0; i < infos.size(); ++i) {
+      int index = static_cast<int>(i);
+      NodeInfo& info = infos[i];
+      for (InputDraft& input : info.inputs) {
+        if (input.previous_source) {
+          auto owner = owner_of.find(input.previous_source);
+          if (owner != owner_of.end()) {
+            if (owner->second == index || reaches(edges, index, owner->second)) {
+              input.previous_source = nullptr;
+              input.fade = presentFade();
+            }
+            else
+              edges[owner->second].insert(index);
+          }
+        }
+        auto owner = owner_of.find(input.source);
+        if (owner == owner_of.end())
+          continue;
+        if (owner->second == index || reaches(edges, index, owner->second)) {
+          input.feedback = true;
+          input.feedback_source_info = owner->second;
+        }
+        else
+          edges[owner->second].insert(index);
       }
     }
 
@@ -668,6 +695,7 @@ namespace modulith::graph {
     program->node_phases.assign(infos.size(), Phase::kVoice);
     program->node_step_index.assign(infos.size(), 0);
     std::vector<int> step_of_info(infos.size(), -1);
+    std::vector<std::vector<FeedbackWrite>> feedback_writes_of(infos.size());
     program->inputs.reserve(16);
 
     for (int info_index : order) {
@@ -687,7 +715,21 @@ namespace modulith::graph {
         ref.previous = draft.previous;
         if (ref.previous_source)
           ref.mix = std::make_unique<Output>(kMaxBufferSize, kMaxOversample);
-        program->input_keys[inputKey(step.node, static_cast<int>(index))] = static_cast<int>(program->inputs.size());
+        std::string key = inputKey(step.node, static_cast<int>(index));
+        if (draft.feedback) {
+          std::shared_ptr<FeedbackStore> store;
+          if (previous) {
+            auto found = previous->feedback_stores.find(key);
+            if (found != previous->feedback_stores.end())
+              store = found->second;
+          }
+          if (!store)
+            store = std::make_shared<FeedbackStore>(infos[draft.feedback_source_info].node->poly());
+          ref.feedback = store;
+          program->feedback_stores[key] = store;
+          feedback_writes_of[draft.feedback_source_info].push_back({ draft.source, store.get() });
+        }
+        program->input_keys[key] = static_cast<int>(program->inputs.size());
         program->inputs.push_back(std::move(ref));
       }
       step.num_inputs = static_cast<int>(info.inputs.size());
@@ -741,6 +783,16 @@ namespace modulith::graph {
       step.num_captures = static_cast<int>(captures_of[info_index].size());
       for (const CaptureRef& capture : captures_of[info_index])
         program->captures.push_back(capture);
+    }
+
+    // Feedback writes, grouped by the step of the node whose output is stored.
+    for (size_t info_index = 0; info_index < infos.size(); ++info_index) {
+      int node_index = step_of_info[info_index];
+      Step& step = program->phase(program->node_phases[node_index])[program->node_step_index[node_index]];
+      step.first_feedback = static_cast<int>(program->feedback_writes.size());
+      step.num_feedback = static_cast<int>(feedback_writes_of[info_index].size());
+      for (const FeedbackWrite& write : feedback_writes_of[info_index])
+        program->feedback_writes.push_back(write);
     }
 
     // ---- Parameters, lifetime, records ----

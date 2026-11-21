@@ -40,6 +40,10 @@ namespace modulith::graph {
           &flangerType(),
           &phaserType(),
           &reverbType(),
+          &distortionType(Polyphony::kPoly),
+          &equalizerType(Polyphony::kPoly),
+          &gainType(Polyphony::kPoly),
+          &gainType(Polyphony::kMono),
         };
         for (int model = 0; model < static_cast<int>(FilterModel::kNumModels); ++model) {
           all.push_back(&filterType(static_cast<FilterModel>(model), Polyphony::kPoly));

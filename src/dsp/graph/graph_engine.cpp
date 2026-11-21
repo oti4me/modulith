@@ -16,6 +16,7 @@
 
 #include "graph_engine.h"
 
+#include "iir_halfband_decimator.h"
 #include "utils.h"
 
 #include <algorithm>
@@ -49,6 +50,12 @@ namespace modulith::graph {
 
   GraphEngine::GraphEngine() : output_(kMaxBufferSize, kMaxOversample) {
     beats_per_second_.buffer[0] = 2.0f;
+    for (auto& stage : decimators_) {
+      auto decimator = std::make_unique<IirHalfbandDecimator>();
+      decimator->init();
+      stage = std::move(decimator);
+    }
+    configureDecimator();
   }
 
   GraphEngine::~GraphEngine() {
@@ -59,12 +66,34 @@ namespace modulith::graph {
 
   void GraphEngine::setSampleRate(int sample_rate) {
     sample_rate_ = sample_rate;
+    setOversample(requested_oversample_);
   }
 
   void GraphEngine::setOversample(int oversample) {
-    // Decimating the voice sum before the post phase arrives with E3.
-    MODULITH_ASSERT(oversample == 1);
-    oversample_ = oversample;
+    static constexpr int kBaseSampleRate = 44100;
+    requested_oversample_ = utils::iclamp(oversample, 1, 1 << kMaxDecimatorStages);
+    int effective = requested_oversample_;
+    int sample_rate_mult = sample_rate_ / kBaseSampleRate;
+    while (sample_rate_mult > 1 && effective > 1) {
+      sample_rate_mult >>= 1;
+      effective >>= 1;
+    }
+    oversample_ = effective;
+    configureDecimator();
+  }
+
+  void GraphEngine::configureDecimator() {
+    num_decimator_stages_ = 0;
+    while ((1 << num_decimator_stages_) < oversample_)
+      num_decimator_stages_++;
+    for (int i = 0; i < kMaxDecimatorStages; ++i) {
+      auto* stage = static_cast<IirHalfbandDecimator*>(decimators_[i].get());
+      stage->output()->ensureBufferSize(kMaxBlockSamples);
+      stage->setSharpCutoff(i == num_decimator_stages_ - 1);
+      stage->reset(constants::kFullMask);
+      if (i > 0)
+        stage->plug(decimators_[i - 1]->output(), IirHalfbandDecimator::kAudio);
+    }
   }
 
   PrepareInfo GraphEngine::prepareInfo() const {
@@ -168,7 +197,7 @@ namespace modulith::graph {
     for (ParamEntry& entry : program->params)
       entry.slot->beginBlock(voice_samples, entry.modulated);
 
-    runPhase(*program, Phase::kGlobal, kMonoSlot, num_samples, 0, false);
+    runPhase(*program, Phase::kGlobal, kMonoSlot, voice_samples, 0, false);
 
     // Kills voices beyond the polyphony (they fade out), as upstream did every block.
     voices_.setPolyphony(voices_.polyphony());
@@ -197,10 +226,18 @@ namespace modulith::graph {
         dest[i] += voices[i] + utils::swapVoices(voices[i]);
     }
 
-    runPhase(*program, Phase::kPost, kMonoSlot, num_samples, 0, false);
+    runPhase(*program, Phase::kPost, kMonoSlot, voice_samples, 0, false);
 
-    const poly_float* result = program->buses[program->output_bus]->buffer.buffer;
-    utils::copyBuffer(output_.buffer, result, num_samples);
+    // Everything runs at the voice rate; decimate the result to the host rate.
+    const Output* result = &program->buses[program->output_bus]->buffer;
+    if (num_decimator_stages_ == 0) {
+      utils::copyBuffer(output_.buffer, result->buffer, num_samples);
+      return;
+    }
+    decimators_[0]->input(IirHalfbandDecimator::kAudio)->source = result;
+    for (int i = 0; i < num_decimator_stages_; ++i)
+      decimators_[i]->process(num_samples << (num_decimator_stages_ - 1 - i));
+    utils::copyBuffer(output_.buffer, decimators_[num_decimator_stages_ - 1]->output()->buffer, num_samples);
   }
 
   void GraphEngine::runPhase(Program& program, Phase phase, int slot, int num_samples, poly_mask reset_mask,
@@ -216,14 +253,15 @@ namespace modulith::graph {
       Node* node = step.node;
       for (int i = 0; i < step.num_inputs; ++i) {
         InputRef& input = program.inputs[step.first_input + i];
+        const Output* source = input.feedback ? input.feedback->buffer(slot) : input.source;
         if (input.previous_source == nullptr || (input.fade.start >= 1.0f && input.fade.end >= 1.0f)) {
-          node->setAudioInput(input.index, input.source);
+          node->setAudioInput(input.index, source);
           continue;
         }
         // Crossfade from the old source to the new one.
         poly_float* mix = input.mix->buffer;
         const poly_float* from = input.previous_source->buffer;
-        const poly_float* to = input.source->buffer;
+        const poly_float* to = source->buffer;
         mono_float delta = (input.fade.end - input.fade.start) / num_samples;
         mono_float gain = input.fade.start;
         for (int s = 0; s < num_samples; ++s) {
@@ -240,6 +278,11 @@ namespace modulith::graph {
 
       for (int c = 0; c < step.num_captures; ++c)
         capture(program, program.captures[step.first_capture + c], slot, num_samples, newest);
+
+      for (int f = 0; f < step.num_feedback; ++f) {
+        const FeedbackWrite& write = program.feedback_writes[step.first_feedback + f];
+        utils::copyBuffer(write.store->buffer(slot)->buffer, write.source->buffer, num_samples);
+      }
 
       for (int s = 0; s < step.num_sends; ++s) {
         SendRef& send = program.sends[step.first_send + s];

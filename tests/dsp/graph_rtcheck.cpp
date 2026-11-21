@@ -113,6 +113,7 @@ int main() {
   {
     GraphEngine real;
     real.setSampleRate(48000);
+    real.setOversample(2);
     real.voices().setPolyphony(8);
     auto osc = make(real, wavetableOscillatorType(), "osc1", -1.0f);
     {
@@ -127,7 +128,10 @@ int main() {
     patch.buses = { "lane", "out" };
     patch.output_bus = "out";
     patch.nodes.push_back({ make(real, voicePitchType(), "voice", -1.0f), {}, {} });
-    patch.nodes.push_back({ osc, { { "voice" } }, {} });
+    // osc1 and osc2 FM each other: one input becomes a feedback input.
+    auto osc2 = make(real, wavetableOscillatorType(), "osc2", -1.0f);
+    patch.nodes.push_back({ osc, { { "voice" }, { "osc2", kGeneratorRaw } }, {} });
+    patch.nodes.push_back({ osc2, { { "voice" }, { "osc1", kGeneratorRaw } }, { { 0, "lane" } } });
     patch.nodes.push_back({ make(real, envelopeType(), "env1", -1.0f), {}, {} });
     patch.nodes.push_back({ make(real, lfoType(Polyphony::kPoly), "lfo1", -1.0f), {}, {} });
     patch.nodes.push_back({ make(real, randomType(Polyphony::kMono), "rnd1", -1.0f), {}, {} });

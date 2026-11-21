@@ -292,21 +292,26 @@ namespace modulith::graph {
 
         void process(const ProcessContext& context) override {
           int n = context.num_samples;
+          int slot = context.slot;
+          Processor* distortion = kernelFor(slot, 0);
+          Processor* filter = kernelFor(slot, 1);
           mono_float order = value(kDistFilterOrder)[0];
           if (order < 1.0f)
-            distortion_->processWithInput(in(), n);
+            distortion->processWithInput(in(), n);
           else if (order > 1.0f) {
-            distortion_->processWithInput(in(), n);
-            filter_->processWithInput(out(), n);
+            distortion->processWithInput(in(), n);
+            filter->processWithInput(out(), n);
           }
           else {
-            filter_->processWithInput(in(), n);
-            distortion_->processWithInput(out(), n);
+            filter->processWithInput(in(), n);
+            distortion->processWithInput(out(), n);
           }
 
-          poly_float current = mix_;
-          mix_ = utils::clamp(value(kDistMix), 0.0f, 1.0f);
-          poly_float delta = (mix_ - current) * (1.0f / n);
+          poly_mask reset = poly() ? voice().resetMask() : poly_mask(0);
+          poly_float mix = utils::clamp(value(kDistMix), 0.0f, 1.0f);
+          poly_float current = utils::maskLoad(mix_[slot], mix, reset);
+          mix_[slot] = mix;
+          poly_float delta = (mix - current) * (1.0f / n);
           poly_float* audio_out = out();
           const poly_float* audio_in = in();
           for (int i = 0; i < n; ++i) {
@@ -333,7 +338,7 @@ namespace modulith::graph {
       private:
         Distortion* distortion_ = nullptr;
         DigitalSvf* filter_ = nullptr;
-        poly_float mix_ = 0.0f;
+        std::array<poly_float, kNumStateSlots> mix_ = {};
     };
 
     // ---------------------------------------------------------------- equalizer
@@ -358,9 +363,10 @@ namespace modulith::graph {
 
         void process(const ProcessContext& context) override {
           int n = context.num_samples;
-          Processor* low = value(kEqLowMode)[0] ? high_pass_ : low_shelf_;
-          Processor* band = value(kEqBandMode)[0] ? notch_ : band_shelf_;
-          Processor* high = value(kEqHighMode)[0] ? low_pass_ : high_shelf_;
+          int slot = context.slot;
+          Processor* low = kernelFor(slot, value(kEqLowMode)[0] ? 0 : 1);
+          Processor* band = kernelFor(slot, value(kEqBandMode)[0] ? 3 : 2);
+          Processor* high = kernelFor(slot, value(kEqHighMode)[0] ? 4 : 5);
           low->processWithInput(in(), n);
           band->processWithInput(low->output()->buffer, n);
           high->processWithInput(band->output()->buffer, n);
@@ -549,10 +555,27 @@ namespace modulith::graph {
       return std::make_unique<T>(type, std::move(id));
     }
 
-    template <typename T>
+    template <typename T, Polyphony kPolyphony = Polyphony::kMono>
     const NodeType& effect(const char* id, const std::vector<ParamSpec>& params) {
-      static const NodeType type = { id, Polyphony::kMono, params, 1, 1, 0, kNoFlags, &create<T> };
+      static const NodeType type = { id, kPolyphony, params, 1, 1, 0, kNoFlags, &create<T> };
       return type;
+    }
+
+    const std::vector<ParamSpec>& distortionParams() {
+      static const std::vector<ParamSpec> params =
+          buildParams("distortion",
+                      { audio("drive", true), control("mix"), audio("filter_cutoff", true), control("filter_resonance"),
+                        control("filter_blend"), plain("type"), plain("filter_order") });
+      return params;
+    }
+
+    const std::vector<ParamSpec>& equalizerParams() {
+      static const std::vector<ParamSpec> params = buildParams(
+          "eq",
+          { audio("low_cutoff", true), audio("band_cutoff", true), audio("high_cutoff", true), control("low_resonance"),
+            control("band_resonance"), control("high_resonance"), control("low_gain"), control("band_gain"),
+            control("high_gain"), plain("low_mode"), plain("band_mode"), plain("high_mode") });
+      return params;
     }
   } // namespace
 
@@ -585,21 +608,16 @@ namespace modulith::graph {
     return effect<DelayNode>("fx.delay", params);
   }
 
-  const NodeType& distortionType() {
-    static const std::vector<ParamSpec> params =
-        buildParams("distortion",
-                    { audio("drive", true), control("mix"), audio("filter_cutoff", true), control("filter_resonance"),
-                      control("filter_blend"), plain("type"), plain("filter_order") });
-    return effect<DistortionNode>("fx.distortion", params);
+  const NodeType& distortionType(Polyphony polyphony) {
+    if (polyphony == Polyphony::kPoly)
+      return effect<DistortionNode, Polyphony::kPoly>("insert.distortion", distortionParams());
+    return effect<DistortionNode>("fx.distortion", distortionParams());
   }
 
-  const NodeType& equalizerType() {
-    static const std::vector<ParamSpec> params = buildParams(
-        "eq",
-        { audio("low_cutoff", true), audio("band_cutoff", true), audio("high_cutoff", true), control("low_resonance"),
-          control("band_resonance"), control("high_resonance"), control("low_gain"), control("band_gain"),
-          control("high_gain"), plain("low_mode"), plain("band_mode"), plain("high_mode") });
-    return effect<EqualizerNode>("fx.eq", params);
+  const NodeType& equalizerType(Polyphony polyphony) {
+    if (polyphony == Polyphony::kPoly)
+      return effect<EqualizerNode, Polyphony::kPoly>("insert.eq", equalizerParams());
+    return effect<EqualizerNode>("fx.eq", equalizerParams());
   }
 
   const NodeType& flangerType() {

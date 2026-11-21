@@ -265,11 +265,13 @@ TEST_CASE("graph: compile rejects malformed graphs", "[graph]") {
   auto tone = rig.make(test::kTone, "osc1");
   auto lane = rig.make(test::kMonoGain, "fx1");
 
-  GraphSpec cycle;
-  cycle.buses = { "out" };
-  cycle.output_bus = "out";
-  cycle.nodes = { entry(g1, { { "g2" } }), entry(g2, { { "g1" } }, { { 0, "out" } }) };
-  CHECK(rig.tryPublish(cycle).find("cycle") != std::string::npos);
+  auto lane2 = rig.make(test::kMonoGain, "fx2");
+  GraphSpec bus_cycle;
+  bus_cycle.buses = { "a", "b", "out" };
+  bus_cycle.output_bus = "out";
+  bus_cycle.nodes = { entry(lane, { { "", 0, "a" } }, { { 0, "b" } }),
+                      entry(lane2, { { "", 0, "b" } }, { { 0, "a" }, { 0, "out" } }) };
+  CHECK(rig.tryPublish(bus_cycle).find("cycle") != std::string::npos);
 
   GraphSpec crossing;
   crossing.buses = { "out" };
@@ -283,6 +285,29 @@ TEST_CASE("graph: compile rejects malformed graphs", "[graph]") {
   unknown.nodes = { entry(tone, {}, { { 0, "nowhere" } }) };
   CHECK(!rig.tryPublish(unknown).empty());
   CHECK(rig.engine.latestProgram() == nullptr);
+}
+
+TEST_CASE("graph: a node-to-node cycle becomes a one-block feedback input", "[graph]") {
+  Rig rig;
+  auto tone = rig.make(test::kTone, "osc1", 0.25f);
+  auto mixer = rig.make(test::kPolyGain, "g1", 1.0f);
+  auto echo = rig.make(test::kPolyGain, "g2", 0.5f);
+  // g1 reads g2, g2 reads g1: the second edge in patch order closes the loop.
+  GraphSpec spec;
+  spec.buses = { "out" };
+  spec.output_bus = "out";
+  spec.nodes = { entry(tone), entry(mixer, { { "g2" } }, { { 0, "out" } }), entry(echo, { { "g1" } }) };
+  rig.publish(spec);
+
+  int feedback_inputs = 0;
+  for (const InputRef& input : rig.engine.latestProgram()->inputs)
+    feedback_inputs += input.feedback != nullptr;
+  CHECK(feedback_inputs == 1);
+
+  rig.engine.voices().noteOn(60, 1.0f, 0, 0);
+  std::vector<float> out = rig.render(4);
+  for (float sample : out)
+    CHECK(std::isfinite(sample));
 }
 
 TEST_CASE("graph: adding a module mid-note fades it in and leaves other modules running", "[graph]") {

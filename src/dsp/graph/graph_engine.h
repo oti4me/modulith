@@ -24,6 +24,7 @@
 #include "spsc_queue.h"
 #include "voice_allocator.h"
 
+#include <array>
 #include <atomic>
 #include <memory>
 
@@ -37,7 +38,10 @@ namespace modulith::graph {
 
       // ---- Message thread, audio stopped ----
       void setSampleRate(int sample_rate);
+      // Requested oversampling (1, 2, 4 or 8). Halved for each doubling of the sample rate
+      // above 44.1 kHz, as upstream did. Every node must be prepared again afterwards.
       void setOversample(int oversample);
+      int oversample() const { return oversample_; }
       // What new nodes must be prepared with.
       PrepareInfo prepareInfo() const;
       const VoiceSignals& voiceSignals() const { return voices_.signals(); }
@@ -86,7 +90,14 @@ namespace modulith::graph {
       poly_float voice_gain_end_ = 1.0f;
       bool voice_gain_flat_ = true;
 
+      void configureDecimator();
+
       Output output_;
       cr::Output beats_per_second_;
+      int requested_oversample_ = 1;
+      // Half-band stages from the voice rate down to the host rate (up to 8x).
+      static constexpr int kMaxDecimatorStages = 3;
+      std::array<std::unique_ptr<Processor>, kMaxDecimatorStages> decimators_;
+      int num_decimator_stages_ = 0;
   };
 } // namespace modulith::graph

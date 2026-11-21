@@ -296,3 +296,34 @@ In [`src/dsp/graph/`](../src/dsp/graph), beside the shipping engine (nothing use
   subclasses internally. They work as kernels, but must be flattened before E5 deletes
   the router.
 
+### E3 — Voice graph (2026-11-21)
+- **Oversampling:**
+  - As upstream, every phase runs at the voice rate (1×, 2×, 4× or 8×; halved for each
+    doubling of the sample rate above 44.1 kHz).
+  - The engine decimates the output bus with the upstream half-band stages, sharp on the
+    last stage. Changing the oversampling means preparing every node again.
+- **Feedback:**
+  - A node-to-node input that would close a cycle becomes a feedback input: it reads the
+    source's previous block from a per-voice-pair `FeedbackStore`, which survives edits.
+    Inputs are visited in patch order, so the later edge is the delayed one.
+  - Two oscillators can FM each other.
+  - Bus cycles (lane → lane → lane) are still an error; the patch model must prevent them.
+- **Mixing:** `mix.gain` (per voice: the end of a generator chain) and `fx.gain` (mono: a lane
+  fader). Each has gain (audio rate, smoothed), balance pan and mute, ramped per block.
+- **Per-voice inserts:** `insert.distortion` and `insert.eq`. Upstream `Distortion` could not
+  be cloned; its state is plain values, so cloning is now allowed. Delay-based effects,
+  reverb, phaser and compressor stay mono: their kernels cannot be cloned, and running
+  them per voice would cost too much memory.
+- **Topology:** generator chains (any sources → poly inserts → mixer → sends to any lanes), lanes (mono effect chains on buses, feeding other lanes or the master) and the master chain are all
+  plain `GraphSpec` wiring. Tested end to end (`tests/dsp/graph_voice_tests.cpp`) with 2×
+  oversampling.
+- **CPU:** `modulith_graph_bench` rebuilds `stress_classic` (3 oscillators × unison 8, sampler, two
+  filters, all nine effects, 16 voices, 2× oversampling) in v2:
+  - v2: 384 µs per block (14.4% of real time);
+  - old engine (`modulith-headless --bench`): 401 µs per block;
+  - same machine, Low Power Mode off.
+
+  The v2 patch also routes the envelope to four levels at audio rate, where the old engine
+  multiplied once, so the comparison is slightly in the old engine's favour. Exit
+  criterion met.
+

@@ -84,10 +84,8 @@ namespace modulith {
       Distortion();
       virtual ~Distortion() { }
 
-      virtual Processor* clone() const override {
-        MODULITH_ASSERT(false);
-        return nullptr;
-      }
+      // Engine v2 runs distortion per voice as a generator insert; the state is plain values.
+      virtual Processor* clone() const override { return new Distortion(*this); }
 
       virtual void process(int num_samples) override;
       virtual void processWithInput(const poly_float* audio_in, int num_samples) override;

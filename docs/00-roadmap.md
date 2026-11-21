@@ -48,8 +48,8 @@ Release                                                                       S1
 | S13 | Modular M6: glitch-free edits, module presets, UI polish | [05 §M6](05-modular-roadmap.md#m6--glitch-free-graph-edits-module-presets-polish) | S11, S12 | ⊘ Superseded by engine v2 (D-014); work done remains until E5 |
 | E1 | Engine v2: runtime core | [07 §Stages](07-engine-v2.md#stages) | S9 | ☑ Done (2026-11-21) |
 | E2 | Engine v2: node library | [07](07-engine-v2.md#stages) | E1 | ☑ Done (2026-11-21) |
-| E3 | Engine v2: voice graph (chains, inserts, FM, lanes) | [07](07-engine-v2.md#stages) | E2 | ◐ Next |
-| E4 | Engine v2: patch model, presets v3, golden re-baseline | [07](07-engine-v2.md#stages) | E3 | ☐ |
+| E3 | Engine v2: voice graph (chains, inserts, FM, lanes) | [07](07-engine-v2.md#stages) | E2 | ☑ Done (2026-11-21) |
+| E4 | Engine v2: patch model, presets v3, golden re-baseline | [07](07-engine-v2.md#stages) | E3 | ◐ Next |
 | E5 | Engine v2: switch plugin, delete old engine | [07](07-engine-v2.md#stages) | E4 | ☐ |
 | E6 | Engine v2: Phase Plant UI | [07](07-engine-v2.md#stages) | E5 | ☐ |
 | E7 | Engine v2: scaling (replaces S14) | [07](07-engine-v2.md#stages), [06 §P4–P7](06-performance-plan.md#p4--dsp-and-voice-optimization) | E5 | ☐ |

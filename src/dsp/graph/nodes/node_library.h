@@ -93,11 +93,17 @@ namespace modulith::graph {
   const NodeType& chorusType();
   const NodeType& compressorType();
   const NodeType& delayType();
-  const NodeType& distortionType();
-  const NodeType& equalizerType();
+  // Distortion and EQ also run per voice, as generator inserts.
+  const NodeType& distortionType(Polyphony polyphony = Polyphony::kMono);
+  const NodeType& equalizerType(Polyphony polyphony = Polyphony::kMono);
   const NodeType& flangerType();
   const NodeType& phaserType();
   const NodeType& reverbType();
+
+  // ---- Mixing ----
+  // Gain, pan and mute, per voice (the end of a generator chain) or mono (a lane fader).
+  // Audio input 0, audio output 0.
+  const NodeType& gainType(Polyphony polyphony);
 
   // ---- Per-instance state ----
   Wavetable* nodeWavetable(Node& node); // wavetable oscillators
