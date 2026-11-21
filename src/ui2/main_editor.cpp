@@ -438,6 +438,12 @@ namespace modulith::ui2 {
     addAndMakeVisible(modulator_view_);
 
     context_.report = [this](const std::string& message) { top_bar_->setStatus(message); };
+    context_.openWavetableEditor = [this](const std::string& id) {
+      juce::MessageManager::callAsync([safe = juce::Component::SafePointer<MainEditor>(this), id] {
+        if (safe != nullptr)
+          safe->showWavetableEditor(id);
+      });
+    };
     context_.callOut = [](std::unique_ptr<juce::Component> content, juce::Component& anchor) {
       juce::CallOutBox::launchAsynchronously(std::move(content), anchor.getScreenBounds(), nullptr);
     };
@@ -450,6 +456,8 @@ namespace modulith::ui2 {
   }
 
   void MainEditor::showBrowser(bool show) {
+    if (show && wavetable_editor_)
+      showWavetableEditor("");
     if (show) {
       if (!browser_) {
         browser_ = std::make_unique<PresetBrowser>(context_);
@@ -468,7 +476,29 @@ namespace modulith::ui2 {
     top_bar_->setBrowsing(show);
   }
 
+  void MainEditor::showWavetableEditor(const std::string& oscillator_id) {
+    wavetable_editor_ = nullptr;
+    if (oscillator_id.empty()) {
+      grabKeyboardFocus();
+      return;
+    }
+    if (browser_ && browser_->isVisible())
+      showBrowser(false);
+    wavetable_editor_ = std::make_unique<WavetableEditor>(context_, oscillator_id);
+    wavetable_editor_->onClose = [this] {
+      juce::MessageManager::callAsync([safe = juce::Component::SafePointer<MainEditor>(this)] {
+        if (safe != nullptr)
+          safe->showWavetableEditor("");
+      });
+    };
+    addAndMakeVisible(*wavetable_editor_);
+    resized();
+    wavetable_editor_->grabKeyboardFocus();
+  }
+
   MainEditor::~MainEditor() {
+    wavetable_editor_ = nullptr;
+    context_.openWavetableEditor = nullptr;
     browser_ = nullptr;
     context_.host().engine().setMetering(false);
     context_.report = nullptr;
@@ -705,6 +735,8 @@ namespace modulith::ui2 {
     top_bar_->setBounds(bounds.removeFromTop(kTopBarHeight));
     if (browser_)
       browser_->setBounds(bounds);
+    if (wavetable_editor_)
+      wavetable_editor_->setBounds(bounds);
     modulator_view_.setBounds(bounds.removeFromBottom(kModulatorHeight));
     main_view_.setBounds(bounds);
     layoutCanvas();
@@ -746,6 +778,8 @@ namespace modulith::ui2 {
     revision_ = revision;
     if (browser_ && browser_->isVisible())
       browser_->refreshInfo();
+    if (wavetable_editor_ && !wavetable_editor_->patchChanged())
+      showWavetableEditor("");
     std::string signature = structureSignature();
     if (signature != signature_) {
       juce::Point<int> scroll = main_view_.getViewPosition();

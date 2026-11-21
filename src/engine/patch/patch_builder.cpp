@@ -190,6 +190,14 @@ namespace modulith::patch {
     tuning_ = std::move(tuning);
   }
 
+  bool PatchBuilder::applyModuleState(const Module& module) {
+    auto found = nodes_.find(module.id);
+    if (found == nodes_.end())
+      return false;
+    applyState(module, *found->second);
+    return true;
+  }
+
   bool PatchBuilder::needsReprepare(const Patch& patch) const {
     return engine_.requestedOversample() != patch.voice.oversampling;
   }

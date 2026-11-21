@@ -22,6 +22,7 @@
 
 #include "module_panel.h"
 #include "preset_browser.h"
+#include "wavetable_editor.h"
 
 #include <memory>
 #include <vector>
@@ -39,6 +40,8 @@ namespace modulith::ui2 {
       void paint(juce::Graphics& g) override;
       bool keyPressed(const juce::KeyPress& key) override;
       void showBrowser(bool show);
+      // Opens the wavetable editor for an oscillator ("" closes it).
+      void showWavetableEditor(const std::string& oscillator_id);
 
     private:
       class Column;
@@ -56,6 +59,7 @@ namespace modulith::ui2 {
       juce::TooltipWindow tooltips_{ this, 600 };
       std::unique_ptr<TopBar> top_bar_;
       std::unique_ptr<PresetBrowser> browser_;
+      std::unique_ptr<WavetableEditor> wavetable_editor_;
       juce::Viewport main_view_;
       juce::Component canvas_;
       juce::Viewport modulator_view_;

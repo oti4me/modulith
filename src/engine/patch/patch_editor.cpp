@@ -431,12 +431,16 @@ namespace modulith::patch {
   }
 
   bool PatchEditor::setState(const std::string& module_id, const json& state) {
-    Patch next = patch_;
-    Module* module = next.findModule(module_id);
+    // State never changes the graph: apply it to the module's node directly (a value edit, so
+    // a gesture's many states are one undo step).
+    Module* module = patch_.findModule(module_id);
     if (!module)
       return fail("no module " + module_id);
+    recordValueEdit();
     module->state = state;
-    return commit(std::move(next));
+    if (!builder_.applyModuleState(*module))
+      return fail("module " + module_id + " has no node");
+    return true;
   }
 
   bool PatchEditor::pasteSettings(const std::string& module_id, const Module& source) {

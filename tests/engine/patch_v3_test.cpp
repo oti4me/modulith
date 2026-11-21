@@ -25,6 +25,9 @@
 #include "patch.h"
 #include "patch_builder.h"
 #include "patch_editor.h"
+#include "line_generator.h"
+#include "wavetable.h"
+#include "wavetable_creator.h"
 
 #include <cmath>
 #include <vector>
@@ -499,4 +502,31 @@ TEST_CASE("patch v3: patch info and tags are one undoable edit", "[patch3]") {
   REQUIRE(host.editor->undo());
   CHECK(host.editor->patch().tags.empty());
   CHECK(host.editor->patch().name == "Init");
+}
+
+TEST_CASE("patch v3: module state edits apply without a rebuild and group into one undo step", "[patch3]") {
+  Host host;
+  std::string osc = host.editor->patch().chains[0].sources[0].id;
+  const graph::Program* program = host.engine.latestProgram();
+  json saw = host.editor->patch().findModule(osc)->state;
+
+  LineGenerator line;
+  line.initTriangle();
+  line.render();
+  Wavetable wavetable(kNumOscillatorWaveFrames);
+  WavetableCreator creator(&wavetable);
+  creator.initFromLineGenerator(&line);
+  json triangle = creator.stateToJson();
+
+  host.editor->beginGesture();
+  REQUIRE(host.editor->setState(osc, json()));
+  REQUIRE(host.editor->setState(osc, triangle));
+  host.editor->endGesture();
+  CHECK(host.engine.latestProgram() == program); // no new program compiled
+  CHECK(host.editor->patch().findModule(osc)->state == triangle);
+  CHECK(host.builder->wavetableCreator(osc)->stateToJson() == triangle);
+
+  REQUIRE(host.editor->undo());
+  CHECK(host.editor->patch().findModule(osc)->state == saw);
+  CHECK_FALSE(host.editor->canUndo());
 }

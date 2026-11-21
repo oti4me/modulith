@@ -7,6 +7,7 @@ target_sources(modulith_ui2 INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/param_control.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/module_panel.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/preset_browser.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/wavetable_editor.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/main_editor.cpp")
 target_include_directories(modulith_ui2 INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(modulith_ui2 INTERFACE

@@ -15,12 +15,14 @@
  */
 
 // Renders the engine v2 editor off-screen to a PNG, for reviewing the UI without a display:
-//   modulith-ui-snapshot <out.png> [patch.modulith] [--browser <preset folder>]
+//   modulith-ui-snapshot <out.png> [patch.modulith] [--browser <preset folder>] [--wavetable]
 // Without a patch it builds a demo patch (two generators with inserts, two lanes, master
 // effects, modulators and routings) through the patch editor. Also a smoke test: it
 // exercises every panel type's construction, layout and painting.
 
 #include "main_editor.h"
+#include "wavetable_component_factory.h"
+#include "wavetable_group.h"
 
 #include <iostream>
 
@@ -35,6 +37,8 @@ int main(int argc, char* argv[]) {
     browser_root = juce::File::getCurrentWorkingDirectory().getChildFile(args[browser_flag + 1]);
     args.removeRange(browser_flag, 2);
   }
+  bool wavetable_editor = args.contains("--wavetable");
+  args.removeString("--wavetable");
   if (args.isEmpty()) {
     std::cerr << "usage: modulith-ui-snapshot <out.png> [patch.modulith] [--browser <preset folder>]\n";
     return 2;
@@ -80,7 +84,33 @@ int main(int argc, char* argv[]) {
     main.showBrowser(true);
     juce::MessageManager::getInstance()->runDispatchLoopUntil(800); // the background scan
   }
-  juce::Image image = main.createComponentSnapshot(main.getLocalBounds(), true, 1.0f);
+  juce::Image image;
+  if (wavetable_editor) {
+    // Exercise every component type's editor and controls, then show the result.
+    std::string osc = editor.patch().chains[0].sources[0].id;
+    modulith::ui2::WavetableEditor wavetable(context, osc);
+    wavetable.setSize(main.getWidth(), main.getHeight() - 44);
+    for (int i = 0; i < WavetableComponentFactory::numSourceTypes(); ++i)
+      wavetable.addSource(i);
+    wavetable.select(0, 0);
+    for (int i = 0; i < WavetableComponentFactory::numModifierTypes(); ++i)
+      wavetable.addModifier(i);
+    for (int c = 0; c < wavetable.creator().getGroup(0)->numComponents(); ++c) {
+      wavetable.select(0, c);
+      (void)wavetable.createComponentSnapshot(wavetable.getLocalBounds(), true, 0.25f);
+    }
+    const json& state = editor.patch().findModule(osc)->state;
+    int groups = state.is_object() && state.count("groups") ? static_cast<int>(state["groups"].size()) : 0;
+    int expected = 1 + WavetableComponentFactory::numSourceTypes();
+    if (groups != expected) {
+      std::cerr << "wavetable editor: expected " << expected << " groups in the patch, found " << groups << "\n";
+      return 1;
+    }
+    wavetable.select(0, 1 + WavetableComponentFactory::getModifierType(3) - WavetableComponentFactory::kBeginModifierTypes);
+    image = wavetable.createComponentSnapshot(wavetable.getLocalBounds(), true, 1.0f);
+  } else {
+    image = main.createComponentSnapshot(main.getLocalBounds(), true, 1.0f);
+  }
 
   juce::File out(juce::File::getCurrentWorkingDirectory().getChildFile(args[0]));
   out.deleteFile();

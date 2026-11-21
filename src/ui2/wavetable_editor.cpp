@@ -1,0 +1,1271 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "wavetable_editor.h"
+
+#include "file_source.h"
+#include "frequency_filter_modifier.h"
+#include "line_generator.h"
+#include "phase_modifier.h"
+#include "slew_limit_modifier.h"
+#include "wave_fold_modifier.h"
+#include "wave_frame.h"
+#include "wave_line_source.h"
+#include "wave_source.h"
+#include "wave_warp_modifier.h"
+#include "wave_window_modifier.h"
+#include "wavetable_component.h"
+#include "wavetable_group.h"
+
+namespace modulith::ui2 {
+  namespace {
+    using Factory = WavetableComponentFactory;
+    constexpr int kLastFrame = kNumOscillatorWaveFrames - 1;
+    constexpr int kWaveSize = WaveFrame::kWaveformSize;
+
+    bool isSource(Factory::ComponentType type) {
+      return type < Factory::kBeginModifierTypes;
+    }
+
+    juce::Colour componentColour(Factory::ComponentType type) {
+      return isSource(type) ? colours::kAccent : colours::kModulation;
+    }
+
+    juce::Path wavePath(const float* samples, int size, juce::Rectangle<float> area) {
+      juce::Path path;
+      float mid = area.getCentreY();
+      float half = area.getHeight() * 0.5f;
+      int points = std::min(size, juce::roundToInt(area.getWidth() * 2.0f));
+      for (int i = 0; i <= points; ++i) {
+        int index = std::min(size - 1, i * size / std::max(1, points));
+        float x = area.getX() + area.getWidth() * i / static_cast<float>(points);
+        float y = mid - juce::jlimit(-1.0f, 1.0f, samples[index]) * half;
+        if (i == 0)
+          path.startNewSubPath(x, y);
+        else
+          path.lineTo(x, y);
+      }
+      return path;
+    }
+
+    void drawGrid(juce::Graphics& g, juce::Rectangle<float> area) {
+      g.setColour(colours::kBackground);
+      g.fillRect(area);
+      g.setColour(colours::kOutline.withAlpha(0.6f));
+      for (int i = 1; i < 8; ++i)
+        g.drawVerticalLine(juce::roundToInt(area.getX() + area.getWidth() * i / 8.0f), area.getY(), area.getBottom());
+      g.drawHorizontalLine(juce::roundToInt(area.getCentreY()), area.getX(), area.getRight());
+    }
+  } // namespace
+
+  // ---------------------------------------------------------------- component list
+
+  class WavetableEditor::ComponentList : public juce::Component, public juce::ListBoxModel {
+    public:
+      explicit ComponentList(WavetableEditor& editor) : editor_(editor) {
+        list_.setModel(this);
+        list_.setRowHeight(26);
+        list_.setColour(juce::ListBox::backgroundColourId, colours::kPanel);
+        list_.setColour(juce::ListBox::outlineColourId, colours::kOutline);
+        list_.setOutlineThickness(1);
+        addAndMakeVisible(list_);
+      }
+
+      void refresh(int group, int component) {
+        rows_.clear();
+        WavetableCreator& creator = editor_.creator();
+        for (int g = 0; g < creator.numGroups(); ++g) {
+          rows_.push_back({ g, -1 });
+          for (int c = 0; c < creator.getGroup(g)->numComponents(); ++c)
+            rows_.push_back({ g, c });
+        }
+        list_.updateContent();
+        selecting_ = true;
+        for (size_t i = 0; i < rows_.size(); ++i) {
+          if (rows_[i].first == group && rows_[i].second == component)
+            list_.selectRow(static_cast<int>(i), true, true);
+        }
+        selecting_ = false;
+        list_.repaint();
+      }
+
+      void resized() override { list_.setBounds(getLocalBounds()); }
+
+      int getNumRows() override { return static_cast<int>(rows_.size()); }
+
+      void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool selected) override {
+        if (row < 0 || row >= getNumRows())
+          return;
+        auto [group, component] = rows_[row];
+        if (component < 0) {
+          g.setColour(colours::kHeader);
+          g.fillRect(0, 0, width, height);
+          g.setColour(colours::kDimText);
+          g.setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
+          g.drawText("GROUP " + juce::String(group + 1), 8, 0, width - 16, height, juce::Justification::centredLeft);
+          return;
+        }
+        WavetableComponent* item = editor_.creator().getGroup(group)->getComponent(component);
+        Factory::ComponentType type = item->getType();
+        if (selected) {
+          g.setColour(colours::kHeader.brighter(0.15f));
+          g.fillRect(0, 0, width, height);
+        }
+        g.setColour(componentColour(type));
+        g.fillRect(14, 6, 3, height - 12);
+        g.setColour(selected ? colours::kText : colours::kText.withAlpha(0.8f));
+        g.setFont(juce::Font(juce::FontOptions(14.0f)));
+        g.drawText(Factory::getComponentName(type), 26, 0, width - 60, height, juce::Justification::centredLeft);
+        if (item->hasKeyframes()) {
+          g.setColour(colours::kDimText);
+          g.setFont(juce::Font(juce::FontOptions(11.0f)));
+          g.drawText(juce::String(item->numFrames()), width - 34, 0, 26, height, juce::Justification::centredRight);
+        }
+      }
+
+      void selectedRowsChanged(int row) override {
+        if (selecting_ || row < 0 || row >= getNumRows() || rows_[row].second < 0)
+          return;
+        editor_.select(rows_[row].first, rows_[row].second);
+      }
+
+      void listBoxItemClicked(int row, const juce::MouseEvent& event) override {
+        if (row < 0 || row >= getNumRows() || !event.mods.isPopupMenu())
+          return;
+        auto [group, component] = rows_[row];
+        juce::PopupMenu menu;
+        WavetableEditor& editor = editor_;
+        if (component < 0) {
+          menu.addItem("Move Group Up", group > 0, false, [&editor, group] { editor.moveGroup(group, -1); });
+          menu.addItem("Move Group Down", group < editor.creator().numGroups() - 1, false,
+                       [&editor, group] { editor.moveGroup(group, 1); });
+          menu.addItem("Remove Group", editor.creator().numGroups() > 1, false,
+                       [&editor, group] { editor.removeGroup(group); });
+        } else {
+          int count = editor.creator().getGroup(group)->numComponents();
+          menu.addItem("Move Up", component > 0, false, [&editor, group, component] {
+            editor.moveComponent(group, component, -1);
+          });
+          menu.addItem("Move Down", component < count - 1, false, [&editor, group, component] {
+            editor.moveComponent(group, component, 1);
+          });
+          bool last = count == 1 && editor.creator().numGroups() == 1;
+          menu.addItem("Remove", !last, false,
+                       [&editor, group, component] { editor.removeComponent(group, component); });
+        }
+        menu.showMenuAsync(juce::PopupMenu::Options());
+      }
+
+    private:
+      WavetableEditor& editor_;
+      juce::ListBox list_;
+      std::vector<std::pair<int, int>> rows_;
+      bool selecting_ = false;
+  };
+
+  // ---------------------------------------------------------------- keyframe timeline
+
+  class WavetableEditor::Timeline : public juce::Component {
+    public:
+      explicit Timeline(WavetableEditor& editor) : editor_(editor) { }
+
+      void paint(juce::Graphics& g) override {
+        auto area = track();
+        g.setColour(colours::kPanel);
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), 4.0f);
+        g.setColour(colours::kOutline);
+        g.drawHorizontalLine(juce::roundToInt(area.getCentreY()), area.getX(), area.getRight());
+        g.setFont(juce::Font(juce::FontOptions(10.0f)));
+        for (int frame = 0; frame <= kLastFrame; frame += 32) {
+          float x = toX(frame);
+          g.setColour(colours::kOutline);
+          g.drawVerticalLine(juce::roundToInt(x), area.getY() + 4.0f, area.getBottom() - 4.0f);
+          g.setColour(colours::kDimText);
+          g.drawText(juce::String(frame), juce::roundToInt(x) - 14, 0, 28, 12, juce::Justification::centred);
+        }
+
+        WavetableComponent* component = editor_.selectedComponent();
+        if (component && component->hasKeyframes()) {
+          juce::Colour colour = componentColour(component->getType());
+          for (int i = 0; i < component->numFrames(); ++i) {
+            float x = toX(component->getFrameAt(i)->position());
+            bool selected = i == editor_.selectedKeyframeIndex();
+            float size = selected ? 9.0f : 7.0f;
+            juce::Path diamond;
+            diamond.addTriangle(x - size, area.getCentreY(), x, area.getCentreY() - size, x + size, area.getCentreY());
+            diamond.addTriangle(x - size, area.getCentreY(), x, area.getCentreY() + size, x + size, area.getCentreY());
+            g.setColour(selected ? colours::kText : colour);
+            g.fillPath(diamond);
+          }
+        } else if (component) {
+          g.setColour(colours::kDimText);
+          g.drawText("This source has no keyframes", area, juce::Justification::centred);
+        }
+
+        float cursor = toX(editor_.frame());
+        g.setColour(colours::kText.withAlpha(0.7f));
+        g.drawVerticalLine(juce::roundToInt(cursor), area.getY(), area.getBottom());
+      }
+
+      void mouseDown(const juce::MouseEvent& event) override {
+        dragging_ = -1;
+        moved_ = false;
+        WavetableComponent* component = editor_.selectedComponent();
+        int hit = component && component->hasKeyframes() ? keyframeAt(event.position.x) : -1;
+        if (event.mods.isPopupMenu()) {
+          if (hit >= 0 && component->numFrames() > 1) {
+            component->remove(component->getFrameAt(hit));
+            editor_.selectKeyframe(std::max(0, hit - 1));
+            editor_.edited(true);
+          }
+          return;
+        }
+        if (hit >= 0) {
+          dragging_ = hit;
+          editor_.selectKeyframe(hit);
+          editor_.setFrame(component->getFrameAt(hit)->position());
+        } else {
+          editor_.setFrame(toFrame(event.position.x));
+        }
+      }
+
+      void mouseDrag(const juce::MouseEvent& event) override {
+        WavetableComponent* component = editor_.selectedComponent();
+        int frame = toFrame(event.position.x);
+        if (dragging_ < 0 || component == nullptr) {
+          editor_.setFrame(frame);
+          return;
+        }
+        WavetableKeyframe* keyframe = component->getFrameAt(dragging_);
+        if (keyframe->position() == frame || hasKeyframeAt(*component, frame))
+          return;
+        keyframe->setPosition(frame);
+        component->reposition(keyframe);
+        dragging_ = component->indexOf(keyframe);
+        moved_ = true;
+        editor_.selectKeyframe(dragging_);
+        editor_.setFrame(frame);
+        editor_.edited(false);
+      }
+
+      void mouseUp(const juce::MouseEvent&) override {
+        if (dragging_ >= 0 && moved_)
+          editor_.edited(true);
+        dragging_ = -1;
+      }
+
+      void mouseDoubleClick(const juce::MouseEvent& event) override {
+        WavetableComponent* component = editor_.selectedComponent();
+        if (component == nullptr || !component->hasKeyframes())
+          return;
+        int frame = toFrame(event.position.x);
+        if (hasKeyframeAt(*component, frame))
+          return;
+        // The new keyframe starts as what the component renders there now.
+        std::unique_ptr<WavetableKeyframe> value(component->createKeyframe(frame));
+        value->setOwner(component);
+        component->interpolate(value.get(), static_cast<float>(frame));
+        WavetableKeyframe* keyframe = component->insertNewKeyframe(frame);
+        keyframe->copy(value.get());
+        keyframe->setPosition(frame);
+        editor_.selectKeyframe(component->indexOf(keyframe));
+        editor_.setFrame(frame);
+        editor_.edited(true);
+      }
+
+    private:
+      juce::Rectangle<float> track() const { return getLocalBounds().toFloat().withTrimmedTop(12.0f).reduced(12.0f, 2.0f); }
+      float toX(int frame) const {
+        auto area = track();
+        return area.getX() + area.getWidth() * frame / static_cast<float>(kLastFrame);
+      }
+      int toFrame(float x) const {
+        auto area = track();
+        return juce::jlimit(0, kLastFrame, juce::roundToInt((x - area.getX()) / area.getWidth() * kLastFrame));
+      }
+      int keyframeAt(float x) const {
+        WavetableComponent* component = editor_.selectedComponent();
+        int best = -1;
+        float best_distance = 8.0f;
+        for (int i = 0; component && i < component->numFrames(); ++i) {
+          float distance = std::abs(toX(component->getFrameAt(i)->position()) - x);
+          if (distance < best_distance) {
+            best_distance = distance;
+            best = i;
+          }
+        }
+        return best;
+      }
+      static bool hasKeyframeAt(WavetableComponent& component, int frame) {
+        for (int i = 0; i < component.numFrames(); ++i) {
+          if (component.getFrameAt(i)->position() == frame)
+            return true;
+        }
+        return false;
+      }
+
+      WavetableEditor& editor_;
+      int dragging_ = -1;
+      bool moved_ = false;
+  };
+
+  // ---------------------------------------------------------------- wave view
+
+  // The rendered frame at the cursor; for a wave source, its selected keyframe drawn over it
+  // and editable with the mouse.
+  class WavetableEditor::WaveView : public juce::Component {
+    public:
+      explicit WaveView(WavetableEditor& editor) : editor_(editor) { }
+
+      void paint(juce::Graphics& g) override {
+        auto area = plot();
+        drawGrid(g, area);
+        const float* rendered = editor_.wavetable().getBuffer(editor_.frame());
+        WaveFrame* frame = editableFrame();
+        g.setColour(frame ? colours::kDimText.withAlpha(0.6f) : colours::kAccent);
+        g.strokePath(wavePath(rendered, kWaveSize, area), juce::PathStrokeType(frame ? 1.0f : 2.0f));
+        if (frame) {
+          g.setColour(colours::kAccent);
+          g.strokePath(wavePath(frame->time_domain, kWaveSize, area), juce::PathStrokeType(2.0f));
+        }
+      }
+
+      void mouseDown(const juce::MouseEvent& event) override {
+        last_ = event.position;
+        draw(event.position, event.position);
+      }
+
+      void mouseDrag(const juce::MouseEvent& event) override {
+        draw(last_, event.position);
+        last_ = event.position;
+      }
+
+      void mouseUp(const juce::MouseEvent&) override {
+        if (editableFrame())
+          editor_.edited(true);
+      }
+
+    private:
+      juce::Rectangle<float> plot() const { return getLocalBounds().toFloat().reduced(8.0f); }
+
+      WaveFrame* editableFrame() const {
+        WavetableComponent* component = editor_.selectedComponent();
+        if (!component || component->getType() != Factory::kWaveSource)
+          return nullptr;
+        auto* keyframe = dynamic_cast<WaveSourceKeyframe*>(editor_.selectedKeyframe());
+        return keyframe ? keyframe->wave_frame() : nullptr;
+      }
+
+      void draw(juce::Point<float> from, juce::Point<float> to) {
+        WaveFrame* frame = editableFrame();
+        if (!frame)
+          return;
+        auto area = plot();
+        auto index = [&](float x) {
+          return juce::jlimit(0, kWaveSize - 1, juce::roundToInt((x - area.getX()) / area.getWidth() * (kWaveSize - 1)));
+        };
+        auto value = [&](float y) { return juce::jlimit(-1.0f, 1.0f, (area.getCentreY() - y) / (area.getHeight() * 0.5f)); };
+        int start = index(from.x);
+        int end = index(to.x);
+        float start_value = value(from.y);
+        float end_value = value(to.y);
+        if (start > end) {
+          std::swap(start, end);
+          std::swap(start_value, end_value);
+        }
+        for (int i = start; i <= end; ++i) {
+          float t = end == start ? 1.0f : (i - start) / static_cast<float>(end - start);
+          frame->time_domain[i] = start_value + (end_value - start_value) * t;
+        }
+        frame->toFrequencyDomain();
+        editor_.edited(false);
+      }
+
+      WavetableEditor& editor_;
+      juce::Point<float> last_;
+  };
+
+  // ---------------------------------------------------------------- line view
+
+  // A line source keyframe: drag its points (the ends stay at the edges).
+  class WavetableEditor::LineView : public juce::Component {
+    public:
+      explicit LineView(WavetableEditor& editor) : editor_(editor) { }
+
+      void paint(juce::Graphics& g) override {
+        auto area = plot();
+        drawGrid(g, area);
+        g.setColour(colours::kDimText.withAlpha(0.6f));
+        g.strokePath(wavePath(editor_.wavetable().getBuffer(editor_.frame()), kWaveSize, area), juce::PathStrokeType(1.0f));
+        LineGenerator* line = lineGenerator();
+        if (!line)
+          return;
+        juce::Path path;
+        for (int i = 0; i < line->getNumPoints(); ++i) {
+          auto point = toScreen(line->getPoint(i));
+          if (i == 0)
+            path.startNewSubPath(point);
+          else
+            path.lineTo(point);
+        }
+        g.setColour(colours::kAccent);
+        g.strokePath(path, juce::PathStrokeType(2.0f));
+        for (int i = 0; i < line->getNumPoints(); ++i) {
+          auto point = toScreen(line->getPoint(i));
+          g.setColour(i == dragging_ ? colours::kText : colours::kAccent);
+          g.fillEllipse(point.x - 5.0f, point.y - 5.0f, 10.0f, 10.0f);
+        }
+      }
+
+      void mouseDown(const juce::MouseEvent& event) override {
+        dragging_ = -1;
+        LineGenerator* line = lineGenerator();
+        float best = 12.0f;
+        for (int i = 0; line && i < line->getNumPoints(); ++i) {
+          float distance = toScreen(line->getPoint(i)).getDistanceFrom(event.position);
+          if (distance < best) {
+            best = distance;
+            dragging_ = i;
+          }
+        }
+      }
+
+      void mouseDrag(const juce::MouseEvent& event) override {
+        LineGenerator* line = lineGenerator();
+        if (!line || dragging_ < 0)
+          return;
+        auto area = plot();
+        float x = juce::jlimit(0.0f, 1.0f, (event.position.x - area.getX()) / area.getWidth());
+        float y = juce::jlimit(0.0f, 1.0f, (event.position.y - area.getY()) / area.getHeight());
+        int last = line->getNumPoints() - 1;
+        if (dragging_ == 0)
+          x = 0.0f;
+        else if (dragging_ == last)
+          x = 1.0f;
+        else
+          x = juce::jlimit(line->getPoint(dragging_ - 1).first, line->getPoint(dragging_ + 1).first, x);
+        line->setPoint(dragging_, { x, y });
+        line->render();
+        editor_.edited(false);
+      }
+
+      void mouseUp(const juce::MouseEvent&) override {
+        if (dragging_ >= 0)
+          editor_.edited(true);
+        dragging_ = -1;
+        repaint();
+      }
+
+    private:
+      juce::Rectangle<float> plot() const { return getLocalBounds().toFloat().reduced(12.0f); }
+      juce::Point<float> toScreen(std::pair<float, float> point) const {
+        auto area = plot();
+        return { area.getX() + point.first * area.getWidth(), area.getY() + point.second * area.getHeight() };
+      }
+      LineGenerator* lineGenerator() const {
+        auto* keyframe = dynamic_cast<WaveLineSource::WaveLineSourceKeyframe*>(editor_.selectedKeyframe());
+        return keyframe ? keyframe->getLineGenerator() : nullptr;
+      }
+
+      WavetableEditor& editor_;
+      int dragging_ = -1;
+  };
+
+  // ---------------------------------------------------------------- audio view
+
+  // An audio file source: the loaded audio with the selected keyframe's window; drag to move
+  // the window.
+  class WavetableEditor::AudioView : public juce::Component {
+    public:
+      explicit AudioView(WavetableEditor& editor) : editor_(editor) { }
+
+      void paint(juce::Graphics& g) override {
+        auto area = getLocalBounds().toFloat().reduced(8.0f);
+        drawGrid(g, area);
+        FileSource* source = fileSource();
+        if (!source)
+          return;
+        const FileSource::SampleBuffer* buffer = source->buffer();
+        if (buffer->size <= 0 || !buffer->data) {
+          g.setColour(colours::kDimText);
+          g.setFont(juce::Font(juce::FontOptions(14.0f)));
+          g.drawText("No audio yet: use Load Audio below", area, juce::Justification::centred);
+          return;
+        }
+        const float* data = source->getDataBuffer();
+        int width = juce::roundToInt(area.getWidth());
+        g.setColour(colours::kAccent.withAlpha(0.7f));
+        for (int x = 0; x < width; ++x) {
+          int from = x * buffer->size / width;
+          int to = std::max(from + 1, (x + 1) * buffer->size / width);
+          float low = 0.0f;
+          float high = 0.0f;
+          for (int i = from; i < to && i < buffer->size; ++i) {
+            low = std::min(low, data[i]);
+            high = std::max(high, data[i]);
+          }
+          float mid = area.getCentreY();
+          float half = area.getHeight() * 0.5f;
+          g.drawVerticalLine(juce::roundToInt(area.getX()) + x, mid - high * half, mid - low * half + 1.0f);
+        }
+        if (auto* keyframe = dynamic_cast<FileSource::FileSourceKeyframe*>(editor_.selectedKeyframe())) {
+          float start = static_cast<float>(keyframe->getStartPosition() / buffer->size);
+          float size = static_cast<float>(source->getWindowSize() / buffer->size);
+          auto window = juce::Rectangle<float>(area.getX() + start * area.getWidth(), area.getY(),
+                                               std::max(2.0f, size * area.getWidth()), area.getHeight());
+          g.setColour(colours::kModulation.withAlpha(0.25f));
+          g.fillRect(window);
+          g.setColour(colours::kModulation);
+          g.drawRect(window, 1.5f);
+        }
+      }
+
+      void mouseDown(const juce::MouseEvent& event) override { last_x_ = event.position.x; }
+
+      void mouseDrag(const juce::MouseEvent& event) override {
+        FileSource* source = fileSource();
+        auto* keyframe = dynamic_cast<FileSource::FileSourceKeyframe*>(editor_.selectedKeyframe());
+        if (!source || !keyframe || source->buffer()->size <= 0)
+          return;
+        double samples_per_pixel = source->buffer()->size / std::max(1.0, getWidth() - 16.0);
+        double start = keyframe->getStartPosition() + (event.position.x - last_x_) * samples_per_pixel;
+        last_x_ = event.position.x;
+        double limit = std::max(0.0, source->buffer()->size - source->getWindowSize());
+        keyframe->setStartPosition(juce::jlimit(0.0, limit, start));
+        editor_.edited(false);
+      }
+
+      void mouseUp(const juce::MouseEvent&) override { editor_.edited(true); }
+
+    private:
+      FileSource* fileSource() const { return dynamic_cast<FileSource*>(editor_.selectedComponent()); }
+
+      WavetableEditor& editor_;
+      float last_x_ = 0.0f;
+  };
+
+  // ---------------------------------------------------------------- frame strip
+
+  // Every eighth rendered frame as a thumbnail; click one to move the cursor there.
+  class WavetableEditor::FrameStrip : public juce::Component {
+    public:
+      static constexpr int kStep = 8;
+
+      explicit FrameStrip(WavetableEditor& editor) : editor_(editor) { }
+
+      void paint(juce::Graphics& g) override {
+        g.setColour(colours::kPanel);
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), 4.0f);
+        int count = kLastFrame / kStep + 1;
+        float width = (getWidth() - 8.0f) / count;
+        int cursor = editor_.frame();
+        for (int i = 0; i < count; ++i) {
+          int frame = i * kStep;
+          auto cell = juce::Rectangle<float>(4.0f + i * width, 4.0f, width, getHeight() - 8.0f).reduced(1.5f);
+          bool current = cursor >= frame && cursor < frame + kStep;
+          g.setColour(current ? colours::kHeader.brighter(0.2f) : colours::kBackground);
+          g.fillRect(cell);
+          g.setColour(current ? colours::kAccent : colours::kAccent.withAlpha(0.55f));
+          g.strokePath(wavePath(editor_.wavetable().getBuffer(frame), kWaveSize, cell.reduced(1.0f, 3.0f)),
+                       juce::PathStrokeType(1.0f));
+        }
+      }
+
+      void mouseDown(const juce::MouseEvent& event) override { pick(event.position.x); }
+      void mouseDrag(const juce::MouseEvent& event) override { pick(event.position.x); }
+
+    private:
+      void pick(float x) {
+        float t = juce::jlimit(0.0f, 1.0f, (x - 4.0f) / (getWidth() - 8.0f));
+        editor_.setFrame(juce::jlimit(0, kLastFrame, juce::roundToInt(t * kLastFrame)));
+      }
+
+      WavetableEditor& editor_;
+  };
+
+  // ---------------------------------------------------------------- controls
+
+  struct WavetableEditor::ControlSpec {
+      enum Kind {
+        kSlider,
+        kChoice,
+        kToggle,
+        kButton
+      };
+      Kind kind = kSlider;
+      juce::String name;
+      double min = 0.0;
+      double max = 1.0;
+      double step = 0.0;
+      double reset = 0.0;
+      juce::StringArray choices;
+      std::function<double()> get;
+      std::function<void(double)> set;
+      // Choices that rebuild the controls (interpolation, sizes).
+      bool restructure = false;
+  };
+
+  // ---------------------------------------------------------------- editor
+
+  WavetableEditor::WavetableEditor(UiContext& context, std::string oscillator_id) :
+      context_(context), oscillator_id_(std::move(oscillator_id)), wavetable_(kNumOscillatorWaveFrames),
+      creator_(&wavetable_) {
+    list_ = std::make_unique<ComponentList>(*this);
+    timeline_ = std::make_unique<Timeline>(*this);
+    wave_view_ = std::make_unique<WaveView>(*this);
+    line_view_ = std::make_unique<LineView>(*this);
+    audio_view_ = std::make_unique<AudioView>(*this);
+    strip_ = std::make_unique<FrameStrip>(*this);
+    addAndMakeVisible(*list_);
+    addAndMakeVisible(*timeline_);
+    addChildComponent(*wave_view_);
+    addChildComponent(*line_view_);
+    addChildComponent(*audio_view_);
+    addAndMakeVisible(*strip_);
+    addAndMakeVisible(controls_);
+
+    title_.setFont(juce::Font(juce::FontOptions(16.0f, juce::Font::bold)));
+    title_.setColour(juce::Label::textColourId, colours::kAccent);
+    addAndMakeVisible(title_);
+    frame_label_.setColour(juce::Label::textColourId, colours::kDimText);
+    frame_label_.setJustificationType(juce::Justification::centredRight);
+    addAndMakeVisible(frame_label_);
+    hint_.setColour(juce::Label::textColourId, colours::kDimText);
+    hint_.setFont(juce::Font(juce::FontOptions(12.0f)));
+    addAndMakeVisible(hint_);
+
+    done_.onClick = [this] {
+      if (onClose)
+        onClose();
+    };
+    init_.setTooltip("Start over from the default saw");
+    init_.onClick = [this] {
+      creator_.init();
+      group_ = component_ = keyframe_ = 0;
+      edited(true);
+      structureChanged();
+    };
+    add_source_.onClick = [this] { showAddMenu(false); };
+    add_modifier_.onClick = [this] { showAddMenu(true); };
+    for (auto* button : { &done_, &init_, &add_source_, &add_modifier_ })
+      addAndMakeVisible(*button);
+
+    setWantsKeyboardFocus(true);
+    loadFromPatch();
+  }
+
+  WavetableEditor::~WavetableEditor() {
+    stopTimer();
+    if (pending_)
+      commit();
+    if (in_gesture_)
+      context_.editor().endGesture();
+  }
+
+  WavetableComponent* WavetableEditor::selectedComponent() const {
+    if (group_ < 0 || group_ >= creator_.numGroups())
+      return nullptr;
+    WavetableGroup* group = creator_.getGroup(group_);
+    if (component_ < 0 || component_ >= group->numComponents())
+      return nullptr;
+    return group->getComponent(component_);
+  }
+
+  WavetableKeyframe* WavetableEditor::selectedKeyframe() const {
+    WavetableComponent* component = selectedComponent();
+    if (!component || keyframe_ < 0 || keyframe_ >= component->numFrames())
+      return nullptr;
+    return component->getFrameAt(keyframe_);
+  }
+
+  void WavetableEditor::setFrame(int frame) {
+    frame_ = juce::jlimit(0, kLastFrame, frame);
+    frame_label_.setText("Frame " + juce::String(frame_), juce::dontSendNotification);
+    repaint();
+  }
+
+  void WavetableEditor::selectKeyframe(int index) {
+    if (index == keyframe_)
+      return;
+    keyframe_ = index;
+    buildControls();
+    repaint();
+  }
+
+  void WavetableEditor::select(int group, int component) {
+    group_ = group;
+    component_ = component;
+    keyframe_ = 0;
+    if (WavetableKeyframe* keyframe = selectedKeyframe())
+      setFrame(keyframe->position());
+    structureChanged();
+  }
+
+  bool WavetableEditor::patchChanged() {
+    const patch::Module* module = context_.patch().findModule(oscillator_id_);
+    if (!module || module->type != "gen.wavetable")
+      return false;
+    if (!pending_ && module->state != committed_)
+      loadFromPatch();
+    title_.setText("WAVETABLE  " + juce::String(module->name), juce::dontSendNotification);
+    return true;
+  }
+
+  void WavetableEditor::loadFromPatch() {
+    const patch::Module* module = context_.patch().findModule(oscillator_id_);
+    if (!module)
+      return;
+    title_.setText("WAVETABLE  " + juce::String(module->name), juce::dontSendNotification);
+    try {
+      if (module->state.is_null())
+        creator_.init();
+      else
+        creator_.jsonToState(module->state);
+    } catch (const std::exception&) {
+      creator_.init();
+    }
+    creator_.render();
+    committed_ = module->state;
+    if (!selectedComponent()) {
+      group_ = 0;
+      component_ = 0;
+    }
+    WavetableComponent* component = selectedComponent();
+    if (component && keyframe_ >= component->numFrames())
+      keyframe_ = 0;
+    setFrame(frame_);
+    structureChanged();
+  }
+
+  void WavetableEditor::edited(bool final) {
+    creator_.render();
+    repaint();
+    if (!in_gesture_) {
+      context_.editor().beginGesture();
+      in_gesture_ = true;
+    }
+    pending_ = true;
+    if (final) {
+      commit();
+      context_.editor().endGesture();
+      in_gesture_ = false;
+      list_->repaint();
+    } else if (!isTimerRunning()) {
+      startTimerHz(15);
+    }
+  }
+
+  void WavetableEditor::commit() {
+    pending_ = false;
+    committed_ = creator_.stateToJson();
+    context_.check(context_.editor().setState(oscillator_id_, committed_));
+  }
+
+  void WavetableEditor::timerCallback() {
+    if (pending_)
+      commit();
+    else
+      stopTimer();
+  }
+
+  void WavetableEditor::structureChanged() {
+    list_->refresh(group_, component_);
+    WavetableComponent* component = selectedComponent();
+    Factory::ComponentType type = component ? component->getType() : Factory::kWaveSource;
+    wave_view_->setVisible(type != Factory::kLineSource && type != Factory::kFileSource);
+    line_view_->setVisible(type == Factory::kLineSource);
+    audio_view_->setVisible(type == Factory::kFileSource);
+    juce::String hint;
+    if (type == Factory::kWaveSource)
+      hint = "Draw the selected keyframe's wave with the mouse.";
+    else if (type == Factory::kLineSource)
+      hint = "Drag the points of the selected keyframe's line.";
+    else if (type == Factory::kFileSource)
+      hint = "Drag the window across the audio to choose what the keyframe plays.";
+    else
+      hint = "The modifier's result at the frame cursor.";
+    hint_.setText(hint + "  Keyframes: click to select, drag to move, double-click to add, right-click to remove.",
+                  juce::dontSendNotification);
+    buildControls();
+    repaint();
+  }
+
+  void WavetableEditor::addControl(const ControlSpec& spec) {
+    std::shared_ptr<ControlSpec> shared = std::make_shared<ControlSpec>(spec);
+    auto holder = std::make_unique<juce::Component>();
+    holder->setSize(spec.kind == ControlSpec::kChoice ? 150 : (spec.kind == ControlSpec::kSlider ? 86 : 120), 84);
+    auto label = std::make_unique<juce::Label>(juce::String(), spec.name);
+    label->setFont(juce::Font(juce::FontOptions(12.0f)));
+    label->setColour(juce::Label::textColourId, colours::kDimText);
+    label->setJustificationType(juce::Justification::centred);
+    label->setBounds(0, 0, holder->getWidth(), 16);
+    holder->addAndMakeVisible(*label);
+
+    std::unique_ptr<juce::Component> control;
+    if (spec.kind == ControlSpec::kSlider) {
+      auto slider = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
+      slider->setRange(spec.min, spec.max, spec.step);
+      slider->setValue(spec.get(), juce::dontSendNotification);
+      slider->setDoubleClickReturnValue(true, spec.reset);
+      slider->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 70, 16);
+      slider->setNumDecimalPlacesToDisplay(spec.step >= 1.0 ? 0 : (spec.max - spec.min > 50.0 ? 1 : 2));
+      juce::Slider* raw = slider.get();
+      slider->onValueChange = [this, shared, raw] {
+        shared->set(raw->getValue());
+        edited(!raw->isMouseButtonDown());
+      };
+      slider->onDragEnd = [this] { edited(true); };
+      slider->setBounds(0, 16, holder->getWidth(), 68);
+      control = std::move(slider);
+    } else if (spec.kind == ControlSpec::kChoice) {
+      auto combo = std::make_unique<juce::ComboBox>();
+      combo->addItemList(spec.choices, 1);
+      combo->setSelectedItemIndex(static_cast<int>(spec.get()), juce::dontSendNotification);
+      juce::ComboBox* raw = combo.get();
+      combo->onChange = [this, shared, raw] {
+        shared->set(raw->getSelectedItemIndex());
+        edited(true);
+        if (shared->restructure)
+          juce::MessageManager::callAsync([safe = juce::Component::SafePointer<WavetableEditor>(this)] {
+            if (safe != nullptr)
+              safe->buildControls();
+          });
+      };
+      combo->setBounds(4, 34, holder->getWidth() - 8, 26);
+      control = std::move(combo);
+    } else if (spec.kind == ControlSpec::kToggle) {
+      auto toggle = std::make_unique<juce::ToggleButton>("On");
+      toggle->setToggleState(spec.get() > 0.5, juce::dontSendNotification);
+      juce::ToggleButton* raw = toggle.get();
+      toggle->onClick = [this, shared, raw] {
+        shared->set(raw->getToggleState() ? 1.0 : 0.0);
+        edited(true);
+      };
+      toggle->setBounds(20, 34, holder->getWidth() - 24, 26);
+      control = std::move(toggle);
+    } else {
+      label->setText({}, juce::dontSendNotification);
+      auto button = std::make_unique<juce::TextButton>(spec.name);
+      button->onClick = [shared] { shared->set(1.0); };
+      button->setBounds(6, 32, holder->getWidth() - 12, 28);
+      control = std::move(button);
+    }
+    holder->addAndMakeVisible(*control);
+    control_items_.push_back(std::move(label));
+    control_items_.push_back(std::move(control));
+    controls_.addAndMakeVisible(*holder);
+    control_items_.push_back(std::move(holder));
+  }
+
+  void WavetableEditor::buildControls() {
+    control_items_.clear();
+    WavetableComponent* component = selectedComponent();
+    WavetableKeyframe* keyframe = selectedKeyframe();
+    if (!component) {
+      resized();
+      return;
+    }
+    Factory::ComponentType type = component->getType();
+    ControlSpec spec;
+
+    // Interpolation between keyframes.
+    if (type == Factory::kWaveSource) {
+      auto* source = static_cast<WaveSource*>(component);
+      spec = {};
+      spec.kind = ControlSpec::kChoice;
+      spec.name = "Interpolation";
+      spec.choices = { "None", "Waveform Blend", "Spectral Blend", "Smooth Waveform Blend", "Smooth Spectral Blend" };
+      spec.get = [source] {
+        int style = source->getInterpolationStyle();
+        if (style == WavetableComponent::kNone)
+          return 0.0;
+        return static_cast<double>(2 * style - 1 + (source->getInterpolationMode() == WaveSource::kFrequency ? 1 : 0));
+      };
+      spec.set = [source](double value) {
+        int index = static_cast<int>(value);
+        auto style = static_cast<WavetableComponent::InterpolationStyle>((index + 1) / 2);
+        source->setInterpolationStyle(style);
+        source->setInterpolationMode(index > 0 && (index + 1) % 2 ? WaveSource::kFrequency : WaveSource::kTime);
+      };
+      addControl(spec);
+    } else if (component->hasKeyframes()) {
+      spec = {};
+      spec.kind = ControlSpec::kChoice;
+      spec.name = "Interpolation";
+      spec.choices = { "None", "Linear", "Smooth" };
+      spec.get = [component] { return static_cast<double>(component->getInterpolationStyle()); };
+      spec.set = [component](double value) {
+        component->setInterpolationStyle(static_cast<WavetableComponent::InterpolationStyle>(static_cast<int>(value)));
+      };
+      addControl(spec);
+    }
+
+    auto slider = [&](const juce::String& name, double min, double max, double reset, std::function<double()> get,
+                      std::function<void(double)> set, double step = 0.0) {
+      ControlSpec item;
+      item.name = name;
+      item.min = min;
+      item.max = max;
+      item.reset = reset;
+      item.step = step;
+      item.get = std::move(get);
+      item.set = std::move(set);
+      addControl(item);
+    };
+    auto choice = [&](const juce::String& name, juce::StringArray choices, std::function<double()> get,
+                      std::function<void(double)> set) {
+      ControlSpec item;
+      item.kind = ControlSpec::kChoice;
+      item.name = name;
+      item.choices = std::move(choices);
+      item.get = std::move(get);
+      item.set = std::move(set);
+      addControl(item);
+    };
+    auto toggle = [&](const juce::String& name, std::function<double()> get, std::function<void(double)> set) {
+      ControlSpec item;
+      item.kind = ControlSpec::kToggle;
+      item.name = name;
+      item.get = std::move(get);
+      item.set = std::move(set);
+      addControl(item);
+    };
+
+    switch (type) {
+      case Factory::kWaveSource: {
+        auto* frame_keyframe = dynamic_cast<WaveSourceKeyframe*>(keyframe);
+        if (!frame_keyframe)
+          break;
+        ControlSpec shapes;
+        shapes.kind = ControlSpec::kChoice;
+        shapes.name = "Load Shape";
+        shapes.choices = { "Choose...", "Sine", "Saturated Sine", "Triangle", "Square", "Pulse", "Saw", "Silence" };
+        shapes.get = [] { return 0.0; };
+        shapes.restructure = true;
+        shapes.set = [frame_keyframe](double value) {
+          int index = static_cast<int>(value);
+          WaveFrame* frame = frame_keyframe->wave_frame();
+          if (index >= 1 && index <= PredefinedWaveFrames::kNumShapes)
+            frame->copy(PredefinedWaveFrames::getWaveFrame(static_cast<PredefinedWaveFrames::Shape>(index - 1)));
+          else if (index == PredefinedWaveFrames::kNumShapes + 1) {
+            frame->clear();
+            frame->toFrequencyDomain();
+          }
+        };
+        addControl(shapes);
+        break;
+      }
+      case Factory::kLineSource: {
+        auto* line_source = static_cast<WaveLineSource*>(component);
+        if (auto* line_keyframe = dynamic_cast<WaveLineSource::WaveLineSourceKeyframe*>(keyframe))
+          slider("Pull Power", 0.0, 5.0, 0.0, [line_keyframe] { return line_keyframe->getPullPower(); },
+                 [line_keyframe](double value) { line_keyframe->setPullPower(static_cast<float>(value)); });
+        slider("Points", 2, LineGenerator::kMaxPoints, WaveLineSource::kDefaultLinePoints,
+               [line_source] { return static_cast<double>(line_source->numPoints()); },
+               [line_source](double value) { line_source->setNumPoints(static_cast<int>(value)); }, 1.0);
+        break;
+      }
+      case Factory::kFileSource: {
+        auto* file_source = static_cast<FileSource*>(component);
+        ControlSpec load;
+        load.kind = ControlSpec::kButton;
+        load.name = "Load Audio";
+        load.get = [] { return 0.0; };
+        load.set = [this](double) { loadAudioIntoFileSource(); };
+        addControl(load);
+        double size = std::max(1, file_source->buffer()->size);
+        if (auto* file_keyframe = dynamic_cast<FileSource::FileSourceKeyframe*>(keyframe)) {
+          slider("Start", 0.0, std::max(1.0, size - file_source->getWindowSize()), 0.0,
+                 [file_keyframe] { return file_keyframe->getStartPosition(); },
+                 [file_keyframe](double value) { file_keyframe->setStartPosition(value); }, 1.0);
+          slider("Window Fade", 0.0, 1.0, 1.0, [file_keyframe] { return file_keyframe->getWindowFade(); },
+                 [file_keyframe](double value) { file_keyframe->setWindowFade(value); });
+        }
+        slider("Window Size", 1.0, 9999.9, kWaveSize, [file_source] { return file_source->getWindowSize(); },
+               [file_source](double value) { file_source->setWindowSize(value); }, 0.1);
+        choice("Blend", { "File Blend", "None", "Time", "Spectral" },
+               [file_source] { return static_cast<double>(file_source->getFadeStyle()); },
+               [file_source](double value) {
+                 file_source->setFadeStyle(static_cast<FileSource::FadeStyle>(static_cast<int>(value)));
+               });
+        choice("Phase", { "None", "Clear", "Vocode" },
+               [file_source] { return static_cast<double>(file_source->getPhaseStyle()); },
+               [file_source](double value) {
+                 file_source->setPhaseStyle(static_cast<FileSource::PhaseStyle>(static_cast<int>(value)));
+               });
+        toggle("Normalize", [file_source] { return file_source->getNormalizeGain() ? 1.0 : 0.0; },
+               [file_source](double value) { file_source->setNormalizeGain(value > 0.5); });
+        break;
+      }
+      case Factory::kPhaseModifier: {
+        auto* modifier = static_cast<PhaseModifier*>(component);
+        if (auto* phase = dynamic_cast<PhaseModifier::PhaseModifierKeyframe*>(keyframe)) {
+          slider("Phase", 0.0, 360.0, 0.0, [phase] { return phase->getPhase() * 360.0 / (2.0 * kPi); },
+                 [phase](double value) { phase->setPhase(static_cast<float>(value * 2.0 * kPi / 360.0)); });
+          slider("Mix", 0.0, 1.0, 1.0, [phase] { return phase->getMix(); },
+                 [phase](double value) { phase->setMix(static_cast<float>(value)); });
+        }
+        choice("Style", { "Normal", "+Even/-Odd", "Harmonic", "Harm +Even/-Odd", "Clear" },
+               [modifier] { return static_cast<double>(modifier->getPhaseStyle()); },
+               [modifier](double value) {
+                 modifier->setPhaseStyle(static_cast<PhaseModifier::PhaseStyle>(static_cast<int>(value)));
+               });
+        break;
+      }
+      case Factory::kWaveWindow: {
+        auto* modifier = static_cast<WaveWindowModifier*>(component);
+        if (auto* window = dynamic_cast<WaveWindowModifier::WaveWindowModifierKeyframe*>(keyframe)) {
+          slider("Left", 0.0, 1.0, 0.0, [window] { return window->getLeft(); },
+                 [window](double value) { window->setLeft(static_cast<float>(value)); });
+          slider("Right", 0.0, 1.0, 1.0, [window] { return window->getRight(); },
+                 [window](double value) { window->setRight(static_cast<float>(value)); });
+        }
+        choice("Shape", { "Raised Cos", "Half Sin", "Linear", "Square", "Wiggle" },
+               [modifier] { return static_cast<double>(modifier->getWindowShape()); },
+               [modifier](double value) {
+                 modifier->setWindowShape(static_cast<WaveWindowModifier::WindowShape>(static_cast<int>(value)));
+               });
+        break;
+      }
+      case Factory::kFrequencyFilter: {
+        auto* modifier = static_cast<FrequencyFilterModifier*>(component);
+        choice("Style", { "Low Pass", "Band Pass", "High Pass", "Comb" },
+               [modifier] { return static_cast<double>(modifier->getStyle()); },
+               [modifier](double value) {
+                 modifier->setStyle(static_cast<FrequencyFilterModifier::FilterStyle>(static_cast<int>(value)));
+               });
+        if (auto* filter = dynamic_cast<FrequencyFilterModifier::FrequencyFilterModifierKeyframe*>(keyframe)) {
+          slider("Cutoff", 0.0, WaveFrame::kWaveformBits - 1, 4.0, [filter] { return filter->getCutoff(); },
+                 [filter](double value) { filter->setCutoff(static_cast<float>(value)); });
+          slider("Shape", 0.0, 1.0, 0.5, [filter] { return filter->getShape(); },
+                 [filter](double value) { filter->setShape(static_cast<float>(value)); });
+        }
+        toggle("Normalize", [modifier] { return modifier->getNormalize() ? 1.0 : 0.0; },
+               [modifier](double value) { modifier->setNormalize(value > 0.5); });
+        break;
+      }
+      case Factory::kSlewLimiter: {
+        if (auto* slew = dynamic_cast<SlewLimitModifier::SlewLimitModifierKeyframe*>(keyframe)) {
+          slider("Up Slew", 0.0, 1.0, 0.0, [slew] { return slew->getSlewUpLimit(); },
+                 [slew](double value) { slew->setSlewUpLimit(static_cast<float>(value)); });
+          slider("Down Slew", 0.0, 1.0, 0.0, [slew] { return slew->getSlewDownLimit(); },
+                 [slew](double value) { slew->setSlewDownLimit(static_cast<float>(value)); });
+        }
+        break;
+      }
+      case Factory::kWaveFolder: {
+        if (auto* fold = dynamic_cast<WaveFoldModifier::WaveFoldModifierKeyframe*>(keyframe))
+          slider("Fold Boost", 1.0, 32.0, 1.0, [fold] { return fold->getWaveFoldBoost(); },
+                 [fold](double value) { fold->setWaveFoldBoost(static_cast<float>(value)); });
+        break;
+      }
+      case Factory::kWaveWarp: {
+        auto* modifier = static_cast<WaveWarpModifier*>(component);
+        if (auto* warp = dynamic_cast<WaveWarpModifier::WaveWarpModifierKeyframe*>(keyframe)) {
+          slider("Horizontal", -20.0, 20.0, 0.0, [warp] { return warp->getHorizontalPower(); },
+                 [warp](double value) { warp->setHorizontalPower(static_cast<float>(value)); });
+          slider("Vertical", -20.0, 20.0, 0.0, [warp] { return warp->getVerticalPower(); },
+                 [warp](double value) { warp->setVerticalPower(static_cast<float>(value)); });
+        }
+        toggle("H Asymmetric", [modifier] { return modifier->getHorizontalAsymmetric() ? 1.0 : 0.0; },
+               [modifier](double value) { modifier->setHorizontalAsymmetric(value > 0.5); });
+        toggle("V Asymmetric", [modifier] { return modifier->getVerticalAsymmetric() ? 1.0 : 0.0; },
+               [modifier](double value) { modifier->setVerticalAsymmetric(value > 0.5); });
+        break;
+      }
+      default:
+        break;
+    }
+    resized();
+  }
+
+  void WavetableEditor::loadAudioIntoFileSource() {
+    chooser_ = std::make_unique<juce::FileChooser>("Load audio for the file source", juce::File(),
+                                                   "*.wav;*.aif;*.aiff;*.flac");
+    juce::Component::SafePointer<WavetableEditor> safe(this);
+    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [safe](const juce::FileChooser& chooser) {
+                            juce::File file = chooser.getResult();
+                            if (safe == nullptr || file == juce::File())
+                              return;
+                            auto* source = dynamic_cast<FileSource*>(safe->selectedComponent());
+                            if (!source)
+                              return;
+                            juce::AudioFormatManager formats;
+                            formats.registerBasicFormats();
+                            std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
+                            if (!reader) {
+                              if (safe->context_.report)
+                                safe->context_.report("Could not read " + file.getFileName().toStdString());
+                              return;
+                            }
+                            int samples = static_cast<int>(
+                                std::min<juce::int64>(reader->lengthInSamples, FileSource::kMaxFileSourceSamples));
+                            juce::AudioBuffer<float> buffer(static_cast<int>(reader->numChannels), samples);
+                            reader->read(&buffer, 0, samples, 0, true, true);
+                            std::vector<float> mono(samples, 0.0f);
+                            for (int channel = 0; channel < buffer.getNumChannels(); ++channel) {
+                              const float* data = buffer.getReadPointer(channel);
+                              for (int i = 0; i < samples; ++i)
+                                mono[i] += data[i] / buffer.getNumChannels();
+                            }
+                            source->loadBuffer(mono.data(), samples, static_cast<int>(reader->sampleRate));
+                            source->detectPitch();
+                            double limit = std::max(0.0, samples - source->getWindowSize());
+                            for (int i = 0; i < source->numFrames(); ++i) {
+                              auto* keyframe = source->getKeyframe(i);
+                              keyframe->setStartPosition(std::min(keyframe->getStartPosition(), limit));
+                            }
+                            safe->edited(true);
+                            safe->buildControls();
+                          });
+  }
+
+  void WavetableEditor::showAddMenu(bool modifier) {
+    juce::PopupMenu menu;
+    if (modifier) {
+      for (int i = 0; i < Factory::numModifierTypes(); ++i) {
+        Factory::ComponentType type = Factory::getModifierType(i);
+        menu.addItem(Factory::getComponentName(type), selectedComponent() != nullptr, false,
+                     [this, i] { addModifier(i); });
+      }
+    } else {
+      for (int i = 0; i < Factory::numSourceTypes(); ++i)
+        menu.addItem(Factory::getComponentName(Factory::getSourceType(i)), [this, i] { addSource(i); });
+    }
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(modifier ? &add_modifier_ : &add_source_));
+  }
+
+  void WavetableEditor::addSource(int type) {
+    WavetableComponent* component = Factory::createComponent(Factory::getSourceType(type));
+    component->insertNewKeyframe(0);
+    auto* group = new WavetableGroup();
+    group->addComponent(component);
+    creator_.addGroup(group);
+    group_ = creator_.numGroups() - 1;
+    component_ = 0;
+    keyframe_ = 0;
+    edited(true);
+    structureChanged();
+  }
+
+  void WavetableEditor::addModifier(int type) {
+    if (group_ < 0 || group_ >= creator_.numGroups())
+      return;
+    WavetableComponent* component = Factory::createComponent(Factory::getModifierType(type));
+    component->insertNewKeyframe(0);
+    WavetableGroup* group = creator_.getGroup(group_);
+    group->addComponent(component);
+    component_ = group->numComponents() - 1;
+    keyframe_ = 0;
+    edited(true);
+    structureChanged();
+  }
+
+  void WavetableEditor::removeComponent(int group, int component) {
+    WavetableGroup* item = creator_.getGroup(group);
+    item->removeComponent(component);
+    if (item->numComponents() == 0 && creator_.numGroups() > 1)
+      creator_.removeGroup(group);
+    group_ = std::min(group, creator_.numGroups() - 1);
+    component_ = std::max(0, std::min(component, creator_.getGroup(group_)->numComponents() - 1));
+    keyframe_ = 0;
+    edited(true);
+    structureChanged();
+  }
+
+  void WavetableEditor::moveComponent(int group, int component, int direction) {
+    WavetableGroup* item = creator_.getGroup(group);
+    if (direction < 0)
+      item->moveUp(component);
+    else
+      item->moveDown(component);
+    group_ = group;
+    component_ = juce::jlimit(0, item->numComponents() - 1, component + direction);
+    edited(true);
+    structureChanged();
+  }
+
+  void WavetableEditor::removeGroup(int group) {
+    if (creator_.numGroups() <= 1)
+      return;
+    creator_.removeGroup(group);
+    group_ = std::min(group, creator_.numGroups() - 1);
+    component_ = 0;
+    keyframe_ = 0;
+    edited(true);
+    structureChanged();
+  }
+
+  void WavetableEditor::moveGroup(int group, int direction) {
+    if (direction < 0)
+      creator_.moveUp(group);
+    else
+      creator_.moveDown(group);
+    group_ = juce::jlimit(0, creator_.numGroups() - 1, group + direction);
+    edited(true);
+    structureChanged();
+  }
+
+  bool WavetableEditor::keyPressed(const juce::KeyPress& key) {
+    if (key == juce::KeyPress::escapeKey && onClose) {
+      onClose();
+      return true;
+    }
+    return false;
+  }
+
+  void WavetableEditor::paint(juce::Graphics& g) {
+    g.fillAll(colours::kBackground);
+    g.setColour(colours::kColumn);
+    g.fillRect(getLocalBounds().removeFromLeft(240));
+  }
+
+  void WavetableEditor::resized() {
+    auto bounds = getLocalBounds();
+    auto side = bounds.removeFromLeft(240).reduced(10);
+    title_.setBounds(side.removeFromTop(28));
+    auto buttons = side.removeFromBottom(30);
+    add_source_.setBounds(buttons.removeFromLeft(buttons.getWidth() / 2).reduced(2, 0));
+    add_modifier_.setBounds(buttons.reduced(2, 0));
+    side.removeFromBottom(8);
+    list_->setBounds(side.withTrimmedTop(6));
+
+    bounds = bounds.reduced(10);
+    auto top = bounds.removeFromTop(30);
+    done_.setBounds(top.removeFromRight(70).reduced(2, 0));
+    init_.setBounds(top.removeFromRight(60).reduced(2, 0));
+    frame_label_.setBounds(top.removeFromRight(100));
+    hint_.setBounds(top);
+    bounds.removeFromTop(6);
+    timeline_->setBounds(bounds.removeFromTop(50));
+    bounds.removeFromTop(8);
+    strip_->setBounds(bounds.removeFromBottom(64));
+    bounds.removeFromBottom(8);
+    controls_.setBounds(bounds.removeFromBottom(90));
+    bounds.removeFromBottom(4);
+    for (juce::Component* view : { static_cast<juce::Component*>(wave_view_.get()),
+                                   static_cast<juce::Component*>(line_view_.get()),
+                                   static_cast<juce::Component*>(audio_view_.get()) })
+      view->setBounds(bounds);
+
+    int x = 0;
+    for (juce::Component* child : controls_.getChildren()) {
+      child->setTopLeftPosition(x, 2);
+      x += child->getWidth() + 6;
+    }
+  }
+} // namespace modulith::ui2

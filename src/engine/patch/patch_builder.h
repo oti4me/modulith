@@ -49,6 +49,8 @@ namespace modulith::patch {
       bool setParam(const std::string& module_id, const std::string& param, float value);
       bool updateRouting(const Routing& routing);
       void applyVoiceSettings(const VoiceSettings& voice);
+      // Applies a module's state (wavetable, sample, LFO shape) without rebuilding the graph.
+      bool applyModuleState(const Module& module);
 
       // Message-thread timer: drops departing nodes once their fades finish and frees
       // programs the audio thread has let go of.

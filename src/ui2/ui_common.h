@@ -55,6 +55,8 @@ namespace modulith::ui2 {
 
       // Reports an edit that failed (shown in the top bar).
       std::function<void(const std::string&)> report;
+      // Opens the wavetable editor for an oscillator.
+      std::function<void(const std::string&)> openWavetableEditor;
       // Shows a component in a call-out next to `anchor`.
       std::function<void(std::unique_ptr<juce::Component>, juce::Component& anchor)> callOut;
 

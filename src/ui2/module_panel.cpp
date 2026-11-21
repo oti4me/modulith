@@ -652,6 +652,8 @@ namespace modulith::ui2 {
 
   void ModulePanel::showWaveMenu() {
     juce::PopupMenu menu;
+    menu.addItem(100, "Edit Wavetable...");
+    menu.addSeparator();
     menu.addItem(1, "Init (Saw)");
     for (int shape = 0; shape < 5; ++shape)
       menu.addItem(10 + shape, kShapeNames[shape]);
@@ -666,7 +668,11 @@ namespace modulith::ui2 {
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&extra_button_), [safe](int result) {
       if (!safe || result == 0)
         return;
-      if (result == 1)
+      if (result == 100) {
+        if (safe->context_.openWavetableEditor)
+          safe->context_.openWavetableEditor(safe->module_id_);
+      }
+      else if (result == 1)
         safe->context_.check(safe->context_.editor().setState(safe->module_id_, json()));
       else if (result >= 2 && result <= 5) {
         static constexpr WavetableCreator::AudioFileLoadStyle kStyles[] = { WavetableCreator::kWavetableSplice,
