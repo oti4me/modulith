@@ -15,18 +15,21 @@
  */
 
 // FX rack structural edits through SynthBase (S8/M1 step 2): numbered instances, their
-// parameters, and add / duplicate / move / remove.
+// parameters, and add / duplicate / move / remove; preset format v2 save/load (step 3).
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "effect_rack.h"
 #include "juce_engine.h"
+#include "preset_migrations.h"
+#include "preset_serializer.h"
 #include "sound_engine.h"
 #include "synth_base.h"
 #include "synth_oscillator.h"
 #include "synth_parameters.h"
 #include "utils.h"
 
+#include <map>
 #include <vector>
 
 using namespace modulith;
@@ -191,4 +194,94 @@ TEST_CASE("Removing the classic instance hands its role to the next one", "[effe
   CHECK(rack->getEffect(constants::kReverb) == rack->instances()[rack->findInstance(id)].module);
   CHECK_FALSE(synth.removeEffect("reverb"));
   CHECK(synth.moveEffect("missing", 0) == false);
+}
+
+namespace {
+  bool loadJson(SynthBase& synth, const json& state) {
+    std::map<std::string, String> save_info;
+    synth.pauseProcessing(true);
+    bool loaded = PresetSerializer::jsonToState(&synth, save_info, state);
+    synth.pauseProcessing(false);
+    return loaded;
+  }
+
+  void customRack(SynthBase& synth) {
+    synth.getControls()["reverb_on"]->set(1.0f);
+    std::string id = synth.addEffect(constants::kReverb);
+    synth.getControls()[id + "_on"]->set(1.0f);
+    synth.getControls()[id + "_size"]->set(0.9f);
+    synth.moveEffect(id, 0);
+    synth.removeEffect("flanger");
+  }
+} // namespace
+
+TEST_CASE("Presets save the rack as format 2 modules and a lane", "[effects][preset]") {
+  HeadlessSynth synth;
+  customRack(synth);
+  json state = PresetSerializer::stateToJson(&synth);
+  CHECK(state["format"] == PresetMigrations::kPresetFormat);
+  REQUIRE(state["modules"].size() == 9);
+  REQUIRE(state["lanes"].size() == 1);
+  CHECK(state["lanes"][0]["id"] == "master");
+  const json& chain = state["lanes"][0]["chain"];
+  REQUIRE(chain.size() == 9);
+  CHECK(chain[0] == "reverb_2");
+  bool has_flanger = false;
+  for (const json& module : state["modules"]) {
+    has_flanger = has_flanger || module["id"] == "flanger";
+    if (module["id"] == "reverb_2")
+      CHECK(module["type"] == "fx.reverb");
+  }
+  CHECK_FALSE(has_flanger);
+  CHECK(state["settings"]["reverb_2_size"] == 0.9f);
+}
+
+TEST_CASE("A format 2 preset restores the rack and renders identically", "[effects][preset]") {
+  SeededSynth original;
+  customRack(original);
+  json state = PresetSerializer::stateToJson(&original);
+  std::vector<std::string> order = orderIds(original);
+  std::vector<float> expected = renderLeft(original);
+
+  SeededSynth loaded;
+  REQUIRE(loadJson(loaded, state));
+  CHECK(orderIds(loaded) == order);
+  CHECK_FALSE(loaded.getEngine()->getEffectRack()->usesLegacyOrder());
+  CHECK(loaded.getControls().count("flanger_on") == 0);
+  CHECK(loaded.getControls()["reverb_2_size"]->value() == 0.9f);
+  CHECK(PresetSerializer::stateToJson(&loaded) == state);
+  CHECK(renderLeft(loaded) == expected);
+}
+
+TEST_CASE("Format 1 presets and Init give the classic rack", "[effects][preset]") {
+  SeededSynth classic;
+  classic.getControls()["reverb_on"]->set(1.0f);
+  json v1 = PresetSerializer::stateToJson(&classic);
+  v1.erase("format");
+  v1.erase("modules");
+  v1.erase("lanes");
+  std::vector<float> expected = renderLeft(classic);
+
+  SeededSynth synth;
+  customRack(synth);
+  REQUIRE(loadJson(synth, v1));
+  EffectRack* rack = synth.getEngine()->getEffectRack();
+  CHECK(rack->instances().size() == constants::kNumEffects);
+  CHECK(rack->usesLegacyOrder());
+  CHECK(synth.getControls().count("reverb_2_on") == 0);
+  CHECK(synth.getControls().count("flanger_on") == 1);
+  CHECK(renderLeft(synth) == expected);
+
+  customRack(synth);
+  synth.loadInitPreset();
+  CHECK(rack->instances().size() == constants::kNumEffects);
+  CHECK(rack->usesLegacyOrder());
+  CHECK(synth.getControls().count("reverb_2_on") == 0);
+}
+
+TEST_CASE("Presets from a newer format are rejected", "[effects][preset]") {
+  HeadlessSynth synth;
+  json state = PresetSerializer::stateToJson(&synth);
+  state["format"] = PresetMigrations::kPresetFormat + 1;
+  CHECK_FALSE(loadJson(synth, state));
 }

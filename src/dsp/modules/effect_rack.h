@@ -91,6 +91,18 @@ namespace modulith {
       bool moveEffect(const std::string& id, int position);
       int findInstance(const std::string& id) const; // index into instances(), or -1
 
+      // Layout (presets, S8 step 3). resetToClassic(): exactly the classic nine, in classic
+      // order, following the legacy order parameter (v1 presets, Init). setLayout(): the
+      // given instances (id + kind) in the given order, explicit order; ids not in
+      // `instances` are removed, unknown ids in `order` are ignored, unlisted instances
+      // are appended. Message thread, audio paused.
+      struct LayoutEntry {
+          std::string id;
+          constants::Effect kind;
+      };
+      void resetToClassic();
+      void setLayout(const std::vector<LayoutEntry>& instances, const std::vector<std::string>& order);
+
       static std::string classicPrefix(constants::Effect kind);
 
     protected:

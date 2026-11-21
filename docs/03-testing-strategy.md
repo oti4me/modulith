@@ -60,8 +60,9 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
 
 ### S5 as built (2026-11-21)
 
-- **Cases:** `tests/golden/cases/*.json`, 66 of them at S5 (69 with the MPE cases). Each case is a partial preset:
-  control overrides and modulation routes applied on top of the init preset (or a
+- **Cases:** `tests/golden/cases/*.json`, 66 of them at S5 (69 with the MPE cases, 72 with the
+  S8 rack cases). Each case is a partial preset: control overrides, modulation routes and
+  optionally an `"effects"` rack layout applied on top of the init preset (or a
   `"preset"` file), loaded through the normal `PresetSerializer::jsonToState` path. It also holds
   the render script: sample rate, block size, BPM, length, seed, and events (note on/off,
   mod wheel, pitch bend, aftertouch, channel pressure, sustain, parameter automation).

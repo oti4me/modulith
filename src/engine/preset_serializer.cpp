@@ -73,6 +73,8 @@ json PresetSerializer::stateToJson(SynthBase* synth) {
 
   json data;
   data["synth_version"] = PresetMigrations::kFormatVersion;
+  data["format"] = PresetMigrations::kPresetFormat;
+  synth->effectLayoutToJson(data);
   data["preset_name"] = synth->getPresetName().toStdString();
   data["author"] = synth->getAuthor().toStdString();
   data["comments"] = synth->getComments().toStdString();
@@ -204,6 +206,9 @@ void PresetSerializer::initSaveInfo(std::map<std::string, String>& save_info) {
 bool PresetSerializer::jsonToState(SynthBase* synth, std::map<std::string, String>& save_info, json data) {
   std::string version = data["synth_version"];
 
+  if (data.value("format", 1) > PresetMigrations::kPresetFormat)
+    return false; // saved by a newer Modulith
+
   int compare_feature_versions =
       PresetMigrations::compareFeatureVersionStrings(version, PresetMigrations::kFormatVersion);
   if (compare_feature_versions > 0)
@@ -219,6 +224,8 @@ bool PresetSerializer::jsonToState(SynthBase* synth, std::map<std::string, Strin
   json wavetables = settings["wavetables"];
   json lfos = settings["lfos"];
 
+  // Rack structure first, so extra instances' controls exist when values are applied.
+  synth->applyEffectLayout(data);
   loadControls(synth, settings);
   loadModulations(synth, modulations);
   loadSample(synth, sample);

@@ -16,6 +16,7 @@
 
 #include "render_spec.h"
 
+#include "effect_rack.h"
 #include "sound_engine.h"
 #include "synth_oscillator.h"
 #include "tuning.h"
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <map>
 #include <stdexcept>
 
 #ifdef MODULITH_RTSAN
@@ -254,6 +256,17 @@ namespace modulith::headless {
         spec.settings = data["settings"];
       if (data.count("modulations"))
         spec.modulations = data["modulations"];
+      if (data.count("effects")) {
+        for (const json& type : data["effects"]) {
+          constants::Effect kind;
+          std::string name = type.get<std::string>();
+          if (!EffectRack::kindFromTypeName(name, kind))
+            fail("unknown effect type in effects: " + name);
+          spec.effects.push_back(name);
+        }
+        if (spec.effects.size() > static_cast<size_t>(EffectRack::kMaxInstances))
+          fail("too many effects");
+      }
       if (!spec.settings.is_object())
         fail("settings must be an object");
       if (!spec.modulations.is_array())
@@ -294,6 +307,27 @@ namespace modulith::headless {
     }
     else {
       synth.loadInitPreset();
+    }
+
+    if (!spec.effects.empty()) {
+      // Preset format v2 modules + lane; the first of a type keeps the classic id.
+      json layout;
+      json modules = json::array();
+      json chain = json::array();
+      std::map<std::string, int> count;
+      for (const std::string& type : spec.effects) {
+        constants::Effect kind;
+        EffectRack::kindFromTypeName(type, kind);
+        int number = ++count[type];
+        std::string id = EffectRack::classicPrefix(kind);
+        if (number > 1)
+          id += "_" + std::to_string(number);
+        modules.push_back({ { "id", id }, { "type", type } });
+        chain.push_back(id);
+      }
+      layout["modules"] = modules;
+      layout["lanes"] = json::array({ { { "id", "master" }, { "chain", chain } } });
+      synth.applyEffectLayout(layout);
     }
 
     json state = synth.saveState();

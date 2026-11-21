@@ -1,0 +1,11 @@
+{
+  "build": "Darwin-arm64 AppleClang-21.0.0.21000401 Release lto=ON fast-math=ON flags=acc598d5",
+  "channels": 2,
+  "hash": "b3fce254166ab0fd",
+  "peak": 0.6009361147880554,
+  "rms_db": -11.495352267609722,
+  "sample_rate": 48000,
+  "samples": 48000,
+  "scale": 0.125,
+  "spec": "fx_rack_three_distortions"
+}

@@ -123,6 +123,12 @@ class SynthBase : public MidiManager::Listener {
     std::string duplicateEffect(const std::string& id);
     bool removeEffect(const std::string& id);
     bool moveEffect(const std::string& id, int position);
+
+    // Preset format v2 (S8): the effect rack as "modules" (id, type) and "lanes" (order).
+    // applyEffectLayout() rebuilds the rack from a preset (classic nine when the preset has
+    // no "modules", i.e. format 1) and refreshes controls; the caller pauses audio.
+    void effectLayoutToJson(json& data);
+    void applyEffectLayout(const json& data);
     const modulith::ParameterRegistry& getParameterRegistry() const;
     MidiKeyboardState* getKeyboardState() { return keyboard_state_.get(); }
     const modulith::poly_float* getOscilloscopeMemory() { return oscilloscope_memory_; }

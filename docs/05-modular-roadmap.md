@@ -41,6 +41,13 @@ Each phase ends shippable: old presets load and sound the same, the synth plays.
 - v2 `modules` + single `lanes[0]` for effects; everything else still v1-style keys
   (hybrid file, `"format": 2`). Full v2 arrives with M2.
 - Converter: legacy 9 effects → 9 instances in saved order with their `_on` state.
+- **As built (S8 step 3):** `PresetSerializer` writes `"format": 2`, `"modules"`
+  `[{ "id": "reverb_2", "type": "fx.reverb" }, …]` and
+  `"lanes": [{ "id": "master", "chain": [ids…] }]`. Format 1 needs no conversion step:
+  with no `"modules"`, the rack resets to the classic nine, which keep their ids, values
+  and `effect_chain_order`. Every v1 preset therefore loads and renders unchanged, and
+  re-saving writes the explicit layout. `EffectRack::resetToClassic / setLayout` do the
+  rebuild with audio paused.
 
 ### DAW automation (interim)
 - Legacy effect parameters stay as host parameters mapped to the first instance of each

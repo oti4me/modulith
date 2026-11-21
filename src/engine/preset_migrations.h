@@ -35,6 +35,10 @@ class PresetMigrations {
     static constexpr const char* kFormatVersion = "1.0.6";
     static constexpr int kFormatVersionNumber = 0x10006; // same, as skins store it
 
+    // Preset structure version (D-010, S8): 1 = classic fixed slots (no "format" key),
+    // 2 = hybrid: effect rack as "modules" + "lanes", everything else v1-style.
+    static constexpr int kPresetFormat = 2;
+
     // What a migration step reads and writes: the preset's settings, plus the
     // modulations, sample and wavetables taken out of them before the first step.
     struct State {

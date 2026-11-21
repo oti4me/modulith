@@ -301,4 +301,64 @@ namespace modulith {
     for (EffectInstance& instance : instances_)
       instance.module->correctToTime(seconds);
   }
+  void EffectRack::resetToClassic() {
+    // Drop non-classic instances, restore missing classic ones.
+    std::vector<std::string> extra;
+    for (const EffectInstance& instance : instances_) {
+      if (instance.id != classicPrefix(instance.kind))
+        extra.push_back(instance.id);
+    }
+    for (const std::string& id : extra)
+      removeEffect(id);
+    for (int i = 0; i < constants::kNumEffects; ++i) {
+      constants::Effect kind = static_cast<constants::Effect>(i);
+      if (findInstance(classicPrefix(kind)) < 0)
+        insertInstance(kind, classicPrefix(kind), static_cast<int>(order_.size()));
+    }
+
+    // Legacy ordering decodes into "instance i is kind i".
+    std::sort(instances_.begin(), instances_.end(),
+              [](const EffectInstance& a, const EffectInstance& b) { return a.kind < b.kind; });
+    order_.clear();
+    for (int i = 0; i < constants::kNumEffects; ++i)
+      order_.push_back(i);
+    legacy_order_ = true;
+    last_order_ = -1.0f; // re-decode the order parameter on the next block
+
+    if (SynthModule* eq = getEffect(constants::kEq))
+      equalizer_memory_ = static_cast<EqualizerModule*>(eq)->getAudioMemory();
+  }
+
+  void EffectRack::setLayout(const std::vector<LayoutEntry>& instances, const std::vector<std::string>& order) {
+    resetToClassic();
+
+    for (const LayoutEntry& entry : instances) {
+      if (findInstance(entry.id) < 0 && static_cast<int>(instances_.size()) < kMaxInstances)
+        insertInstance(entry.kind, entry.id, static_cast<int>(order_.size()));
+    }
+    std::vector<std::string> unlisted;
+    for (const EffectInstance& instance : instances_) {
+      bool listed = false;
+      for (const LayoutEntry& entry : instances)
+        listed = listed || entry.id == instance.id;
+      if (!listed)
+        unlisted.push_back(instance.id);
+    }
+    for (const std::string& id : unlisted)
+      removeEffect(id);
+
+    std::vector<int> new_order;
+    for (const std::string& id : order) {
+      int index = findInstance(id);
+      if (index >= 0 && std::find(new_order.begin(), new_order.end(), index) == new_order.end())
+        new_order.push_back(index);
+    }
+    for (int index = 0; index < static_cast<int>(instances_.size()); ++index) {
+      if (std::find(new_order.begin(), new_order.end(), index) == new_order.end())
+        new_order.push_back(index);
+    }
+    order_.assign(new_order.begin(), new_order.end());
+    legacy_order_ = false;
+  }
+
 } // namespace modulith

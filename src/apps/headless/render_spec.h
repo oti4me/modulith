@@ -24,6 +24,7 @@
 //     "description": "what this case covers",
 //     "preset": "optional/path/relative/to/spec.modulith",   // default: init preset
 //     "seed": 0,                                              // RandomGenerator seed
+//     "effects": [ "fx.distortion", "fx.reverb", "fx.reverb" ],  // optional rack layout
 //     "settings": { "osc_1_unison_voices": 4, ... },          // control overrides
 //     "modulations": [ { "source": "lfo_1", "destination": "filter_1_cutoff",
 //                        "amount": 0.5, "bipolar": 0, "stereo": 0, "power": 0 } ],
@@ -42,6 +43,9 @@
 //
 // Settings and modulations are applied to the preset's saved JSON and loaded through the
 // normal preset path (PresetSerializer::jsonToState), so specs exercise the same code as presets.
+// "effects" (S8) replaces the effect rack with the listed types in that order: the first of
+// a type is the classic instance ("reverb_*" settings), later ones are numbered
+// ("reverb_2_*"). Without it the rack is whatever the preset has (classic nine for Init).
 
 #include "juce_engine.h"
 #include "preset_serializer.h"
@@ -81,6 +85,7 @@ namespace modulith::headless {
       int seed = 0;
       json settings = json::object();
       json modulations = json::array();
+      std::vector<std::string> effects; // effect types in rack order; empty: keep the preset's rack
 
       int sample_rate = 44100;
       int block_size = 128;

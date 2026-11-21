@@ -1,0 +1,53 @@
+{
+  "description": "Dynamic rack: three distortion instances with different types, plus an EQ; no other classic effects.",
+  "effects": [
+    "fx.distortion",
+    "fx.distortion",
+    "fx.eq",
+    "fx.distortion"
+  ],
+  "settings": {
+    "distortion_on": 1,
+    "distortion_type": 1,
+    "distortion_drive": 6.0,
+    "distortion_2_on": 1,
+    "distortion_2_type": 3,
+    "distortion_2_drive": 4.0,
+    "distortion_3_on": 1,
+    "distortion_3_type": 2,
+    "distortion_3_drive": 3.0,
+    "distortion_3_mix": 0.5,
+    "eq_on": 1,
+    "eq_band_gain": -6.0
+  },
+  "render": {
+    "sample_rate": 48000,
+    "block_size": 512,
+    "bpm": 120,
+    "length": 1.0,
+    "events": [
+      {
+        "time": 0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0,
+        "type": "note_on",
+        "note": "G3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "C3"
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "G3"
+      }
+    ]
+  }
+}

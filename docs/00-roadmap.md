@@ -40,7 +40,7 @@ Release                                                          S15
 | S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☑ Done (2026-11-21) |
 | S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ☑ Done (2026-11-21) |
 | S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☑ Done (2026-11-21) |
-| S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ◐ D-006 legacy support done; engine next |
+| S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ◐ D-006 legacy support, engine steps 1–3 done; UI next |
 | S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☐ |
 | S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ☐ |
 | S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ☐ |
@@ -246,6 +246,18 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
       a placeholder if none remains.
     - Engine tests: instance naming, edits, and add-then-remove renders bit-identical.
       The golden suite and RT check are unchanged.
+  - **Step 3, preset format v2 hybrid (2026-11-21):**
+    - Presets save `"format": 2`, the rack as `"modules"` (id, type) and one
+      `"lanes"` entry (`"master"`, chain of ids); every other key stays v1-style.
+    - Loading applies the layout before control values, so numbered instances' values
+      land. Files without `"modules"` (format 1, legacy `.vital`) and Init reset to the
+      classic nine with the legacy order parameter, so they render as before. Files
+      with a newer `"format"` are refused.
+    - Golden render specs take an `"effects"` list. Three new cases: two reverbs, a
+      reordered rack, and three distortions plus EQ with the other classics removed.
+      There are now 72 cases, all bit-exact, and the RT check is clean.
+    - Engine tests: v2 contents, save → load restores order and values and renders
+      identically, v1/Init give the classic rack, and newer formats are rejected.
 
 ### S14 — Performance pass 2
 - **Exit:** a stress patch (e.g. 16 generators, 32 effects, 32 modulators, 32 voices)

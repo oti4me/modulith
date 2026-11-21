@@ -147,6 +147,43 @@ bool SynthBase::moveEffect(const std::string& id, int position) {
   return moved;
 }
 
+void SynthBase::effectLayoutToJson(json& data) {
+  modulith::EffectRack* rack = engine_->getEffectRack();
+  json modules = json::array();
+  for (const modulith::EffectInstance& instance : rack->instances())
+    modules.push_back({ { "id", instance.id }, { "type", instance.type } });
+  json chain = json::array();
+  for (int index : rack->order())
+    chain.push_back(rack->instances()[index].id);
+  data["modules"] = modules;
+  data["lanes"] = json::array({ { { "id", "master" }, { "chain", chain } } });
+}
+
+void SynthBase::applyEffectLayout(const json& data) {
+  modulith::EffectRack* rack = engine_->getEffectRack();
+  if (!data.count("modules") || !data.count("lanes")) {
+    rack->resetToClassic();
+  }
+  else {
+    std::vector<modulith::EffectRack::LayoutEntry> instances;
+    for (const json& module : data["modules"]) {
+      modulith::constants::Effect kind;
+      std::string type = module.value("type", std::string());
+      std::string id = module.value("id", std::string());
+      if (!id.empty() && modulith::EffectRack::kindFromTypeName(type, kind))
+        instances.push_back({ id, kind });
+    }
+    std::vector<std::string> order;
+    const json& lanes = data["lanes"];
+    if (lanes.is_array() && !lanes.empty() && lanes[0].count("chain")) {
+      for (const json& id : lanes[0]["chain"])
+        order.push_back(id.get<std::string>());
+    }
+    rack->setLayout(instances, order);
+  }
+  controlsChanged();
+}
+
 void SynthBase::notifyGui(const std::string& name, modulith::mono_float value) {
   auto index = gui_control_index_.find(name);
   if (index == gui_control_index_.end())
@@ -399,6 +436,9 @@ void SynthBase::initEngine() {
 
   for (int i = 0; i < modulith::kNumLfos; ++i)
     getLfoSource(i)->initTriangle();
+
+  engine_->getEffectRack()->resetToClassic();
+  controlsChanged();
 
   modulith::control_map controls = engine_->getControls();
   for (auto& control : controls) {
