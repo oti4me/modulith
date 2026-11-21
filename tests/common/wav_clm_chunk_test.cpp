@@ -14,7 +14,7 @@
  * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 #include "wav_clm_chunk.h"
 
 namespace {

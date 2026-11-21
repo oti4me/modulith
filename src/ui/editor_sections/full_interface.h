@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 
 #include "header_section.h"
 #include "effects_interface.h"

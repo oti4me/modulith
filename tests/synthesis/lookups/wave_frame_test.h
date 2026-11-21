@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 
 class WaveFrameTest : public UnitTest {
   public:

@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 #include "line_map_editor.h"
 #include "open_gl_image.h"
 #include "overlay.h"

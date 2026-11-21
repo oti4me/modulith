@@ -185,8 +185,9 @@ history carried over):
 - **Carried forward:**
   - ~~The `modulation_manager.cpp` split~~ done.
   - ~~The `full_interface.cpp` split~~ done.
-  - F5 and F7 done (2026-11-21, see 02 §F5/§F7 as built). F4, F6 and F9 remain as noted
-    under Scope.
+  - F4 (generated JuceHeader removed; per-layer module headers), F5 and F7 done
+    (2026-11-21, see 02 §F4/§F5/§F7 as built). Remaining: `juce::` qualification (with F9,
+    file by file) and F6.
 
 ### S7 — Performance pass 1
 - **Exit:** no locks/allocations on the audio thread in steady state (verified by RT-safety

@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 
 #include "synth_base.h"
 #include "synth_gui_interface.h"

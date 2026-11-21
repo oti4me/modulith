@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 
 #include "bar_renderer.h"
 #include "common.h"

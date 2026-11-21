@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 
 // JUCE 6.1+ exposes the OpenGL API through the juce::gl namespace.
 using namespace juce::gl;

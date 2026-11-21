@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_engine.h"
 #include "concurrentqueue/concurrentqueue.h"
 #include "line_generator.h"
 #include "synth_constants.h"

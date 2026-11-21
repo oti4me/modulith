@@ -4,16 +4,13 @@
 option(MODULITH_USE_INTEL_IPP "Use Intel IPP for FFTs on Windows (requires IPP)" OFF)
 option(MODULITH_FAST_MATH "Compile with fast-math (upstream default)" ON)
 option(MODULITH_LTO "Enable link-time optimization in release builds" ON)
-option(MODULITH_PRECOMPILED_HEADERS "Precompile the generated JuceHeader.h for project sources" ON)
+option(MODULITH_PRECOMPILED_HEADERS "Precompile the layer JUCE header (juce_ui.h / juce_engine.h) for project sources" ON)
 
-# Precompile JuceHeader.h for Modulith's own sources. JUCE's module translation units must
-# not see it (they would fail with "Incorrect use of JUCE cpp file"), so they are skipped.
-function(modulith_use_juce_pch target)
-  get_target_property(library_code ${target} JUCE_GENERATED_SOURCES_DIRECTORY)
-  if(NOT library_code)
-    return()
-  endif()
-  target_precompile_headers(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${library_code}/JuceHeader.h>")
+# Precompile the layer JUCE header for Modulith's own sources. JUCE's module translation
+# units must not see it (they would fail with "Incorrect use of JUCE cpp file"), so they are
+# skipped.
+function(modulith_use_juce_pch target header)
+  target_precompile_headers(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${header}>")
 
   # JUCE module compile units sit at the top level of each module directory and are added
   # to the target later (through the module link), so mark them by path.
@@ -95,7 +92,15 @@ endfunction()
 function(modulith_configure_target target)
   cmake_parse_arguments(ARG "GUI;HEADLESS" "" "EXTRA_INCLUDE_DIRS" ${ARGN})
 
-  juce_generate_juce_header(${target})
+  # ProjectInfo (src/engine/juce_engine.h): per-target product name, shared version. This
+  # replaces the JuceHeader.h that juce_generate_juce_header() generated (S6/F4).
+  math(EXPR _version_number
+       "(${PROJECT_VERSION_MAJOR} << 16) | (${PROJECT_VERSION_MINOR} << 8) | ${PROJECT_VERSION_PATCH}"
+       OUTPUT_FORMAT HEXADECIMAL)
+  target_compile_definitions(${target} PRIVATE
+    "MODULITH_PROJECT_NAME=\"$<TARGET_PROPERTY:${target},JUCE_PRODUCT_NAME>\""
+    "MODULITH_VERSION_STRING=\"${PROJECT_VERSION}\""
+    "MODULITH_VERSION_NUMBER=${_version_number}")
 
   target_include_directories(${target} PRIVATE ${ARG_EXTRA_INCLUDE_DIRS})
 
@@ -134,6 +139,10 @@ function(modulith_configure_target target)
 
   _modulith_common_compile_settings(${target})
   if(MODULITH_PRECOMPILED_HEADERS)
-    modulith_use_juce_pch(${target})
+    if(ARG_GUI)
+      modulith_use_juce_pch(${target} "${MODULITH_SRC}/ui/juce_ui.h")
+    else()
+      modulith_use_juce_pch(${target} "${MODULITH_SRC}/engine/juce_engine.h")
+    endif()
   endif()
 endfunction()

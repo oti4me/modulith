@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 
 #include "preset_serializer.h"
 #include "user_paths.h"

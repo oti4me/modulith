@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_engine.h"
 #include "pitch_detector.h"
 #include "wavetable_component.h"
 #include "wave_frame.h"

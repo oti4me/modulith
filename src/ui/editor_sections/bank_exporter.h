@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 #include "delete_section.h"
 #include "preset_serializer.h"
 #include "open_gl_image.h"

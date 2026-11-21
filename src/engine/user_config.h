@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_engine.h"
 #include "json/json.h"
 
 #include <set>

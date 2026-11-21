@@ -43,7 +43,7 @@
 // Settings and modulations are applied to the preset's saved JSON and loaded through the
 // normal preset path (PresetSerializer::jsonToState), so specs exercise the same code as presets.
 
-#include "JuceHeader.h"
+#include "juce_engine.h"
 #include "preset_serializer.h"
 #include "synth_base.h"
 

@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 #include "common.h"
 #include "open_gl_image_component.h"
 #include "synth_section.h"

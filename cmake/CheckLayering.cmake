@@ -42,7 +42,7 @@ foreach(layer IN LISTS layers)
       string(REGEX REPLACE "^[ \t]*#[ \t]*include[ \t]+\"([^\"]+)\".*" "\\1" included "${line}")
       get_filename_component(name "${included}" NAME)
       if(NOT DEFINED layer_of_${name})
-        continue()  # third_party, generated (JuceHeader.h, BinaryData.h) or system
+        continue()  # third_party, generated (BinaryData.h) or system
       endif()
       set(target_layer ${layer_of_${name}})
       if(rank_${target_layer} GREATER rank_${layer})

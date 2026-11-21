@@ -14,7 +14,7 @@
  * along with vital.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 #include "wav_clm_chunk.h"
 #include "border_bounds_constrainer.h"
 #include "full_interface.h"

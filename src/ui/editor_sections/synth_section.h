@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 #include "fonts.h"
 #include "paths.h"
 #include "open_gl_image_component.h"

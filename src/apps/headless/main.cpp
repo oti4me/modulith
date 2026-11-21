@@ -14,7 +14,7 @@
  * along with vital.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "JuceHeader.h"
+#include "juce_engine.h"
 #include "preset_serializer.h"
 #include "render_spec.h"
 #include "synth_base.h"

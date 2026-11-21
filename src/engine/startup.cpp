@@ -16,7 +16,7 @@
 
 #include "startup.h"
 #include "user_config.h"
-#include "JuceHeader.h"
+#include "juce_engine.h"
 #include "synth_base.h"
 
 void Startup::doStartupChecks(MidiManager* midi_manager, modulith::StringLayout* layout) {

@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 
 #include "wavetable_component_overlay.h"
 #include "wave_window_editor.h"

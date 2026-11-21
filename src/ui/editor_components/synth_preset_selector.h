@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 #include "bank_exporter.h"
 #include "preset_selector.h"
 #include "preset_browser.h"

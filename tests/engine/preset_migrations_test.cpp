@@ -20,7 +20,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "JuceHeader.h"
+#include "juce_engine.h"
 #include "legacy_migration.h"
 #include "preset_migrations.h"
 #include "preset_serializer.h"

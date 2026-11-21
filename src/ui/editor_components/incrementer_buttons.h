@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 #include "skin.h"
 
 class IncrementerButtons : public Component, public Button::Listener {

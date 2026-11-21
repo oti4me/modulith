@@ -498,6 +498,27 @@ How S1 was actually done, where it differs from the plan above:
 - Explicit `juce::` qualification (scripted with clang-tidy or sed, reviewed).
 - Track build-time improvement.
 
+#### F4 as built (2026-11-21)
+
+- **Done:** `juce_generate_juce_header` and every `#include "JuceHeader.h"` (147) are
+  gone.
+  - Engine code, the headless app and engine tests include `src/engine/juce_engine.h`:
+    the six modules the engine links, plus graphics only when the target has it (render
+    to images).
+  - UI code, the plugin, the standalone and the UI tests include `src/ui/juce_ui.h`:
+    engine plus GUI, OpenGL and audio-device modules.
+  - `ProjectInfo` now comes from CMake definitions, still per target, so the test runner
+    keeps its own settings folder.
+  - Precompiled headers are built from the layer header.
+  - A build with precompiled headers off is clean, so every file includes what it needs.
+- **Build time:** unchanged. A clean Release build of all targets on an M4 Max was
+  121.1 s before and 120.9 s after; the layer headers include the same modules as the
+  generated header did. The gain needs narrower per-file includes.
+- **Not done:** explicit `juce::` qualification.
+  - `using namespace juce` now lives in one place, `juce_engine.h`.
+  - Qualify file by file when files are touched. A blanket rewrite is unsafe:
+    `modulith::Value` and `juce::Value` (and similar pairs) currently resolve by scope.
+
 ### F5. Ownership and lifetimes
 - `ProcessorRouter::addProcessor(Processor*)` takes ownership implicitly → make it
   explicit (`std::unique_ptr<Processor>` overloads), migrate call sites gradually.

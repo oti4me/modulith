@@ -16,7 +16,7 @@
 
 #include "shaders.h"
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 
 #include <iostream>
 

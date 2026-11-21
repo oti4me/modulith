@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_engine.h"
 #include "wave_source.h"
 
 class ShepardToneSource : public WaveSource {

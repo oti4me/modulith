@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 
 #include "curve_look_and_feel.h"
 #include "text_look_and_feel.h"

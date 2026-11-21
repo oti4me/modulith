@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 #include "default_look_and_feel.h"
 #include "drag_drop_effect_order.h"
 #include "open_gl_image.h"

@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 #include "memory.h"
 #include "oscillator_advanced_section.h"
 #include "synth_constants.h"

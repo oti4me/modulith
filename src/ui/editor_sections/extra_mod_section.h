@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include "juce_ui.h"
 #include "synth_section.h"
 #include "modulation_tab_selector.h"
 
