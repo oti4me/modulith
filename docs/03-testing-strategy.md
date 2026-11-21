@@ -60,7 +60,7 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
 
 ### S5 as built (2026-11-21)
 
-- **Cases:** `tests/golden/cases/*.json`, 66 of them. Each case is a partial preset:
+- **Cases:** `tests/golden/cases/*.json`, 66 of them at S5 (69 with the MPE cases). Each case is a partial preset:
   control overrides and modulation routes applied on top of the init preset (or a
   `"preset"` file), loaded through the normal `PresetSerializer::jsonToState` path. It also holds
   the render script: sample rate, block size, BPM, length, seed, and events (note on/off,
@@ -80,7 +80,9 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
   - Voices: portamento/legato, 32 voices, voice stealing, sustain pedal, velocity
     tracking.
   - Engine: oversampling 1×/4×/8×; 44.1/48/96 kHz; block sizes 1, 37, 128, 512.
-  - MPE is not covered yet.
+  - MPE (added later): per-note pitch bend, per-note pressure and slide driving
+    modulation, and release velocity (lift). Each note is on its own channel; the
+    `slide` event type was added for this.
 - **Tests:** `golden.<case>` (label `golden`) and `roundtrip.<case>` (label `roundtrip`)
   in [`tests/golden/CMakeLists.txt`](../tests/golden/CMakeLists.txt). The legacy runner is
   labelled `unit`. `ctest --preset release` runs all 133 in about 16 s.

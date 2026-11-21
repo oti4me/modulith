@@ -101,6 +101,10 @@ namespace modulith::headless {
         event.type = RenderEvent::Type::ChannelPressure;
         event.value = data.at("value").get<float>();
       }
+      else if (type == "slide") {
+        event.type = RenderEvent::Type::Slide;
+        event.value = data.at("value").get<float>();
+      }
       else if (type == "sustain") {
         event.type = RenderEvent::Type::Sustain;
         event.value = data.at("value").get<float>();
@@ -129,6 +133,7 @@ namespace modulith::headless {
         case RenderEvent::Type::ChannelPressure:
           engine->setChannelAftertouch(event.channel, event.value, sample_offset);
           break;
+        case RenderEvent::Type::Slide: engine->setChannelSlide(event.channel, event.value, sample_offset); break;
         case RenderEvent::Type::Sustain:
           if (event.value >= 0.5f)
             engine->sustainOn(event.channel);

@@ -150,7 +150,8 @@ history carried over):
     [06 §P0 as built](06-performance-plan.md#p0-as-built-s5-2026-11-21).
 - **Follow-ups:**
   - Commit Linux/Windows baselines from the first CI run's `golden-renders-*` artifacts.
-  - Add MPE cases.
+  - ~~Add MPE cases~~ **done:** `mpe_per_note_pitch_bend`, `mpe_pressure_slide`,
+    `mpe_lift_release`.
   - Google Benchmark micro-benchmarks after the S6 library split.
 
 ### S6 — Code structure refactors

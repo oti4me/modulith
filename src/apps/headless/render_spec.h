@@ -36,7 +36,9 @@
 //
 // Event types: note_on, note_off (note as MIDI number or name, velocity/lift, channel),
 // mod_wheel (value 0..1), pitch_bend (value -1..1), aftertouch (note, value),
-// channel_pressure (value), sustain (value 0/1), param (name, value).
+// channel_pressure (value), slide (value 0..1, MPE CC74), sustain (value 0/1),
+// param (name, value). With "mpe_enabled": 1, put each note on its own channel (1..15)
+// and send pitch_bend / channel_pressure / slide on that channel for per-note expression.
 //
 // Settings and modulations are applied to the preset's saved JSON and loaded through the
 // normal preset path (PresetSerializer::jsonToState), so specs exercise the same code as presets.
@@ -59,6 +61,7 @@ namespace modulith::headless {
         PitchBend,
         Aftertouch,
         ChannelPressure,
+        Slide,
         Sustain,
         Param
       };
