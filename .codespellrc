@@ -1,6 +1,7 @@
 [codespell]
 # Paths are relative to the repository root (cmake/Spell.cmake runs codespell from there).
-skip = ./third_party,./build,./.git,./.cache,*.svg,*.ttf,*.otf,*.scl,*.wav,*.diff,./docs/juce-patches.diff,./fonts/OFL-*.txt,./default.modulithskin
-# Domain words and identifiers that are spelled on purpose.
-ignore-words-list = 
+skip = ./third_party,./build,./.git,./.cache,*.svg,*.ttf,*.otf,*.scl,*.wav,*.flac,*.diff,./docs/juce-patches.diff,./fonts/OFL-*.txt,./default.modulithskin,./tests/golden/baseline,./benchmarks/baseline
+# Domain words and identifiers that are spelled on purpose (lowercase, comma-separated;
+# codespell rejects an empty list). shepard: the Shepard tone. doubleclick: identifiers.
+ignore-words-list = shepard,doubleclick
 check-hidden = no
