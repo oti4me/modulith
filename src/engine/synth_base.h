@@ -128,6 +128,13 @@ class SynthBase : public MidiManager::Listener {
     // applyEffectLayout() rebuilds the rack from a preset (classic nine when the preset has
     // no "modules", i.e. format 1) and refreshes controls; the caller pauses audio.
     void effectLayoutToJson(json& data);
+
+    // Host automation (S8 interim, until M2 automation slots): host parameters are the
+    // classic parameter list. Returns the control a classic parameter currently drives: the
+    // control itself, or for an effect parameter whose classic instance was removed, the same
+    // parameter of the first remaining instance of that type ("chorus_mix" -> "chorus_2_mix");
+    // "" if no instance of the type remains.
+    std::string hostParameterTarget(const std::string& classic_name) const;
     void applyEffectLayout(const json& data);
     const modulith::ParameterRegistry& getParameterRegistry() const;
     MidiKeyboardState* getKeyboardState() { return keyboard_state_.get(); }

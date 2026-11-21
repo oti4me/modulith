@@ -31,7 +31,7 @@ SynthPlugin::SynthPlugin() : AudioProcessor(BusesProperties().withOutput("Output
     if (controls_.count(details->name) == 0)
       continue;
 
-    ValueBridge* bridge = new ValueBridge(*details, controls_[details->name]);
+    ValueBridge* bridge = new ValueBridge(*details, getBinding(details->name, controls_[details->name]));
     bridge->setListener(this);
     bridge_lookup_[details->name] = bridge;
     addParameter(bridge);
@@ -52,44 +52,55 @@ SynthGuiInterface* SynthPlugin::getGuiInterface() {
   return nullptr;
 }
 
+const ValueBridge::Binding* SynthPlugin::getBinding(const std::string& name, modulith::Value* value) {
+  for (const ValueBridge::Binding& binding : bindings_) {
+    if (binding.name == name && binding.value == value)
+      return &binding;
+  }
+  bindings_.push_back({ name, value });
+  return &bindings_.back();
+}
+
+// Any thread (GUI, MIDI learn on the audio thread): reads only the fixed bridge table and
+// the bridges' atomic bindings.
+ValueBridge* SynthPlugin::findBridgeFor(const std::string& name) {
+  std::string classic_name = name;
+  int instance = 0;
+  if (!bridge_lookup_.count(name) && !modulith::ParameterRegistry::splitInstanceName(name, classic_name, instance))
+    return nullptr;
+
+  auto bridge = bridge_lookup_.find(classic_name);
+  if (bridge == bridge_lookup_.end() || bridge->second->getBinding()->name != name)
+    return nullptr;
+  return bridge->second;
+}
+
 void SynthPlugin::beginChangeGesture(const std::string& name) {
-  if (bridge_lookup_.count(name))
-    bridge_lookup_[name]->beginChangeGesture();
+  if (ValueBridge* bridge = findBridgeFor(name))
+    bridge->beginChangeGesture();
 }
 
 void SynthPlugin::endChangeGesture(const std::string& name) {
-  if (bridge_lookup_.count(name))
-    bridge_lookup_[name]->endChangeGesture();
+  if (ValueBridge* bridge = findBridgeFor(name))
+    bridge->endChangeGesture();
 }
 
 void SynthPlugin::setValueNotifyHost(const std::string& name, modulith::mono_float value) {
-  if (bridge_lookup_.count(name)) {
-    modulith::mono_float plugin_value = bridge_lookup_[name]->convertToPluginValue(value);
-    bridge_lookup_[name]->setValueNotifyHost(plugin_value);
-  }
+  if (ValueBridge* bridge = findBridgeFor(name))
+    bridge->setValueNotifyHost(bridge->convertToPluginValue(value));
 }
 
 void SynthPlugin::onControlsChanged() {
   for (auto& [name, bridge] : bridge_lookup_) {
-    modulith::Value* target = nullptr;
-    auto control = controls_.find(name);
-    if (control != controls_.end())
-      target = control->second;
-    else {
-      // "chorus_mix" -> the first remaining "chorus_<n>_mix".
-      for (const std::string& prefix : modulith::ParameterRegistry::instancePrefixes()) {
-        if (name.compare(0, prefix.size() + 1, prefix + "_") != 0)
-          continue;
-        std::string suffix = name.substr(prefix.size());
-        for (int number = 2; number <= modulith::EffectRack::kMaxInstances && target == nullptr; ++number) {
-          auto instance = controls_.find(prefix + "_" + std::to_string(number) + suffix);
-          if (instance != controls_.end())
-            target = instance->second;
-        }
-        break;
-      }
-    }
-    bridge->setTarget(target ? target : &unbound_value_);
+    std::string target = hostParameterTarget(name);
+    auto control = controls_.find(target);
+    const ValueBridge::Binding* binding =
+        control == controls_.end() ? getBinding("", &unbound_value_) : getBinding(target, control->second);
+    if (binding == bridge->getBinding())
+      continue;
+    bridge->setBinding(binding);
+    // The parameter now drives another control: tell the host its value.
+    bridge->setValueNotifyHost(bridge->getValue());
   }
 }
 

@@ -52,6 +52,18 @@ Each phase ends shippable: old presets load and sound the same, the synth plays.
 ### DAW automation (interim)
 - Legacy effect parameters stay as host parameters mapped to the first instance of each
   type, so existing sessions keep working until automation slots land in M2.
+- **As built (S8 step 5):**
+  - `SynthBase::hostParameterTarget()` resolves each classic parameter to the control it
+    drives: itself, or the first remaining instance of its type in rack order, or nothing.
+  - Each `ValueBridge` holds an atomic pointer to an immutable `{name, Value*}` binding
+    owned by the processor. Hosts can read and write from any thread while a rack edit or
+    preset load rebinds on the message thread. Writes go to the bound control. An unbound
+    parameter reads a placeholder and drops writes.
+  - GUI and MIDI changes to an instance control reach the host through the bridge bound to
+    it (`findBridgeFor`, which uses only fixed tables and the atomic bindings). After a
+    rebind the host is sent the parameter's new value.
+  - Extra instances beyond the first of each type are not host-automatable until M2
+    automation slots.
 
 ### UI
 - `EffectsInterface`: replace the 9 fixed `std::unique_ptr<…Section>` members with a

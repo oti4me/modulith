@@ -159,6 +159,29 @@ void SynthBase::effectLayoutToJson(json& data) {
   data["lanes"] = json::array({ { { "id", "master" }, { "chain", chain } } });
 }
 
+std::string SynthBase::hostParameterTarget(const std::string& classic_name) const {
+  if (controls_.count(classic_name))
+    return classic_name;
+
+  for (const std::string& prefix : modulith::ParameterRegistry::instancePrefixes()) {
+    if (classic_name.compare(0, prefix.size() + 1, prefix + "_") != 0)
+      continue;
+    std::string suffix = classic_name.substr(prefix.size());
+    // First remaining instance in rack order, so "first" matches what the user sees.
+    modulith::EffectRack* rack = engine_->getEffectRack();
+    for (int index : rack->order()) {
+      const modulith::EffectInstance& instance = rack->instances()[index];
+      if (modulith::EffectRack::classicPrefix(instance.kind) != prefix)
+        continue;
+      std::string name = instance.id + suffix;
+      if (controls_.count(name))
+        return name;
+    }
+    break;
+  }
+  return "";
+}
+
 void SynthBase::applyEffectLayout(const json& data) {
   modulith::EffectRack* rack = engine_->getEffectRack();
   if (!data.count("modules") || !data.count("lanes")) {

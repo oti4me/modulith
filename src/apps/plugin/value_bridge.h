@@ -20,6 +20,9 @@
 #include "value.h"
 #include "synth_parameters.h"
 
+#include <atomic>
+#include <string>
+
 class ValueBridge : public AudioProcessorParameter {
   public:
     class Listener {
@@ -28,26 +31,39 @@ class ValueBridge : public AudioProcessorParameter {
         virtual void parameterChanged(std::string name, modulith::mono_float value) = 0;
     };
 
+    // What the parameter drives: a control name and its value (S8). Bindings are immutable and
+    // owned by the processor for its lifetime, so the host can read and write from any
+    // thread while the message thread swaps them. An empty name means "nothing to drive":
+    // reads give the placeholder value, writes are dropped.
+    struct Binding {
+        std::string name;
+        modulith::Value* value;
+    };
+
     ValueBridge() = delete;
 
-    ValueBridge(const modulith::ValueDetails& details, modulith::Value* value) :
-        AudioProcessorParameter(), name_(details.name), value_(value), listener_(nullptr), source_changed_(false) {
+    ValueBridge(const modulith::ValueDetails& details, const Binding* binding) :
+        AudioProcessorParameter(), name_(details.name), binding_(binding), listener_(nullptr), source_changed_(false) {
       details_ = details;
       span_ = details_.max - details_.min;
       if (details_.value_scale == modulith::ValueDetails::kIndexed)
         span_ = std::round(span_);
     }
 
-    float getValue() const override { return convertToPluginValue(value_->value()); }
+    float getValue() const override {
+      return convertToPluginValue(binding_.load(std::memory_order_acquire)->value->value());
+    }
 
-    // Re-points the bridge after an FX rack edit (S8): message thread, audio paused.
-    void setTarget(modulith::Value* value) { value_ = value; }
+    // Re-points the bridge after an FX rack edit or preset load (S8). Message thread.
+    void setBinding(const Binding* binding) { binding_.store(binding, std::memory_order_release); }
+    const Binding* getBinding() const { return binding_.load(std::memory_order_acquire); }
 
     void setValue(float value) override {
-      if (listener_ && !source_changed_) {
+      const Binding* binding = getBinding();
+      if (listener_ && !source_changed_ && !binding->name.empty()) {
         source_changed_ = true;
         modulith::mono_float synth_value = convertToEngineValue(value);
-        listener_->parameterChanged(name_.toStdString(), synth_value);
+        listener_->parameterChanged(binding->name, synth_value);
         source_changed_ = false;
       }
     }
@@ -115,7 +131,7 @@ class ValueBridge : public AudioProcessorParameter {
     }
 
   private:
-    float getSkewedValue() const { return skewValue(value_->value()); }
+    float getSkewedValue() const { return skewValue(getBinding()->value->value()); }
 
     float skewValue(float value) const {
       switch (details_.value_scale) {
@@ -147,7 +163,7 @@ class ValueBridge : public AudioProcessorParameter {
     String name_;
     modulith::ValueDetails details_;
     modulith::mono_float span_;
-    modulith::Value* value_;
+    std::atomic<const Binding*> binding_;
     Listener* listener_;
     bool source_changed_;
 

@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include <deque>
+
 #include "juce_ui.h"
 
 #include "synth_base.h"
@@ -77,13 +79,18 @@ class SynthPlugin : public SynthBase, public AudioProcessor, public ValueBridge:
     double last_seconds_time_;
 
 
-    std::map<std::string, ValueBridge*> bridge_lookup_;
+    std::map<std::string, ValueBridge*> bridge_lookup_; // by classic name; fixed after construction
 
     // Host parameters stay the classic list (until automation slots, M2). After an FX rack
-    // edit each one follows the first instance of its effect type, or a placeholder if no
-    // instance of that type remains.
+    // edit or preset load each one follows SynthBase::hostParameterTarget(): the first
+    // instance of its effect type, or nothing if no instance of that type remains.
     void onControlsChanged() override;
+    const ValueBridge::Binding* getBinding(const std::string& name, modulith::Value* value);
+    // The bridge currently driving `name` (a classic or instance control), or nullptr.
+    ValueBridge* findBridgeFor(const std::string& name);
+
     modulith::Value unbound_value_;
+    std::deque<ValueBridge::Binding> bindings_; // never shrinks: bridges may point at any of them
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthPlugin)
 };

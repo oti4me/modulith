@@ -40,7 +40,7 @@ Release                                                          S15
 | S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☑ Done (2026-11-21) |
 | S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ☑ Done (2026-11-21) |
 | S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☑ Done (2026-11-21) |
-| S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ◐ D-006 legacy support, steps 1–4 done; host automation next |
+| S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☑ Done (2026-11-21); Ableton hands-on check pending |
 | S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☐ |
 | S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ☐ |
 | S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ☐ |
@@ -274,6 +274,19 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
         edits while the window renders;
       - an engine test modulates a numbered instance.
       - Golden output is unchanged.
+  - **Step 5, host automation (2026-11-21):**
+    - Host parameters follow the first instance of their type, in rack order.
+    - Bindings swap atomically, so hosts are safe on any thread.
+    - Automation writes reach the bound instance, and GUI or MIDI changes to it notify the
+      host.
+    - Engine test for the resolution. `auval` passes.
+  - **Exit criteria met:**
+    - 2+ instances of a type, with reorder and remove, all modulatable (engine and
+      interface tests).
+    - Every golden case renders bit-exact (72, including 3 rack cases).
+    - The RT check finds no audio-thread allocation or locking (72 cases).
+    - Still to check by hand in Ableton: the rack UI (add, duplicate, remove, drag) and
+      automating an effect parameter after removing its classic instance.
 
 ### S14 — Performance pass 2
 - **Exit:** a stress patch (e.g. 16 generators, 32 effects, 32 modulators, 32 voices)

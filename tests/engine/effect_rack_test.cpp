@@ -314,3 +314,30 @@ TEST_CASE("Numbered instances can be modulated and change the sound", "[effects]
   modulated.applyModulationChanges();
   CHECK(modulated.getNumModulations(id + "_dry_wet") == 0);
 }
+
+TEST_CASE("Host parameters follow the first instance of their effect type", "[effects][automation]") {
+  HeadlessSynth synth;
+  CHECK(synth.hostParameterTarget("chorus_dry_wet") == "chorus_dry_wet");
+  CHECK(synth.hostParameterTarget("osc_1_level") == "osc_1_level");
+
+  std::string second = synth.addEffect(constants::kChorus);
+  std::string third = synth.addEffect(constants::kChorus);
+  CHECK(synth.hostParameterTarget("chorus_dry_wet") == "chorus_dry_wet");
+
+  // Classic instance removed: the first remaining chorus in rack order takes over.
+  REQUIRE(synth.moveEffect(third, 0));
+  REQUIRE(synth.removeEffect("chorus"));
+  CHECK(synth.hostParameterTarget("chorus_dry_wet") == third + "_dry_wet");
+  CHECK(synth.hostParameterTarget("chorus_on") == third + "_on");
+  REQUIRE(synth.moveEffect(second, 0));
+  CHECK(synth.hostParameterTarget("chorus_dry_wet") == second + "_dry_wet");
+
+  // No chorus left: the parameter drives nothing.
+  REQUIRE(synth.removeEffect(second));
+  REQUIRE(synth.removeEffect(third));
+  CHECK(synth.hostParameterTarget("chorus_dry_wet").empty());
+
+  // Init restores the classic rack and the classic targets.
+  synth.loadInitPreset();
+  CHECK(synth.hostParameterTarget("chorus_dry_wet") == "chorus_dry_wet");
+}
