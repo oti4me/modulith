@@ -51,8 +51,8 @@ Release                                                                       S1
 | E3 | Engine v2: voice graph (chains, inserts, FM, lanes) | [07](07-engine-v2.md#stages) | E2 | ☑ Done (2026-11-21) |
 | E4 | Engine v2: patch model, presets v3, golden re-baseline | [07](07-engine-v2.md#stages) | E3 | ☑ Done (2026-11-21) |
 | E5 | Engine v2: switch plugin, delete old engine | [07](07-engine-v2.md#stages) | E4 | ☑ Done (2026-11-21): plugin on v2, old engine/UI/app/tests deleted |
-| E6 | Engine v2: Phase Plant UI | [07](07-engine-v2.md#stages) | E5 | ◐ Generated editor done; wavetable/LFO/envelope editors and browser open |
-| E7 | Engine v2: scaling (replaces S14) | [07](07-engine-v2.md#stages), [06 §P4–P7](06-performance-plan.md#p4--dsp-and-voice-optimization) | E5 | ◐ CPU meters done; lane threading, AVX2, voice culling open |
+| E6 | Engine v2: Phase Plant UI | [07](07-engine-v2.md#stages) | E5 | ◐ Done except hands-on DAW QA: generated editor, LFO/envelope editors, wavetable editor, preset browser |
+| E7 | Engine v2: scaling (replaces S14) | [07](07-engine-v2.md#stages), [06 §P4–P7](06-performance-plan.md#p4--dsp-and-voice-optimization) | E5 | ☑ Done (2026-11-22): CPU meters, inactive-node skipping, parameter fast paths; threading and AVX2 deferred (D-016) |
 | S15 | Release readiness | [02 §G](02-modernization-plan.md#phase-g--release-readiness) | E7 | ☐ |
 
 Status legend: ☐ not started · ◐ in progress · ☑ done (exit criteria met) · ⊘ superseded.

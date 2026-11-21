@@ -408,7 +408,22 @@ In [`src/engine/patch/`](../src/engine/patch):
     386 µs per block.
 - **Kept, because kernels use them internally:** `ProcessorRouter`, `Feedback`, the
   operators and `Value`. `FormantFilter`, `Phaser` and the half-band decimator are built on
-  them. Tuning (`.scl`) is kept for wiring into the voice allocator.
+  them.
+- **Performance settings (2026-11-22, [D-015](decisions.md#d-015-performance-settings-live-in-the-patch)):**
+  - **Microtuning:** the patch's voice settings hold a tuning (Scala `.scl`, keyboard map
+    `.kbm` or `.tun`, stored as the `Tuning` state). The builder owns the table the voice
+    allocator reads; a new table is swapped in atomically and the old one is freed a
+    second later. The top bar's tuning button loads a file or goes back to 12-TET.
+  - **MPE:** a patch flag (top bar "MPE"). The headless renderer's `mpe_enabled` still
+    forces it on.
+  - **MIDI learn:** the patch keeps a controller map (CC → `<module>.<param>`). The host
+    applies mapped controllers on the audio thread through immutable bindings, like the
+    automation slots, and writes their values back into the patch. Knob menus have "MIDI
+    Learn" (the next controller moved is mapped) and "Clear MIDI CC".
+  - **Host sync:** nodes get `correctToTime(seconds)` before each block, as upstream did:
+    LFO and random sync modes, chorus, flanger and phaser follow the song position. The
+    engine counts song time itself; the plugin restates it from the host's PPQ position
+    while the transport plays.
 
 ### E6 — The engine v2 editor (2026-11-21, part)
 [`src/ui2/`](../src/ui2), plain JUCE components (screenshot: [images/engine-v2-editor.png](images/engine-v2-editor.png)):
@@ -458,8 +473,53 @@ In [`src/engine/patch/`](../src/engine/patch):
 - **Wavetable view:** the oscillator view stacks up to 16 frames in perspective, with the
   frame the Frame knob selects in front. "Load Audio as Wavetable" offers the upstream
   import modes: splice, vocode, vocode (TTWT) and pitch splice.
-- **Still to do for E6:**
-  - the full wavetable editor (keyframes, sources, modifiers; the old UI's editor is
-    OpenGL-based and tied to the old engine);
-  - a preset browser with folders, tags and search.
+- **Preset browser** (2026-11-22, "Browse" in the top bar; screenshot:
+  [images/engine-v2-browser.png](images/engine-v2-browser.png)):
+  - Patches carry tags. `PresetLibrary` (engine layer) scans `~/Music/Modulith/Presets`
+    on a background thread, reusing what it read for unchanged files, and filters by
+    folder (with subfolders), tags (all must match) and search words (name, author,
+    comments, tags, folder).
+  - Left: folders, then the library's tags with counts (click to filter). Middle: the
+    presets; a click or the arrow keys load one. Right: the patch's name, author, tags and
+    comments, with Save (into the selected folder, asking before replacing another
+    preset) and Save As. "New Folder" and "Show Folder".
+  - The top bar's "<" and ">" step through the browser's current list.
+  - Name, author, comments and tags are one undoable edit (`setInfo`), not a reload.
+- **Wavetable editor** (2026-11-22, "Edit Wavetable..." in an oscillator's Wave menu;
+  screenshot: [images/engine-v2-wavetable-editor.png](images/engine-v2-wavetable-editor.png)):
+  - Edits the oscillator's `WavetableCreator`: groups of sources (wave, line, audio file)
+    and modifiers (phase shift, window, frequency filter, slew limiter, folder, warp).
+    "+ Source" adds a group; "+ Modifier" adds to the selected group; right-click to move
+    or remove.
+  - Keyframe timeline for the selected component: click to select, drag to move,
+    double-click to add one (it starts as what the component renders there), right-click
+    to remove. Clicking elsewhere moves the frame cursor.
+  - Per type: draw a wave source's keyframe with the mouse (or load a basic shape); drag a
+    line source's points; drag an audio file source's window across the audio. Modifiers
+    show their result at the cursor. Controls follow the upstream overlays' ranges.
+  - A strip of every eighth rendered frame; click one to move the cursor.
+  - Edits render locally at once and reach the oscillator at 15 Hz; a drag is one undo
+    step. Module state edits (wavetables, samples, LFO shapes) became value edits applied
+    to the node without compiling a new program.
+  - Covered by `ui2_wavetable_editor` (adds every source and modifier type, builds every
+    control set, checks the patch).
+- **Left for E6:** hands-on QA in a DAW.
+
+### E7 — Scale (2026-11-22, part)
+- **CPU meters** (see E6).
+- **Inactive nodes:** the compiler marks a node inactive when nothing live reads it: no
+  live bus it sends to, no live node reading its output, no routing into a live node. The
+  output bus, departing nodes and routed voice-lifetime envelopes are the roots. An
+  inactive node keeps its step (identity, fades) and the engine skips it. An unrouted
+  modulator or a chain sent nowhere costs nothing.
+- **Cleanup compiles** also follow fading sends, routings and input crossfades, so
+  nothing that faded out stays in the program until the next edit.
+- **Parameter blocks:** a settled slot skips smoothing, the block's one-pole is computed
+  in closed form, and a settled audio-rate buffer is not refilled every block.
+  `init_1voice` runs 16% faster; heavier patches are unchanged within noise, because the
+  kernels dominate. A profile of `stress_classic` (390 µs per block) puts the top of the
+  stack in the oscillator, ladder, Sallen-Key and phaser filters, reverb and sampler;
+  graph glue (`runPhase`, parameter writes, sums) is under 5%.
+- **Deferred ([D-016](decisions.md#d-016-no-internal-threading-or-avx2-for-now)):** lane
+  and voice threading, AVX2 dispatch.
 

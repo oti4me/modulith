@@ -20,6 +20,8 @@ that link here.
 | [D-012](#d-012-golden-audio-baselines-and-comparison) | Golden-audio baselines and comparison | S5 | Decided (2026-11-21) |
 | [D-013](#d-013-preset-save-fixes-found-by-the-round-trip-test) | Preset save fixes found by the round-trip test | S5 | Decided (2026-11-21) |
 | [D-014](#d-014-engine-v2-rewrite) | Engine v2 rewrite (Phase Plant model) | E1 | Decided (2026-11-21) |
+| [D-015](#d-015-performance-settings-live-in-the-patch) | Performance settings live in the patch (tuning, MPE, MIDI map) | E5 | Decided (2026-11-22) |
+| [D-016](#d-016-no-internal-threading-or-avx2-for-now) | No internal threading or AVX2 for now | E7 | Decided (2026-11-22) |
 
 ---
 
@@ -326,4 +328,41 @@ that link here.
   - The remaining items of S10–S13 move into stages E1–E7 of [07](07-engine-v2.md).
   - The golden suite is re-baselined on v2 at E4. Until E5 the old suite keeps guarding
     the shipping engine; v2 gets its own node-level goldens against the upstream kernels.
+
+## D-015: Performance settings live in the patch
+
+- **Status:** Decided (2026-11-22)
+- **Context:** Upstream kept the tuning in the preset, MPE in the global configuration and
+  MIDI learn mappings in the user's global settings file. Engine v2 has no global
+  configuration file, and plugin state is the patch.
+- **Decision:** the patch carries all three: `voice.tuning` (the `Tuning` state, or none
+  for 12-TET), `voice.mpe`, and `midi_map` (a list of controller → `<module>.<param>`).
+  A parameter has at most one controller; a controller may drive several parameters.
+- **Consequences:**
+  - A DAW session restores its tuning, MPE mode and controller mappings with the plugin
+    state, and a preset can ship with its intended tuning.
+  - Loading another preset replaces the mappings. A per-user default mapping can come
+    later as an option of the preset browser.
+
+## D-016: No internal threading or AVX2 for now
+
+- **Status:** Decided (2026-11-22)
+- **Context:** E7 listed lane threading and AVX2 dispatch. Measured on `stress_classic`
+  (M4 Max, 390 µs per 128-sample block at 48 kHz, 14.6% of real time), the voice phase
+  dominates and its cost is in the upstream kernels.
+  - Lanes (post phase) are a minority of the cost, so threading them alone gains little.
+  - Voice clones share their nodes' input and output buffers (pairs run one after
+    another), so threading voices needs per-thread buffer sets and accumulators: a deep
+    change to the runtime, with real-time scheduling risks inside hosts that already
+    spread tracks across cores.
+  - The development and target machines are arm64, where NEON is 128 bits wide, the
+    width `poly_float` already uses. AVX2 would only help x86, and needs an 8-lane
+    `poly_float` that every kernel's lane logic (stereo pairs, voice swaps, masks)
+    assumes is 4 lanes.
+- **Decision:** keep processing on the host's audio thread with 4-lane SIMD. Spend E7
+  effort on not running work nobody hears (inactive nodes) and on the glue.
+- **Consequences:**
+  - Revisit voice threading if a profile of real patches shows one instance needing
+    more than a core, with per-thread buffers designed in.
+  - Revisit AVX2 when x86 builds are a release target (S15).
 
