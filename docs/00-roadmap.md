@@ -99,8 +99,8 @@ history carried over):
       every text/label image was stretched by up to 2× and clipped.
     - Fix: `OpenGlImage::textureDimension()` at all six sites.
     - Checked with the new `MODULITH_UI_SNAPSHOT` frame dump: all four tabs in the
-      plugin standalone and the custom app, at 2× display scale. Still to confirm in
-      Ableton.
+      plugin standalone and the custom app, at 2× display scale. **Confirmed in Ableton**
+      (2026-11-21): Voice and Effects tabs render correctly with all text fitting.
   - ~~Linux build~~ **Verified (2026-11-21)** in Ubuntu 24.04 / GCC 13 / arm64
     (`scripts/linux-check.sh`): all 151 tests pass under Xvfb, and the TGZ and DEB packages
     build. Fixes:
