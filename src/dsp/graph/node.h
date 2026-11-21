@@ -59,6 +59,8 @@ namespace modulith::graph {
       int sample_rate = kDefaultSampleRate;
       int oversample = 1;
       const VoiceSignals* voice = nullptr;
+      // Host tempo, for tempo-synced modules (control rate).
+      const Output* beats_per_second = nullptr;
   };
 
   struct ProcessContext {
@@ -91,7 +93,7 @@ namespace modulith::graph {
 
       // Message thread, before the node is first published (and again after a sample-rate
       // change, with audio stopped). May allocate.
-      virtual void prepare(const PrepareInfo& info) { info_ = info; }
+      virtual void prepare(const PrepareInfo& info);
       const PrepareInfo& prepareInfo() const { return info_; }
 
       // Audio thread.

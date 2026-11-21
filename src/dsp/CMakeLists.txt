@@ -80,13 +80,21 @@ set(MODULITH_DSP_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/routing.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/voice_allocator.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/program.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/graph/graph_engine.cpp")
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/graph_engine.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/kernel_node.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/node_params.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/node_registry.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/generator_nodes.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/filter_nodes.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/modulator_nodes.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/effect_nodes.cpp")
 
 set(MODULITH_DSP_INCLUDE_DIRS
   "${CMAKE_CURRENT_SOURCE_DIR}/effects"
   "${CMAKE_CURRENT_SOURCE_DIR}/filters"
   "${CMAKE_CURRENT_SOURCE_DIR}/framework"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes"
   "${CMAKE_CURRENT_SOURCE_DIR}/lookups"
   "${CMAKE_CURRENT_SOURCE_DIR}/modulators"
   "${CMAKE_CURRENT_SOURCE_DIR}/modules"

@@ -255,3 +255,44 @@ In [`src/dsp/graph/`](../src/dsp/graph), beside the shipping engine (nothing use
   with the macOS 27 SDK: `INFINITY` is undefined inside libc++'s `<random>`). That is why
   the RT check is a plain executable.
 
+### E2 — Node library (2026-11-21)
+[`src/dsp/graph/nodes/`](../src/dsp/graph/nodes): every module type on the upstream kernels.
+- **`KernelNode`** (`graph/kernel_node.h`) hosts upstream Processors directly:
+  - A node builds a short chain of prototype kernels once and plugs them into parameter
+    slots, voice signals and each other.
+  - A poly node gets one clone per voice pair. Clones share buffers and keep their own DSP
+    state, as upstream voice clones did.
+  - Node outputs are sized for the current oversampling, matching the kernels.
+- **Parameters** come from the upstream tables (`node_params.h`: ranges, defaults, display
+  metadata), so values keep their meaning. Control-rate parameters get the upstream curve
+  after modulation (square, cube, fourth power, root, 2^x), as the old scale processors
+  did. Smoothing is the upstream one-pole: 5 Hz per sample at audio rate, 20 Hz per block
+  at control rate.
+- **Types** (registry: `findNodeType` / `allNodeTypes` / `createNode`):
+  - `gen.wavetable`: FM/RM sources A, B and sample are ordinary audio inputs, so any
+    generator can FM any other.
+  - `gen.sampler`.
+  - `voice.pitch`: portamento, pitch bend, voice tune and transpose. Its output is the pitch
+    every generator reads; an unconnected generator uses the plain voice note.
+  - Filters: one type per model, poly (`filter.*`, an insert) and mono (`fx.filter.*`, a
+    lane effect): analog, dirty, ladder, digital, diode, formant, comb, phaser. Each keeps
+    keytracking and dry/wet mix; a voice no longer carries every model.
+  - Modulators: `mod.envelope` (audio rate, voice lifetime), `mod.lfo` and
+    `mod.lfo.global`, `mod.random` and `mod.random.global`, `mod.macro`.
+  - Effects: `fx.chorus`, `fx.compressor`, `fx.delay`, `fx.distortion`, `fx.eq`,
+    `fx.flanger`, `fx.phaser`, `fx.reverb`.
+- **Tests** (`tests/dsp/graph_node_tests.cpp`):
+  - schema sanity for every type;
+  - every type renders in a patch without NaNs;
+  - oscillator pitch (440 Hz within 2%) and the voice pitch node transposing;
+  - a low cutoff removing most of a saw;
+  - an envelope ending the voice after release;
+  - parameter curves;
+  - each lane effect changing the signal.
+- **RT check:** `modulith_graph_rtcheck` also runs a patch containing every real node type,
+  with edits during playback. RTSan found function-local statics, which take a lock on
+  first use, on the audio path; they are now at namespace scope.
+- **Still on the old framework:** `FormantFilter` and `Phaser` are `ProcessorRouter`
+  subclasses internally. They work as kernels, but must be flattened before E5 deletes
+  the router.
+

@@ -1,0 +1,106 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// Engine v2 node library: every module type, built on upstream DSP kernels.
+// docs/07-engine-v2.md (E2).
+
+#pragma once
+
+#include "kernel_node.h"
+
+#include <memory>
+#include <span>
+#include <string_view>
+#include <vector>
+
+class LineGenerator;
+
+namespace modulith {
+  class Sample;
+  class Wavetable;
+} // namespace modulith
+
+namespace modulith::graph {
+  // ---- Registry ----
+  const NodeType* findNodeType(std::string_view id);
+  std::span<const NodeType* const> allNodeTypes();
+  std::shared_ptr<Node> createNode(const NodeType& type, std::string id);
+
+  // ---- Generators ----
+  // Audio inputs: 0 pitch (MIDI note, control rate; the voice note when unconnected),
+  // 1 FM/RM source A, 2 FM/RM source B, 3 FM/RM sample. Outputs: 0 levelled, 1 raw.
+  const NodeType& wavetableOscillatorType();
+  // Audio inputs: 0 pitch. Outputs: 0 levelled, 1 raw.
+  const NodeType& samplerType();
+
+  enum GeneratorInput {
+    kGeneratorPitch,
+    kGeneratorFmA,
+    kGeneratorFmB,
+    kGeneratorFmSample
+  };
+  enum GeneratorOutput {
+    kGeneratorLevelled,
+    kGeneratorRaw
+  };
+
+  // ---- Voice ----
+  // Portamento, pitch bend and voice tuning. Output 0: the voice pitch (MIDI note, control
+  // rate) every pitched module reads. Mod output 0: pitch / 127.
+  const NodeType& voicePitchType();
+
+  // ---- Filters ----
+  // One type per model, poly (generator insert) and mono (lane effect).
+  // Audio inputs: 0 audio, 1 pitch (keytracking; the voice note when unconnected).
+  enum class FilterModel {
+    kAnalog,
+    kDirty,
+    kLadder,
+    kDigital,
+    kDiode,
+    kFormant,
+    kComb,
+    kPhaser,
+    kNumModels
+  };
+  const NodeType& filterType(FilterModel model, Polyphony polyphony);
+  enum FilterInput {
+    kFilterAudio,
+    kFilterPitch
+  };
+
+  // ---- Modulators ----
+  const NodeType& envelopeType(); // poly, kVoiceLifetime; mod outputs: 0 value
+  const NodeType& lfoType(Polyphony scope); // mod outputs: 0 value
+  const NodeType& randomType(Polyphony scope);
+  const NodeType& macroType(); // mono; mod output 0: the macro value
+
+  // ---- Effects (mono, lane) ----
+  // Audio input 0, audio output 0.
+  const NodeType& chorusType();
+  const NodeType& compressorType();
+  const NodeType& delayType();
+  const NodeType& distortionType();
+  const NodeType& equalizerType();
+  const NodeType& flangerType();
+  const NodeType& phaserType();
+  const NodeType& reverbType();
+
+  // ---- Per-instance state ----
+  Wavetable* nodeWavetable(Node& node); // wavetable oscillators
+  Sample* nodeSample(Node& node); // samplers
+  ::LineGenerator* nodeLfoShape(Node& node); // LFOs
+} // namespace modulith::graph

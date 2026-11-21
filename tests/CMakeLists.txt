@@ -40,7 +40,8 @@ include(Catch)
 add_executable(modulith_dsp_tests
   "${CMAKE_CURRENT_SOURCE_DIR}/dsp/dsp_tests.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_test_nodes.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_tests.cpp")
+  "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_tests.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_node_tests.cpp")
 target_link_libraries(modulith_dsp_tests PRIVATE modulith_dsp Catch2::Catch2WithMain)
 catch_discover_tests(modulith_dsp_tests TEST_PREFIX "dsp." PROPERTIES LABELS "dsp")
 

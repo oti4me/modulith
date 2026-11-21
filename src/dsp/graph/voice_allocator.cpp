@@ -59,7 +59,7 @@ namespace modulith::graph {
 
   const Output* voiceSourceOutput(const VoiceSignals& signals, VoiceSource source) {
     switch (source) {
-      case VoiceSource::kNote: return &signals.note;
+      case VoiceSource::kNote: return &signals.note_percentage;
       case VoiceSource::kNoteInOctave: return &signals.note_in_octave;
       case VoiceSource::kVelocity: return &signals.velocity;
       case VoiceSource::kLift: return &signals.lift;
@@ -233,6 +233,7 @@ namespace modulith::graph {
       s.note_pressed.trigger_value = utils::maskLoad(s.note_pressed.trigger_value, voice->state().note_pressed, mask);
       s.note_count.trigger_value = utils::maskLoad(s.note_count.trigger_value, voice->state().note_count, mask);
       s.note_in_octave.trigger_value = utils::mod(note * (1.0f / kNotesPerOctave));
+      s.note_percentage.trigger_value = note * (1.0f / (kMidiSize - 1));
       s.channel.trigger_value = utils::maskLoad(s.channel.trigger_value, channel, mask);
       s.velocity.trigger_value = utils::maskLoad(s.velocity.trigger_value, voice->state().velocity, mask);
 

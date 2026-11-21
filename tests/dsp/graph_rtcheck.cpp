@@ -21,9 +21,13 @@
 
 #include "graph_engine.h"
 #include "graph_test_nodes.h"
+#include "node_library.h"
+#include "wave_frame.h"
+#include "wavetable.h"
 
 #include <cstdio>
 
+using namespace modulith;
 using namespace modulith::graph;
 
 namespace {
@@ -103,6 +107,92 @@ int main() {
     engine.voices().noteOff(60 + round, 0.5f, 0, 0);
     render(engine, 20);
     engine.collectGarbage();
+  }
+
+  // Real nodes: every registered type in one patch, edited during playback.
+  {
+    GraphEngine real;
+    real.setSampleRate(48000);
+    real.voices().setPolyphony(8);
+    auto osc = make(real, wavetableOscillatorType(), "osc1", -1.0f);
+    {
+      WaveFrame frame;
+      for (int i = 0; i < WaveFrame::kWaveformSize; ++i)
+        frame.time_domain[i] = 2.0f * i / WaveFrame::kWaveformSize - 1.0f;
+      frame.toFrequencyDomain();
+      nodeWavetable(*osc)->setNumFrames(1);
+      nodeWavetable(*osc)->loadWaveFrame(&frame);
+    }
+    GraphSpec patch;
+    patch.buses = { "lane", "out" };
+    patch.output_bus = "out";
+    patch.nodes.push_back({ make(real, voicePitchType(), "voice", -1.0f), {}, {} });
+    patch.nodes.push_back({ osc, { { "voice" } }, {} });
+    patch.nodes.push_back({ make(real, envelopeType(), "env1", -1.0f), {}, {} });
+    patch.nodes.push_back({ make(real, lfoType(Polyphony::kPoly), "lfo1", -1.0f), {}, {} });
+    patch.nodes.push_back({ make(real, randomType(Polyphony::kMono), "rnd1", -1.0f), {}, {} });
+    std::string previous = "osc1";
+    int index = 0;
+    for (const NodeType* type : allNodeTypes()) {
+      if (type->polyphony != Polyphony::kPoly || type->num_audio_inputs == 0 || type->num_audio_outputs == 0 ||
+          type == &wavetableOscillatorType() || type == &samplerType())
+        continue;
+      std::string id = "ins" + std::to_string(index++);
+      patch.nodes.push_back({ make(real, *type, id.c_str(), -1.0f), { { previous } }, {} });
+      previous = id;
+    }
+    patch.nodes.back().sends.push_back({ 0, "lane" });
+    std::string lane_source = "lane";
+    std::vector<std::string> lane_buses;
+    int fx_index = 0;
+    for (const NodeType* type : allNodeTypes()) {
+      if (type->polyphony != Polyphony::kMono || type->num_audio_inputs == 0 || type->num_audio_outputs == 0)
+        continue;
+      std::string id = "fx" + std::to_string(fx_index);
+      std::string bus = "b" + std::to_string(fx_index++);
+      patch.buses.push_back(bus);
+      patch.nodes.push_back({ make(real, *type, id.c_str(), -1.0f), { { "", 0, lane_source } }, { { 0, bus } } });
+      lane_source = bus;
+    }
+    patch.nodes.push_back({ make(real, filterType(FilterModel::kAnalog, Polyphony::kMono), "master", -1.0f),
+                            { { "", 0, lane_source } },
+                            { { 0, "out" } } });
+    GraphSpec::RoutingEntry env_route;
+    env_route.routing = std::make_shared<Routing>("re");
+    env_route.routing->amount().set(0.5f);
+    env_route.source_node = "env1";
+    env_route.target_node = "osc1";
+    env_route.target_param = "level";
+    GraphSpec::RoutingEntry lfo_route = env_route;
+    lfo_route.routing = std::make_shared<Routing>("rl");
+    lfo_route.source_node = "lfo1";
+    lfo_route.target_param = "wave_frame";
+    GraphSpec::RoutingEntry rnd_route = env_route;
+    rnd_route.routing = std::make_shared<Routing>("rr");
+    rnd_route.source_node = "rnd1";
+    rnd_route.target_param = "pan";
+    patch.routings = { env_route, lfo_route, rnd_route };
+    if (!publish(real, patch))
+      return 1;
+    for (int round = 0; round < 6; ++round) {
+      real.voices().noteOn(48 + round * 3, 0.9f, 0, 0);
+      real.voices().noteOn(55 + round * 3, 0.9f, 0, 0);
+      render(real, 20);
+      auto extra = make(real, filterType(FilterModel::kLadder, Polyphony::kPoly), "extra", -1.0f);
+      patch.nodes.push_back({ extra, { { "osc1" } }, { { 0, "lane" } } });
+      if (!publish(real, patch))
+        return 1;
+      render(real, 20);
+      patch.nodes.pop_back();
+      if (!publish(real, patch))
+        return 1;
+      render(real, 20);
+      if (real.needsCleanup() && !publish(real, patch))
+        return 1;
+      real.voices().allNotesOff(0);
+      render(real, 60);
+      real.collectGarbage();
+    }
   }
 
   std::printf("graph rtcheck: ok\n");

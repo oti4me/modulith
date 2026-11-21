@@ -35,6 +35,8 @@ namespace modulith::graph {
       cr::Output retrigger;
       cr::Output reset;
       cr::Output note;
+      // Tuned note / 127, the upstream "note" modulation source.
+      cr::Output note_percentage;
       cr::Output last_note;
       cr::Output note_pressed;
       cr::Output note_count;

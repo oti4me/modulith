@@ -47,7 +47,9 @@ namespace modulith::graph {
     }
   } // namespace
 
-  GraphEngine::GraphEngine() : output_(kMaxBufferSize, kMaxOversample) { }
+  GraphEngine::GraphEngine() : output_(kMaxBufferSize, kMaxOversample) {
+    beats_per_second_.buffer[0] = 2.0f;
+  }
 
   GraphEngine::~GraphEngine() {
     delete pending_.exchange(nullptr);
@@ -70,6 +72,7 @@ namespace modulith::graph {
     info.sample_rate = sample_rate_;
     info.oversample = oversample_;
     info.voice = &voices_.signals();
+    info.beats_per_second = &beats_per_second_;
     return info;
   }
 
@@ -302,7 +305,7 @@ namespace modulith::graph {
     }
 
     if (!audio)
-      dest[0] = total;
+      dest[0] = param->scaled(total);
   }
 
   void GraphEngine::capture(Program& program, const CaptureRef& capture_ref, int slot, int num_samples, bool newest) {

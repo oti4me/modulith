@@ -60,6 +60,7 @@ namespace modulith::graph {
       // Stereo result in lanes 0 and 1 (lanes 2 and 3 hold the same).
       const Output& output() const { return output_; }
       int numActiveVoices() const { return voices_.numActiveVoices(); }
+      void setBeatsPerSecond(mono_float beats_per_second) { beats_per_second_.buffer[0] = beats_per_second; }
 
     private:
       void acquireProgram();
@@ -86,5 +87,6 @@ namespace modulith::graph {
       bool voice_gain_flat_ = true;
 
       Output output_;
+      cr::Output beats_per_second_;
   };
 } // namespace modulith::graph

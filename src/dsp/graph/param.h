@@ -35,14 +35,28 @@ namespace modulith::graph {
     kAudio // one value per sample
   };
 
+  // Curve applied to a control-rate value after modulation is summed (upstream applied it
+  // with a scale processor after each control-rate modulation sum).
+  enum class ParamScale : uint8_t {
+    kNone,
+    kSquare,
+    kCube,
+    kQuart,
+    kSquareRoot,
+    kExponential
+  };
+
   struct ParamSpec {
       std::string name;
       mono_float min = 0.0f;
       mono_float max = 1.0f;
       mono_float default_value = 0.0f;
       ParamRate rate = ParamRate::kControl;
-      // Audio-rate only: ramp the base value across the block when it changes.
+      // Smooth base-value changes: one-pole, 5 Hz per sample at audio rate, 20 Hz per block at
+      // control rate (the upstream SmoothValue filters).
       bool smooth = false;
+      ParamScale scale = ParamScale::kNone;
+      mono_float scale_offset = 0.0f;
       // Display metadata for the UI (units, scale, display name), when the type has it.
       const ValueDetails* details = nullptr;
   };
@@ -56,6 +70,7 @@ namespace modulith::graph {
       ParamSlot& operator=(const ParamSlot&) = delete;
 
       void init(const ParamSpec& spec);
+      void setSampleRate(int sample_rate) { sample_rate_ = sample_rate; }
 
       const ParamSpec& spec() const { return *spec_; }
       mono_float range() const { return spec_->max - spec_->min; }
@@ -78,12 +93,17 @@ namespace modulith::graph {
 
       poly_float baseEnd() const { return block_end_; }
 
+      // The spec's curve, for control-rate values (identity for kNone).
+      poly_float scaled(poly_float raw) const;
+
     private:
       const ParamSpec* spec_ = nullptr;
       std::atomic<mono_float> base_{ 0.0f };
       mono_float block_start_ = 0.0f;
       mono_float block_end_ = 0.0f;
+      mono_float target_ = 0.0f;
       bool primed_ = false;
+      int sample_rate_ = kDefaultSampleRate;
       std::unique_ptr<Output> output_;
   };
 } // namespace modulith::graph

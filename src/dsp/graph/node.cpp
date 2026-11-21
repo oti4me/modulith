@@ -17,6 +17,11 @@
 #include "node.h"
 
 namespace modulith::graph {
+  namespace {
+    // Namespace scope, so reading it on the audio thread never hits a static-init guard.
+    const Output kSilence(kMaxBufferSize, kMaxOversample);
+  } // namespace
+
   Node::Node(const NodeType& type, std::string id) : type_(type), id_(std::move(id)) {
     int num_params = numParams();
     params_ = std::make_unique<ParamSlot[]>(num_params);
@@ -25,10 +30,20 @@ namespace modulith::graph {
 
     audio_inputs_.assign(type.num_audio_inputs, silence());
     for (int i = 0; i < type.num_audio_outputs; ++i)
-      owned_outputs_.push_back(std::make_unique<Output>(kMaxBufferSize, kMaxOversample));
+      owned_outputs_.push_back(std::make_unique<Output>(kMaxBufferSize));
   }
 
   Node::~Node() = default;
+
+  void Node::prepare(const PrepareInfo& info) {
+    info_ = info;
+    // Outputs match the kernels' (one block at the current oversampling); inputs such as
+    // parameter buffers and silence are sized for the largest block.
+    for (auto& output : owned_outputs_)
+      output->ensureBufferSize(kMaxBufferSize * info.oversample);
+    for (int i = 0; i < numParams(); ++i)
+      params_[i].setSampleRate(info.sample_rate * info.oversample);
+  }
 
   int Node::findParam(std::string_view name) const {
     for (int i = 0; i < numParams(); ++i) {
@@ -39,7 +54,6 @@ namespace modulith::graph {
   }
 
   const Output* Node::silence() {
-    static const Output zero(kMaxBufferSize, kMaxOversample);
-    return &zero;
+    return &kSilence;
   }
 } // namespace modulith::graph

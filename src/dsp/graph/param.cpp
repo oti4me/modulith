@@ -16,7 +16,16 @@
 
 #include "param.h"
 
+#include "futils.h"
+#include "utils.h"
+
 namespace modulith::graph {
+  namespace {
+    constexpr mono_float kAudioSmoothCutoff = 5.0f;
+    constexpr mono_float kControlSmoothCutoff = 20.0f;
+    constexpr mono_float kSnapDistance = 1e-5f;
+  } // namespace
+
   void ParamSlot::init(const ParamSpec& spec) {
     spec_ = &spec;
     base_.store(spec.default_value, std::memory_order_relaxed);
@@ -26,18 +35,53 @@ namespace modulith::graph {
       output_ = std::make_unique<Output>(kMaxBufferSize, kMaxOversample);
     else
       output_ = std::make_unique<cr::Output>();
-    output_->buffer[0] = spec.default_value;
+    output_->buffer[0] = audioRate() ? poly_float(spec.default_value) : scaled(spec.default_value);
+  }
+
+  poly_float ParamSlot::scaled(poly_float raw) const {
+    switch (spec_->scale) {
+      case ParamScale::kNone: return raw;
+      case ParamScale::kSquare: {
+        poly_float value = utils::max(raw, 0.0f);
+        return value * value + spec_->scale_offset;
+      }
+      case ParamScale::kCube: {
+        poly_float value = utils::max(raw, 0.0f);
+        return value * value * value + spec_->scale_offset;
+      }
+      case ParamScale::kQuart: {
+        poly_float value = utils::max(raw, 0.0f);
+        value *= value;
+        return value * value + spec_->scale_offset;
+      }
+      case ParamScale::kSquareRoot: return utils::sqrt(utils::max(raw, 0.0f)) + spec_->scale_offset;
+      case ParamScale::kExponential: return futils::pow(2.0f, utils::clamp(raw, spec_->min, spec_->max));
+    }
+    return raw;
   }
 
   void ParamSlot::beginBlock(int num_samples, bool modulated) {
     mono_float target = base_.load(std::memory_order_relaxed);
     if (!primed_ || !spec_->smooth) {
-      block_start_ = target;
+      block_start_ = block_end_ = target;
       primed_ = true;
     }
-    else
+    else {
       block_start_ = block_end_;
-    block_end_ = target;
+      if (audioRate()) {
+        mono_float decay = futils::exp(-2.0f * kPi * kAudioSmoothCutoff / sample_rate_);
+        mono_float value = block_start_;
+        for (int i = 0; i < num_samples; ++i)
+          value = target + (value - target) * decay;
+        block_end_ = std::abs(value - target) < kSnapDistance ? target : value;
+      }
+      else {
+        mono_float decay = futils::exp(-2.0f * kPi * kControlSmoothCutoff * num_samples / sample_rate_);
+        mono_float value = target + (block_start_ - target) * decay;
+        block_end_ = std::abs(value - target) < kSnapDistance ? target : value;
+      }
+      target_ = target;
+    }
 
     if (!modulated)
       writeBase(num_samples);
@@ -46,7 +90,7 @@ namespace modulith::graph {
   void ParamSlot::writeBase(int num_samples) {
     poly_float* buffer = output_->buffer;
     if (!audioRate()) {
-      buffer[0] = block_end_;
+      buffer[0] = scaled(block_end_);
       return;
     }
 
@@ -57,11 +101,13 @@ namespace modulith::graph {
       return;
     }
 
-    mono_float delta = (block_end_ - block_start_) / num_samples;
+    // Replays the one-pole from the block start, so every voice pair sees the same ramp.
+    mono_float decay = futils::exp(-2.0f * kPi * kAudioSmoothCutoff / sample_rate_);
     mono_float value = block_start_;
     for (int i = 0; i < num_samples; ++i) {
-      value += delta;
+      value = target_ + (value - target_) * decay;
       buffer[i] = value;
     }
+    buffer[num_samples - 1] = block_end_;
   }
 } // namespace modulith::graph
