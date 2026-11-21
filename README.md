@@ -17,7 +17,7 @@ freely.
 - Drag-and-drop modulation with real-time visual feedback: LFOs, envelopes, random
   sources, macros, MPE
 - Wavetable editor, including import from audio
-- Formats: VST3, AU, Standalone (LV2/VST on Linux)
+- Formats: VST3, AU (macOS), LV2 (Linux), Standalone
 
 ## Roadmap
 
@@ -31,8 +31,15 @@ See [`docs/00-roadmap.md`](docs/00-roadmap.md). In short:
 
 ## Building
 
-Requirements: CMake ≥ 3.22, Ninja, and a C++14 compiler. On macOS the Command Line
-Tools are enough; a full Xcode install is not needed.
+Requirements: CMake ≥ 3.22, Ninja, a C++20 compiler and macOS 12+ / Windows 10+ /
+Linux (JUCE's [Linux dependencies](https://github.com/juce-framework/JUCE/blob/master/docs/Linux%20Dependencies.md)).
+On macOS the Command Line Tools are enough; a full Xcode install is not needed.
+
+JUCE is a git submodule. Clone with submodules, or initialise them afterwards:
+
+```bash
+git submodule update --init --depth 1
+```
 
 ```bash
 cmake --preset release
@@ -45,7 +52,7 @@ Presets: `debug`, `release`, `relwithdebinfo`, `asan`, `tsan`, `release-universa
 
 | Target | Output |
 |--------|--------|
-| `modulith_plugin_VST3` / `_AU` / `_Standalone` | `src/modulith_plugin_artefacts/<Config>/{VST3,AU,Standalone}/` |
+| `modulith_plugin_VST3` / `_AU` / `_LV2` / `_Standalone` | `src/modulith_plugin_artefacts/<Config>/{VST3,AU,LV2,Standalone}/` (AU on macOS, LV2 on Linux) |
 | `modulith_app` | standalone app, `src/modulith_app_artefacts/<Config>/Modulith.app` |
 | `modulith_headless` | command-line renderer, `src/modulith_headless_artefacts/<Config>/modulith-headless` |
 | `modulith_tests` | unit test runner (run through `ctest`) |
@@ -56,10 +63,10 @@ Example: render the init patch as a C-major chord.
 build/release/src/modulith_headless_artefacts/Release/modulith-headless -o chord.wav -l 2 -m C3,E3,G3
 ```
 
-JUCE 6.0.5 (patched, see [`docs/juce-patches.md`](docs/juce-patches.md)) is vendored in
-`third_party/JUCE`. On macOS the deployment target must stay below 15.0 until the JUCE
-upgrade (stage S2). The legacy Projucer files (`*/modulith.jucer`) still exist and are
-removed in stage S3.
+JUCE 9.0.6 is used unmodified (see [`docs/juce-patches.md`](docs/juce-patches.md) for
+how upstream's old JUCE patches were replaced). The legacy Projucer files
+(`*/modulith.jucer`) still exist but no longer match the build; they are removed in
+stage S3.
 
 ## Contributing
 
@@ -68,8 +75,10 @@ The plan is staged, and every stage has exit criteria.
 
 ## License
 
-Modulith is licensed under the **GNU General Public License v3.0 or later**. See
-[`LICENSE`](LICENSE).
+Modulith's source code is licensed under the **GNU General Public License v3.0 or
+later**. See [`LICENSE`](LICENSE). Binaries are built with JUCE 9, which Modulith uses
+under the AGPLv3, so distributed binaries fall under the AGPLv3 terms (details in
+[`NOTICE`](NOTICE)).
 
 Modulith is a modified version of GPLv3 source code that is Copyright (C) 2013-2021
 Matt Tytel. It is an independent project, not affiliated with or endorsed by the

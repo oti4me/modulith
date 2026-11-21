@@ -35,7 +35,7 @@ Later changes are recorded in the git history.
 Third-party components
 ------------------------------------------------------------------------------
 
-  third_party/JUCE              JUCE 6.0.5, used under GPLv3
+  third_party/JUCE              JUCE 9.0.6 (git submodule, unmodified), used under AGPLv3
   third_party/VST_SDK           Steinberg VST3 SDK, used under GPLv3
   third_party/json              nlohmann/json, MIT License
   third_party/concurrentqueue   moodycamel::ConcurrentQueue, Simplified BSD / Boost
@@ -44,3 +44,13 @@ Third-party components
   tunings/                      Scala tuning files
 
 Each component's own license file is in its directory.
+
+------------------------------------------------------------------------------
+Licence of distributed binaries
+------------------------------------------------------------------------------
+
+JUCE 9 is dual-licensed under the AGPLv3 and a commercial licence; Modulith uses
+it under the AGPLv3. Modulith's own source code remains GPLv3-or-later. Binaries
+that combine Modulith with JUCE are distributed under the terms of the AGPLv3
+(see section 13 of the GNU GPLv3), which requires offering the complete
+corresponding source code to everyone who receives a binary.

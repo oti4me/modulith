@@ -34,7 +34,7 @@ class OpenGlComponent : public Component {
     static std::unique_ptr<OpenGLShaderProgram::Uniform> getUniform(const OpenGlWrapper& open_gl,
                                                                     const OpenGLShaderProgram& program,
                                                                     const char* name) {
-      if (open_gl.context.extensions.glGetUniformLocation(program.getProgramID(), name) >= 0)
+      if (glGetUniformLocation(program.getProgramID(), name) >= 0)
         return std::make_unique<OpenGLShaderProgram::Uniform>(program, name);
       return nullptr;
     }
@@ -42,7 +42,7 @@ class OpenGlComponent : public Component {
     static std::unique_ptr<OpenGLShaderProgram::Attribute> getAttribute(const OpenGlWrapper& open_gl,
                                                                         const OpenGLShaderProgram& program,
                                                                         const char* name) {
-      if (open_gl.context.extensions.glGetAttribLocation(program.getProgramID(), name) >= 0)
+      if (glGetAttribLocation(program.getProgramID(), name) >= 0)
         return std::make_unique<OpenGLShaderProgram::Attribute>(program, name);
       return nullptr;
     }

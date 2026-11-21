@@ -26,9 +26,42 @@ void BorderBoundsConstrainer::checkBounds(Rectangle<int>& bounds, const Rectangl
   border_.subtractFrom(bounds);
   double aspect_ratio = getFixedAspectRatio();
 
+  // Run JUCE's checks without the aspect ratio, then apply the ratio ourselves. JUCE
+  // re-centres or re-anchors the window after fixing the ratio; upstream patched that out
+  // of JUCE so the window keeps the position the user is dragging from.
+  setFixedAspectRatio(0.0);
   ComponentBoundsConstrainer::checkBounds(bounds, previous, limits,
                                           stretching_top, stretching_left,
                                           stretching_bottom, stretching_right);
+  setFixedAspectRatio(aspect_ratio);
+
+  if (aspect_ratio > 0.0 && !bounds.isEmpty()) {
+    bool adjust_width = false;
+    if ((stretching_top || stretching_bottom) && !(stretching_left || stretching_right))
+      adjust_width = true;
+    else if ((stretching_left || stretching_right) && !(stretching_top || stretching_bottom))
+      adjust_width = false;
+    else {
+      double old_ratio = previous.getHeight() > 0 ? std::abs(previous.getWidth() / (double)previous.getHeight()) : 0.0;
+      double new_ratio = std::abs(bounds.getWidth() / (double)bounds.getHeight());
+      adjust_width = old_ratio > new_ratio;
+    }
+
+    if (adjust_width) {
+      bounds.setWidth(roundToInt(bounds.getHeight() * aspect_ratio));
+      if (bounds.getWidth() > getMaximumWidth() || bounds.getWidth() < getMinimumWidth()) {
+        bounds.setWidth(jlimit(getMinimumWidth(), getMaximumWidth(), bounds.getWidth()));
+        bounds.setHeight(roundToInt(bounds.getWidth() / aspect_ratio));
+      }
+    }
+    else {
+      bounds.setHeight(roundToInt(bounds.getWidth() / aspect_ratio));
+      if (bounds.getHeight() > getMaximumHeight() || bounds.getHeight() < getMinimumHeight()) {
+        bounds.setHeight(jlimit(getMinimumHeight(), getMaximumHeight(), bounds.getHeight()));
+        bounds.setWidth(roundToInt(bounds.getHeight() * aspect_ratio));
+      }
+    }
+  }
 
   Rectangle<int> display_area = Desktop::getInstance().getDisplays().getTotalBounds(true);
   if (gui_) {
@@ -60,7 +93,7 @@ void BorderBoundsConstrainer::resizeStart() {
 
 void BorderBoundsConstrainer::resizeEnd() {
   if (gui_) {
-    LoadSave::saveWindowSize(gui_->getWidth() / (1.0f * modulith::kDefaultWindowWidth));
+    LoadSave::saveWindowSize(gui_->getLogicalBounds().getWidth() / (1.0f * modulith::kDefaultWindowWidth));
     gui_->enableRedoBackground(true);
   }
 }

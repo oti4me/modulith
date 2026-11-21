@@ -18,6 +18,9 @@
 
 #include "JuceHeader.h"
 
+// JUCE 6.1+ exposes the OpenGL API through the juce::gl namespace.
+using namespace juce::gl;
+
 #include "common.h"
 #include <map>
 
@@ -77,13 +80,13 @@ class Shaders {
 
     GLuint getVertexShaderId(VertexShader shader) {
       if (vertex_shader_ids_[shader] == 0)
-        vertex_shader_ids_[shader] = createVertexShader(open_gl_context_->extensions, shader);
+        vertex_shader_ids_[shader] = createVertexShader(shader);
       return vertex_shader_ids_[shader];
     }
 
     GLuint getFragmentShaderId(FragmentShader shader) {
       if (fragment_shader_ids_[shader] == 0)
-        fragment_shader_ids_[shader] = createFragmentShader(open_gl_context_->extensions, shader);
+        fragment_shader_ids_[shader] = createFragmentShader(shader);
       return fragment_shader_ids_[shader];
     }
 
@@ -94,9 +97,9 @@ class Shaders {
     static const char* getVertexShader(VertexShader shader);
     static const char* getFragmentShader(FragmentShader shader);
 
-    bool checkShaderCorrect(OpenGLExtensionFunctions& extensions, GLuint shader_id) const;
-    GLuint createVertexShader(OpenGLExtensionFunctions& extensions, VertexShader shader) const;
-    GLuint createFragmentShader(OpenGLExtensionFunctions& extensions, FragmentShader shader) const;
+    bool checkShaderCorrect(GLuint shader_id) const;
+    GLuint createVertexShader(VertexShader shader) const;
+    GLuint createFragmentShader(FragmentShader shader) const;
 
     OpenGLContext* open_gl_context_;
     GLuint vertex_shader_ids_[kNumVertexShaders];

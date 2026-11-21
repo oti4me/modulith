@@ -430,6 +430,14 @@ class SynthSlider : public OpenGlSlider, public TextEditor::Listener {
     bool modulation_bar_right_;
     Rectangle<int> modulation_area_;
     bool sensitive_mode_;
+    // Incremental dragging (replaces a JUCE Slider patch): the value moves by the mouse
+    // delta since the previous drag event at the *current* sensitivity, so switching
+    // fine-adjust or stepped mode mid-drag doesn't make the value jump.
+    bool usesIncrementalDrag() const;
+    void incrementalDrag(const MouseEvent& e);
+    bool incremental_drag_active_ = false;
+    Point<float> last_drag_position_;
+    double drag_value_ = 0.0;
     bool snap_to_value_;
     bool hovering_;
     bool has_parameter_assignment_;

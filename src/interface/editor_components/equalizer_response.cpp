@@ -111,17 +111,17 @@ void EqualizerResponse::init(OpenGlWrapper& open_gl) {
   selected_point_.init(open_gl);
   dragging_point_.init(open_gl);
 
-  open_gl.context.extensions.glGenVertexArrays(1, &vertex_array_object_);
-  open_gl.context.extensions.glBindVertexArray(vertex_array_object_);
+  glGenVertexArrays(1, &vertex_array_object_);
+  glBindVertexArray(vertex_array_object_);
 
   GLsizeiptr vert_size = static_cast<GLsizeiptr>(kResolution * sizeof(float));
-  open_gl.context.extensions.glGenBuffers(1, &line_buffer_);
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
-  open_gl.context.extensions.glBufferData(GL_ARRAY_BUFFER, vert_size, line_data_.get(), GL_STATIC_DRAW);
+  glGenBuffers(1, &line_buffer_);
+  glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
+  glBufferData(GL_ARRAY_BUFFER, vert_size, line_data_.get(), GL_STATIC_DRAW);
 
-  open_gl.context.extensions.glGenBuffers(1, &response_buffer_);
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, response_buffer_);
-  open_gl.context.extensions.glBufferData(GL_ARRAY_BUFFER, vert_size, nullptr, GL_STATIC_READ);
+  glGenBuffers(1, &response_buffer_);
+  glBindBuffer(GL_ARRAY_BUFFER, response_buffer_);
+  glBufferData(GL_ARRAY_BUFFER, vert_size, nullptr, GL_STATIC_READ);
 
   const GLchar* varyings[] = { "response_out" };
   shader_ = open_gl.shaders->getShaderProgram(Shaders::kEqFilterResponseVertex, Shaders::kColorFragment, varyings);
@@ -157,12 +157,12 @@ void EqualizerResponse::drawResponse(OpenGlWrapper& open_gl, int index) {
   setFillColors(color_fill_to.withMultipliedAlpha(1.0f - fill_fade), color_fill_to);
 
   shader_->use();
-  open_gl.context.extensions.glBindVertexArray(vertex_array_object_);
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
-  open_gl.context.extensions.glVertexAttribPointer(position_attribute_->attributeID, 1, GL_FLOAT, GL_FALSE,
+  glBindVertexArray(vertex_array_object_);
+  glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
+  glVertexAttribPointer(position_attribute_->attributeID, 1, GL_FLOAT, GL_FALSE,
                                                   sizeof(float), nullptr);
-  open_gl.context.extensions.glEnableVertexAttribArray(position_attribute_->attributeID);
-  open_gl.context.extensions.glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, response_buffer_);
+  glEnableVertexAttribArray(position_attribute_->attributeID);
+  glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, response_buffer_);
 
   midi_cutoff_uniform_->set(low_filter_.getMidiCutoff()[index],
                             band_filter_.getMidiCutoff()[index],
@@ -181,11 +181,11 @@ void EqualizerResponse::drawResponse(OpenGlWrapper& open_gl, int index) {
                             band_filter_.getHighAmount()[index],
                             high_filter_.getHighAmount()[index]);
 
-  open_gl.context.extensions.glBeginTransformFeedback(GL_POINTS);
+  glBeginTransformFeedback(GL_POINTS);
   glDrawArrays(GL_POINTS, 0, kResolution);
-  open_gl.context.extensions.glEndTransformFeedback();
+  glEndTransformFeedback();
 
-  void* buffer = open_gl.context.extensions.glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
+  void* buffer = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
                                                              kResolution * sizeof(float), GL_MAP_READ_BIT);
 
   float* response_data = (float*)buffer;
@@ -197,7 +197,7 @@ void EqualizerResponse::drawResponse(OpenGlWrapper& open_gl, int index) {
     setYAt(i, (max_db_ - response_data[i]) * y_mult);
   }
 
-  open_gl.context.extensions.glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
+  glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
 
   OpenGlLineRenderer::render(open_gl, animate_);
 }
@@ -209,9 +209,9 @@ void EqualizerResponse::render(OpenGlWrapper& open_gl, bool animate) {
     drawResponse(open_gl, 1);
   drawResponse(open_gl, 0);
 
-  open_gl.context.extensions.glDisableVertexAttribArray(position_attribute_->attributeID);
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, 0);
-  open_gl.context.extensions.glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
+  glDisableVertexAttribArray(position_attribute_->attributeID);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
 
   checkGlError();
 
@@ -226,8 +226,8 @@ void EqualizerResponse::destroy(OpenGlWrapper& open_gl) {
   selected_point_.destroy(open_gl);
   dragging_point_.destroy(open_gl);
 
-  open_gl.context.extensions.glDeleteBuffers(1, &line_buffer_);
-  open_gl.context.extensions.glDeleteBuffers(1, &response_buffer_);
+  glDeleteBuffers(1, &line_buffer_);
+  glDeleteBuffers(1, &response_buffer_);
   line_buffer_ = 0;
   response_buffer_ = 0;
 

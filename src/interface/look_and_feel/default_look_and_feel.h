@@ -29,6 +29,43 @@ class DefaultLookAndFeel : public juce::LookAndFeel_V4 {
   public:
     static constexpr int kPopupMenuBorder = 4;
 
+    // Implemented by components that render a TextEditor into an image and need to
+    // redraw when its caret moves.
+    class CaretMoveListener {
+      public:
+        virtual ~CaretMoveListener() = default;
+        virtual void caretMoved() = 0;
+    };
+
+    // Text editors are rendered into OpenGL images, so a blinking caret would force a
+    // re-render every blink. Keep the caret steady and tell the owning editor when it
+    // moves (replaces JUCE CaretComponent/TextEditor patches).
+    class SteadyCaret : public CaretComponent {
+      public:
+        using CaretComponent::CaretComponent;
+
+        void setCaretPosition(const Rectangle<int>& character_area) override {
+          CaretComponent::setCaretPosition(character_area);
+          for (Component* parent = getParentComponent(); parent; parent = parent->getParentComponent()) {
+            if (auto* listener = dynamic_cast<CaretMoveListener*>(parent)) {
+              listener->caretMoved();
+              break;
+            }
+          }
+        }
+
+      private:
+        void timerCallback() override { }
+    };
+
+    CaretComponent* createCaretComponent(Component* key_focus_owner) override {
+      return new SteadyCaret(key_focus_owner);
+    }
+
+    // JUCE 8 changed default font metrics; keep the pre-8 metrics so text in JUCE widgets
+    // lines up as it did with JUCE 6.
+    TypefaceMetricsKind getDefaultMetricsKind() const override { return TypefaceMetricsKind::legacy; }
+
     ~DefaultLookAndFeel() { }
 
     virtual int getPopupMenuBorderSize() override { return kPopupMenuBorder; }

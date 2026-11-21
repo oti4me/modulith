@@ -211,7 +211,7 @@ void SynthGuiInterface::setGuiSize(float scale) {
   int width = std::round(window_size * modulith::kDefaultWindowWidth);
   int height = std::round(window_size * modulith::kDefaultWindowHeight);
 
-  Rectangle<int> bounds = gui_->getBounds();
+  Rectangle<int> bounds = gui_->getLogicalBounds();
   bounds.setWidth(width);
   bounds.setHeight(height);
   gui_->getParentComponent()->setBounds(bounds);

@@ -17,9 +17,6 @@ function(modulith_configure_target target)
   target_compile_definitions(${target} PRIVATE
     NO_AUTH=1
     JUCE_WEB_BROWSER=0
-    JUCE_DISPLAY_SPLASH_SCREEN=0
-    JUCE_REPORT_APP_USAGE=0
-    JUCE_USE_DARK_SPLASH_SCREEN=1
     JUCE_VST3_CAN_REPLACE_VST2=0)
 
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -47,7 +44,9 @@ function(modulith_configure_target target)
   endif()
 
   if(ARG_GUI)
-    target_compile_definitions(${target} PRIVATE JUCE_OPENGL3=1)
+    # Modal loops are off by default since JUCE 6.1; the file choosers still use the
+    # synchronous browseFor* calls. Remove once they move to launchAsync.
+    target_compile_definitions(${target} PRIVATE JUCE_OPENGL3=1 JUCE_MODAL_LOOPS_PERMITTED=1)
   endif()
   if(ARG_HEADLESS)
     target_compile_definitions(${target} PRIVATE HEADLESS=1)
@@ -67,8 +66,9 @@ function(modulith_configure_target target)
     endif()
     target_compile_options(${target} PRIVATE
       $<$<CONFIG:Release,RelWithDebInfo>:-O3 -funroll-loops>)
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm")
       target_compile_options(${target} PRIVATE -march=armv8-a)
+      target_compile_definitions(${target} PRIVATE JUCE_OPENGL_ES=1)
     endif()
   endif()
 

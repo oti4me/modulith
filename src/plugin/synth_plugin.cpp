@@ -19,7 +19,8 @@
 #include "sound_engine.h"
 #include "load_save.h"
 
-SynthPlugin::SynthPlugin() {
+SynthPlugin::SynthPlugin() :
+    AudioProcessor(BusesProperties().withOutput("Output", AudioChannelSet::stereo(), true)) {
   last_seconds_time_ = 0.0;
 
   int num_params = modulith::Parameters::getNumParameters();
@@ -147,13 +148,16 @@ void SynthPlugin::processBlock(AudioSampleBuffer& buffer, MidiBuffer& midi_messa
   int num_channels = getTotalNumOutputChannels();
   AudioPlayHead* play_head = getPlayHead();
   if (play_head) {
-    play_head->getCurrentPosition(position_info_);
-    if (position_info_.bpm)
-      engine_->setBpm(position_info_.bpm);
+    if (auto position = play_head->getPosition()) {
+      auto bpm = position->getBpm();
+      if (bpm && *bpm > 0.0)
+        engine_->setBpm(*bpm);
 
-    if (position_info_.isPlaying) {
-      double bps = position_info_.bpm / kSecondsPerMinute;
-      last_seconds_time_ = position_info_.ppqPosition / bps;
+      auto ppq = position->getPpqPosition();
+      if (position->getIsPlaying() && bpm && *bpm > 0.0 && ppq) {
+        double bps = *bpm / kSecondsPerMinute;
+        last_seconds_time_ = *ppq / bps;
+      }
     }
   }
 
@@ -221,4 +225,10 @@ void SynthPlugin::setStateInformation(const void* data, int size_in_bytes) {
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
   return new SynthPlugin();
+}
+
+bool SynthPlugin::isBusesLayoutSupported(const BusesLayout& layouts) const {
+  // Instrument: no audio input, one stereo output.
+  return layouts.inputBuses.isEmpty() && layouts.outputBuses.size() == 1 &&
+         layouts.getMainOutputChannelSet() == AudioChannelSet::stereo();
 }

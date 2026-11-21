@@ -93,26 +93,26 @@ OpenGlLineRenderer::~OpenGlLineRenderer() { }
 void OpenGlLineRenderer::init(OpenGlWrapper& open_gl) {
   OpenGlComponent::init(open_gl);
 
-  open_gl.context.extensions.glGenVertexArrays(1, &vertex_array_object_);
-  open_gl.context.extensions.glBindVertexArray(vertex_array_object_);
+  glGenVertexArrays(1, &vertex_array_object_);
+  glBindVertexArray(vertex_array_object_);
 
-  open_gl.context.extensions.glGenBuffers(1, &line_buffer_);
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
+  glGenBuffers(1, &line_buffer_);
+  glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
 
   GLsizeiptr line_vert_size = static_cast<GLsizeiptr>(num_line_floats_ * sizeof(float));
-  open_gl.context.extensions.glBufferData(GL_ARRAY_BUFFER, line_vert_size, line_data_.get(), GL_STATIC_DRAW);
+  glBufferData(GL_ARRAY_BUFFER, line_vert_size, line_data_.get(), GL_STATIC_DRAW);
 
-  open_gl.context.extensions.glGenBuffers(1, &fill_buffer_);
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, fill_buffer_);
+  glGenBuffers(1, &fill_buffer_);
+  glBindBuffer(GL_ARRAY_BUFFER, fill_buffer_);
 
   GLsizeiptr fill_vert_size = static_cast<GLsizeiptr>(num_fill_floats_ * sizeof(float));
-  open_gl.context.extensions.glBufferData(GL_ARRAY_BUFFER, fill_vert_size, fill_data_.get(), GL_STATIC_DRAW);
+  glBufferData(GL_ARRAY_BUFFER, fill_vert_size, fill_data_.get(), GL_STATIC_DRAW);
 
-  open_gl.context.extensions.glGenBuffers(1, &indices_buffer_);
-  open_gl.context.extensions.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices_buffer_);
+  glGenBuffers(1, &indices_buffer_);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices_buffer_);
 
   GLsizeiptr line_size = static_cast<GLsizeiptr>(num_line_vertices_ * sizeof(int));
-  open_gl.context.extensions.glBufferData(GL_ELEMENT_ARRAY_BUFFER, line_size, indices_data_.get(), GL_STATIC_DRAW);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, line_size, indices_data_.get(), GL_STATIC_DRAW);
 
   shader_ = open_gl.shaders->getShaderProgram(Shaders::kLineVertex, Shaders::kLineFragment);
   shader_->use();
@@ -409,7 +409,7 @@ void OpenGlLineRenderer::drawLines(OpenGlWrapper& open_gl, bool left) {
   glEnable(GL_BLEND);
   glEnable(GL_SCISSOR_TEST);
 
-  open_gl.context.extensions.glBindVertexArray(vertex_array_object_);
+  glBindVertexArray(vertex_array_object_);
 
   if (dirty_ || last_drawn_left_ != left) {
     dirty_ = false;
@@ -417,20 +417,20 @@ void OpenGlLineRenderer::drawLines(OpenGlWrapper& open_gl, bool left) {
     setLineVertices(left);
     setFillVertices(left);
 
-    open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
+    glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
 
     GLsizeiptr line_vert_size = static_cast<GLsizeiptr>(num_line_floats_ * sizeof(float));
-    open_gl.context.extensions.glBufferData(GL_ARRAY_BUFFER, line_vert_size, line_data_.get(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, line_vert_size, line_data_.get(), GL_STATIC_DRAW);
 
-    open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, fill_buffer_);
+    glBindBuffer(GL_ARRAY_BUFFER, fill_buffer_);
 
     GLsizeiptr fill_vert_size = static_cast<GLsizeiptr>(num_fill_floats_ * sizeof(float));
-    open_gl.context.extensions.glBufferData(GL_ARRAY_BUFFER, fill_vert_size, fill_data_.get(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, fill_vert_size, fill_data_.get(), GL_STATIC_DRAW);
 
-    open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
   }
 
-  open_gl.context.extensions.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices_buffer_);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices_buffer_);
 
   float x_shrink = 1.0f;
   float y_shrink = 1.0f;
@@ -440,7 +440,7 @@ void OpenGlLineRenderer::drawLines(OpenGlWrapper& open_gl, bool left) {
   }
 
   if (fill_) {
-    open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, fill_buffer_);
+    glBindBuffer(GL_ARRAY_BUFFER, fill_buffer_);
     fill_shader_->use();
     fill_color_from_uniform_->set(fill_color_from_.getFloatRed(), fill_color_from_.getFloatGreen(),
                                   fill_color_from_.getFloatBlue(), fill_color_from_.getFloatAlpha());
@@ -450,17 +450,17 @@ void OpenGlLineRenderer::drawLines(OpenGlWrapper& open_gl, bool left) {
     fill_boost_amount_uniform_->set(fill_boost_amount_);
     fill_scale_uniform_->set(x_shrink, y_shrink);
 
-    open_gl.context.extensions.glVertexAttribPointer(fill_position_->attributeID, kFillFloatsPerVertex, GL_FLOAT,
+    glVertexAttribPointer(fill_position_->attributeID, kFillFloatsPerVertex, GL_FLOAT,
                                                      GL_FALSE, kFillFloatsPerVertex * sizeof(float), nullptr);
-    open_gl.context.extensions.glEnableVertexAttribArray(fill_position_->attributeID);
+    glEnableVertexAttribArray(fill_position_->attributeID);
     glDrawElements(GL_TRIANGLE_STRIP, num_fill_vertices_, GL_UNSIGNED_INT, nullptr);
   }
 
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
+  glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
   shader_->use();
-  open_gl.context.extensions.glVertexAttribPointer(position_->attributeID, kLineFloatsPerVertex, GL_FLOAT,
+  glVertexAttribPointer(position_->attributeID, kLineFloatsPerVertex, GL_FLOAT,
                                                   GL_FALSE, kLineFloatsPerVertex * sizeof(float), nullptr);
-  open_gl.context.extensions.glEnableVertexAttribArray(position_->attributeID);
+  glEnableVertexAttribArray(position_->attributeID);
   color_uniform_->set(color_.getFloatRed(), color_.getFloatGreen(), color_.getFloatBlue(), color_.getFloatAlpha());
 
   scale_uniform_->set(x_shrink, y_shrink);
@@ -469,9 +469,9 @@ void OpenGlLineRenderer::drawLines(OpenGlWrapper& open_gl, bool left) {
 
   glDrawElements(GL_TRIANGLE_STRIP, num_line_vertices_, GL_UNSIGNED_INT, nullptr);
 
-  open_gl.context.extensions.glDisableVertexAttribArray(position_->attributeID);
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, 0);
-  open_gl.context.extensions.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+  glDisableVertexAttribArray(position_->attributeID);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
   glDisable(GL_BLEND);
   glDisable(GL_SCISSOR_TEST);
 }
@@ -498,9 +498,9 @@ void OpenGlLineRenderer::destroy(OpenGlWrapper& open_gl) {
   fill_scale_uniform_ = nullptr;
   fill_position_ = nullptr;
 
-  open_gl.context.extensions.glDeleteBuffers(1, &line_buffer_);
-  open_gl.context.extensions.glDeleteBuffers(1, &fill_buffer_);
-  open_gl.context.extensions.glDeleteBuffers(1, &indices_buffer_);
+  glDeleteBuffers(1, &line_buffer_);
+  glDeleteBuffers(1, &fill_buffer_);
+  glDeleteBuffers(1, &indices_buffer_);
 
   vertex_array_object_ = 0;
   line_buffer_ = 0;

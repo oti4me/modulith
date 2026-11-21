@@ -65,17 +65,17 @@ void FlangerResponse::init(OpenGlWrapper& open_gl) {
   OpenGlLineRenderer::init(open_gl);
 
   const GLchar* varyings[] = { "response_out" };
-  open_gl.context.extensions.glGenVertexArrays(1, &vertex_array_object_);
-  open_gl.context.extensions.glBindVertexArray(vertex_array_object_);
+  glGenVertexArrays(1, &vertex_array_object_);
+  glBindVertexArray(vertex_array_object_);
 
   GLsizeiptr data_size = static_cast<GLsizeiptr>(kResolution * sizeof(float));
-  open_gl.context.extensions.glGenBuffers(1, &line_buffer_);
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
-  open_gl.context.extensions.glBufferData(GL_ARRAY_BUFFER, 2 * data_size, line_data_.get(), GL_STATIC_DRAW);
+  glGenBuffers(1, &line_buffer_);
+  glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
+  glBufferData(GL_ARRAY_BUFFER, 2 * data_size, line_data_.get(), GL_STATIC_DRAW);
 
-  open_gl.context.extensions.glGenBuffers(1, &response_buffer_);
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, response_buffer_);
-  open_gl.context.extensions.glBufferData(GL_ARRAY_BUFFER, data_size, nullptr, GL_STATIC_READ);
+  glGenBuffers(1, &response_buffer_);
+  glBindBuffer(GL_ARRAY_BUFFER, response_buffer_);
+  glBufferData(GL_ARRAY_BUFFER, data_size, nullptr, GL_STATIC_READ);
 
   OpenGLShaderProgram* shader = open_gl.shaders->getShaderProgram(Shaders::kCombFilterResponseVertex,
                                                                   Shaders::kColorFragment, varyings);
@@ -103,8 +103,8 @@ void FlangerResponse::render(OpenGlWrapper& open_gl, bool animate) {
 void FlangerResponse::destroy(OpenGlWrapper& open_gl) {
   OpenGlLineRenderer::destroy(open_gl);
 
-  open_gl.context.extensions.glDeleteBuffers(1, &line_buffer_);
-  open_gl.context.extensions.glDeleteBuffers(1, &response_buffer_);
+  glDeleteBuffers(1, &line_buffer_);
+  glDeleteBuffers(1, &response_buffer_);
 
   vertex_array_object_ = 0;
   line_buffer_ = 0;
@@ -151,32 +151,32 @@ void FlangerResponse::loadShader(int index) {
 }
 
 void FlangerResponse::bind(OpenGLContext& open_gl_context) {
-  open_gl_context.extensions.glBindVertexArray(vertex_array_object_);
-  open_gl_context.extensions.glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
+  glBindVertexArray(vertex_array_object_);
+  glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
 
   OpenGLShaderProgram::Attribute* position = response_shader_.position.get();
-  open_gl_context.extensions.glVertexAttribPointer(position->attributeID, 2, GL_FLOAT,
+  glVertexAttribPointer(position->attributeID, 2, GL_FLOAT,
                                                    GL_FALSE, 2 * sizeof(float), nullptr);
-  open_gl_context.extensions.glEnableVertexAttribArray(position->attributeID);
+  glEnableVertexAttribArray(position->attributeID);
 
-  open_gl_context.extensions.glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, response_buffer_);
+  glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, response_buffer_);
 }
 
 void FlangerResponse::unbind(OpenGLContext& open_gl_context) {
   OpenGLShaderProgram::Attribute* position = response_shader_.position.get();
-  open_gl_context.extensions.glDisableVertexAttribArray(position->attributeID);
-  open_gl_context.extensions.glBindBuffer(GL_ARRAY_BUFFER, 0);
-  open_gl_context.extensions.glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
+  glDisableVertexAttribArray(position->attributeID);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
 }
 
 void FlangerResponse::renderLineResponse(OpenGlWrapper& open_gl, int index) {
   static constexpr float kMaxMidi = 128.0f;
 
-  open_gl.context.extensions.glBeginTransformFeedback(GL_POINTS);
+  glBeginTransformFeedback(GL_POINTS);
   glDrawArrays(GL_POINTS, 0, kResolution);
-  open_gl.context.extensions.glEndTransformFeedback();
+  glEndTransformFeedback();
 
-  void* buffer = open_gl.context.extensions.glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
+  void* buffer = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
                                                              kResolution * sizeof(float), GL_MAP_READ_BIT);
   modulith::poly_float midi = modulith::utils::frequencyToMidiNote(flanger_frequency_->value());
   float offset = midi[index] * (getWidth() / kMaxMidi) - getWidth() * 1.5f;
@@ -188,7 +188,7 @@ void FlangerResponse::renderLineResponse(OpenGlWrapper& open_gl, int index) {
     setYAt(i, y_adjust * (1.0 - response_data[i]));
   }
 
-  open_gl.context.extensions.glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
+  glUnmapBuffer(GL_TRANSFORM_FEEDBACK_BUFFER);
 }
 
 void FlangerResponse::drawFilterResponse(OpenGlWrapper& open_gl, bool animate) {

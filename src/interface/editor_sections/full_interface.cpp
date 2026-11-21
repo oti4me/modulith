@@ -44,7 +44,8 @@
 #include "update_check_section.h"
 #include "voice_section.h"
 
-FullInterface::FullInterface(SynthGuiData* synth_data) : SynthSection("full_interface"), width_(0), resized_width_(0),
+FullInterface::FullInterface(SynthGuiData* synth_data) : SynthSection("full_interface"),
+                                                         applying_logical_bounds_(false), width_(0), resized_width_(0),
                                                          last_render_scale_(0.0f), display_scale_(1.0f),
                                                          pixel_multiple_(1), setting_all_values_(false),
                                                          unsupported_(false), animate_(true),
@@ -237,7 +238,11 @@ FullInterface::FullInterface(SynthGuiData* synth_data) : SynthSection("full_inte
   open_gl_context_.attachTo(*this);
 }
 
-FullInterface::FullInterface() : SynthSection("EMPTY"), open_gl_(open_gl_context_) {
+FullInterface::FullInterface() : SynthSection("EMPTY"), applying_logical_bounds_(false), width_(0), resized_width_(0),
+                                 last_render_scale_(0.0f), display_scale_(1.0f), pixel_multiple_(1),
+                                 setting_all_values_(false), unsupported_(false), animate_(true),
+                                 enable_redo_background_(true), needs_download_(false),
+                                 full_screen_section_(nullptr), open_gl_(open_gl_context_) {
   Skin default_skin;
   setSkinValues(default_skin, true);
 
@@ -291,9 +296,9 @@ void FullInterface::copySkinValues(const Skin& skin) {
 
 void FullInterface::reloadSkin(const Skin& skin) {
   copySkinValues(skin);
-  Rectangle<int> bounds = getBounds();
-  setBounds(0, 0, bounds.getWidth() / 4, bounds.getHeight() / 4);
-  setBounds(bounds);
+  Rectangle<int> bounds = logical_bounds_;
+  setLogicalBounds(Rectangle<int>(0, 0, bounds.getWidth() / 4, bounds.getHeight() / 4));
+  setLogicalBounds(bounds);
 }
 
 void FullInterface::dataDirectoryChanged() {
@@ -363,8 +368,8 @@ void FullInterface::repaintOpenGlBackground(OpenGlComponent* component) {
 }
 
 void FullInterface::redoBackground() {
-  int width = std::ceil(display_scale_ * getWidth());
-  int height = std::ceil(display_scale_ * getHeight());
+  int width = getWidth();
+  int height = getHeight();
   if (width < modulith::kMinWindowWidth || height < modulith::kMinWindowHeight)
     return;
 
@@ -378,18 +383,76 @@ void FullInterface::redoBackground() {
   background_.unlock();
 }
 
+float FullInterface::computeDisplayScale() const {
+  // Scale of the screen we are on, times any scaling applied above us (e.g. a host
+  // scaling the plugin editor). Measured on the parent because this component carries
+  // its own 1 / scale transform.
+  Component* parent = getParentComponent();
+  if (parent == nullptr || parent->getWidth() <= 0)
+    return display_scale_;
+
+  Component* top_level = getTopLevelComponent();
+  Rectangle<int> global_bounds = top_level->getLocalArea(parent, parent->getLocalBounds());
+  const Displays::Display* display = Desktop::getInstance().getDisplays().getDisplayForRect(top_level->getScreenBounds());
+  float desktop_scale = display ? (float)display->scale : 1.0f;
+  return desktop_scale * (1.0f * global_bounds.getWidth()) / parent->getWidth();
+}
+
+void FullInterface::setLogicalBounds(Rectangle<int> logical_bounds) {
+  logical_bounds_ = logical_bounds;
+  applyLogicalBounds();
+}
+
+void FullInterface::applyLogicalBounds() {
+  if (applying_logical_bounds_)
+    return;
+
+  applying_logical_bounds_ = true;
+  display_scale_ = computeDisplayScale();
+  pixel_multiple_ = std::max<int>(1, display_scale_);
+
+  float scale = display_scale_;
+  Rectangle<int> physical(std::round(logical_bounds_.getX() * scale), std::round(logical_bounds_.getY() * scale),
+                          std::ceil(logical_bounds_.getWidth() * scale), std::ceil(logical_bounds_.getHeight() * scale));
+  if (scale == 1.0f)
+    setTransform({});
+  else
+    setTransform(AffineTransform::scale(1.0f / scale));
+
+  if (getBounds() == physical)
+    resized();
+  else
+    setBounds(physical);
+  applying_logical_bounds_ = false;
+}
+
 void FullInterface::checkShouldReposition(bool resize) {
   float old_scale = display_scale_;
   int old_pixel_multiple = pixel_multiple_;
-  display_scale_ = getDisplayScale();
-  pixel_multiple_ = std::max<int>(1, display_scale_);
+  float new_scale = computeDisplayScale();
 
-  if (resize && (old_scale != display_scale_ || old_pixel_multiple != pixel_multiple_))
-    resized();
+  if (new_scale == old_scale && std::max<int>(1, new_scale) == old_pixel_multiple)
+    return;
+
+  if (resize && !logical_bounds_.isEmpty())
+    applyLogicalBounds();
+  else {
+    display_scale_ = new_scale;
+    pixel_multiple_ = std::max<int>(1, display_scale_);
+  }
 }
 
 void FullInterface::resized() {
-  checkShouldReposition(false);
+  if (!applying_logical_bounds_) {
+    // Sized directly with setBounds() (e.g. by a test harness): treat it as logical.
+    if (logical_bounds_.isEmpty() && !getBounds().isEmpty()) {
+      setLogicalBounds(getBounds());
+      return;
+    }
+    checkShouldReposition(true);
+    if (applying_logical_bounds_)
+      return;
+  }
 
   width_ = getWidth();
   if (!enable_redo_background_)
@@ -405,21 +468,27 @@ void FullInterface::resized() {
 
   int left = 0;
   int top = 0;
-  int width = std::ceil(getWidth() * display_scale_);
-  int height = std::ceil(getHeight() * display_scale_);
+  // Children are laid out in physical pixels; getWidth()/getHeight() are physical.
+  int width = getWidth();
+  int height = getHeight();
   Rectangle<int> bounds(0, 0, width, height);
 
-  float width_ratio = getWidth() / (1.0f * modulith::kDefaultWindowWidth);
+  float logical_width = getWidth() / display_scale_;
+  float logical_height = getHeight() / display_scale_;
+  float width_ratio = logical_width / modulith::kDefaultWindowWidth;
   float ratio = width_ratio * display_scale_;
-  float height_ratio = getHeight() / (1.0f * modulith::kDefaultWindowHeight);
+  float height_ratio = logical_height / modulith::kDefaultWindowHeight;
+  // Letterboxing when the window aspect ratio doesn't match the default. Upstream mixed
+  // logical and physical units here (ratio without display scale, centering against the
+  // logical width); everything is in physical pixels now.
   if (width_ratio > height_ratio + 1.0f / modulith::kDefaultWindowHeight) {
-    ratio = height_ratio;
+    ratio = height_ratio * display_scale_;
     width = height_ratio * modulith::kDefaultWindowWidth * display_scale_;
     left = (getWidth() - width) / 2;
   }
   if (height_ratio > width_ratio + 1.0f / modulith::kDefaultWindowHeight) {
-    ratio = width_ratio;
-    height = ratio * modulith::kDefaultWindowHeight * display_scale_;
+    ratio = width_ratio * display_scale_;
+    height = width_ratio * modulith::kDefaultWindowHeight * display_scale_;
     top = (getHeight() - height) / 2;
   }
 
@@ -604,7 +673,7 @@ void FullInterface::newOpenGLContextCreated() {
   shaders_ = std::make_unique<Shaders>(open_gl_context_);
   open_gl_.shaders = shaders_.get();
   open_gl_.display_scale = display_scale_;
-  last_render_scale_ = display_scale_;
+  last_render_scale_ = open_gl_context_.getRenderingScale();
 
   background_.init(open_gl_);
   initOpenGlComponents(open_gl_);
@@ -906,7 +975,7 @@ void FullInterface::popupSelector(Component* source, Point<int> position, const 
   popup_selector_->setCallback(callback);
   popup_selector_->setCancelCallback(cancel);
   popup_selector_->showSelections(options);
-  Rectangle<int> bounds(0, 0, std::ceil(display_scale_ * getWidth()), std::ceil(display_scale_ * getHeight()));
+  Rectangle<int> bounds = getLocalBounds();
   popup_selector_->setPosition(getLocalPoint(source, position), bounds);
   popup_selector_->setVisible(true);
 }
@@ -915,7 +984,7 @@ void FullInterface::dualPopupSelector(Component* source, Point<int> position, in
                                       const PopupItems& options, std::function<void(int)> callback) {
   dual_popup_selector_->setCallback(callback);
   dual_popup_selector_->showSelections(options);
-  Rectangle<int> bounds(0, 0, std::ceil(display_scale_ * getWidth()), std::ceil(display_scale_ * getHeight()));
+  Rectangle<int> bounds = getLocalBounds();
   dual_popup_selector_->setPosition(getLocalPoint(source, position), width, bounds);
   dual_popup_selector_->setVisible(true);
 }

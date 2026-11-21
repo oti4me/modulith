@@ -93,10 +93,10 @@ How S1 was actually done, where it differs from the plan above:
   JUCE `6.0.5` tag, plus a `modules/CMakeLists.txt` listing only the vendored modules.
   The vendored modules are **patched** (39 files plus an LV2 wrapper), so they were kept
   instead of switching to clean JUCE. See [juce-patches.md](juce-patches.md).
-- **macOS 27 SDK:** JUCE 6.0.5 compiles when the deployment target is below 15.0
+- **macOS 27 SDK:** JUCE 6.0.5 compiled when the deployment target was below 15.0
   (default 10.13). Three small tooling/JUCE patches were needed (juceaide deployment
-  target, AU `Rez` SDK path, macOS version assert); see
-  [juce-patches.md §3](juce-patches.md#3-modulith-patches).
+  target, AU `Rez` SDK path, macOS version assert). All of them went away with the
+  JUCE 9 upgrade in S2.
 - **Sources:** S1 compiles the existing `src/unity_build/*.cpp` files, exactly what
   Projucer compiled, for parity. Moving to per-file sources (and enforcing include
   hygiene that unity builds hide) happens in S6.
@@ -144,6 +144,18 @@ How S1 was actually done, where it differs from the plan above:
    `juce_add_plugin` unchanged (changing codes later breaks users' DAW sessions).
    - Pin the VST3 parameter ID scheme now (JUCE 7+ can hash parameter IDs; choose
      `JUCE_FORCE_USE_LEGACY_PARAM_IDS` deliberately).
+
+### As built (2026-11-21)
+
+- JUCE 9.0.6 is a shallow git submodule; the vendored patched 6.0.5 and the S1 tooling
+  patches are gone.
+- C++20, macOS deployment target 12.0, LV2 (Linux) via JUCE's native format.
+- Upstream JUCE patches were re-implemented in our code or dropped:
+  [juce-patches.md](juce-patches.md).
+- `juce_generate_juce_header()` is still used (the `using namespace juce` header). Its
+  removal stays in Phase F (F4).
+- Deprecation warnings (Font constructors, message boxes, writer options, Displays)
+  remain and are tracked as follow-up work.
 
 **Exit criteria:** see [roadmap S2](00-roadmap.md#s2--juce-upgrade-c20).
 

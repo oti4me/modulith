@@ -6,7 +6,7 @@ that link here.
 
 | ID | Topic | Needed by | Status |
 |----|-------|-----------|--------|
-| [D-001](#d-001-juce-version) | JUCE version | S2 | Open |
+| [D-001](#d-001-juce-version) | JUCE version | S2 | Decided (2026-11-21) |
 | [D-002](#d-002-plugin-formats) | Plugin formats | S2 | Open |
 | [D-003](#d-003-product-name-and-plugin-identifiers) | Product name and plugin identifiers | S0 | Decided (2026-11-21) |
 | [D-004](#d-004-effects-plugin-modulithfx) | Effects plugin (ModulithFX) | S3 | Open |
@@ -21,7 +21,7 @@ that link here.
 
 ## D-001: JUCE version
 
-- **Status:** Open (assessment done, see [juce-upgrade.md](juce-upgrade.md))
+- **Status:** Decided (2026-11-21); assessment in [juce-upgrade.md](juce-upgrade.md)
 - **Context:** Vendored JUCE is 6.0.5 (2020) with 39 upstream patches. The latest
   release is **9.0.6**. A trial build showed the DSP/engine code compiles unchanged
   against 9.0.6. The UI needs about 10 mechanical fixes plus re-implementing upstream's
@@ -37,8 +37,14 @@ that link here.
     15 deployment, has no native LV2 and gets no fixes.
 - **Recommendation:** JUCE 9.0.6 in a single hop (~2–3 weeks), following the plan in
   [juce-upgrade.md §4](juce-upgrade.md#4-upgrade-plan-s2).
-- **Decision:** —
-- **Consequences:** —
+- **Decision (2026-11-21):** **JUCE 9.0.6** (git submodule, unmodified) and **C++20**,
+  used under the **AGPLv3**.
+- **Consequences:**
+  - Distributed binaries fall under AGPLv3 terms ([NOTICE](../NOTICE)).
+  - All upstream JUCE patches were replaced or dropped
+    ([juce-patches.md](juce-patches.md)).
+  - macOS minimum is 12.0.
+  - LV2 comes from JUCE's native format.
 
 ## D-002: Plugin formats
 

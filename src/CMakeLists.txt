@@ -32,6 +32,8 @@ if(MODULITH_BUILD_PLUGIN)
   set(MODULITH_PLUGIN_FORMATS VST3 Standalone)
   if(APPLE)
     list(APPEND MODULITH_PLUGIN_FORMATS AU)
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(APPEND MODULITH_PLUGIN_FORMATS LV2)
   endif()
 
   juce_add_plugin(modulith_plugin
@@ -45,6 +47,7 @@ if(MODULITH_BUILD_PLUGIN)
     PLUGIN_CODE Mlth
     AU_EXPORT_PREFIX modulith
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
+    LV2URI "https://github.com/oti4me/modulith"
     VST3_CATEGORIES Instrument Synth
     FORMATS ${MODULITH_PLUGIN_FORMATS}
     IS_SYNTH TRUE
@@ -61,8 +64,6 @@ if(MODULITH_BUILD_PLUGIN)
     "${MODULITH_SRC}/unity_build/plugin.cpp")
   modulith_configure_target(modulith_plugin GUI
     EXTRA_INCLUDE_DIRS "${MODULITH_SRC}/plugin")
-  target_compile_definitions(modulith_plugin PUBLIC
-    "JucePlugin_PreferredChannelConfigurations={0, 2}")
   target_link_libraries(modulith_plugin PRIVATE
     modulith_resources
     juce::juce_audio_basics

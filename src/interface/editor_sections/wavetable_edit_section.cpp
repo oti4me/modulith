@@ -15,6 +15,7 @@
  */
 
 #include "wavetable_edit_section.h"
+#include "wav_clm_chunk.h"
 
 #include "skin.h"
 #include "paths.h"
@@ -608,7 +609,6 @@ void WavetableEditSection::exportToWav() {
   std::unique_ptr<FileOutputStream> file_stream = file.createOutputStream();
   WavAudioFormat wav_format;
   StringPairArray meta_data;
-  meta_data.set("clm ", "<!>2048 20000000 wavetable (modulith)");
   std::unique_ptr<AudioFormatWriter> writer(wav_format.createWriterFor(file_stream.get(), kWavetableSampleRate,
                                                                        1, 16, meta_data, 0));
 
@@ -623,6 +623,7 @@ void WavetableEditSection::exportToWav() {
 
   writer = nullptr;
   file_stream.release();
+  modulith::wav_clm_chunk::addToFile(file, "<!>2048 20000000 wavetable (modulith)");
 }
 
 void WavetableEditSection::loadFile(const File& wavetable_file) {

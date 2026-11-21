@@ -15,6 +15,7 @@
  */
 
 #include "interface_test.h"
+#include "periodic_events.h"
 #include "filter_section.h"
 #include "default_look_and_feel.h"
 #include "full_interface.h"
@@ -96,7 +97,7 @@ namespace {
 
       void resized() override {
         Component::resized();
-        full_interface_->setBounds(getLocalBounds());
+        full_interface_->setLogicalBounds(getLocalBounds());
         startTimer(kMsBetweenUpdates);
       }
 
@@ -314,6 +315,7 @@ void InterfaceTest::runStressRandomTest(SynthSection* component, FullInterface* 
   test_app.window()->top_component()->full_interface()->setAllValues(controls);
   test_app.window()->top_component()->full_interface()->reset();
 
+  stopPeriodicEventsBeforeDispatchLoop();
   JUCE_TRY {
     MessageManager::getInstance()->runDispatchLoop();
   }

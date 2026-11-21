@@ -4,6 +4,28 @@ Assessment for stage S2 ([roadmap](00-roadmap.md#s2--juce-upgrade-c20)). Done
 2026-11-21 by **trial-building the current codebase against clean JUCE 9.0.6**, the
 latest release. Nothing here is merged; the trial ran on a scratch copy.
 
+## Status: done (2026-11-21)
+
+S2 is implemented: `third_party/JUCE` is an unmodified JUCE 9.0.6 submodule and the
+project builds at C++20. Where each upstream patch went is in
+[juce-patches.md](juce-patches.md). Results:
+
+- All targets build on macOS (Command Line Tools only).
+- **Audio is bit-identical** to the JUCE 6 build on the reference renders (headless,
+  init patch, four note/length combinations).
+- The unit + GUI stress tests pass (see roadmap S2 for the run). Two test-harness bugs
+  that JUCE 9 exposed were fixed:
+  - `ScopedJuceInitialiser_GUI` lifetime (components outlived JUCE's GUI shutdown);
+  - AppKit periodic events when re-entering the dispatch loop.
+- The scaling redesign (P1) used option (b): the transform sits on `FullInterface`
+  itself, rather than (a), a transform on its children. That way the 44 in-tree
+  coordinate conversions keep their physical-pixel meaning.
+- **Not verified yet (needs a person or CI):** interactive mouse/drag behaviour at 1×,
+  2× and fractional scale, knob feel, text editing; Windows/Linux builds; DAW hosting;
+  pluginval.
+
+The assessment below is kept as written before the upgrade.
+
 ## TL;DR
 
 - **The DSP engine and preset code compile unchanged against JUCE 9.0.6.** The

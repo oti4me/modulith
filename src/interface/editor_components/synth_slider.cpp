@@ -16,6 +16,7 @@
 
 #include "synth_slider.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "skin.h"
@@ -265,6 +266,9 @@ void SynthSlider::mouseDown(const MouseEvent& e) {
     }
 
     OpenGlSlider::mouseDown(e);
+    incremental_drag_active_ = isEnabled();
+    last_drag_position_ = e.position;
+    drag_value_ = getValue();
     synth->beginChangeGesture(getName().toStdString());
 
     for (SliderListener* listener : slider_listeners_)
@@ -306,16 +310,58 @@ void SynthSlider::mouseDrag(const MouseEvent& e) {
     setMouseDragSensitivity(std::max(getWidth(), getHeight()) / (sensitivity_ * multiply));
   }
 
-  OpenGlSlider::mouseDrag(e);
+  if (usesIncrementalDrag())
+    incrementalDrag(e);
+  else
+    OpenGlSlider::mouseDrag(e);
 
   if (!e.mods.isPopupMenu())
     showPopup(true);
+}
+
+bool SynthSlider::usesIncrementalDrag() const {
+  SliderStyle style = getSliderStyle();
+  if (style == RotaryHorizontalVerticalDrag || style == RotaryHorizontalDrag || style == RotaryVerticalDrag)
+    return true;
+  return (style == LinearHorizontal || style == LinearVertical) && !getSliderSnapsToMousePosition();
+}
+
+void SynthSlider::incrementalDrag(const MouseEvent& e) {
+  if (!incremental_drag_active_ || e.mods.isPopupMenu() || getMaximum() <= getMinimum())
+    return;
+
+  int drag_length = getMouseDragSensitivity();
+  if (drag_length <= 0)
+    return;
+
+  SliderStyle style = getSliderStyle();
+  Point<float> position = e.position;
+  float mouse_diff = 0.0f;
+  if (style == RotaryHorizontalVerticalDrag)
+    mouse_diff = (position.x - last_drag_position_.x) + (last_drag_position_.y - position.y);
+  else if (style == RotaryHorizontalDrag || style == LinearHorizontal)
+    mouse_diff = position.x - last_drag_position_.x;
+  else
+    mouse_diff = last_drag_position_.y - position.y;
+  last_drag_position_ = position;
+
+  double proportion = valueToProportionOfLength(drag_value_) + mouse_diff / (1.0 * drag_length);
+  bool rotary_style = style == RotaryHorizontalVerticalDrag || style == RotaryHorizontalDrag ||
+                      style == RotaryVerticalDrag;
+  if (rotary_style && !getRotaryParameters().stopAtEnd)
+    proportion -= std::floor(proportion);
+  else
+    proportion = std::clamp(proportion, 0.0, 1.0);
+
+  drag_value_ = std::clamp(proportionOfLengthToValue(proportion), getMinimum(), getMaximum());
+  setValue(snapValue(drag_value_, absoluteDrag), sendNotificationSync);
 }
 
 void SynthSlider::mouseUp(const MouseEvent& e) {
   if (e.mods.isPopupMenu() || e.mods.isAltDown())
     return;
 
+  incremental_drag_active_ = false;
   setDefaultRange();
   OpenGlSlider::mouseUp(e);
 

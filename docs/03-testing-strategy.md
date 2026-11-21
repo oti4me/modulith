@@ -90,6 +90,13 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
 - **Fixed in S1:** a null `modulation_manager_` dereference on the OpenGL render
   thread when `FullInterface` is built with the section-only test constructor
   (`full_interface.cpp`).
+- **Fixed in S2:** `tests/main.cpp` now holds one `ScopedJuceInitialiser_GUI` for the
+  whole run. Sections created before a GUI test and destroyed after it no longer outlive
+  JUCE's GUI shutdown, which JUCE 9 turned into use-after-free crashes and
+  message-manager assertions.
+- **Fixed in S2:** `tests/interface/periodic_events.mm` clears AppKit periodic events
+  before re-entering the dispatch loop. JUCE's `stopDispatchLoop()` leaves them running,
+  and the next test then aborts with `NSInternalInconsistencyException`.
 - Use the `release` test preset as the gate until the above are resolved.
 
 ## CI gates

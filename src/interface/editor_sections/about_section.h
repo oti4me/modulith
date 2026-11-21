@@ -38,6 +38,21 @@ class OpenGlDeviceSelector : public OpenGlAutoImageComponent<AudioDeviceSelector
                                                                hide_advanced_options_with_button) {
       setLookAndFeel(DefaultLookAndFeel::instance());
       image_component_.setComponent(this);
+
+      // Redraw the image after device or MIDI changes (replaces a JUCE patch that forced
+      // resized() after such changes). Deferred so the base class updates its controls
+      // first.
+      device_change_watcher_.callback = [safe_this = Component::SafePointer<OpenGlDeviceSelector>(this)] {
+        MessageManager::callAsync([safe_this] {
+          if (safe_this != nullptr && safe_this->isShowing())
+            safe_this->redoImage();
+        });
+      };
+      deviceManager.addChangeListener(&device_change_watcher_);
+    }
+
+    ~OpenGlDeviceSelector() override {
+      deviceManager.removeChangeListener(&device_change_watcher_);
     }
 
     virtual void resized() override {
@@ -47,6 +62,16 @@ class OpenGlDeviceSelector : public OpenGlAutoImageComponent<AudioDeviceSelector
     }
 
   private:
+    struct DeviceChangeWatcher : public juce::ChangeListener {
+      std::function<void()> callback;
+      void changeListenerCallback(juce::ChangeBroadcaster*) override {
+        if (callback)
+          callback();
+      }
+    };
+
+    DeviceChangeWatcher device_change_watcher_;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OpenGlDeviceSelector)
 };
 

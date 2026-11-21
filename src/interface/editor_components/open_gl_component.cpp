@@ -55,27 +55,26 @@ OpenGlComponent::~OpenGlComponent() { }
 
 bool OpenGlComponent::setViewPort(Component* component, Rectangle<int> bounds, OpenGlWrapper& open_gl) {
   FullInterface* top_level = component->findParentComponentOfClass<FullInterface>();
-  float scale = open_gl.display_scale;
   float resize_scale = top_level->getResizingScale();
-  float render_scale = 1.0f;
-  if (scale == 1.0f)
-    render_scale *= open_gl.context.getRenderingScale();
-
+  // The interface is laid out in physical pixels and carries a 1 / display-scale
+  // transform, so the context's rendering scale (which includes that transform) maps
+  // component pixels to framebuffer pixels directly.
+  float render_scale = open_gl.context.getRenderingScale();
   float gl_scale = render_scale * resize_scale;
+  int framebuffer_height = std::ceil(render_scale * top_level->getHeight());
 
-  Rectangle<int> top_level_bounds = top_level->getBounds();
   Rectangle<int> global_bounds = getGlobalBounds(component, bounds);
   Rectangle<int> visible_bounds = getGlobalVisibleBounds(component, bounds);
 
   glViewport(gl_scale * global_bounds.getX(),
-             std::ceil(scale * render_scale * top_level_bounds.getHeight()) - gl_scale * global_bounds.getBottom(),
+             framebuffer_height - gl_scale * global_bounds.getBottom(),
              gl_scale * global_bounds.getWidth(), gl_scale * global_bounds.getHeight());
 
   if (visible_bounds.getWidth() <= 0 || visible_bounds.getHeight() <= 0)
     return false;
 
   glScissor(gl_scale * visible_bounds.getX(),
-            std::ceil(scale * render_scale * top_level_bounds.getHeight()) - gl_scale * visible_bounds.getBottom(),
+            framebuffer_height - gl_scale * visible_bounds.getBottom(),
             gl_scale * visible_bounds.getWidth(), gl_scale * visible_bounds.getHeight());
 
   return true;
@@ -98,20 +97,19 @@ void OpenGlComponent::setScissorBounds(Component* component, Rectangle<int> boun
     return;
 
   FullInterface* top_level = component->findParentComponentOfClass<FullInterface>();
-  float scale = open_gl.display_scale;
   float resize_scale = top_level->getResizingScale();
-  float render_scale = 1.0f;
-  if (scale == 1.0f)
-    render_scale *= open_gl.context.getRenderingScale();
-
+  // The interface is laid out in physical pixels and carries a 1 / display-scale
+  // transform, so the context's rendering scale (which includes that transform) maps
+  // component pixels to framebuffer pixels directly.
+  float render_scale = open_gl.context.getRenderingScale();
   float gl_scale = render_scale * resize_scale;
+  int framebuffer_height = std::ceil(render_scale * top_level->getHeight());
 
-  Rectangle<int> top_level_bounds = top_level->getBounds();
   Rectangle<int> visible_bounds = getGlobalVisibleBounds(component, bounds);
 
   if (visible_bounds.getHeight() > 0 && visible_bounds.getWidth() > 0) {
     glScissor(gl_scale * visible_bounds.getX(),
-              std::ceil(scale * render_scale * top_level_bounds.getHeight()) - gl_scale * visible_bounds.getBottom(),
+              framebuffer_height - gl_scale * visible_bounds.getBottom(),
               gl_scale * visible_bounds.getWidth(), gl_scale * visible_bounds.getHeight());
   }
 }

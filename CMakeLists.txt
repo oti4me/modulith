@@ -1,8 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
-# Must be set before project(). Keeping it below 15.0 also keeps JUCE 6.0.5's use of
-# CGWindowListCreateImage compiling against current SDKs.
-set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
+# Must be set before project(). Current Apple toolchains (SDK 27) require >= 12.0.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
 # Version stays at the upstream value for now: presets store `synth_version` and the
 # migration code compares against it. Changing it is tracked in docs/decisions.md.
@@ -12,7 +11,7 @@ if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
 
-set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -27,7 +26,11 @@ option(MODULITH_BUILD_TESTS "Build the unit test runner" ON)
 
 include(ModulithTargets)
 
-# JUCE 6.0.5 modules (patched, see docs/juce-patches.md) + upstream 6.0.5 CMake tooling.
+# JUCE 9.0.6, unmodified, as a git submodule (see docs/juce-upgrade.md).
+# Run `git submodule update --init --depth 1` after cloning.
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/JUCE/CMakeLists.txt")
+  message(FATAL_ERROR "JUCE submodule missing: run `git submodule update --init --depth 1`")
+endif()
 add_subdirectory(third_party/JUCE EXCLUDE_FROM_ALL)
 
 include(ModulithSources)

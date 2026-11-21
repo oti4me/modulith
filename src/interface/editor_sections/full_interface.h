@@ -78,6 +78,15 @@ class FullInterface : public SynthSection, public AuthenticationSection::Listene
     void repaintOpenGlBackground(OpenGlComponent* component);
     void redoBackground();
     void checkShouldReposition(bool resize = true);
+
+    // HiDPI scaling. The interface lays out its children in physical pixels
+    // (logical size * display scale) and applies an AffineTransform of 1 / scale so it
+    // still occupies its logical area in the parent. JUCE maps mouse, hit-testing and
+    // drag-and-drop through the transform. Parents must size the interface with
+    // setLogicalBounds() rather than setBounds().
+    void setLogicalBounds(Rectangle<int> logical_bounds);
+    Rectangle<int> getLogicalBounds() const { return logical_bounds_; }
+    float getDisplayScaleFactor() const { return display_scale_; }
     void parentHierarchyChanged() override {
       SynthSection::parentHierarchyChanged();
       checkShouldReposition();
@@ -153,7 +162,6 @@ class FullInterface : public SynthSection, public AuthenticationSection::Listene
     }
 
     float getResizingScale() const { return width_ * 1.0f / resized_width_; }
-    float getPixelScaling() const override { return display_scale_; }
     int getPixelMultiple() const override { return pixel_multiple_; }
     void toggleOscillatorZoom(int index);
     void toggleFilter1Zoom();
@@ -203,6 +211,11 @@ class FullInterface : public SynthSection, public AuthenticationSection::Listene
     std::unique_ptr<ExpiredSection> expired_section_;
     SynthSection* full_screen_section_;
 
+    float computeDisplayScale() const;
+    void applyLogicalBounds();
+
+    Rectangle<int> logical_bounds_;
+    bool applying_logical_bounds_;
     int width_;
     int resized_width_;
     float last_render_scale_;

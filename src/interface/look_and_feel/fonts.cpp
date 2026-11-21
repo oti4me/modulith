@@ -28,10 +28,9 @@ Fonts::Fonts() :
     monospace_(Typeface::createSystemTypefaceFor(
         BinaryData::DroidSansMono_ttf, BinaryData::DroidSansMono_ttfSize)) {
 
-  Array<int> glyphs;
-  Array<float> x_offsets;
-  proportional_regular_.getGlyphPositions("test", glyphs, x_offsets);
-  proportional_light_.getGlyphPositions("test", glyphs, x_offsets);
-  proportional_title_.getGlyphPositions("test", glyphs, x_offsets);
-  monospace_.getGlyphPositions("test", glyphs, x_offsets);
+  // Warm up the glyph caches so the first UI paint doesn't stall on font loading.
+  for (const Font* font : { &proportional_regular_, &proportional_light_, &proportional_title_, &monospace_ }) {
+    GlyphArrangement arrangement;
+    arrangement.addLineOfText(*font, "test", 0.0f, 0.0f);
+  }
 }

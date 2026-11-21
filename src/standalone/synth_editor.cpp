@@ -49,12 +49,12 @@ SynthEditor::SynthEditor(bool use_gui) : SynthGuiInterface(this, use_gui) {
     }
   }
 
-  current_midi_ins_ = StringArray(MidiInput::getDevices());
+  for (const MidiDeviceInfo& midi_in : MidiInput::getAvailableDevices()) {
+    current_midi_ins_.add(midi_in.identifier);
+    deviceManager.setMidiInputDeviceEnabled(midi_in.identifier, true);
+  }
 
-  for (const String& midi_in : current_midi_ins_)
-    deviceManager.setMidiInputEnabled(midi_in, true);
-
-  deviceManager.addMidiInputCallback("", midi_manager_.get());
+  deviceManager.addMidiInputDeviceCallback({}, midi_manager_.get());
 
   if (use_gui) {
     setLookAndFeel(DefaultLookAndFeel::instance());
@@ -119,15 +119,15 @@ void SynthEditor::releaseResources() {
 
 void SynthEditor::resized() {
   if (gui_)
-    gui_->setBounds(getBounds());
+    gui_->setLogicalBounds(getLocalBounds());
 }
 
 void SynthEditor::timerCallback() {
-  StringArray midi_ins(MidiInput::getDevices());
-
-  for (int i = 0; i < midi_ins.size(); ++i) {
-    if (!current_midi_ins_.contains(midi_ins[i]))
-      deviceManager.setMidiInputEnabled(midi_ins[i], true);
+  StringArray midi_ins;
+  for (const MidiDeviceInfo& midi_in : MidiInput::getAvailableDevices()) {
+    midi_ins.add(midi_in.identifier);
+    if (!current_midi_ins_.contains(midi_in.identifier))
+      deviceManager.setMidiInputDeviceEnabled(midi_in.identifier, true);
   }
 
   current_midi_ins_ = midi_ins;

@@ -30,6 +30,8 @@ class SynthPlugin : public SynthBase, public AudioProcessor, public ValueBridge:
     SynthPlugin();
     virtual ~SynthPlugin();
 
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+
     SynthGuiInterface* getGuiInterface() override;
     void beginChangeGesture(const std::string& name) override;
     void endChangeGesture(const std::string& name) override;
@@ -73,7 +75,6 @@ class SynthPlugin : public SynthBase, public AudioProcessor, public ValueBridge:
     ValueBridge* bypass_parameter_;
     double last_seconds_time_;
 
-    AudioPlayHead::CurrentPositionInfo position_info_;
 
     std::map<std::string, ValueBridge*> bridge_lookup_;
 

@@ -11,7 +11,14 @@ target_sources(modulith_tests PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/interface_tests.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/stress_tests.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/synthesis_tests.cpp")
+  "${CMAKE_CURRENT_SOURCE_DIR}/synthesis_tests.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/common/wav_clm_chunk_test.cpp")
+
+if(APPLE)
+  target_sources(modulith_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/interface/periodic_events.mm")
+else()
+  target_sources(modulith_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/interface/periodic_events.cpp")
+endif()
 
 modulith_configure_target(modulith_tests GUI
   EXTRA_INCLUDE_DIRS

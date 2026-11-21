@@ -19,6 +19,7 @@
 #include "open_gl_component.h"
 #include "fonts.h"
 #include "open_gl_image.h"
+#include "default_look_and_feel.h"
 
 class SynthSection;
 
@@ -108,18 +109,37 @@ class OpenGlAutoImageComponent : public ComponentType {
     OpenGlImageComponent image_component_;
 };
 
-class OpenGlTextEditor : public OpenGlAutoImageComponent<TextEditor>, public TextEditor::Listener {
+class OpenGlTextEditor : public OpenGlAutoImageComponent<TextEditor>, public TextEditor::Listener,
+                         public DefaultLookAndFeel::CaretMoveListener, private ComponentListener,
+                         private AsyncUpdater {
   public:
     OpenGlTextEditor(String name) : OpenGlAutoImageComponent(name) {
       monospace_ = false;
       image_component_.setComponent(this);
       addListener(this);
+      watchTextHolder();
     }
   
     OpenGlTextEditor(String name, wchar_t password_char) : OpenGlAutoImageComponent(name, password_char) {
       monospace_ = false;
       image_component_.setComponent(this);
       addListener(this);
+      watchTextHolder();
+    }
+
+    ~OpenGlTextEditor() override {
+      if (text_holder_ != nullptr)
+        text_holder_->removeComponentListener(this);
+    }
+
+    // Caret moves, selection changes, scrolling and focus changes don't fire
+    // textEditorTextChanged, but the image still has to be redrawn. Coalesce them into
+    // one asynchronous redraw.
+    void caretMoved() override { triggerAsyncUpdate(); }
+
+    void focusGained(FocusChangeType cause) override {
+      TextEditor::focusGained(cause);
+      triggerAsyncUpdate();
     }
 
     bool keyPressed(const KeyPress& key) override {
@@ -175,6 +195,21 @@ class OpenGlTextEditor : public OpenGlAutoImageComponent<TextEditor>, public Tex
     }
 
   private:
+    void watchTextHolder() {
+      for (Component* child : getChildren()) {
+        if (auto* viewport = dynamic_cast<Viewport*>(child)) {
+          text_holder_ = viewport->getViewedComponent();
+          if (text_holder_ != nullptr)
+            text_holder_->addComponentListener(this);
+          return;
+        }
+      }
+    }
+
+    void componentMovedOrResized(Component&, bool, bool) override { triggerAsyncUpdate(); }
+    void handleAsyncUpdate() override { redoImage(); }
+
+    Component* text_holder_ = nullptr;
     bool monospace_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OpenGlTextEditor)

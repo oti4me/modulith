@@ -167,7 +167,15 @@ int runTests(int argc) {
 }
 
 int main(int argc, char* argv[]) {
-  int result = runTests(argc);
+  int result = 0;
+  {
+    // Keep JUCE's GUI subsystem (MessageManager, Desktop) alive for the whole run. The
+    // interface tests create their sections before entering the message loop and destroy
+    // them afterwards; without this outer initialiser, the per-test initialiser shuts
+    // JUCE down while those components are still alive.
+    ScopedJuceInitialiser_GUI gui_initialiser;
+    result = runTests(argc);
+  }
 
   DeletedAtShutdown::deleteAll();
   MessageManager::deleteInstance();

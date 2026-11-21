@@ -54,7 +54,7 @@ SynthEditor::SynthEditor(SynthPlugin& synth) :
 
 void SynthEditor::resized() {
   AudioProcessorEditor::resized();
-  gui_->setBounds(getLocalBounds());
+  gui_->setLogicalBounds(getLocalBounds());
 }
 
 void SynthEditor::setScaleFactor(float newScale) {

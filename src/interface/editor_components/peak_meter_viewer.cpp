@@ -64,18 +64,18 @@ void PeakMeterViewer::resized() {
 void PeakMeterViewer::init(OpenGlWrapper& open_gl) {
   OpenGlComponent::init(open_gl);
 
-  open_gl.context.extensions.glGenBuffers(1, &vertex_buffer_);
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
+  glGenBuffers(1, &vertex_buffer_);
+  glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
 
   GLsizeiptr vert_size = static_cast<GLsizeiptr>(static_cast<size_t>(kNumPositions * sizeof(float)));
-  open_gl.context.extensions.glBufferData(GL_ARRAY_BUFFER, vert_size,
+  glBufferData(GL_ARRAY_BUFFER, vert_size,
                                          position_vertices_, GL_STATIC_DRAW);
 
-  open_gl.context.extensions.glGenBuffers(1, &triangle_buffer_);
-  open_gl.context.extensions.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, triangle_buffer_);
+  glGenBuffers(1, &triangle_buffer_);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, triangle_buffer_);
 
   GLsizeiptr tri_size = static_cast<GLsizeiptr>(static_cast<size_t>(kNumTriangleIndices * sizeof(float)));
-  open_gl.context.extensions.glBufferData(GL_ELEMENT_ARRAY_BUFFER, tri_size,
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, tri_size,
                                          position_triangles_, GL_STATIC_DRAW);
 
   shader_ = open_gl.shaders->getShaderProgram(Shaders::kGainMeterVertex, Shaders::kGainMeterFragment);
@@ -159,21 +159,21 @@ void PeakMeterViewer::render(OpenGlWrapper& open_gl, bool animate) {
 }
 
 void PeakMeterViewer::draw(OpenGlWrapper& open_gl) {
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
+  glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
   GLsizeiptr vert_size = static_cast<GLsizeiptr>(static_cast<size_t>(kNumPositions * sizeof(float)));
-  open_gl.context.extensions.glBufferData(GL_ARRAY_BUFFER, vert_size,
+  glBufferData(GL_ARRAY_BUFFER, vert_size,
                                           position_vertices_, GL_STATIC_DRAW);
 
-  open_gl.context.extensions.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, triangle_buffer_);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, triangle_buffer_);
 
-  open_gl.context.extensions.glVertexAttribPointer(position_->attributeID, 2, GL_FLOAT,
+  glVertexAttribPointer(position_->attributeID, 2, GL_FLOAT,
                                                    GL_FALSE, 2 * sizeof(float), nullptr);
-  open_gl.context.extensions.glEnableVertexAttribArray(position_->attributeID);
+  glEnableVertexAttribArray(position_->attributeID);
 
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
 
-  open_gl.context.extensions.glBindBuffer(GL_ARRAY_BUFFER, 0);
-  open_gl.context.extensions.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 }
 
 void PeakMeterViewer::destroy(OpenGlWrapper& open_gl) {
@@ -183,8 +183,8 @@ void PeakMeterViewer::destroy(OpenGlWrapper& open_gl) {
   position_ = nullptr;
   color_from_ = nullptr;
   color_to_ = nullptr;
-  open_gl.context.extensions.glDeleteBuffers(1, &vertex_buffer_);
-  open_gl.context.extensions.glDeleteBuffers(1, &triangle_buffer_);
+  glDeleteBuffers(1, &vertex_buffer_);
+  glDeleteBuffers(1, &triangle_buffer_);
 }
 
 void PeakMeterViewer::paintBackground(Graphics& g) {
