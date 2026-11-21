@@ -44,6 +44,6 @@ namespace modulith {
       poly_float memory_[kNumTaps / 2 - 1];
       poly_float taps_[kNumTaps / 2];
 
-      JUCE_LEAK_DETECTOR(FirHalfbandDecimator)
+      MODULITH_LEAK_DETECTOR(FirHalfbandDecimator)
   };
 } // namespace modulith

@@ -309,6 +309,6 @@ namespace modulith {
       std::shared_ptr<Output> phase_inc_buffer_;
       std::shared_ptr<PhaseBuffer> phase_buffer_;
 
-      JUCE_LEAK_DETECTOR(SynthOscillator)
+      MODULITH_LEAK_DETECTOR(SynthOscillator)
   };
 } // namespace modulith

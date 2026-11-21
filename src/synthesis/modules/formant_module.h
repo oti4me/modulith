@@ -52,6 +52,6 @@ namespace modulith {
       int last_style_;
       bool mono_;
 
-      JUCE_LEAK_DETECTOR(FormantModule)
+      MODULITH_LEAK_DETECTOR(FormantModule)
   };
 } // namespace modulith

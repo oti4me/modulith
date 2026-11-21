@@ -71,6 +71,6 @@ namespace modulith {
       const Value* filter1_on_;
       const Value* filter2_on_;
 
-      JUCE_LEAK_DETECTOR(ProducersModule)
+      MODULITH_LEAK_DETECTOR(ProducersModule)
   };
 } // namespace modulith

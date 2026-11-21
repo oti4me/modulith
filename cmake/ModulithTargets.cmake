@@ -25,6 +25,70 @@ function(modulith_use_juce_pch target)
                               PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endfunction()
 
+# Compile settings shared by JUCE and non-JUCE targets: fast-math, optimization, SIMD
+# defines, coverage and LTO. Kept identical for both so DSP code generates the same
+# instructions whether or not it is compiled inside a JUCE target.
+function(_modulith_common_compile_settings target)
+  if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "ARM|arm")
+    # MSVC does not define __SSE2__, which poly_values.h uses to pick the SIMD path.
+    target_compile_definitions(${target} PRIVATE __SSE2__=1)
+  endif()
+  if(WIN32 AND MODULITH_USE_INTEL_IPP)
+    target_compile_definitions(${target} PRIVATE INTEL_IPP=1)
+  endif()
+
+  if(MSVC)
+    if(MODULITH_FAST_MATH)
+      target_compile_options(${target} PRIVATE /fp:fast)
+    endif()
+    target_compile_options(${target} PRIVATE /bigobj)
+  else()
+    if(MODULITH_FAST_MATH)
+      target_compile_options(${target} PRIVATE -ffast-math)
+    endif()
+    target_compile_options(${target} PRIVATE
+      $<$<CONFIG:Release,RelWithDebInfo>:-O3 -funroll-loops>)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm")
+      target_compile_options(${target} PRIVATE -march=armv8-a)
+    endif()
+  endif()
+
+  modulith_enable_base_warnings(${target})
+  if(MODULITH_COVERAGE_FLAGS)
+    target_compile_options(${target} PRIVATE ${MODULITH_COVERAGE_FLAGS})
+    target_link_options(${target} PRIVATE --coverage)
+  endif()
+
+  target_link_libraries(${target} PRIVATE juce::juce_recommended_config_flags)
+  if(MODULITH_LTO)
+    target_link_libraries(${target} PRIVATE
+      $<$<CONFIG:Release>:juce::juce_recommended_lto_flags>)
+  endif()
+endfunction()
+
+# modulith_add_dsp_library(<target> SOURCES ... INCLUDE_DIRS ...)
+# A plain static library: no JUCE modules, no JuceHeader.h. Linked by every final target.
+function(modulith_add_dsp_library target)
+  cmake_parse_arguments(ARG "" "" "SOURCES;INCLUDE_DIRS" ${ARGN})
+  add_library(${target} STATIC ${ARG_SOURCES})
+  target_include_directories(${target} PUBLIC ${ARG_INCLUDE_DIRS})
+  target_compile_features(${target} PUBLIC cxx_std_20)
+  set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
+  # The same configuration defines JUCE gives its targets (MODULITH_ASSERT and the leak
+  # detector key off DEBUG).
+  # PUBLIC because they change class layout (leak detector members, SIMD types): every
+  # consumer must see the same values.
+  target_compile_definitions(${target} PUBLIC
+    $<IF:$<CONFIG:Debug>,DEBUG=1 _DEBUG=1,NDEBUG=1 _NDEBUG=1>)
+  if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "ARM|arm")
+    target_compile_definitions(${target} PUBLIC __SSE2__=1)
+  endif()
+  if(APPLE)
+    target_link_libraries(${target} PUBLIC "-framework Accelerate")
+  endif()
+  _modulith_common_compile_settings(${target})
+endfunction()
+
 # modulith_configure_target(<target> [GUI] [HEADLESS] [EXTRA_INCLUDE_DIRS dirs...])
 function(modulith_configure_target target)
   cmake_parse_arguments(ARG "GUI;HEADLESS" "" "EXTRA_INCLUDE_DIRS" ${ARGN})
@@ -52,13 +116,9 @@ function(modulith_configure_target target)
   if(WIN32)
     target_compile_definitions(${target} PRIVATE
       WINVER=0x0601 _WIN32_WINNT=0x0601 _ENABLE_EXTENDED_ALIGNED_STORAGE)
-    if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "ARM|arm")
-      # MSVC does not define __SSE2__, which poly_values.h uses to pick the SIMD path.
-      target_compile_definitions(${target} PRIVATE __SSE2__=1)
-    endif()
-    if(MODULITH_USE_INTEL_IPP)
-      target_compile_definitions(${target} PRIVATE INTEL_IPP=1)
-    endif()
+  endif()
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm")
+    target_compile_definitions(${target} PRIVATE JUCE_OPENGL_ES=1)
   endif()
 
   if(ARG_GUI)
@@ -70,35 +130,10 @@ function(modulith_configure_target target)
     target_compile_definitions(${target} PRIVATE HEADLESS=1)
   endif()
 
-  if(MSVC)
-    if(MODULITH_FAST_MATH)
-      target_compile_options(${target} PRIVATE /fp:fast)
-    endif()
-    target_compile_options(${target} PRIVATE /bigobj)
-  else()
-    if(MODULITH_FAST_MATH)
-      target_compile_options(${target} PRIVATE -ffast-math)
-    endif()
-    target_compile_options(${target} PRIVATE
-      $<$<CONFIG:Release,RelWithDebInfo>:-O3 -funroll-loops>)
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm")
-      target_compile_options(${target} PRIVATE -march=armv8-a)
-      target_compile_definitions(${target} PRIVATE JUCE_OPENGL_ES=1)
-    endif()
-  endif()
-
-  modulith_enable_base_warnings(${target})
-  if(MODULITH_COVERAGE_FLAGS)
-    target_compile_options(${target} PRIVATE ${MODULITH_COVERAGE_FLAGS})
-    target_link_options(${target} PRIVATE --coverage)
-  endif()
+  _modulith_common_compile_settings(${target})
   if(MODULITH_PRECOMPILED_HEADERS)
     modulith_use_juce_pch(${target})
   endif()
 
-  target_link_libraries(${target} PRIVATE juce::juce_recommended_config_flags)
-  if(MODULITH_LTO)
-    target_link_libraries(${target} PRIVATE
-      $<$<CONFIG:Release>:juce::juce_recommended_lto_flags>)
-  endif()
+  target_link_libraries(${target} PRIVATE modulith_dsp)
 endfunction()

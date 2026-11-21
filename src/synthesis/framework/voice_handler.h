@@ -20,7 +20,7 @@
 #include "note_handler.h"
 #include "processor_router.h"
 #include "synth_module.h"
-#include "tuning.h"
+#include "tuning_table.h"
 
 #include <map>
 #include <list>
@@ -256,7 +256,7 @@ namespace modulith {
       virtual void process(int num_samples) override;
       virtual void init() override;
       virtual void setSampleRate(int sample_rate) override;
-      void setTuning(const Tuning* tuning) { tuning_ = tuning; }
+      void setTuning(const TuningTable* tuning) { tuning_ = tuning; }
 
       int getNumActiveVoices();
       force_inline int getNumPressedNotes() { return pressed_notes_.size(); }
@@ -432,7 +432,7 @@ namespace modulith {
       mono_float pressure_values_[kNumMidiChannels];
       mono_float slide_values_[kNumMidiChannels];
 
-      const Tuning* tuning_;
+      const TuningTable* tuning_;
       VoicePriority voice_priority_;
       VoiceOverride voice_override_;
 
@@ -448,6 +448,6 @@ namespace modulith {
       ProcessorRouter voice_router_;
       ProcessorRouter global_router_;
 
-      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VoiceHandler)
+      MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VoiceHandler)
   };
 } // namespace modulith

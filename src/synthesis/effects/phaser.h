@@ -69,6 +69,6 @@ namespace modulith {
       poly_float phase_offset_;
       poly_int phase_;
 
-      JUCE_LEAK_DETECTOR(Phaser)
+      MODULITH_LEAK_DETECTOR(Phaser)
   };
 } // namespace modulith

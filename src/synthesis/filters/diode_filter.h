@@ -72,6 +72,6 @@ namespace modulith {
       OnePoleFilter<> stage3_;
       OnePoleFilter<saturate2> stage4_;
 
-      JUCE_LEAK_DETECTOR(DiodeFilter)
+      MODULITH_LEAK_DETECTOR(DiodeFilter)
   };
 } // namespace modulith

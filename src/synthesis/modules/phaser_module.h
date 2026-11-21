@@ -47,6 +47,6 @@ namespace modulith {
       const Output* beats_per_second_;
       Phaser* phaser_;
 
-      JUCE_LEAK_DETECTOR(PhaserModule)
+      MODULITH_LEAK_DETECTOR(PhaserModule)
   };
 } // namespace modulith

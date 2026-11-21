@@ -52,6 +52,6 @@ namespace modulith {
       SynthLfo* lfo_;
       const Output* beats_per_second_;
 
-      JUCE_LEAK_DETECTOR(LfoModule)
+      MODULITH_LEAK_DETECTOR(LfoModule)
   };
 } // namespace modulith

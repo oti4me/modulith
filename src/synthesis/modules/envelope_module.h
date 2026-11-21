@@ -51,6 +51,6 @@ namespace modulith {
       Envelope* envelope_;
       bool force_audio_rate_;
 
-      JUCE_LEAK_DETECTOR(EnvelopeModule)
+      MODULITH_LEAK_DETECTOR(EnvelopeModule)
   };
 } // namespace modulith

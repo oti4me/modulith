@@ -81,6 +81,6 @@ namespace modulith {
       PhaserFilter* phaser_filter_;
       SallenKeyFilter* sallen_key_filter_;
 
-      JUCE_LEAK_DETECTOR(FilterModule)
+      MODULITH_LEAK_DETECTOR(FilterModule)
   };
 } // namespace modulith

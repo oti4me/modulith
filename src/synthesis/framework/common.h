@@ -16,7 +16,13 @@
 
 #pragma once
 
-#include "JuceHeader.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <string>
 
 // Debugging.
 #if DEBUG
@@ -27,6 +33,8 @@
 #endif // DEBUG
 
 #define UNUSED(x) ((void)x)
+
+#include "leak_detector.h"
 
 #if !defined(force_inline)
 #if defined(_MSC_VER)

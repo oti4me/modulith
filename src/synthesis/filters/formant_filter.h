@@ -52,6 +52,6 @@ namespace modulith {
       FormantManager* formant_manager_;
       int style_;
 
-      JUCE_LEAK_DETECTOR(FormantFilter)
+      MODULITH_LEAK_DETECTOR(FormantFilter)
   };
 } // namespace modulith

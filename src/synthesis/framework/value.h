@@ -39,7 +39,7 @@ namespace modulith {
     protected:
       poly_float value_;
 
-      JUCE_LEAK_DETECTOR(Value)
+      MODULITH_LEAK_DETECTOR(Value)
   };
 
   namespace cr {

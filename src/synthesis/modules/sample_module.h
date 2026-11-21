@@ -50,6 +50,6 @@ namespace modulith {
       SampleSource* sampler_;
       Value* on_;
 
-      JUCE_LEAK_DETECTOR(SampleModule)
+      MODULITH_LEAK_DETECTOR(SampleModule)
   };
 } // namespace modulith

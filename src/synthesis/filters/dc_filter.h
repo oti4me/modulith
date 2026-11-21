@@ -50,6 +50,6 @@ namespace modulith {
       poly_float past_in_;
       poly_float past_out_;
 
-      JUCE_LEAK_DETECTOR(DcFilter)
+      MODULITH_LEAK_DETECTOR(DcFilter)
   };
 } // namespace modulith

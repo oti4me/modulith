@@ -86,7 +86,7 @@ namespace modulith {
         std::mt19937 engine_;
         std::uniform_real_distribution<mono_float> distribution_;
 
-        JUCE_LEAK_DETECTOR(RandomGenerator)
+        MODULITH_LEAK_DETECTOR(RandomGenerator)
     };
 
     force_inline mono_float intToFloatBits(int i) {
@@ -236,5 +236,9 @@ namespace modulith {
     void complexToPcmData(int16_t* pcm_data, const std::complex<float>* complex_data, int size);
     void pcmToFloatData(float* float_data, const int16_t* pcm_data, int size);
     void pcmToComplexData(std::complex<float>* complex_data, const int16_t* pcm_data, int size);
+
+    // Flush denormals to zero on this thread (SSE FTZ+DAZ, ARM FPCR.FZ), as
+    // juce::FloatVectorOperations::disableDenormalisedNumberSupport() did.
+    void disableDenormals();
   } // namespace utils
 } // namespace modulith

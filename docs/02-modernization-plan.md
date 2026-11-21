@@ -372,6 +372,41 @@ How S1 was actually done, where it differs from the plan above:
   (`String`, `ScopedPointer`, etc.) with std equivalents.
 - `modulith_dsp` builds and its unit tests run without JUCE → DSP tests compile in seconds.
 
+#### F2 as built (2026-11-21)
+
+- **`modulith_dsp`** is a static library built without JUCE: `JuceHeader.h` is not on its
+  include path, so a JUCE include in DSP code fails to compile.
+  - Sources: `src/synthesis/**` plus the JUCE-free parts of `src/common`:
+    `fourier_transform`, `line_generator`, `synth_parameters`, `synth_types`.
+  - Every final target links it from `modulith_configure_target()`.
+  - It is compiled with the same flags JUCE targets get (`_modulith_common_compile_settings`).
+  - The `DEBUG`/`NDEBUG` and `__SSE2__` definitions are PUBLIC because they change class
+    layout.
+  - This also delivers F1's first library. The directory moves and the engine/UI targets
+    are still F1.
+- **Replaced JUCE pieces:**
+  - `MODULITH_LEAK_DETECTOR` and `MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR`
+    (`leak_detector.h`): a counter in debug, nothing in release.
+  - `modulith::base64`: byte-compatible with `juce::Base64`, checked against RFC 4648.
+  - `utils::disableDenormals()`: the same FTZ/DAZ (SSE) and FPCR.FZ (ARM) bits JUCE set.
+  - `FourierTransform` is now out of line in `fourier_transform.cpp`. Backends: vDSP on
+    Apple, matching JUCE's AppleFFT bit for bit; kissfft elsewhere, which differs from
+    JUCE's fallback by about −108 dB; IPP optional.
+    - Keeping it out of line matters. Inlined, fast-math let the compiler re-associate the
+      phase-disperse morph, and that one golden case stopped being bit-exact.
+  - `TuningTable` (`tuning_table.h`) is the note table the voice handler reads. `Tuning`
+    (engine layer) derives from it and keeps the Scala/`.kbm`/`.tun` file parsing.
+- **Tests:** `modulith_dsp_tests` (Catch2 v3.16.1 via `cmake/Dependencies.cmake`, label
+  `dsp`) links only `modulith_dsp`. Its binary has no JUCE symbols and builds in about
+  10 s. It covers base64 vectors, the exhaustive 16-bit PCM round trip, the FFT, and a
+  `SoundEngine` render.
+- **Result:** all 66 golden cases are bit-exact against the S5 baselines, and the legacy
+  headless render is still byte-identical to the JUCE 6 build.
+- **Not yet:**
+  - DSP suites still in the legacy JUCE runner (`tests/synthesis/`) move to Catch2 when
+    touched.
+  - The UI and engine still use `JUCE_LEAK_DETECTOR`, which is fine for JUCE code.
+
 ### F3. Split god files
 - **`load_save.cpp`** → `preset_serializer` (state ↔ JSON), `preset_migrations`
   (`updateFromOldVersion` as an ordered list of small `migrate_vX_to_vY` functions, each

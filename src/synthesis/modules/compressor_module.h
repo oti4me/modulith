@@ -49,6 +49,6 @@ namespace modulith {
     protected:
       MultibandCompressor* compressor_;
 
-      JUCE_LEAK_DETECTOR(CompressorModule)
+      MODULITH_LEAK_DETECTOR(CompressorModule)
   };
 } // namespace modulith

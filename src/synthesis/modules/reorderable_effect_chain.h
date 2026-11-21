@@ -55,6 +55,6 @@ namespace modulith {
       int effect_order_[constants::kNumEffects];
       float last_order_;
 
-      JUCE_LEAK_DETECTOR(ReorderableEffectChain)
+      MODULITH_LEAK_DETECTOR(ReorderableEffectChain)
   };
 } // namespace modulith

@@ -47,6 +47,6 @@ namespace modulith {
       const Output* beats_per_second_;
       StereoDelay* delay_;
 
-      JUCE_LEAK_DETECTOR(DelayModule)
+      MODULITH_LEAK_DETECTOR(DelayModule)
   };
 } // namespace modulith

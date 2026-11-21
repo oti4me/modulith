@@ -8,14 +8,11 @@ set(MODULITH_SRC "${MODULITH_ROOT}/src")
 # Grouped by directory; a new .cpp file must be added here.
 
 set(MODULITH_COMMON_SOURCES
-  "${MODULITH_SRC}/common/line_generator.cpp"
   "${MODULITH_SRC}/common/midi_manager.cpp"
   "${MODULITH_SRC}/common/tuning.cpp"
   "${MODULITH_SRC}/common/startup.cpp"
   "${MODULITH_SRC}/common/synth_gui_interface.cpp"
-  "${MODULITH_SRC}/common/synth_parameters.cpp"
   "${MODULITH_SRC}/common/load_save.cpp"
-  "${MODULITH_SRC}/common/synth_types.cpp"
   "${MODULITH_SRC}/common/synth_base.cpp"
   "${MODULITH_SRC}/common/wavetable/wavetable_component_factory.cpp"
   "${MODULITH_SRC}/common/wavetable/wavetable_keyframe.cpp"
@@ -35,6 +32,10 @@ set(MODULITH_COMMON_SOURCES
   "${MODULITH_SRC}/common/wavetable/slew_limit_modifier.cpp")
 
 set(MODULITH_SYNTHESIS_SOURCES
+  "${MODULITH_SRC}/common/fourier_transform.cpp"
+  "${MODULITH_SRC}/common/line_generator.cpp"
+  "${MODULITH_SRC}/common/synth_parameters.cpp"
+  "${MODULITH_SRC}/common/synth_types.cpp"
   "${MODULITH_SRC}/synthesis/filters/fir_halfband_decimator.cpp"
   "${MODULITH_SRC}/synthesis/filters/digital_svf.cpp"
   "${MODULITH_SRC}/synthesis/filters/dc_filter.cpp"
@@ -57,6 +58,7 @@ set(MODULITH_SYNTHESIS_SOURCES
   "${MODULITH_SRC}/synthesis/lookups/wave_frame.cpp"
   "${MODULITH_SRC}/synthesis/lookups/wavetable.cpp"
   "${MODULITH_SRC}/synthesis/framework/utils.cpp"
+  "${MODULITH_SRC}/synthesis/framework/base64.cpp"
   "${MODULITH_SRC}/synthesis/framework/feedback.cpp"
   "${MODULITH_SRC}/synthesis/framework/voice_handler.cpp"
   "${MODULITH_SRC}/synthesis/framework/processor.cpp"
@@ -102,7 +104,10 @@ set(MODULITH_SYNTHESIS_SOURCES
   "${MODULITH_SRC}/synthesis/synth_engine/sound_engine.cpp"
   "${MODULITH_SRC}/synthesis/modules/synth_voice_handler.cpp")
 
-set(MODULITH_ENGINE_SOURCES ${MODULITH_COMMON_SOURCES} ${MODULITH_SYNTHESIS_SOURCES})
+# modulith_dsp (static, no JUCE): the synthesis engine plus the JUCE-free parts of common/.
+set(MODULITH_DSP_SOURCES ${MODULITH_SYNTHESIS_SOURCES})
+# Engine layer (JUCE): compiled into each final target, links modulith_dsp.
+set(MODULITH_ENGINE_SOURCES ${MODULITH_COMMON_SOURCES})
 
 # UI sources (also includes the GUI-only parts of src/common).
 set(MODULITH_INTERFACE_SOURCES
@@ -231,6 +236,22 @@ set(MODULITH_INCLUDE_DIRS
   "${MODULITH_SRC}/synthesis/modules"
   "${MODULITH_SRC}/synthesis/producers"
   "${MODULITH_SRC}/synthesis/utilities"
+  "${MODULITH_ROOT}/third_party")
+
+# Include directories for modulith_dsp. JuceHeader.h is not reachable from here, so a JUCE
+# include in DSP code fails to compile. (synth_strings.h lives with the UI until F1 moves it.)
+set(MODULITH_DSP_INCLUDE_DIRS
+  "${MODULITH_SRC}/synthesis/synth_engine"
+  "${MODULITH_SRC}/synthesis/effects"
+  "${MODULITH_SRC}/synthesis/filters"
+  "${MODULITH_SRC}/synthesis/framework"
+  "${MODULITH_SRC}/synthesis/lookups"
+  "${MODULITH_SRC}/synthesis/modulators"
+  "${MODULITH_SRC}/synthesis/modules"
+  "${MODULITH_SRC}/synthesis/producers"
+  "${MODULITH_SRC}/synthesis/utilities"
+  "${MODULITH_SRC}/common"
+  "${MODULITH_SRC}/interface/look_and_feel"
   "${MODULITH_ROOT}/third_party")
 
 # Embedded resources (fonts, icons, tunings, default skin) -> BinaryData namespace.

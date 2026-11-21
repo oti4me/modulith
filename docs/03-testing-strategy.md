@@ -97,6 +97,8 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
   - `--write-baseline`, `--compare`, `--compare-mode`;
   - `--roundtrip`, which also checks that two renders in one process match;
   - `--bench`, `--dump-state`, `--build-info`.
+- **JUCE-free DSP tests (S6/F2):** `modulith_dsp_tests` is Catch2, label `dsp`, one CTest
+  test per `TEST_CASE`. New DSP tests go here.
 - **Bugs found:** two sample-save bugs, fixed in
   [D-013](decisions.md#d-013-preset-save-fixes-found-by-the-round-trip-test).
 

@@ -160,6 +160,6 @@ namespace modulith {
 
       poly_float allpass_output_;
 
-      JUCE_LEAK_DETECTOR(PhaserFilter)
+      MODULITH_LEAK_DETECTOR(PhaserFilter)
   };
 } // namespace modulith

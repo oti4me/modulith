@@ -19,14 +19,13 @@
 #include "JuceHeader.h"
 
 #include "common.h"
+#include "tuning_table.h"
 #include "json/json.h"
 
 using json = nlohmann::json;
 
-class Tuning {
+class Tuning : public modulith::TuningTable {
   public:
-    static constexpr int kTuningSize = 2 * modulith::kMidiSize;
-    static constexpr int kTuningCenter = modulith::kMidiSize;
     static Tuning getTuningForFile(File file);
 
     static String allFileExtensions();
@@ -39,7 +38,6 @@ class Tuning {
     void loadFile(File file);
     void setConstantTuning(float note);
     void setDefaultTuning();
-    modulith::mono_float convertMidiNote(int note) const;
     void setStartMidiNote(int start_midi_note) { scale_start_midi_note_ = start_midi_note; }
     void setReferenceNote(int reference_note) { reference_midi_note_ = reference_note; }
     void setReferenceFrequency(float frequency);
@@ -68,14 +66,11 @@ class Tuning {
     void loadKeyboardMapFile(File kbm_file);
     void loadTunFile(File tun_file);
 
-    int scale_start_midi_note_;
-    float reference_midi_note_;
     std::vector<float> scale_;
     std::vector<int> keyboard_mapping_;
-    modulith::mono_float tuning_[kTuningSize];
     std::string tuning_name_;
     std::string mapping_name_;
     bool default_;
 
-    JUCE_LEAK_DETECTOR(Tuning)
+    MODULITH_LEAK_DETECTOR(Tuning)
 };

@@ -39,6 +39,6 @@ namespace modulith {
     protected:
       Reverb* reverb_;
 
-      JUCE_LEAK_DETECTOR(ReverbModule)
+      MODULITH_LEAK_DETECTOR(ReverbModule)
   };
 } // namespace modulith

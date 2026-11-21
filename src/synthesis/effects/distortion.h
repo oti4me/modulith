@@ -104,6 +104,6 @@ namespace modulith {
       poly_float current_samples_;
       int type_;
 
-      JUCE_LEAK_DETECTOR(Distortion)
+      MODULITH_LEAK_DETECTOR(Distortion)
   };
 } // namespace modulith

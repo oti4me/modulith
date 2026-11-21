@@ -78,7 +78,7 @@ namespace modulith {
       poly_float trigger_value;
       poly_int trigger_offset;
 
-      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Output)
+      MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Output)
   };
 
   struct Input {
@@ -89,7 +89,7 @@ namespace modulith {
       force_inline poly_float at(int i) const { return source->buffer[i]; }
       force_inline const poly_float& operator[](std::size_t i) { return source->buffer[i]; }
 
-      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Input)
+      MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Input)
   };
 
   struct ProcessorState {
@@ -301,6 +301,6 @@ namespace modulith {
 
       static const Output null_source_;
 
-      JUCE_LEAK_DETECTOR(Processor)
+      MODULITH_LEAK_DETECTOR(Processor)
   };
 } // namespace modulith

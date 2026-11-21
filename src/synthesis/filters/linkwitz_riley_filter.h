@@ -61,6 +61,6 @@ namespace modulith {
       poly_float past_in_1b_[kNumOutputs], past_in_2b_[2 * kNumOutputs];
       poly_float past_out_1b_[2 * kNumOutputs], past_out_2b_[2 * kNumOutputs];
 
-      JUCE_LEAK_DETECTOR(LinkwitzRileyFilter)
+      MODULITH_LEAK_DETECTOR(LinkwitzRileyFilter)
   };
 } // namespace modulith

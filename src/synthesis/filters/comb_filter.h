@@ -93,6 +93,6 @@ namespace modulith {
       OnePoleFilter<> feedback_filter_;
       OnePoleFilter<> feedback_filter2_;
 
-      JUCE_LEAK_DETECTOR(CombFilter)
+      MODULITH_LEAK_DETECTOR(CombFilter)
   };
 } // namespace modulith

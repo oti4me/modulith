@@ -50,6 +50,6 @@ namespace modulith {
     protected:
       CombFilter* comb_filter_;
 
-      JUCE_LEAK_DETECTOR(CombModule)
+      MODULITH_LEAK_DETECTOR(CombModule)
   };
 } // namespace modulith

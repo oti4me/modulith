@@ -39,7 +39,7 @@ namespace modulith {
       poly_float buffer_[kMaxBufferSize];
       int buffer_index_;
 
-      JUCE_LEAK_DETECTOR(Feedback)
+      MODULITH_LEAK_DETECTOR(Feedback)
   };
 
   namespace cr {

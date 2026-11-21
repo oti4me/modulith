@@ -40,6 +40,6 @@ namespace modulith {
       virtual void processWithInput(const poly_float* audio_in, int num_samples) override;
 
     private:
-      JUCE_LEAK_DETECTOR(Upsampler)
+      MODULITH_LEAK_DETECTOR(Upsampler)
   };
 } // namespace modulith

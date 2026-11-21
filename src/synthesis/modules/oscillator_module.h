@@ -61,6 +61,6 @@ namespace modulith {
       SynthOscillator* oscillator_;
       Value* distortion_type_;
 
-      JUCE_LEAK_DETECTOR(OscillatorModule)
+      MODULITH_LEAK_DETECTOR(OscillatorModule)
   };
 } // namespace modulith

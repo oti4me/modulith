@@ -85,6 +85,6 @@ namespace modulith {
       mono_float last_destination_scale_;
       std::shared_ptr<LineGenerator> map_generator_;
 
-      JUCE_LEAK_DETECTOR(ModulationConnectionProcessor)
+      MODULITH_LEAK_DETECTOR(ModulationConnectionProcessor)
   };
 } // namespace modulith

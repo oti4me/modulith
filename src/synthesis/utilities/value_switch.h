@@ -44,6 +44,6 @@ namespace modulith {
 
       std::vector<Processor*> processors_;
 
-      JUCE_LEAK_DETECTOR(ValueSwitch)
+      MODULITH_LEAK_DETECTOR(ValueSwitch)
   };
 } // namespace modulith

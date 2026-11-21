@@ -42,6 +42,6 @@ namespace modulith {
       poly_float remembered_peak_;
       poly_int samples_since_remembered_;
 
-      JUCE_LEAK_DETECTOR(PeakMeter)
+      MODULITH_LEAK_DETECTOR(PeakMeter)
   };
 } // namespace modulith

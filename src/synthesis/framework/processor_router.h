@@ -105,6 +105,6 @@ namespace modulith {
       std::shared_ptr<CircularQueue<const Processor*>> dependencies_visited_;
       std::shared_ptr<CircularQueue<const Processor*>> dependency_inputs_;
 
-      JUCE_LEAK_DETECTOR(ProcessorRouter)
+      MODULITH_LEAK_DETECTOR(ProcessorRouter)
   };
 } // namespace modulith

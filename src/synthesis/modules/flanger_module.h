@@ -65,6 +65,6 @@ namespace modulith {
       cr::Value delay_frequency_;
       StereoDelay* delay_;
 
-      JUCE_LEAK_DETECTOR(FlangerModule)
+      MODULITH_LEAK_DETECTOR(FlangerModule)
   };
 } // namespace modulith

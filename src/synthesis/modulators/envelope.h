@@ -69,6 +69,6 @@ namespace modulith {
       poly_float release_power_;
       poly_float sustain_;
 
-      JUCE_LEAK_DETECTOR(Envelope)
+      MODULITH_LEAK_DETECTOR(Envelope)
   };
 } // namespace modulith

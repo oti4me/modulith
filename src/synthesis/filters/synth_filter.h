@@ -95,6 +95,6 @@ namespace modulith {
     protected:
       FilterState filter_state_;
 
-      JUCE_LEAK_DETECTOR(SynthFilter)
+      MODULITH_LEAK_DETECTOR(SynthFilter)
   };
 } // namespace modulith

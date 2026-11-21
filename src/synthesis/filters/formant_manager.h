@@ -43,6 +43,6 @@ namespace modulith {
     protected:
       std::vector<DigitalSvf*> formants_;
 
-      JUCE_LEAK_DETECTOR(FormantManager)
+      MODULITH_LEAK_DETECTOR(FormantManager)
   };
 } // namespace modulith

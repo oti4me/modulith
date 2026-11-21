@@ -21,7 +21,6 @@
 #include "note_handler.h"
 
 class LineGenerator;
-class Tuning;
 
 namespace modulith {
   class Decimator;
@@ -29,6 +28,7 @@ namespace modulith {
   class Sample;
   class ReorderableEffectChain;
   class StereoMemory;
+  class TuningTable;
   class SynthVoiceHandler;
   class SynthLfo;
   class Value;
@@ -55,7 +55,7 @@ namespace modulith {
       ModulationConnectionBank& getModulationBank();
       mono_float getLastActiveNote() const;
 
-      void setTuning(const Tuning* tuning);
+      void setTuning(const TuningTable* tuning);
 
       void allSoundsOff() override;
       void allNotesOff(int sample) override;
@@ -114,6 +114,6 @@ namespace modulith {
 
       CircularQueue<Processor*> modulation_processors_;
 
-      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundEngine)
+      MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundEngine)
   };
 } // namespace modulith

@@ -73,7 +73,7 @@ namespace modulith {
 
       poly_float output_mult_;
 
-      JUCE_LEAK_DETECTOR(Compressor)
+      MODULITH_LEAK_DETECTOR(Compressor)
   };
 
   class MultibandCompressor : public Processor {
@@ -161,6 +161,6 @@ namespace modulith {
       Compressor low_band_compressor_;
       Compressor band_high_compressor_;
 
-      JUCE_LEAK_DETECTOR(MultibandCompressor)
+      MODULITH_LEAK_DETECTOR(MultibandCompressor)
   };
 } // namespace modulith

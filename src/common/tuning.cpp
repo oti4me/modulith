@@ -359,11 +359,6 @@ void Tuning::setDefaultTuning() {
   mapping_name_ = "";
 }
 
-modulith::mono_float Tuning::convertMidiNote(int note) const {
-  int scale_offset = note - scale_start_midi_note_;
-  return tuning_[kTuningCenter + scale_offset] + scale_start_midi_note_ + reference_midi_note_;
-}
-
 void Tuning::setReferenceFrequency(float frequency) {
   setReferenceNoteFrequency(0, frequency);
 }

@@ -50,6 +50,6 @@ namespace modulith {
 
       std::vector<IirHalfbandDecimator*> stages_;
 
-      JUCE_LEAK_DETECTOR(Decimator)
+      MODULITH_LEAK_DETECTOR(Decimator)
   };
 } // namespace modulith

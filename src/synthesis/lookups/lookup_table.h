@@ -52,6 +52,6 @@ namespace modulith {
       mono_float lookup_[resolution + kExtraValues];
       mono_float scale_;
 
-      JUCE_LEAK_DETECTOR(OneDimLookup)
+      MODULITH_LEAK_DETECTOR(OneDimLookup)
   };
 } // namespace modulith

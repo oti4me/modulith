@@ -58,7 +58,7 @@ namespace modulith {
       Operator() : Processor(0, 0), externally_enabled_(false) { }
       bool externally_enabled_;
 
-      JUCE_LEAK_DETECTOR(Operator)
+      MODULITH_LEAK_DETECTOR(Operator)
   };
 
   class Clamp : public Operator {
@@ -72,7 +72,7 @@ namespace modulith {
     private:
       mono_float min_, max_;
 
-      JUCE_LEAK_DETECTOR(Clamp)
+      MODULITH_LEAK_DETECTOR(Clamp)
   };
 
   class Negate : public Operator {
@@ -84,7 +84,7 @@ namespace modulith {
       void process(int num_samples) override;
 
     private:
-      JUCE_LEAK_DETECTOR(Negate)
+      MODULITH_LEAK_DETECTOR(Negate)
   };
 
   class Inverse : public Operator {
@@ -96,7 +96,7 @@ namespace modulith {
       virtual Processor* clone() const override { return new Inverse(*this); }
 
     private:
-      JUCE_LEAK_DETECTOR(Inverse)
+      MODULITH_LEAK_DETECTOR(Inverse)
   };
 
   class LinearScale : public Operator {
@@ -109,7 +109,7 @@ namespace modulith {
     private:
       mono_float scale_;
 
-      JUCE_LEAK_DETECTOR(LinearScale)
+      MODULITH_LEAK_DETECTOR(LinearScale)
   };
 
   class Square : public Operator {
@@ -120,7 +120,7 @@ namespace modulith {
       void process(int num_samples) override;
 
     private:
-      JUCE_LEAK_DETECTOR(Square)
+      MODULITH_LEAK_DETECTOR(Square)
   };
 
   class Add : public Operator {
@@ -132,7 +132,7 @@ namespace modulith {
       void process(int num_samples) override;
 
     private:
-      JUCE_LEAK_DETECTOR(Add)
+      MODULITH_LEAK_DETECTOR(Add)
   };
 
   class VariableAdd : public Operator {
@@ -144,7 +144,7 @@ namespace modulith {
       void process(int num_samples) override;
 
     private:
-      JUCE_LEAK_DETECTOR(VariableAdd)
+      MODULITH_LEAK_DETECTOR(VariableAdd)
   };
 
   class ModulationSum : public Operator {
@@ -167,7 +167,7 @@ namespace modulith {
     private:
       poly_float control_value_;
 
-      JUCE_LEAK_DETECTOR(ModulationSum)
+      MODULITH_LEAK_DETECTOR(ModulationSum)
   };
 
   class Subtract : public Operator {
@@ -179,7 +179,7 @@ namespace modulith {
       void process(int num_samples) override;
 
     private:
-      JUCE_LEAK_DETECTOR(Subtract)
+      MODULITH_LEAK_DETECTOR(Subtract)
   };
 
   class Multiply : public Operator {
@@ -193,7 +193,7 @@ namespace modulith {
       void process(int num_samples) override;
 
     private:
-      JUCE_LEAK_DETECTOR(Multiply)
+      MODULITH_LEAK_DETECTOR(Multiply)
   };
 
   class SmoothMultiply : public Operator {
@@ -221,7 +221,7 @@ namespace modulith {
       poly_float multiply_;
 
     private:
-      JUCE_LEAK_DETECTOR(SmoothMultiply)
+      MODULITH_LEAK_DETECTOR(SmoothMultiply)
   };
 
   class SmoothVolume : public SmoothMultiply {
@@ -240,7 +240,7 @@ namespace modulith {
     private:
       mono_float max_db_;
 
-      JUCE_LEAK_DETECTOR(SmoothVolume)
+      MODULITH_LEAK_DETECTOR(SmoothVolume)
   };
 
   class Interpolate : public Operator {
@@ -262,7 +262,7 @@ namespace modulith {
     private:
       poly_float fraction_;
 
-      JUCE_LEAK_DETECTOR(Interpolate)
+      MODULITH_LEAK_DETECTOR(Interpolate)
   };
 
   class BilinearInterpolate : public Operator {
@@ -286,7 +286,7 @@ namespace modulith {
       void process(int num_samples) override;
 
     private:
-      JUCE_LEAK_DETECTOR(BilinearInterpolate)
+      MODULITH_LEAK_DETECTOR(BilinearInterpolate)
   };
 
   class SampleAndHoldBuffer : public Operator {
@@ -298,7 +298,7 @@ namespace modulith {
       void process(int num_samples) override;
 
     private:
-      JUCE_LEAK_DETECTOR(SampleAndHoldBuffer)
+      MODULITH_LEAK_DETECTOR(SampleAndHoldBuffer)
   };
 
   class StereoEncoder : public Operator {
@@ -336,7 +336,7 @@ namespace modulith {
       mono_float decoding_mult_;
 
     private:
-      JUCE_LEAK_DETECTOR(StereoEncoder)
+      MODULITH_LEAK_DETECTOR(StereoEncoder)
   };
 
   class TempoChooser : public Operator {
@@ -368,7 +368,7 @@ namespace modulith {
       void process(int num_samples) override;
 
     private:
-      JUCE_LEAK_DETECTOR(TempoChooser)
+      MODULITH_LEAK_DETECTOR(TempoChooser)
   };
 
   namespace cr {
@@ -383,7 +383,7 @@ namespace modulith {
 
       private:
         mono_float min_, max_;
-        JUCE_LEAK_DETECTOR(Clamp)
+        MODULITH_LEAK_DETECTOR(Clamp)
     };
 
     class LowerBound : public Operator {
@@ -397,7 +397,7 @@ namespace modulith {
       private:
         mono_float min_;
 
-        JUCE_LEAK_DETECTOR(LowerBound)
+        MODULITH_LEAK_DETECTOR(LowerBound)
     };
 
     class UpperBound : public Operator {
@@ -411,7 +411,7 @@ namespace modulith {
       private:
         mono_float max_;
 
-        JUCE_LEAK_DETECTOR(UpperBound)
+        MODULITH_LEAK_DETECTOR(UpperBound)
     };
 
     class Add : public Operator {
@@ -423,7 +423,7 @@ namespace modulith {
         void process(int num_samples) override { output()->buffer[0] = input(0)->at(0) + input(1)->at(0); }
 
       private:
-        JUCE_LEAK_DETECTOR(Add)
+        MODULITH_LEAK_DETECTOR(Add)
     };
 
     class Multiply : public Operator {
@@ -437,7 +437,7 @@ namespace modulith {
         void process(int num_samples) override { output()->buffer[0] = input(0)->at(0) * input(1)->at(0); }
 
       private:
-        JUCE_LEAK_DETECTOR(Multiply)
+        MODULITH_LEAK_DETECTOR(Multiply)
     };
 
     class Interpolate : public Operator {
@@ -461,7 +461,7 @@ namespace modulith {
         }
 
       private:
-        JUCE_LEAK_DETECTOR(Interpolate)
+        MODULITH_LEAK_DETECTOR(Interpolate)
     };
 
     class Square : public Operator {
@@ -475,7 +475,7 @@ namespace modulith {
         }
 
       private:
-        JUCE_LEAK_DETECTOR(Square)
+        MODULITH_LEAK_DETECTOR(Square)
     };
 
     class Cube : public Operator {
@@ -489,7 +489,7 @@ namespace modulith {
         }
 
       private:
-        JUCE_LEAK_DETECTOR(Cube)
+        MODULITH_LEAK_DETECTOR(Cube)
     };
 
     class Quart : public Operator {
@@ -504,7 +504,7 @@ namespace modulith {
         }
 
       private:
-        JUCE_LEAK_DETECTOR(Quart)
+        MODULITH_LEAK_DETECTOR(Quart)
     };
 
     class Quadratic : public Operator {
@@ -520,7 +520,7 @@ namespace modulith {
       private:
         mono_float offset_;
 
-        JUCE_LEAK_DETECTOR(Quadratic)
+        MODULITH_LEAK_DETECTOR(Quadratic)
     };
 
     class Cubic : public Operator {
@@ -536,7 +536,7 @@ namespace modulith {
       private:
         mono_float offset_;
 
-        JUCE_LEAK_DETECTOR(Cubic)
+        MODULITH_LEAK_DETECTOR(Cubic)
     };
 
     class Quartic : public Operator {
@@ -553,7 +553,7 @@ namespace modulith {
       private:
         mono_float offset_;
 
-        JUCE_LEAK_DETECTOR(Quartic)
+        MODULITH_LEAK_DETECTOR(Quartic)
     };
 
     class Root : public Operator {
@@ -569,7 +569,7 @@ namespace modulith {
       private:
         mono_float offset_;
 
-        JUCE_LEAK_DETECTOR(Root)
+        MODULITH_LEAK_DETECTOR(Root)
     };
 
     class ExponentialScale : public Operator {
@@ -589,7 +589,7 @@ namespace modulith {
         mono_float scale_;
         mono_float offset_;
 
-        JUCE_LEAK_DETECTOR(ExponentialScale)
+        MODULITH_LEAK_DETECTOR(ExponentialScale)
     };
 
     class VariableAdd : public Operator {
@@ -609,7 +609,7 @@ namespace modulith {
         }
 
       private:
-        JUCE_LEAK_DETECTOR(VariableAdd)
+        MODULITH_LEAK_DETECTOR(VariableAdd)
     };
 
     class FrequencyToPhase : public Operator {
@@ -621,7 +621,7 @@ namespace modulith {
         void process(int num_samples) override { output()->buffer[0] = input()->at(0) * (1.0f / getSampleRate()); }
 
       private:
-        JUCE_LEAK_DETECTOR(FrequencyToPhase)
+        MODULITH_LEAK_DETECTOR(FrequencyToPhase)
     };
 
     class FrequencyToSamples : public Operator {
@@ -633,7 +633,7 @@ namespace modulith {
         void process(int num_samples) override { output()->buffer[0] = poly_float(getSampleRate()) / input()->at(0); }
 
       private:
-        JUCE_LEAK_DETECTOR(FrequencyToSamples)
+        MODULITH_LEAK_DETECTOR(FrequencyToSamples)
     };
 
     class TimeToSamples : public Operator {
@@ -645,7 +645,7 @@ namespace modulith {
         void process(int num_samples) override { output()->buffer[0] = input()->at(0) * getSampleRate(); }
 
       private:
-        JUCE_LEAK_DETECTOR(TimeToSamples)
+        MODULITH_LEAK_DETECTOR(TimeToSamples)
     };
 
     class MagnitudeScale : public Operator {
@@ -657,7 +657,7 @@ namespace modulith {
         void process(int num_samples) override { output()->buffer[0] = futils::dbToMagnitude(input()->at(0)); }
 
       private:
-        JUCE_LEAK_DETECTOR(MagnitudeScale)
+        MODULITH_LEAK_DETECTOR(MagnitudeScale)
     };
 
     class MidiScale : public Operator {
@@ -669,7 +669,7 @@ namespace modulith {
         void process(int num_samples) override { output()->buffer[0] = utils::midiCentsToFrequency(input()->at(0)); }
 
       private:
-        JUCE_LEAK_DETECTOR(MidiScale)
+        MODULITH_LEAK_DETECTOR(MidiScale)
     };
 
     class BilinearInterpolate : public Operator {
@@ -699,7 +699,7 @@ namespace modulith {
         }
 
       private:
-        JUCE_LEAK_DETECTOR(BilinearInterpolate)
+        MODULITH_LEAK_DETECTOR(BilinearInterpolate)
     };
   } // namespace cr
 } // namespace modulith

@@ -65,7 +65,7 @@ namespace modulith {
       private:
         poly_float current_value_;
 
-        JUCE_LEAK_DETECTOR(SmoothValue)
+        MODULITH_LEAK_DETECTOR(SmoothValue)
     };
   } // namespace cr
 } // namespace modulith

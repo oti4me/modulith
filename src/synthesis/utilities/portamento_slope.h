@@ -47,6 +47,6 @@ namespace modulith {
     private:
       poly_float position_;
 
-      JUCE_LEAK_DETECTOR(PortamentoSlope)
+      MODULITH_LEAK_DETECTOR(PortamentoSlope)
   };
 } // namespace modulith

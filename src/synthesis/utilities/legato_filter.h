@@ -42,6 +42,6 @@ namespace modulith {
     private:
       poly_float last_value_;
 
-      JUCE_LEAK_DETECTOR(LegatoFilter)
+      MODULITH_LEAK_DETECTOR(LegatoFilter)
   };
 } // namespace modulith

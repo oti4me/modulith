@@ -135,6 +135,6 @@ namespace modulith {
 
       std::shared_ptr<double> sync_seconds_;
 
-      JUCE_LEAK_DETECTOR(SynthLfo)
+      MODULITH_LEAK_DETECTOR(SynthLfo)
   };
 } // namespace modulith

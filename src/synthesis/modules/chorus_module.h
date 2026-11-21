@@ -63,6 +63,6 @@ namespace modulith {
       cr::Value delay_frequencies_[kMaxDelayPairs];
       MultiDelay* delays_[kMaxDelayPairs];
 
-      JUCE_LEAK_DETECTOR(ChorusModule)
+      MODULITH_LEAK_DETECTOR(ChorusModule)
   };
 } // namespace modulith

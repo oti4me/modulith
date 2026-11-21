@@ -50,6 +50,6 @@ namespace modulith {
       poly_float in_memory_[kNumTaps25];
       poly_float out_memory_[kNumTaps25];
 
-      JUCE_LEAK_DETECTOR(IirHalfbandDecimator)
+      MODULITH_LEAK_DETECTOR(IirHalfbandDecimator)
   };
 } // namespace modulith

@@ -16,6 +16,12 @@
 
 #include "utils.h"
 
+#if defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
+#include <xmmintrin.h>
+#elif defined(_MSC_VER) && defined(_M_ARM64)
+#include <float.h>
+#endif
+
 namespace modulith {
 
   constexpr float kPcmScale = 32767.0f;
@@ -92,6 +98,20 @@ namespace modulith {
         float phase = pcm_data[i * 2 + 1] * (1.0f / kComplexPhasePcmScale);
         complex_data[i] = std::polar(amp, phase);
       }
+    }
+
+    void disableDenormals() {
+#if defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
+      constexpr unsigned int kFlushZeroAndDenormalsAreZero = 0x8040;
+      _mm_setcsr(_mm_getcsr() | kFlushZeroAndDenormalsAreZero);
+#elif defined(_MSC_VER) && defined(_M_ARM64)
+      _control87(_DN_FLUSH, _MCW_DN);
+#elif defined(__aarch64__)
+      constexpr uint64_t kFlushToZero = 1ull << 24;
+      uint64_t fpcr = 0;
+      asm volatile("mrs %0, fpcr" : "=r"(fpcr));
+      asm volatile("msr fpcr, %0" : : "r"(fpcr | kFlushToZero));
+#endif
     }
   } // namespace utils
 } // namespace modulith

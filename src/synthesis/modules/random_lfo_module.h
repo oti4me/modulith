@@ -41,6 +41,6 @@ namespace modulith {
       RandomLfo* lfo_;
       const Output* beats_per_second_;
 
-      JUCE_LEAK_DETECTOR(RandomLfoModule)
+      MODULITH_LEAK_DETECTOR(RandomLfoModule)
   };
 } // namespace modulith

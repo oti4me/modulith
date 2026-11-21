@@ -213,7 +213,7 @@ namespace modulith {
     return voice_handler_->getLastActiveNote();
   }
 
-  void SoundEngine::setTuning(const Tuning* tuning) {
+  void SoundEngine::setTuning(const TuningTable* tuning) {
     voice_handler_->setTuning(tuning);
   }
 
@@ -244,7 +244,7 @@ namespace modulith {
   void SoundEngine::process(int num_samples) {
     MODULITH_ASSERT(num_samples <= output()->buffer_size);
 
-    FloatVectorOperations::disableDenormalisedNumberSupport();
+    utils::disableDenormals();
     voice_handler_->setLegato(legato_->value());
     ProcessorRouter::process(num_samples);
 

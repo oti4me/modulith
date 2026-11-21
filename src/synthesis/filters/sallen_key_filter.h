@@ -97,6 +97,6 @@ namespace modulith {
       OnePoleFilter<> stage1_;
       OnePoleFilter<> stage2_;
 
-      JUCE_LEAK_DETECTOR(SallenKeyFilter)
+      MODULITH_LEAK_DETECTOR(SallenKeyFilter)
   };
 } // namespace modulith

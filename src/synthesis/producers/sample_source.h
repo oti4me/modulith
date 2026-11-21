@@ -42,7 +42,7 @@ namespace modulith {
           std::vector<std::unique_ptr<mono_float[]>> right_buffers;
           std::vector<std::unique_ptr<mono_float[]>> right_loop_buffers;
 
-          JUCE_LEAK_DETECTOR(SampleData)
+          MODULITH_LEAK_DETECTOR(SampleData)
       };
 
       Sample();
@@ -110,7 +110,7 @@ namespace modulith {
       std::atomic<SampleData*> active_audio_data_;
       std::unique_ptr<SampleData> data_;
 
-      JUCE_LEAK_DETECTOR(Sample)
+      MODULITH_LEAK_DETECTOR(Sample)
   };
 
   class SampleSource : public Processor {
@@ -166,6 +166,6 @@ namespace modulith {
 
       std::shared_ptr<Sample> sample_;
 
-      JUCE_LEAK_DETECTOR(SampleSource)
+      MODULITH_LEAK_DETECTOR(SampleSource)
   };
 } // namespace modulith

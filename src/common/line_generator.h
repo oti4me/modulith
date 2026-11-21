@@ -16,7 +16,6 @@
 
 #pragma once
 
-#include "JuceHeader.h"
 #include "common.h"
 #include "json/json.h"
 
@@ -124,5 +123,5 @@ class LineGenerator {
     bool linear_;
     int render_count_;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LineGenerator)
+    MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LineGenerator)
 };

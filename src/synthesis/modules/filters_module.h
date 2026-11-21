@@ -62,6 +62,6 @@ namespace modulith {
       std::shared_ptr<Output> filter_1_input_;
       std::shared_ptr<Output> filter_2_input_;
 
-      JUCE_LEAK_DETECTOR(FiltersModule)
+      MODULITH_LEAK_DETECTOR(FiltersModule)
   };
 } // namespace modulith

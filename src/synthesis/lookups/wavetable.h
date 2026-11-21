@@ -16,7 +16,6 @@
 
 #pragma once
 
-#include "JuceHeader.h"
 
 #include "common.h"
 #include "futils.h"
@@ -136,6 +135,6 @@ namespace modulith {
 
       mono_float fft_data_[2 * kWaveformSize];
 
-      JUCE_LEAK_DETECTOR(Wavetable)
+      MODULITH_LEAK_DETECTOR(Wavetable)
   };
 } // namespace modulith

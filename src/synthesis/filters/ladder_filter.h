@@ -65,6 +65,6 @@ namespace modulith {
 
       poly_float filter_input_;
 
-      JUCE_LEAK_DETECTOR(LadderFilter)
+      MODULITH_LEAK_DETECTOR(LadderFilter)
   };
 } // namespace modulith

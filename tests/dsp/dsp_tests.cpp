@@ -1,0 +1,129 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// Tests for modulith_dsp that link nothing but the DSP library (no JUCE): they build in
+// seconds and prove the engine stays JUCE-free.
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include "base64.h"
+#include "fourier_transform.h"
+#include "sound_engine.h"
+#include "synth_parameters.h"
+#include "utils.h"
+
+#include <cmath>
+#include <random>
+#include <vector>
+
+using namespace modulith;
+
+TEST_CASE("base64 matches RFC 4648 test vectors", "[base64]") {
+  const std::pair<std::string, std::string> vectors[] = {
+    { "", "" },        { "f", "Zg==" },        { "fo", "Zm8=" }, // codespell:ignore
+    { "foo", "Zm9v" }, { "foob", "Zm9vYg==" }, { "fooba", "Zm9vYmE=" }, { "foobar", "Zm9vYmFy" },
+  };
+  for (const auto& [plain, encoded] : vectors) {
+    CHECK(base64::encode(plain.data(), plain.size()) == encoded);
+    std::vector<uint8_t> decoded;
+    CHECK(base64::decode(encoded, decoded));
+    CHECK(std::string(decoded.begin(), decoded.end()) == plain);
+  }
+}
+
+TEST_CASE("base64 stops at invalid input and keeps what it decoded", "[base64]") {
+  std::vector<uint8_t> decoded;
+  CHECK_FALSE(base64::decode("Zm9v!!!!", decoded));
+  CHECK(std::string(decoded.begin(), decoded.end()) == "foo");
+}
+
+TEST_CASE("16-bit PCM survives float conversion exactly", "[utils]") {
+  // Saved samples and wavetables go float -> pcm; a pcm -> float -> pcm cycle must be
+  // lossless (D-013).
+  std::vector<int16_t> pcm;
+  for (int value = -32767; value <= 32767; ++value)
+    pcm.push_back(static_cast<int16_t>(value));
+  std::vector<float> floats(pcm.size());
+  std::vector<int16_t> round_trip(pcm.size());
+  utils::pcmToFloatData(floats.data(), pcm.data(), static_cast<int>(pcm.size()));
+  utils::floatToPcmData(round_trip.data(), floats.data(), static_cast<int>(pcm.size()));
+  CHECK(round_trip == pcm);
+}
+
+TEST_CASE("FFT forward then inverse reproduces the signal", "[fft]") {
+  constexpr int kBits = 11;
+  constexpr int kSize = 1 << kBits;
+  FourierTransform transform(kBits);
+
+  std::mt19937 random(42);
+  std::uniform_real_distribution<float> distribution(-1.0f, 1.0f);
+  std::vector<float> original(kSize);
+  for (float& sample : original)
+    sample = distribution(random);
+
+  std::vector<float> data(2 * kSize, 0.0f);
+  std::copy(original.begin(), original.end(), data.begin());
+  transform.transformRealForward(data.data());
+  transform.transformRealInverse(data.data());
+
+  for (int i = 0; i < kSize; ++i)
+    REQUIRE_THAT(data[i], Catch::Matchers::WithinAbs(original[i], 1e-5));
+}
+
+TEST_CASE("FFT puts a cosine in its bin", "[fft]") {
+  constexpr int kBits = 10;
+  constexpr int kSize = 1 << kBits;
+  constexpr int kBin = 17;
+  FourierTransform transform(kBits);
+
+  std::vector<float> data(2 * kSize, 0.0f);
+  for (int i = 0; i < kSize; ++i)
+    data[i] = std::cos(2.0f * kPi * kBin * i / kSize);
+  transform.transformRealForward(data.data());
+
+  auto magnitude = [&](int bin) { return std::hypot(data[2 * bin], data[2 * bin + 1]); };
+  CHECK(magnitude(kBin) > 100.0f * magnitude(kBin + 3));
+  CHECK(magnitude(kBin) > 100.0f * magnitude(kBin - 3));
+}
+
+TEST_CASE("SoundEngine renders a note without JUCE", "[engine]") {
+  SoundEngine engine;
+  for (auto& control : engine.getControls())
+    control.second->set(Parameters::getDetails(control.first).default_value);
+  // Wavetables are filled by the engine layer (WavetableCreator); the sampler builds its
+  // default noise sample itself, so it is the sound source that needs no setup.
+  engine.getControls()["sample_on"]->set(1.0f);
+  engine.setSampleRate(kDefaultSampleRate);
+  engine.updateAllModulationSwitches();
+
+  for (int i = 0; i < 64; ++i)
+    engine.process(kMaxBufferSize); // let parameter smoothing settle
+  engine.noteOn(48, 0.8f, 0, 0);
+
+  const auto* output = reinterpret_cast<const mono_float*>(engine.output(0)->buffer);
+  double energy = 0.0;
+  bool finite = true;
+  for (int block = 0; block < 64; ++block) {
+    engine.process(kMaxBufferSize);
+    for (int i = 0; i < kMaxBufferSize * poly_float::kSize; ++i) {
+      finite = finite && std::isfinite(output[i]);
+      energy += static_cast<double>(output[i]) * output[i];
+    }
+  }
+  CHECK(finite);
+  CHECK(energy > 1.0);
+}

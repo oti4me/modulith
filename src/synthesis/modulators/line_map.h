@@ -42,6 +42,6 @@ namespace modulith {
       poly_float offset_;
       LineGenerator* source_;
 
-      JUCE_LEAK_DETECTOR(LineMap)
+      MODULITH_LEAK_DETECTOR(LineMap)
   };
 } // namespace modulith

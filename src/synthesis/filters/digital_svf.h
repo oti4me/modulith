@@ -149,6 +149,6 @@ namespace modulith {
       bool basic_;
       bool drive_compensation_;
 
-      JUCE_LEAK_DETECTOR(DigitalSvf)
+      MODULITH_LEAK_DETECTOR(DigitalSvf)
   };
 } // namespace modulith

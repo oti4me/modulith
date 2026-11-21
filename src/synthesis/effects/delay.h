@@ -147,7 +147,7 @@ namespace modulith {
       OnePoleFilter<> low_pass_;
       OnePoleFilter<> high_pass_;
 
-      JUCE_LEAK_DETECTOR(Delay)
+      MODULITH_LEAK_DETECTOR(Delay)
   };
 
   typedef Delay<StereoMemory> StereoDelay;

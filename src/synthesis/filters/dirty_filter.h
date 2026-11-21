@@ -116,6 +116,6 @@ namespace modulith {
       OnePoleFilter<futils::quickTanh> stage3_;
       OnePoleFilter<futils::quickTanh> stage4_;
 
-      JUCE_LEAK_DETECTOR(DirtyFilter)
+      MODULITH_LEAK_DETECTOR(DirtyFilter)
   };
 } // namespace modulith

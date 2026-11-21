@@ -15,10 +15,12 @@
  */
 
 #include "sample_source.h"
+#include "base64.h"
 #include "futils.h"
 #include "synth_constants.h"
 
 #include <thread>
+#include <vector>
 
 namespace modulith {
 
@@ -246,15 +248,25 @@ namespace modulith {
     data["sample_rate"] = data_->sample_rate;
     std::unique_ptr<int16_t[]> pcm_data = std::make_unique<int16_t[]>(data_->length);
     utils::floatToPcmData(pcm_data.get(), data_->left_buffers[kUpsampleTimes].get() + kBufferSamples, data_->length);
-    String encoded = Base64::toBase64(pcm_data.get(), sizeof(int16_t) * data_->length);
-    data["samples"] = encoded.toStdString();
+    data["samples"] = base64::encode(pcm_data.get(), sizeof(int16_t) * data_->length);
     if (data_->stereo) {
       utils::floatToPcmData(pcm_data.get(), data_->right_buffers[kUpsampleTimes].get() + kBufferSamples, data_->length);
-      String encoded_stereo = Base64::toBase64(pcm_data.get(), sizeof(int16_t) * data_->length);
-      data["samples_stereo"] = encoded_stereo.toStdString();
+      data["samples_stereo"] = base64::encode(pcm_data.get(), sizeof(int16_t) * data_->length);
     }
     return data;
   }
+
+  namespace {
+    // Base64 16-bit PCM from a preset; short or malformed data is zero-padded.
+    std::unique_ptr<int16_t[]> decodePcm(const std::string& text, int length) {
+      std::vector<uint8_t> bytes;
+      base64::decode(text, bytes);
+      bytes.resize(length * sizeof(int16_t), 0);
+      std::unique_ptr<int16_t[]> pcm = std::make_unique<int16_t[]>(length);
+      memcpy(pcm.get(), bytes.data(), length * sizeof(int16_t));
+      return pcm;
+    }
+  } // namespace
 
   void Sample::jsonToState(json data) {
     name_ = "";
@@ -264,21 +276,12 @@ namespace modulith {
     int length = data["length"];
     int sample_rate = data["sample_rate"];
 
-    MemoryOutputStream decoded(length * sizeof(int16_t));
-    std::string wave_data = data["samples"];
-    Base64::convertFromBase64(decoded, wave_data);
-    std::unique_ptr<int16_t[]> pcm_data = std::make_unique<int16_t[]>(length);
-    memcpy(pcm_data.get(), decoded.getData(), length * sizeof(int16_t));
+    std::unique_ptr<int16_t[]> pcm_data = decodePcm(data["samples"], length);
     std::unique_ptr<mono_float[]> buffer = std::make_unique<mono_float[]>(length);
     utils::pcmToFloatData(buffer.get(), pcm_data.get(), length);
 
     if (data.count("samples_stereo")) {
-      MemoryOutputStream decoded_stereo(length * sizeof(int16_t));
-      std::string wave_data_stereo = data["samples_stereo"];
-      Base64::convertFromBase64(decoded_stereo, wave_data_stereo);
-      std::unique_ptr<int16_t[]> pcm_data_stereo = std::make_unique<int16_t[]>(length);
-      memcpy(pcm_data_stereo.get(), decoded_stereo.getData(), length * sizeof(int16_t));
-
+      std::unique_ptr<int16_t[]> pcm_data_stereo = decodePcm(data["samples_stereo"], length);
       std::unique_ptr<mono_float[]> buffer_stereo = std::make_unique<mono_float[]>(length);
       utils::pcmToFloatData(buffer_stereo.get(), pcm_data_stereo.get(), length);
       loadSample(buffer.get(), buffer_stereo.get(), length, sample_rate);

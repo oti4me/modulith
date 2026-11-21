@@ -144,6 +144,6 @@ namespace modulith {
       poly_mask allpass_mask_;
       int poly_allpass_mask_;
 
-      JUCE_LEAK_DETECTOR(Reverb)
+      MODULITH_LEAK_DETECTOR(Reverb)
   };
 } // namespace modulith

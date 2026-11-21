@@ -125,6 +125,6 @@ namespace modulith {
       output_map poly_readouts_;
       poly_mask last_active_voice_mask_;
 
-      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthVoiceHandler)
+      MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthVoiceHandler)
   };
 } // namespace modulith

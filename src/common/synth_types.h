@@ -48,7 +48,7 @@ namespace modulith {
       std::unique_ptr<ModulationConnectionProcessor> modulation_processor;
 
     private:
-      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationConnection)
+      MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationConnection)
   };
 
   class ModulationConnectionBank {
@@ -63,7 +63,7 @@ namespace modulith {
     private:
       std::vector<std::unique_ptr<ModulationConnection>> all_connections_;
 
-      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationConnectionBank)
+      MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationConnectionBank)
   };
 
   class StringLayout {
@@ -83,7 +83,7 @@ namespace modulith {
       int up_key_;
       int down_key_;
 
-      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StringLayout)
+      MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StringLayout)
   };
 
   typedef struct {

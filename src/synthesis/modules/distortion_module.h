@@ -41,6 +41,6 @@ namespace modulith {
       Output* distortion_mix_;
       poly_float mix_;
 
-      JUCE_LEAK_DETECTOR(DistortionModule)
+      MODULITH_LEAK_DETECTOR(DistortionModule)
   };
 } // namespace modulith

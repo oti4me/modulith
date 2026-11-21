@@ -1,4 +1,12 @@
 # ---------------------------------------------------------------------------------------
+# modulith_dsp: the synthesis engine as a plain static library (no JUCE). Every final
+# target links it through modulith_configure_target().
+# ---------------------------------------------------------------------------------------
+modulith_add_dsp_library(modulith_dsp
+  SOURCES ${MODULITH_DSP_SOURCES}
+  INCLUDE_DIRS ${MODULITH_DSP_INCLUDE_DIRS})
+
+# ---------------------------------------------------------------------------------------
 # Headless renderer (command line): renders presets to audio files. Basis for the
 # golden-audio test suite (docs/03-testing-strategy.md).
 # ---------------------------------------------------------------------------------------

@@ -57,7 +57,7 @@ namespace modulith {
 
       float* getFrequencyData() { return reinterpret_cast<float*>(frequency_domain); }
 
-      JUCE_LEAK_DETECTOR(WaveFrame)
+      MODULITH_LEAK_DETECTOR(WaveFrame)
   };
 
   class PredefinedWaveFrames {

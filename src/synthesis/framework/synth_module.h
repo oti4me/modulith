@@ -49,7 +49,7 @@ namespace modulith {
       Output* source_;
       poly_float value_;
 
-      JUCE_LEAK_DETECTOR(StatusOutput)
+      MODULITH_LEAK_DETECTOR(StatusOutput)
   };
 
   struct ModuleData {
@@ -66,7 +66,7 @@ namespace modulith {
       std::map<std::string, ValueSwitch*> mono_modulation_switches;
       std::map<std::string, ValueSwitch*> poly_modulation_switches;
 
-      JUCE_LEAK_DETECTOR(ModuleData)
+      MODULITH_LEAK_DETECTOR(ModuleData)
   };
 
   class SynthModule : public ProcessorRouter {
@@ -129,6 +129,6 @@ namespace modulith {
 
       std::shared_ptr<ModuleData> data_;
 
-      JUCE_LEAK_DETECTOR(SynthModule)
+      MODULITH_LEAK_DETECTOR(SynthModule)
   };
 } // namespace modulith

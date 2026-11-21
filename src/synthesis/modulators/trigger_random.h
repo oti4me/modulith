@@ -38,6 +38,6 @@ namespace modulith {
       poly_float value_;
       utils::RandomGenerator random_generator_;
 
-      JUCE_LEAK_DETECTOR(TriggerRandom)
+      MODULITH_LEAK_DETECTOR(TriggerRandom)
   };
 } // namespace modulith
