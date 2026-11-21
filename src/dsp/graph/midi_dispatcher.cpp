@@ -83,7 +83,7 @@ namespace modulith::graph {
           voices_.setZonedPitchWheel(value, 0, kLastMember);
           pitch_wheel_ = value;
         }
-        else if (mpe_enabled_)
+        else if (mpeEnabled())
           voices_.setPitchWheel(value, channel);
         else {
           voices_.setZonedPitchWheel(value, channel, channel);
@@ -99,7 +99,7 @@ namespace modulith::graph {
               for (int c = 0; c <= kLastMember; ++c)
                 voices_.setModWheel(mod_wheel_, c);
             }
-            else if (mpe_enabled_)
+            else if (mpeEnabled())
               voices_.setModWheel(mod_wheel_, channel);
             else
               voices_.setModWheelAllChannels(mod_wheel_);

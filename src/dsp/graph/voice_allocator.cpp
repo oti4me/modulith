@@ -549,7 +549,8 @@ namespace modulith::graph {
     if (voice == nullptr)
       return;
 
-    mono_float tuned_note = tuning_ ? tuning_->convertMidiNote(note) : note;
+    const TuningTable* tuning = tuning_.load(std::memory_order_acquire);
+    mono_float tuned_note = tuning ? tuning->convertMidiNote(note) : note;
     poly_float last_note = tuned_note;
     if (last_played_note_[0] >= 0.0f)
       last_note = last_played_note_;
@@ -596,7 +597,8 @@ namespace modulith::graph {
         int old_note_value = grabNextUnplayedPressedNote();
         int old_note = getNote(old_note_value);
         int old_channel = getChannel(old_note_value);
-        mono_float tuned_note = tuning_ ? tuning_->convertMidiNote(old_note) : old_note;
+        const TuningTable* tuning = tuning_.load(std::memory_order_acquire);
+        mono_float tuned_note = tuning ? tuning->convertMidiNote(old_note) : old_note;
         total_notes_++;
         new_voice->activate(old_note, tuned_note, voice->state().velocity, last_played_note_, pressed_notes_.size() + 1,
                             total_notes_, sample, old_channel, nextRandom());

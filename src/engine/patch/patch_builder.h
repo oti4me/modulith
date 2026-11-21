@@ -28,7 +28,9 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
+class Tuning;
 class WavetableCreator;
 
 namespace modulith::patch {
@@ -83,6 +85,15 @@ namespace modulith::patch {
       std::unordered_map<std::string, std::unique_ptr<Entry>> nodes_;
       std::unordered_map<std::string, std::shared_ptr<graph::Node>> internal_; // chain summing points
       std::unordered_map<std::string, std::shared_ptr<graph::Routing>> routings_;
+      // The tuning the voice allocator reads. Replaced tables stay alive a while, because the
+      // audio thread may be mid-note-on with the old pointer.
+      std::unique_ptr<Tuning> tuning_;
+      json tuning_state_;
+      struct RetiredTuning {
+          std::unique_ptr<Tuning> tuning;
+          uint32_t time_ms = 0;
+      };
+      std::vector<RetiredTuning> retired_tunings_;
       graph::GraphSpec last_spec_;
       bool has_spec_ = false;
   };

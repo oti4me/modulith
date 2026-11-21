@@ -22,6 +22,7 @@
 
 #include "voice_allocator.h"
 
+#include <atomic>
 #include <cstdint>
 
 namespace modulith::graph {
@@ -29,8 +30,9 @@ namespace modulith::graph {
     public:
       explicit MidiDispatcher(VoiceAllocator& voices) : voices_(voices) { }
 
-      void setMpeEnabled(bool enabled) { mpe_enabled_ = enabled; }
-      bool mpeEnabled() const { return mpe_enabled_; }
+      // Any thread.
+      void setMpeEnabled(bool enabled) { mpe_enabled_.store(enabled, std::memory_order_relaxed); }
+      bool mpeEnabled() const { return mpe_enabled_.load(std::memory_order_relaxed); }
 
       // Audio thread. `sample` is the event's offset in the block at the host rate.
       void process(const uint8_t* data, int size, int sample) MODULITH_NONBLOCKING;
@@ -40,11 +42,11 @@ namespace modulith::graph {
       mono_float pitchWheel() const { return pitch_wheel_; }
 
     private:
-      bool isMaster(int channel) const { return mpe_enabled_ && channel == 0; }
+      bool isMaster(int channel) const { return mpeEnabled() && channel == 0; }
       mono_float highResolution(int msb, int lsb) const;
 
       VoiceAllocator& voices_;
-      bool mpe_enabled_ = false;
+      std::atomic<bool> mpe_enabled_{ false };
       int msb_pressure_[kNumMidiChannels] = {};
       int lsb_pressure_[kNumMidiChannels] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
       int msb_slide_[kNumMidiChannels] = {};

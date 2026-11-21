@@ -53,7 +53,11 @@ namespace modulith::patch {
       // Timer: engine housekeeping, and host-parameter bindings after patch edits.
       void idle();
       std::string hostParameterName(int index) const;
-      void setMpeEnabled(bool enabled) { midi_.setMpeEnabled(enabled); }
+      // Forces MPE on whatever the patch says (the headless renderer's "mpe_enabled").
+      void setMpeEnabled(bool enabled) {
+        mpe_forced_ = enabled;
+        applyMpe();
+      }
 
       // ---- Any thread ----
       float hostParameter(int index) const;
@@ -75,6 +79,7 @@ namespace modulith::patch {
       };
 
       void refreshBindings();
+      void applyMpe() { midi_.setMpeEnabled(mpe_forced_ || editor_->patch().voice.mpe); }
       // Writes values the host set into the patch, so rebuilds and saves keep them.
       void syncHostValues();
       void publishBinding(int index, std::unique_ptr<Binding> binding);
@@ -84,6 +89,7 @@ namespace modulith::patch {
       std::unique_ptr<PatchBuilder> builder_;
       std::unique_ptr<PatchEditor> editor_;
       int bound_revision_ = -1;
+      bool mpe_forced_ = false;
 
       std::array<std::atomic<const Binding*>, kNumHostParameters> bindings_;
       std::array<std::unique_ptr<Binding>, kNumHostParameters> live_;

@@ -19,6 +19,7 @@
 #include "line_generator.h"
 #include "node_library.h"
 #include "sample_source.h"
+#include "tuning.h"
 #include "wavetable_creator.h"
 
 #include <set>
@@ -48,7 +49,9 @@ namespace modulith::patch {
 
   PatchBuilder::PatchBuilder(graph::GraphEngine& engine) : engine_(engine) { }
 
-  PatchBuilder::~PatchBuilder() = default;
+  PatchBuilder::~PatchBuilder() {
+    engine_.voices().setTuning(nullptr);
+  }
 
   graph::Node* PatchBuilder::node(const std::string& module_id) const {
     auto found = nodes_.find(module_id);
@@ -166,6 +169,25 @@ namespace modulith::patch {
     engine_.setLegato(voice.legato);
     engine_.setVoicePriority(voice.priority);
     engine_.setVoiceOverride(voice.override_mode);
+
+    if (voice.tuning == tuning_state_)
+      return;
+    tuning_state_ = voice.tuning;
+    std::unique_ptr<Tuning> tuning;
+    if (!voice.tuning.is_null()) {
+      tuning = std::make_unique<Tuning>();
+      try {
+        tuning->jsonToState(voice.tuning);
+      } catch (const std::exception&) {
+        tuning = nullptr;
+      }
+      if (tuning && tuning->isDefault())
+        tuning = nullptr;
+    }
+    engine_.voices().setTuning(tuning.get());
+    if (tuning_)
+      retired_tunings_.push_back({ std::move(tuning_), Time::getMillisecondCounter() });
+    tuning_ = std::move(tuning);
   }
 
   bool PatchBuilder::needsReprepare(const Patch& patch) const {
@@ -377,6 +399,10 @@ namespace modulith::patch {
         engine_.publish(std::move(result.program));
     }
     engine_.collectGarbage();
+    uint32_t now = Time::getMillisecondCounter();
+    retired_tunings_.erase(std::remove_if(retired_tunings_.begin(), retired_tunings_.end(),
+                                          [now](const RetiredTuning& retired) { return now - retired.time_ms > 1000; }),
+                           retired_tunings_.end());
   }
 
   std::string PatchBuilder::reprepare(const Patch& patch) {

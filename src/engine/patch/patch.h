@@ -93,6 +93,8 @@ namespace modulith::patch {
       int priority = 4; // VoiceAllocator::kRoundRobin
       int override_mode = 0; // VoiceAllocator::kKill
       int oversampling = 2; // 1, 2, 4 or 8
+      bool mpe = false; // MIDI channel 1 is the MPE lower zone's master, 2-16 its members
+      json tuning; // Tuning state (scale, keyboard map, reference); null = 12-TET
   };
 
   struct Routing {

@@ -53,6 +53,7 @@ namespace modulith::patch {
     engine_.setSampleRate(static_cast<int>(sample_rate));
     builder_->reprepare(editor_->patch());
     refreshBindings();
+    applyMpe();
   }
 
   void EngineHost::idle() {
@@ -60,8 +61,10 @@ namespace modulith::patch {
     tick_++;
     syncHostValues();
     editor_->idle();
-    if (bound_revision_ != editor_->revision())
+    if (bound_revision_ != editor_->revision()) {
       refreshBindings();
+      applyMpe();
+    }
     retired_.erase(std::remove_if(retired_.begin(), retired_.end(),
                                   [this](const Retired& retired) { return tick_ - retired.tick > kRetireTicks; }),
                    retired_.end());

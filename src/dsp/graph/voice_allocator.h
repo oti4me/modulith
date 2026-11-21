@@ -25,6 +25,8 @@
 #include "processor.h"
 #include "tuning_table.h"
 
+#include <atomic>
+
 #include <memory>
 
 namespace modulith::graph {
@@ -223,7 +225,8 @@ namespace modulith::graph {
       bool legato() const { return legato_; }
       void setVoicePriority(VoicePriority priority) { voice_priority_ = priority; }
       void setVoiceOverride(VoiceOverride override_mode) { voice_override_ = override_mode; }
-      void setTuning(const TuningTable* tuning) { tuning_ = tuning; }
+      // Any thread; the table must outlive its use (callers retire replaced tables late).
+      void setTuning(const TuningTable* tuning) { tuning_.store(tuning, std::memory_order_release); }
 
       // MIDI (audio thread). Sample offsets are at the host rate.
       void noteOn(int note, mono_float velocity, int sample, int channel);
@@ -289,7 +292,7 @@ namespace modulith::graph {
       bool legato_ = false;
       VoicePriority voice_priority_ = kRoundRobin;
       VoiceOverride voice_override_ = kKill;
-      const TuningTable* tuning_ = nullptr;
+      std::atomic<const TuningTable*> tuning_{ nullptr };
       int total_notes_ = 0;
       poly_float last_played_note_ = -1.0f;
       uint32_t random_state_ = 0x9e3779b9u;

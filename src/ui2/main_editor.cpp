@@ -16,6 +16,8 @@
 
 #include "main_editor.h"
 
+#include "tuning.h"
+
 namespace modulith::ui2 {
   namespace {
     constexpr int kTopBarHeight = 40;
@@ -229,6 +231,19 @@ namespace modulith::ui2 {
           context_.check(context_.editor().setVoice(voice));
         };
         addAndMakeVisible(legato_);
+
+        mpe_.setButtonText("MPE");
+        mpe_.setTooltip("MIDI Polyphonic Expression: channel 1 is the master, 2-16 carry one note each");
+        mpe_.onClick = [this] {
+          patch::VoiceSettings voice = context_.patch().voice;
+          voice.mpe = mpe_.getToggleState();
+          context_.check(context_.editor().setVoice(voice));
+        };
+        addAndMakeVisible(mpe_);
+
+        tuning_.setTooltip("Microtuning: load a Scala (.scl), keyboard map (.kbm) or .tun file");
+        tuning_.onClick = [this] { showTuningMenu(); };
+        addAndMakeVisible(tuning_);
         refresh();
       }
 
@@ -247,6 +262,8 @@ namespace modulith::ui2 {
         polyphony_.setValue(patch.voice.polyphony, juce::dontSendNotification);
         oversampling_.setSelectedId(patch.voice.oversampling, juce::dontSendNotification);
         legato_.setToggleState(patch.voice.legato, juce::dontSendNotification);
+        mpe_.setToggleState(patch.voice.mpe, juce::dontSendNotification);
+        tuning_.setButtonText(tuningName().isEmpty() ? juce::String("12-TET") : tuningName());
         undo_.setEnabled(context_.editor().canUndo());
         redo_.setEnabled(context_.editor().canRedo());
       }
@@ -262,7 +279,9 @@ namespace modulith::ui2 {
         }
         bounds.removeFromLeft(10);
         voice_.setBounds(bounds.removeFromLeft(64).reduced(2, 0));
-        legato_.setBounds(bounds.removeFromLeft(80));
+        legato_.setBounds(bounds.removeFromLeft(72));
+        mpe_.setBounds(bounds.removeFromLeft(58));
+        tuning_.setBounds(bounds.removeFromLeft(90).reduced(2, 0));
         polyphony_.setBounds(bounds.removeFromLeft(110));
         oversampling_.setBounds(bounds.removeFromLeft(70).reduced(2, 0));
         meter_.setBounds(bounds.removeFromRight(150));
@@ -343,6 +362,53 @@ namespace modulith::ui2 {
                               });
       }
 
+      juce::String tuningName() const {
+        const json& tuning = context_.patch().voice.tuning;
+        if (tuning.is_null())
+          return {};
+        Tuning table;
+        try {
+          table.jsonToState(tuning);
+        } catch (const std::exception&) {
+          return {};
+        }
+        return table.isDefault() ? juce::String() : juce::String(table.getName());
+      }
+
+      void setTuning(json state) {
+        patch::VoiceSettings voice = context_.patch().voice;
+        voice.tuning = std::move(state);
+        context_.check(context_.editor().setVoice(voice));
+      }
+
+      void showTuningMenu() {
+        juce::PopupMenu menu;
+        juce::String name = tuningName();
+        menu.addSectionHeader(name.isEmpty() ? juce::String("12-TET (default)") : name);
+        menu.addItem("Load Tuning File...", [this] {
+          chooser_ = std::make_unique<juce::FileChooser>("Load a tuning file", juce::File(),
+                                                         Tuning::allFileExtensions());
+          chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                [this](const juce::FileChooser& chooser) {
+                                  juce::File file = chooser.getResult();
+                                  if (file == juce::File())
+                                    return;
+                                  // A keyboard map applies to the current scale.
+                                  Tuning tuning;
+                                  const json& current = context_.patch().voice.tuning;
+                                  if (file.hasFileExtension("kbm") && !current.is_null())
+                                    tuning.jsonToState(current);
+                                  tuning.loadFile(file);
+                                  if (tuning.isDefault())
+                                    setStatus("Not a tuning file: " + file.getFileName());
+                                  else
+                                    setTuning(tuning.stateToJson());
+                                });
+        });
+        menu.addItem("Default (12-TET)", !name.isEmpty(), false, [this] { setTuning(json()); });
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&tuning_));
+      }
+
       void showVoicePanel() {
         auto panel = std::make_unique<ModulePanel>(context_, context_.patch().voice.pitch, PanelRole::kVoice);
         panel->setSize(330, panel->preferredHeight(330));
@@ -365,6 +431,8 @@ namespace modulith::ui2 {
       juce::TextButton next_{ ">" };
       juce::File current_file_;
       juce::ToggleButton legato_;
+      juce::ToggleButton mpe_;
+      juce::TextButton tuning_{ "12-TET" };
       juce::Slider polyphony_;
       juce::ComboBox oversampling_;
       std::unique_ptr<juce::FileChooser> chooser_;

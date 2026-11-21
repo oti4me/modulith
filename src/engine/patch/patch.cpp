@@ -333,6 +333,10 @@ namespace modulith::patch {
     voice["priority"] = patch.voice.priority;
     voice["override"] = patch.voice.override_mode;
     voice["oversampling"] = patch.voice.oversampling;
+    if (patch.voice.mpe)
+      voice["mpe"] = true;
+    if (!patch.voice.tuning.is_null())
+      voice["tuning"] = patch.voice.tuning;
     voice["pitch"] = moduleJson(patch.voice.pitch);
     data["voice"] = voice;
 
@@ -419,6 +423,9 @@ namespace modulith::patch {
       result.voice.priority = voice.value("priority", 4);
       result.voice.override_mode = voice.value("override", 0);
       result.voice.oversampling = voice.value("oversampling", 2);
+      result.voice.mpe = voice.value("mpe", false);
+      if (voice.count("tuning") && voice.at("tuning").is_object())
+        result.voice.tuning = voice.at("tuning");
       if (!readModule(voice.at("pitch"), result.voice.pitch, error))
         return false;
 

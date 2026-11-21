@@ -257,6 +257,7 @@ TEST_CASE("patch v3: editing while a note plays crossfades instead of clicking",
 }
 
 #include "engine_host.h"
+#include "tuning.h"
 
 TEST_CASE("patch v3: the engine host plays MIDI in any block size and maps host parameters", "[patch3]") {
   EngineHost host;
@@ -319,4 +320,43 @@ TEST_CASE("patch v3: module settings paste between modules of the same type", "[
 
   REQUIRE(editor.undo());
   CHECK(editor.patch().findModule(second)->params.count("cutoff") == 0);
+}
+
+TEST_CASE("patch v3: tuning and MPE are part of the patch and reach the engine", "[patch3]") {
+  // 24 equal steps per octave: a semitone key plays a quarter tone.
+  StringArray scala;
+  scala.add("! quarter tones");
+  scala.add("24-TET");
+  scala.add("24");
+  for (int i = 1; i <= 24; ++i)
+    scala.add(String(50.0 * i, 1));
+  Tuning quarter;
+  quarter.loadScalaFile(scala);
+  REQUIRE_FALSE(quarter.isDefault());
+
+  EngineHost host;
+  Patch patch = initPatch();
+  patch.voice.oversampling = 1;
+  patch.voice.mpe = true;
+  patch.voice.tuning = quarter.stateToJson();
+  REQUIRE(host.editor().load(patch));
+  host.prepare(kSampleRate);
+  host.idle();
+
+  // Both survive a save and load.
+  Patch loaded;
+  REQUIRE(fromJson(toJson(host.editor().patch()), loaded));
+  CHECK(loaded.voice.mpe);
+  CHECK(loaded.voice.tuning == patch.voice.tuning);
+
+  host.engine().voices().noteOn(61, 1.0f, 0, 1);
+  CHECK_THAT(host.engine().voices().lastActiveNote(), Catch::Matchers::WithinAbs(60.5f, 1e-3f));
+  host.engine().voices().allNotesOff(0);
+
+  // Back to 12-TET.
+  patch::VoiceSettings voice = host.editor().patch().voice;
+  voice.tuning = json();
+  REQUIRE(host.editor().setVoice(voice));
+  host.engine().voices().noteOn(62, 1.0f, 0, 1);
+  CHECK_THAT(host.engine().voices().lastActiveNote(), Catch::Matchers::WithinAbs(62.0f, 1e-3f));
 }
