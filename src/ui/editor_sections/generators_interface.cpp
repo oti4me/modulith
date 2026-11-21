@@ -301,14 +301,18 @@ void GeneratorsInterface::add(AddAction action) {
     return;
   if (action == kAddOscillator) {
     std::string id = synth_->addOscillator();
-    if (id.empty())
+    if (id.empty()) {
+      showPopupDisplay(this, "Oscillator limit reached", BubbleComponent::below, true);
       return;
+    }
     synth_->valueChangedInternal(id + "_on", 1.0f); // a new oscillator starts switched on
   }
   else {
     const char* kinds[] = { "", "lfo", "env", "random" };
-    if (synth_->addModulator(kinds[action]).empty())
+    if (synth_->addModulator(kinds[action]).empty()) {
+      showPopupDisplay(this, "Limit reached for this modulator type", BubbleComponent::below, true);
       return;
+    }
   }
   syncWithSynth();
 }

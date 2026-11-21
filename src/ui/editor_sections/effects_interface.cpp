@@ -333,8 +333,13 @@ void EffectsInterface::effectAddRequested(modulith::constants::Effect kind) {
   if (synth_ == nullptr)
     return;
   std::string id = synth_->addEffect(kind, current_lane_);
-  if (id.empty())
+  if (id.empty()) {
+    effect_order_->showPopupDisplay(effect_order_.get(),
+                                    "Effect limit reached (" + std::to_string(modulith::EffectRack::kMaxInstances) +
+                                        " per lane)",
+                                    BubbleComponent::below, true);
     return;
+  }
   synth_->valueChangedInternal(id + "_on", 1.0f); // a new effect starts switched on
   rackEdited();
 }

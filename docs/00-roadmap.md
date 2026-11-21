@@ -422,12 +422,15 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
     patches and plugin instances) and Save / Load module preset (`.modulithmodule` files in
     the user "Modules" folder). Settings include the wavetable for oscillators and the
     shape for LFOs; pasting needs a module of the same type.
+  - Adding a module at a cap now shows a message instead of doing nothing.
+  - Every compressor / chorus / phaser / flanger instance has meter readouts, in any lane
+    (S8 left them for the classic instances only). They follow the rack as instances are
+    added or removed.
   - **Not done yet (M6 items still open):**
     - Glitch-free edits during playback: building modules off the audio thread, a
       lock-free hand-over and a crossfade. Edits still pause audio briefly (v1 strategy).
     - Per-module CPU meters in the UI (per-processor timings exist in profiling builds,
       `--profile`).
-    - A message when a soft cap is reached (adds fail silently at the cap).
     - Collapsible panels, search in add menus, and a lane preset (a whole lane).
   - Tests: engine (every edit kind undone and redone, exact patch restore, failed edits
     not recorded, history cleared by loads, cap, module copy / paste with LFO shapes) and

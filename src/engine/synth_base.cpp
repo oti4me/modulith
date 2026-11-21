@@ -120,6 +120,7 @@ std::string SynthBase::addEffect(modulith::constants::Effect kind, const std::st
     return finishEdit(false), "";
   pauseProcessing(true);
   std::string id = rack->addEffect(kind);
+  engine_->refreshEffectStatusOutputs();
   pauseProcessing(false);
   controlsChanged();
   finishEdit(!id.empty());
@@ -133,6 +134,7 @@ std::string SynthBase::duplicateEffect(const std::string& id) {
     return finishEdit(false), "";
   pauseProcessing(true);
   std::string new_id = rack->duplicateEffect(id);
+  engine_->refreshEffectStatusOutputs();
   pauseProcessing(false);
   controlsChanged();
   finishEdit(!new_id.empty());
@@ -157,6 +159,7 @@ bool SynthBase::removeEffect(const std::string& id) {
   pauseProcessing(true);
   processModulationChanges();
   bool removed = rack->removeEffect(id);
+  engine_->refreshEffectStatusOutputs();
   pauseProcessing(false);
   controlsChanged();
   finishEdit(removed);
@@ -530,6 +533,7 @@ std::string SynthBase::addLane() {
   recordEdit();
   pauseProcessing(true);
   std::string id = engine_->getEffectRack()->addLane();
+  engine_->refreshEffectStatusOutputs();
   pauseProcessing(false);
   if (!id.empty())
     controlsChanged();
@@ -560,6 +564,7 @@ bool SynthBase::removeLane(const std::string& id) {
   pauseProcessing(true);
   processModulationChanges();
   bool removed = engine_->getEffectRack()->removeLane(id);
+  engine_->refreshEffectStatusOutputs();
   pauseProcessing(false);
   controlsChanged();
   finishEdit(removed);
@@ -753,6 +758,7 @@ void SynthBase::applyEffectLayout(const json& data) {
       }
     }
   }
+  engine_->refreshEffectStatusOutputs();
   controlsChanged();
 }
 
@@ -1034,6 +1040,7 @@ void SynthBase::initEngine() {
   for (const std::string& lane : engine_->getEffectRack()->laneIds())
     engine_->getEffectRack()->removeLane(lane);
   engine_->getEffectRack()->resetToClassic();
+  engine_->refreshEffectStatusOutputs();
   controlsChanged();
   for (int i = 0; i < modulith::kNumAutomationSlots; ++i)
     clearAutomationSlot(i);

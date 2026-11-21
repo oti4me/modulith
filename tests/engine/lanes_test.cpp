@@ -170,3 +170,20 @@ TEST_CASE("Presets keep lanes and their chains", "[lanes][preset]") {
   loaded.loadInitPreset();
   CHECK(loaded.laneIds().empty());
 }
+
+TEST_CASE("Every metered effect instance has readouts, in any lane", "[lanes]") {
+  HeadlessSynth synth;
+  CHECK(synth.getStatusOutput("compressor_low_input") != nullptr);
+  std::string compressor = synth.addEffect(constants::kCompressor);
+  std::string lane = synth.addLane();
+  std::string phaser = synth.addEffect(constants::kPhaser, lane);
+  std::string chorus = synth.duplicateEffect("chorus");
+  CHECK(synth.getStatusOutput(compressor + "_low_input") != nullptr);
+  CHECK(synth.getStatusOutput(phaser + "_cutoff") != nullptr);
+  CHECK(synth.getStatusOutput(chorus + "_delays1") != nullptr);
+  REQUIRE(synth.removeEffect(compressor));
+  CHECK(synth.getStatusOutput(compressor + "_low_input") == nullptr);
+  REQUIRE(synth.removeLane(lane));
+  CHECK(synth.getStatusOutput(phaser + "_cutoff") == nullptr);
+  CHECK(synth.getStatusOutput("compressor_low_input") != nullptr);
+}

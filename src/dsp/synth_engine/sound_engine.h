@@ -57,6 +57,10 @@ namespace modulith {
       ModulationConnectionBank& getModulationBank();
       // Wires another chunk of modulation connections (S9). Message thread, audio paused.
       bool growModulationBank();
+      // Meter readouts for every compressor / chorus / phaser / flanger instance in the rack
+      // and its lanes (S13; the classic ones were made once at init). Message thread, audio
+      // paused.
+      void refreshEffectStatusOutputs();
       mono_float getLastActiveNote() const;
 
       void setTuning(const TuningTable* tuning);
@@ -131,6 +135,7 @@ namespace modulith {
       PeakMeter* peak_meter_;
 
       CircularQueue<Processor*> modulation_processors_;
+      std::map<std::string, const Output*> effect_status_sources_;
 
       MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundEngine)
   };

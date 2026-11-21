@@ -99,6 +99,7 @@ namespace modulith {
 
     SynthModule* flanger = effect_chain_->getEffect(constants::kFlanger);
     createStatusOutput("flanger_delay_frequency", flanger->output(FlangerModule::kFrequencyOutput));
+    refreshEffectStatusOutputs(); // records the classic readouts above as known
 
     output_total_ = new Add();
     output_total_->plug(effect_chain_, 0);
@@ -204,6 +205,54 @@ namespace modulith {
 
   int SoundEngine::getNumActiveVoices() {
     return voice_handler_->getNumActiveVoices();
+  }
+
+  void SoundEngine::refreshEffectStatusOutputs() {
+    std::vector<const EffectInstance*> instances;
+    for (const EffectInstance& instance : effect_chain_->instances())
+      instances.push_back(&instance);
+    for (const std::string& lane_id : effect_chain_->laneIds()) {
+      for (const EffectInstance& instance : effect_chain_->lane(lane_id)->instances())
+        instances.push_back(&instance);
+    }
+
+    std::map<std::string, const Output*> wanted;
+    for (const EffectInstance* instance : instances) {
+      SynthModule* module = instance->module;
+      const std::string& id = instance->id;
+      if (instance->kind == constants::kCompressor) {
+        wanted[id + "_low_input"] = module->output(CompressorModule::kLowInputMeanSquared);
+        wanted[id + "_band_input"] = module->output(CompressorModule::kBandInputMeanSquared);
+        wanted[id + "_high_input"] = module->output(CompressorModule::kHighInputMeanSquared);
+        wanted[id + "_low_output"] = module->output(CompressorModule::kLowOutputMeanSquared);
+        wanted[id + "_band_output"] = module->output(CompressorModule::kBandOutputMeanSquared);
+        wanted[id + "_high_output"] = module->output(CompressorModule::kHighOutputMeanSquared);
+      }
+      else if (instance->kind == constants::kChorus) {
+        for (int i = 0; i < ChorusModule::kMaxDelayPairs; ++i)
+          wanted[id + "_delays" + std::to_string(i + 1)] = module->output(i + 1);
+      }
+      else if (instance->kind == constants::kPhaser)
+        wanted[id + "_cutoff"] = module->output(PhaserModule::kCutoffOutput);
+      else if (instance->kind == constants::kFlanger)
+        wanted[id + "_delay_frequency"] = module->output(FlangerModule::kFrequencyOutput);
+    }
+
+    for (auto source = effect_status_sources_.begin(); source != effect_status_sources_.end();) {
+      if (wanted.count(source->first)) {
+        ++source;
+        continue;
+      }
+      data_->status_outputs.erase(source->first);
+      source = effect_status_sources_.erase(source);
+    }
+    for (auto& entry : wanted) {
+      auto known = effect_status_sources_.find(entry.first);
+      if (known != effect_status_sources_.end() && known->second == entry.second)
+        continue;
+      createStatusOutput(entry.first, const_cast<Output*>(entry.second));
+      effect_status_sources_[entry.first] = entry.second;
+    }
   }
 
   bool SoundEngine::growModulationBank() {
