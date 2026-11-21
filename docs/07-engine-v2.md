@@ -1,0 +1,257 @@
+# 07 — Engine v2 (Phase Plant model)
+
+Replaces the remaining work of S10–S13 and supersedes the migration approach in
+[04](04-modular-architecture.md) and [05](05-modular-roadmap.md). Decision:
+[D-014](decisions.md#d-014-engine-v2-rewrite).
+
+## Why
+
+S8–S13 added dynamic modules **beside** the upstream fixed voice (3 oscillators → 2 filters
+→ fixed effect chain, `env_1` as amp envelope). That kept every upstream preset
+bit-identical, but it leaves two kinds of module ("classic" and "added") and it cannot
+express the Phase Plant model: any number of generators, each with its own poly inserts
+and output lane, any generator modulating any other, any envelope shaping the level, and
+edits that do not interrupt playback.
+
+Compatibility with the upstream synth is no longer a goal (D-006 revised). So the parts
+of the old design that force workarounds are rewritten, not extended.
+
+## Audit: keep or rewrite
+
+Measured with the profiling build (`MODULITH_PROFILE=ON`, `stress_classic`, 3 s, Low
+Power Mode, inclusive % of real time):
+
+| | % real time | instances |
+|---|---:|---:|
+| Voice handler total | 8.9 | 1 |
+| Oscillators + sampler (`SynthOscillator`, `SampleSource`) | 4.2 | 68 |
+| Filters (`LadderFilter`, `SallenKeyFilter`) | 2.7 | 70 |
+| Envelopes, LFOs, random | 0.7 | 306 |
+| Graph glue (`Add`, `Multiply`, `ModulationSum`, `cr::*`, `Square`, …) | ≈ 2.3 | ≈ 13 600 |
+| Effect rack | 3.6 | 1 |
+
+The DSP kernels do the real work and are efficient (4-wide SIMD, two stereo voices per
+vector). The glue is ≈ 20–25 % of voice time on a fixed patch, and it grows with every
+module: each modulatable parameter costs 4–5 processors per voice pair even when nothing
+modulates it (5 905 `cr::VariableAdd` instances here). The timings include a clock read
+per call, which inflates the glue share somewhat, but the instance counts are exact.
+
+| Part | Verdict | Reason |
+|---|---|---|
+| DSP kernels: `producers/`, `filters/`, `effects/`, `modulators/`, `lookups/`, `poly_values.h`, `poly_utils.h`, `futils.h` | **Keep** | Fast, tested, golden-covered. Hosted as leaf kernels. |
+| `Processor` / `Output` / `Input` | **Keep as the kernel interface only** | Kernels read inputs from `Output` buffers; nodes own those buffers. |
+| `ProcessorRouter`, `SynthModule`, `ModuleData`, `Feedback` | **Replace** | Fine-grained per-voice clones of every tiny processor; dependency reordering and voice cloning allocate on the audio thread after an edit; string maps rebuilt per query. |
+| `VoiceHandler` | **Replace** (port the note/voice logic) | Built on `SynthModule`; one hard-wired "voice killer". |
+| `SynthVoiceHandler`, `ProducersModule`, `FiltersModule`, `SoundEngine`, `EffectRack`, `*_module.cpp` wiring | **Replace** | The hand-wired fixed graph. |
+| Parameter system (`synth_parameters.cpp` table, `Value` per control, `createPolyModControl` chains) | **Replace** | Schema moves to each module type; parameters become slots inside nodes; modulation sums become flat loops. |
+| Modulation bank (`ModulationConnectionProcessor` × 256) | **Replace**, keep the math | Routings become a list in the compiled program; curve/bipolar/stereo/line-map math is reused. |
+| `SynthBase`, `preset_serializer`, `preset_migrations` (1 180 lines), legacy loading | **Replace / delete** | New patch model and preset format; no upstream migrations. |
+| Host parameters | **Replace** | Automation slots + macros + a few globals only (D-005 revised). |
+| UI widgets (sliders, wavetable editor, LFO/envelope editors, OpenGL components) | **Keep** | Reused inside new panels. |
+| UI layout (`FullInterface` tabs, fixed sections), `ModulationManager` wiring | **Rewrite** | Phase Plant layout; addresses instead of fixed names. |
+
+## Design
+
+### Patch (message thread, source of truth)
+
+```
+Patch
+ ├─ generators[]   ordered column of blocks (see "Generator column")
+ ├─ lanes[]        id, name, chain[] of effect instances, output → master | lane, gain, mute, solo, poly
+ ├─ master         chain[] of effect instances, output gain
+ ├─ modulators[]   id, type (lfo, envelope, random, …), scope (per voice | global), params, state
+ ├─ macros[16]     name, value
+ ├─ routings[]     id, source, target "<id>.<param>" | "<routing>.amount", amount, bipolar, curve, stereo, bypass
+ ├─ voice          polyphony, legato, glide, priority, pitch-bend range, oversampling
+ └─ automation_slots[128]  slot → address
+```
+
+- Every module, including the ones a new patch starts with, is an ordinary instance with
+  a stable id (`osc1`, `flt2`, `lfo3`, `fx7`, `lane2`). Ids are never reused within a
+  patch.
+- Parameters are addressed `<id>.<param>`. Each module type declares its parameter schema
+  (name, range, default, scale, display, audio-rate or control-rate, poly or mono).
+- Edits go through one command API (add, remove, move, set, route) that records undo.
+
+### Generator column
+
+The voice is a column of **chains**. A chain is:
+
+```
+sources (summed) → poly inserts (any number) → output (lane | master | none, gain, pan)
+```
+
+- **Sources:** wavetable, sampler, noise, and later analog and granular. Several sources
+  in one chain are summed.
+- **Inserts:** filters (every upstream filter model: analog, dirty, ladder, digital, diode,
+  formant, comb, phaser), distortion, waveshapers, ring mod, and any effect that makes
+  sense per voice.
+- **Output:** one lane (or master) with gain and pan; "none" makes a chain silent, so its
+  sources only serve as FM sources.
+- **Cross-modulation:** any source can FM, PM, RM, AM or sync any other source, in any
+  chain. The compiler orders sources topologically. A cycle goes through an explicit
+  one-block feedback buffer.
+
+### Lanes and master
+
+- Lanes are effect chains after the voice sum. A lane outputs to master or to another lane
+  (the patch model rejects cycles). Gain, mute and solo per lane.
+- **Poly lanes:** a lane can run per voice, so its effects get per-note modulation. This
+  costs voices × effects, and the UI shows that.
+- The master chain runs last, then the output gain and the limiter.
+
+### Runtime
+
+- **Node:** one object per module instance. A poly node holds one kernel state per voice
+  pair (17 pairs for 32 voices plus the steal slot), allocated when the node is prepared.
+  Its `process()` is one virtual call per voice pair per block, not one per parameter.
+- **Parameter slot:** an atomic base value (written by the UI or host), the smoothing
+  state, and an optional modulation buffer. An unmodulated control-rate parameter is a
+  single smoothed value, with no processors and no buffer.
+- **Program:** the compiled form of a patch:
+  - the node schedule (poly part and mono part);
+  - the routing tables;
+  - the buffer arena;
+  - the lane order.
+
+  It is built on a background thread from the patch and handed to the audio thread
+  through a lock-free single-slot exchange. The audio thread never allocates, sorts or
+  frees.
+- **Node identity survives edits:** a new program reuses the existing node objects (with
+  their voice states) for every id that still exists. Adding or removing one module does
+  not reset any other module.
+- **Glitch-free edits:**
+  - A new node fades in over 5 ms.
+  - A removed node fades out over 5 ms and then goes back to the message thread through a
+    garbage queue.
+  - Routing changes crossfade the affected destination.
+  - There is no `pauseProcessing` anywhere.
+- **Voice allocator:** the upstream note/voice logic ported to a standalone class
+  (priority, steal, legato, sustain, sostenuto, MPE, per-note pitch bend, slide).
+- **Voice lifetime:** a released voice ends when every envelope that modulates something
+  in it has finished, or when its output stays silent for one block. A patch with no
+  envelope ends notes on release with a 5 ms fade. Any envelope can be the "amp"
+  envelope; a new patch routes `env1 → osc1.level`.
+- **Modulation:** each block, per voice pair:
+  1. evaluate the modulators that something uses;
+  2. walk the routing list (curve, amount, bipolar, stereo);
+  3. accumulate into the target slot's buffer.
+
+  Audio-rate targets get a buffer; control-rate targets get one value. Routings can
+  target another routing's amount (modulating modulation depth). Global modulators run
+  once per block.
+- **MIDI sources:** note, velocity, release velocity, aftertouch, slide, mod wheel, pitch
+  wheel, random per note, voice index, note count. These are modulation sources without
+  a module.
+- **Oversampling:** a patch setting as today (1×–8×), applied to the poly part. Per-node
+  oversampling can come later.
+- **Metering:** each node accumulates its own time per block into an atomic counter. The
+  UI shows per-module and total CPU.
+
+### Host interface
+
+- 128 automation slots, 16 macros, plus globals: master volume, bypass, polyphony and
+  pitch-bend range. Nothing else is a host parameter.
+- Plugin state = the patch JSON.
+
+### Preset format v3
+
+```json
+{
+  "format": 3,
+  "generators": [
+    { "id": "chain1", "sources": [ { "id": "osc1", "type": "gen.wavetable", "params": { "level": 0.7 }, "state": { "wavetable": {} } } ],
+      "inserts": [ { "id": "flt1", "type": "filter.analog", "params": { "cutoff": 64 } } ],
+      "output": { "to": "lane1", "gain": 1.0, "pan": 0.0 } }
+  ],
+  "lanes": [ { "id": "lane1", "chain": [ { "id": "fx1", "type": "fx.reverb", "params": { "mix": 0.3 } } ], "output": "master" } ],
+  "master": { "chain": [], "gain": 1.0 },
+  "modulators": [ { "id": "env1", "type": "mod.envelope", "scope": "voice", "params": { "attack": 0.01 } } ],
+  "macros": [ { "name": "Macro 1", "value": 0.0 } ],
+  "routings": [ { "id": "r1", "source": "env1", "target": "osc1.level", "amount": 1.0 } ],
+  "voice": { "polyphony": 8, "legato": false },
+  "automation_slots": { "0": "flt1.cutoff" }
+}
+```
+
+- Values are stored in display units. Fields left out take the schema default, so adding
+  a parameter never needs a migration.
+- Format-2 Modulith presets are dropped too. An optional one-way importer for upstream
+  presets can be added later as a separate tool; the engine never sees the old format.
+
+### UI (Phase Plant layout)
+
+- One page:
+  - the generator column on the left, with each chain showing its sources, inserts and
+    output picker, collapsible and drag-to-reorder;
+  - lanes on the right;
+  - modulators in a strip along the bottom.
+- Each modulator panel lists its own targets (amount, curve, remove), and dragging from
+  it onto a control adds a routing. The matrix stays as a secondary view.
+- The full editors (wavetable, sample, LFO shape) open per instance.
+- Panels are created from the module type, so a new module type needs no layout code.
+
+## Stages
+
+Engine v2 is built beside the current engine and becomes the plugin's engine at E5. The
+synth stays playable throughout. The old composition layer is deleted at E5.
+
+| Stage | Scope | Exit criteria |
+|---|---|---|
+| **E1 Runtime core** | Node, parameter slots, program, compiler, program exchange, garbage queue, voice allocator, routing evaluation, voice lifetime | Unit tests for compile/swap/identity/fades/voice logic; no allocation on the audio thread (RTSan); a test node renders through the whole path |
+| **E2 Node library** | Wavetable, sampler, noise sources; every filter model; all effects; LFO, envelope, random, macro and MIDI sources | Each node matches its upstream kernel on a fixed input (unit goldens) |
+| **E3 Voice graph** | Chains, inserts, outputs, cross-modulation with feedback, lanes (mono and poly), master, oversampling | Golden cases for chain/lane/FM topologies; CPU ≤ old engine on equivalent patches |
+| **E4 Patch and presets** | Patch model, command API with undo, format v3, init patch, new golden suite, headless renderer on v2 | Round-trip tests; golden suite re-baselined on v2 |
+| **E5 Switch** | Plugin/standalone run engine v2; slots + macros + globals as host parameters; delete the old composition layer, parameter table, migrations, legacy loading | auval + pluginval pass; RT check clean; old engine code gone |
+| **E6 UI** | Phase Plant layout, per-instance editors, modulator target lists, module browser | UI tests; manual QA in a DAW |
+| **E7 Scale** | CPU meters, lane threading, AVX2 dispatch, voice culling | Benchmarks on the 16-generator stress patch |
+
+## Progress
+
+### E1 — Runtime core (2026-11-21)
+In [`src/dsp/graph/`](../src/dsp/graph), beside the shipping engine (nothing uses it yet):
+- **`param.h`:** `ParamSpec` (schema) and `ParamSlot`. The base value is atomic. The audio
+  thread writes the final value into an `Output` that kernels read: one value at control
+  rate, one block at audio rate, optionally ramped.
+- **`node.h`:** the `Node` base and `NodeType`. A poly node runs once per voice pair. Audio
+  inputs are rebound by the program every block, so wiring lives in the program, not in
+  the node.
+- **`routing.h`:** a persistent routing with amount and power parameters, bipolar, stereo,
+  bypass and a remap curve. The math is the upstream connection processor's. Each voice
+  pair keeps its own ramps and snapshot.
+- **`voice_allocator.h`:** the upstream note and voice logic without the processor graph:
+  priority, stealing, legato, sustain, sostenuto, MPE and slide. All 17 voice pairs exist up
+  front. `VoiceSignals` carries the per-voice trigger outputs upstream kernels read, plus a
+  random value per note.
+- **`program.h`:** `GraphSpec`, `Program` and `compileProgram`:
+  - Three phases: global mono nodes, poly nodes per voice pair, then post nodes fed by
+    buses. Each phase is sorted topologically.
+  - Audio cycles are rejected; feedback arrives in E3.
+  - A modulation cycle reads the previous block (snapshot).
+  - A poly source read by a mono target uses the newest voice.
+  - Diffing against the previous program gives the crossfades: a node input whose source
+    changed crossfades from old to new, and new or removed sends and routings fade in or
+    out.
+  - Removed nodes stay scheduled until their fades finish; a cleanup compile then drops
+    them.
+- **`graph_engine.h`:** runs the program.
+  - Programs are swapped through a lock-free slot and returned through an SPSC garbage
+    queue.
+  - Fade state carries across the swap.
+  - Sends are folded per voice pair, and dead voice lanes are muted.
+  - Voice lifetime: while a `kVoiceLifetime` node (an envelope) is routed anywhere, a
+    released voice ends when those nodes finish it. Without one, a released or stolen voice
+    fades out over 5 ms.
+  - `process()` is marked `MODULITH_NONBLOCKING`.
+- **Tests:**
+  - 12 Catch2 cases in `tests/dsp/graph_tests.cpp`, using small test nodes: voice summing,
+    release fade, envelope lifetime, routing math including routing → routing, poly →
+    mono through the newest voice, modulation cycles, compile errors, add/remove mid-note
+    with node state kept and cleanup freeing the node, input crossfade, polyphony, stealing
+    and sustain.
+  - `modulith_graph_rtcheck` runs swaps during playback; it is a `realtime` test under the
+    rtsan preset. A planted `malloc` in `process()` made RTSan abort, so the check works.
+- **Toolchain note:** Catch2 does not compile with the rtsan toolchain (Homebrew clang 22
+  with the macOS 27 SDK: `INFINITY` is undefined inside libc++'s `<random>`). That is why
+  the RT check is a plain executable.
+

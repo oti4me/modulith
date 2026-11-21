@@ -37,9 +37,26 @@ set_tests_properties(layering PROPERTIES LABELS "lint")
 
 # JUCE-free DSP tests (Catch2): link only modulith_dsp.
 include(Catch)
-add_executable(modulith_dsp_tests "${CMAKE_CURRENT_SOURCE_DIR}/dsp/dsp_tests.cpp")
+add_executable(modulith_dsp_tests
+  "${CMAKE_CURRENT_SOURCE_DIR}/dsp/dsp_tests.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_test_nodes.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_tests.cpp")
 target_link_libraries(modulith_dsp_tests PRIVATE modulith_dsp Catch2::Catch2WithMain)
 catch_discover_tests(modulith_dsp_tests TEST_PREFIX "dsp." PROPERTIES LABELS "dsp")
+
+# Engine v2 audio path under RealtimeSanitizer (rtsan preset): GraphEngine::process is
+# nonblocking, so any allocation, lock or blocking call in it aborts. A plain executable,
+# because Catch2's <random> use does not compile with the rtsan toolchain.
+add_executable(modulith_graph_rtcheck
+  "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_rtcheck.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/dsp/graph_test_nodes.cpp")
+target_link_libraries(modulith_graph_rtcheck PRIVATE modulith_dsp)
+add_test(NAME graph_rtcheck COMMAND modulith_graph_rtcheck)
+if(CMAKE_CXX_FLAGS MATCHES "fsanitize=realtime")
+  set_tests_properties(graph_rtcheck PROPERTIES LABELS "realtime" TIMEOUT 300)
+else()
+  set_tests_properties(graph_rtcheck PROPERTIES LABELS "dsp")
+endif()
 
 # Engine tests (Catch2): link modulith_engine, so they are a JUCE console app.
 juce_add_console_app(modulith_engine_tests

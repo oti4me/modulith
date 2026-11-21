@@ -20,6 +20,7 @@ synthesizer.
 | 03 | [Testing strategy](03-testing-strategy.md) | Unit tests, golden-audio regression, pluginval, benchmarks, sanitizers. |
 | 04 | [Modular architecture](04-modular-architecture.md) | Target design: module registry, instance IDs, patch graph, lanes, automation slots, preset v2. |
 | 05 | [Modular roadmap](05-modular-roadmap.md) | Phased migration from fixed slots to dynamic modules (FX → generators → filters/lanes → modulators). |
+| 07 | [Engine v2](07-engine-v2.md) | **Current plan.** Phase Plant model: audit of what is kept/rewritten, runtime design, preset v3, stages E1–E7. Supersedes 04/05 for remaining work. |
 | 06 | [Performance plan](06-performance-plan.md) | Measurement, DSP/voice/SIMD optimization, real-time safety, UI rendering, memory, build flags. |
 | — | [JUCE upgrade assessment](juce-upgrade.md) | Trial build against JUCE 9.0.6: breaks, patch-by-patch plan, estimate. |
 | — | [JUCE patches](juce-patches.md) | What is patched in the vendored JUCE and why. |

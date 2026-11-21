@@ -13,9 +13,9 @@ tracks the *order* and *status*.
    and every optimization lands with before/after numbers.
 4. **Engine before UI.** Within a stage, land the engine change (with tests) first, then
    the UI that exposes it.
-5. **Back-compat by default.** Every existing Modulith preset must keep loading and sound
-   the same unless a decision in [decisions.md](decisions.md) says otherwise. Legacy
-   upstream presets: see [D-006](decisions.md#d-006-backward-compatibility-guarantees).
+5. **No upstream compatibility.** Since [D-014](decisions.md#d-014-engine-v2-rewrite),
+   Modulith does not keep compatibility with the upstream synth or its own pre-v2
+   presets. Anything in the old design that forces a workaround is rewritten.
 
 ## Overview
 
@@ -25,9 +25,9 @@ Foundation          S0 ─ S1 ─ S2 ─ S3
 Safety net                     S5
 Refactor                         S6 ──────────────┐
 Perf pass 1                      S7 (parallel w/ S8+)
-Modular                               S8 ─ S9 ─ S10 ─ S11 ─ S12 ─ S13
-Perf pass 2                                                 S14
-Release                                                          S15
+Modular                               S8 ─ S9 ─ (S10–S13 superseded)
+Engine v2                                       E1 ─ E2 ─ E3 ─ E4 ─ E5 ─ E6 ─ E7
+Release                                                                       S15
 ```
 
 | Stage | Name | Plan | Depends on | Status |
@@ -42,14 +42,20 @@ Release                                                          S15
 | S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☑ Done (2026-11-21) |
 | S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☑ Done (2026-11-21); Ableton hands-on check pending |
 | S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☑ Done (2026-11-21) |
-| S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ◐ Added oscillators done (engine, presets, OSC+ tab); gaps listed below |
-| S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ◐ Effect lanes done; per-generator filter inserts and lane routing open |
-| S12 | Modular M5: dynamic modulators | [05 §M5](05-modular-roadmap.md#m5--dynamic-modulators) | S9 | ◐ Added LFOs/envelopes/randoms done (engine, presets, MODULES tab); gaps listed below |
-| S13 | Modular M6: glitch-free edits, module presets, UI polish | [05 §M6](05-modular-roadmap.md#m6--glitch-free-graph-edits-module-presets-polish) | S11, S12 | ◐ Undo/redo, module copy/paste and presets done; glitch-free edits open |
-| S14 | Performance pass 2 (scaling to many modules) | [06 §P4–P7](06-performance-plan.md#p4--dsp-and-voice-optimization) | S13 (parts can start at S10) | ☐ |
-| S15 | Release readiness | [02 §G](02-modernization-plan.md#phase-g--release-readiness) | S14 | ☐ |
+| S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ⊘ Superseded by engine v2 (D-014); work done remains until E5 |
+| S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ⊘ Superseded by engine v2 (D-014); work done remains until E5 |
+| S12 | Modular M5: dynamic modulators | [05 §M5](05-modular-roadmap.md#m5--dynamic-modulators) | S9 | ⊘ Superseded by engine v2 (D-014); work done remains until E5 |
+| S13 | Modular M6: glitch-free edits, module presets, UI polish | [05 §M6](05-modular-roadmap.md#m6--glitch-free-graph-edits-module-presets-polish) | S11, S12 | ⊘ Superseded by engine v2 (D-014); work done remains until E5 |
+| E1 | Engine v2: runtime core | [07 §Stages](07-engine-v2.md#stages) | S9 | ☑ Done (2026-11-21) |
+| E2 | Engine v2: node library | [07](07-engine-v2.md#stages) | E1 | ◐ Next |
+| E3 | Engine v2: voice graph (chains, inserts, FM, lanes) | [07](07-engine-v2.md#stages) | E2 | ☐ |
+| E4 | Engine v2: patch model, presets v3, golden re-baseline | [07](07-engine-v2.md#stages) | E3 | ☐ |
+| E5 | Engine v2: switch plugin, delete old engine | [07](07-engine-v2.md#stages) | E4 | ☐ |
+| E6 | Engine v2: Phase Plant UI | [07](07-engine-v2.md#stages) | E5 | ☐ |
+| E7 | Engine v2: scaling (replaces S14) | [07](07-engine-v2.md#stages), [06 §P4–P7](06-performance-plan.md#p4--dsp-and-voice-optimization) | E5 | ☐ |
+| S15 | Release readiness | [02 §G](02-modernization-plan.md#phase-g--release-readiness) | E7 | ☐ |
 
-Status legend: ☐ not started · ◐ in progress · ☑ done (exit criteria met).
+Status legend: ☐ not started · ◐ in progress · ☑ done (exit criteria met) · ⊘ superseded.
 
 ---
 

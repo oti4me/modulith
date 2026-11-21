@@ -39,6 +39,11 @@ namespace modulith {
         return true;
       }
 
+      // Producer side: whether push() would succeed.
+      bool canPush() const {
+        return write_.load(std::memory_order_relaxed) - read_.load(std::memory_order_acquire) < kCapacity;
+      }
+
       bool pop(T& item) {
         size_t read = read_.load(std::memory_order_relaxed);
         if (read == write_.load(std::memory_order_acquire))

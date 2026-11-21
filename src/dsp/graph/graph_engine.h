@@ -1,0 +1,90 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// Engine v2: runs the current program on the audio thread. The message thread publishes new
+// programs through a lock-free slot; the audio thread picks one up at a block boundary and
+// hands the old one back through a queue, so it never allocates, frees or waits.
+
+#pragma once
+
+#include "program.h"
+#include "spsc_queue.h"
+#include "voice_allocator.h"
+
+#include <atomic>
+#include <memory>
+
+namespace modulith::graph {
+  class GraphEngine {
+    public:
+      GraphEngine();
+      ~GraphEngine();
+      GraphEngine(const GraphEngine&) = delete;
+      GraphEngine& operator=(const GraphEngine&) = delete;
+
+      // ---- Message thread, audio stopped ----
+      void setSampleRate(int sample_rate);
+      void setOversample(int oversample);
+      // What new nodes must be prepared with.
+      PrepareInfo prepareInfo() const;
+      const VoiceSignals& voiceSignals() const { return voices_.signals(); }
+
+      // ---- Message thread ----
+      // The program a new compile must diff against: the one pending pickup, else the one
+      // playing.
+      const Program* latestProgram() const { return latest_; }
+      void publish(std::unique_ptr<Program> program);
+      // Frees programs the audio thread has finished with (and the nodes only they held).
+      void collectGarbage();
+      // True when the playing program has finished its fades and still schedules departing
+      // nodes: recompile the same spec to drop them.
+      bool needsCleanup() const;
+
+      // ---- Audio thread ----
+      // MIDI goes straight to the allocator (sample offsets at the host rate).
+      VoiceAllocator& voices() { return voices_; }
+      void process(int num_samples) MODULITH_NONBLOCKING;
+      // Stereo result in lanes 0 and 1 (lanes 2 and 3 hold the same).
+      const Output& output() const { return output_; }
+      int numActiveVoices() const { return voices_.numActiveVoices(); }
+
+    private:
+      void acquireProgram();
+      void transferFades(Program& next, const Program& old);
+      void beginFades(Program& program, int num_samples);
+      void runPhase(Program& program, Phase phase, int slot, int num_samples, poly_mask reset_mask, bool newest);
+      void evaluateMod(Program& program, const ParamMod& mod, int slot, int num_samples, poly_mask reset_mask);
+      void capture(Program& program, const CaptureRef& capture, int slot, int num_samples, bool newest);
+      void computeVoiceGain(VoicePair* pair, int num_samples);
+      void endVoices(Program& program, VoicePair* pair);
+
+      int sample_rate_ = kDefaultSampleRate;
+      int oversample_ = 1;
+
+      std::atomic<Program*> pending_{ nullptr };
+      Program* current_ = nullptr; // audio thread
+      Program* latest_ = nullptr; // message thread
+      SpscQueue<Program*, 64> garbage_;
+
+      VoiceAllocator voices_;
+      // This pair's per-lane gain ramp (voice end fades; dead lanes are silent).
+      poly_float voice_gain_start_ = 1.0f;
+      poly_float voice_gain_end_ = 1.0f;
+      bool voice_gain_flat_ = true;
+
+      Output output_;
+  };
+} // namespace modulith::graph

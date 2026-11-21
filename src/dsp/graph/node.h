@@ -1,0 +1,117 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// Engine v2: a node is one module instance (an oscillator, a filter, an LFO, a reverb...).
+// Nodes persist across program swaps, so editing the graph never resets other modules.
+
+#pragma once
+
+#include "graph_common.h"
+#include "param.h"
+
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace modulith::graph {
+  class Node;
+  struct VoiceSignals;
+
+  enum class Polyphony : uint8_t {
+    kPoly, // runs once per voice pair, inside the voice pass
+    kMono // runs once per block
+  };
+
+  enum NodeFlags : uint32_t {
+    kNoFlags = 0,
+    // An envelope: while one of these modulates anything, a released voice lives until
+    // they all report it finished (activeMask).
+    kVoiceLifetime = 1u << 0,
+  };
+
+  struct NodeType {
+      std::string_view id;
+      Polyphony polyphony = Polyphony::kPoly;
+      std::span<const ParamSpec> params;
+      int num_audio_inputs = 0;
+      int num_audio_outputs = 0;
+      int num_mod_outputs = 0;
+      uint32_t flags = kNoFlags;
+      std::unique_ptr<Node> (*create)(const NodeType& type, std::string id) = nullptr;
+  };
+
+  struct PrepareInfo {
+      int sample_rate = kDefaultSampleRate;
+      int oversample = 1;
+      const VoiceSignals* voice = nullptr;
+  };
+
+  struct ProcessContext {
+      // Samples in this block at the node's rate (voice rate for poly nodes).
+      int num_samples = 0;
+      // Poly nodes: the voice pair being processed. Mono nodes: kMonoSlot.
+      int slot = kMonoSlot;
+  };
+
+  class Node {
+    public:
+      Node(const NodeType& type, std::string id);
+      virtual ~Node();
+      Node(const Node&) = delete;
+      Node& operator=(const Node&) = delete;
+
+      const NodeType& type() const { return type_; }
+      const std::string& id() const { return id_; }
+      bool poly() const { return type_.polyphony == Polyphony::kPoly; }
+      bool hasFlag(NodeFlags flag) const { return (type_.flags & flag) != 0; }
+
+      int numParams() const { return static_cast<int>(type_.params.size()); }
+      ParamSlot& param(int index) { return params_[index]; }
+      const ParamSlot& param(int index) const { return params_[index]; }
+      int findParam(std::string_view name) const;
+
+      int numAudioInputs() const { return type_.num_audio_inputs; }
+      int numAudioOutputs() const { return type_.num_audio_outputs; }
+      int numModOutputs() const { return type_.num_mod_outputs; }
+
+      // Message thread, before the node is first published (and again after a sample-rate
+      // change, with audio stopped). May allocate.
+      virtual void prepare(const PrepareInfo& info) { info_ = info; }
+      const PrepareInfo& prepareInfo() const { return info_; }
+
+      // Audio thread.
+      virtual void process(const ProcessContext& context) = 0;
+      virtual void setAudioInput(int index, const Output* source) { audio_inputs_[index] = source; }
+      const Output* audioInput(int index) const { return audio_inputs_[index]; }
+      virtual Output* audioOutput(int index) { return owned_outputs_[index].get(); }
+      virtual const Output* modOutput(int index) const { return nullptr; }
+      // kVoiceLifetime nodes: lanes of this pair whose envelope has not finished yet.
+      virtual poly_mask activeMask(int pair) const { return 0; }
+
+      // A zero buffer for unconnected inputs.
+      static const Output* silence();
+
+    private:
+      const NodeType& type_;
+      std::string id_;
+      std::unique_ptr<ParamSlot[]> params_;
+      std::vector<const Output*> audio_inputs_;
+      std::vector<std::unique_ptr<Output>> owned_outputs_;
+      PrepareInfo info_;
+  };
+} // namespace modulith::graph

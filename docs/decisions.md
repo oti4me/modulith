@@ -10,8 +10,8 @@ that link here.
 | [D-002](#d-002-plugin-formats) | Plugin formats | S2 | Open |
 | [D-003](#d-003-product-name-and-plugin-identifiers) | Product name and plugin identifiers | S0 | Decided (2026-11-21) |
 | [D-004](#d-004-effects-plugin-modulithfx) | Effects plugin (ModulithFX) | S3 | Decided (2026-11-21) |
-| [D-005](#d-005-automation-slots-and-macros) | Automation slots and macros | S9 | Decided (2026-11-21) |
-| [D-006](#d-006-backward-compatibility-guarantees) | Backward-compatibility guarantees | S8 | Decided (2026-11-21) |
+| [D-005](#d-005-automation-slots-and-macros) | Automation slots and macros | S9 | Revised (2026-11-21, D-014) |
+| [D-006](#d-006-backward-compatibility-guarantees) | Backward-compatibility guarantees | S8 | Revised (2026-11-21, D-014) |
 | [D-007](#d-007-simd-strategy) | SIMD strategy | S14 | Open (needs P0 data) |
 | [D-008](#d-008-ui-rendering-backend) | UI rendering backend | Later | Open |
 | [D-009](#d-009-performance-budgets) | Performance budgets | S7 | Decided (2026-11-21) |
@@ -19,6 +19,7 @@ that link here.
 | [D-011](#d-011-dependency-management) | Dependency management | S4 | Decided (2026-11-21) |
 | [D-012](#d-012-golden-audio-baselines-and-comparison) | Golden-audio baselines and comparison | S5 | Decided (2026-11-21) |
 | [D-013](#d-013-preset-save-fixes-found-by-the-round-trip-test) | Preset save fixes found by the round-trip test | S5 | Decided (2026-11-21) |
+| [D-014](#d-014-engine-v2-rewrite) | Engine v2 rewrite (Phase Plant model) | E1 | Decided (2026-11-21) |
 
 ---
 
@@ -95,6 +96,11 @@ that link here.
 
 ## D-005: Automation slots and macros
 
+- **Revision (2026-11-21, user, D-014):** compatibility with existing DAW sessions is no
+  longer required. From E5 the host sees **only** 128 automation slots, **16 macros** and
+  a few globals (master volume, bypass, polyphony, pitch-bend range). The classic
+  per-parameter host list goes away. The text below records the interim S9 state.
+
 - **Status:** Decided (2026-11-21, S9). Taken while the user was away, as the
   non-breaking option; revisit if the user prefers slots only.
 - **Context:** Dynamic parameters cannot be host parameters directly. Phase Plant uses 64
@@ -123,6 +129,11 @@ that link here.
     safe on any thread.
 
 ## D-006: Backward-compatibility guarantees
+
+- **Revision (2026-11-21, user, D-014):** compatibility with the upstream synth is
+  dropped. From E5 Modulith loads only its own format-3 presets: no `.vital*` files, no
+  upstream data folder, no format-1/2 presets, no migrations. An optional one-way
+  importer may come later as a separate tool. The text below records the S8 state.
 
 - **Status:** Decided (2026-11-21)
 - **Decision:**
@@ -291,4 +302,28 @@ that link here.
     still byte-identical to the JUCE 6 build.
   - Presets re-saved by Modulith keep their sample exactly instead of degrading on each
     save. Their bytes differ from what the upstream synth would have written.
+
+## D-014: Engine v2 rewrite
+
+- **Status:** Decided (2026-11-21, user)
+- **Context:** S8–S13 added dynamic modules beside the upstream fixed voice to keep every
+  upstream preset identical. That left "classic" and "added" modules, fixed filter
+  routing, a hard-wired amp envelope, FM limited to the first two oscillators, and edits
+  that pause audio. The user's direction: build the Phase Plant model properly, rewrite
+  anything in the old design that forces a workaround or costs efficiency, and do not
+  keep compatibility with the upstream synth.
+- **Decision:**
+  - Build engine v2 as described in [07](07-engine-v2.md): a patch model compiled into an
+    immutable program, one node per module instance, parameter slots with flat
+    modulation loops, program exchange without pausing, node identity kept across edits.
+  - Keep the upstream DSP kernels (oscillators, filters, effects, modulators, lookups,
+    SIMD types). Profiling shows they do the real work efficiently; the graph glue
+    around them (≈ 13 600 tiny processors on the stress patch) is what gets replaced.
+  - Build v2 beside the current engine, switch the plugin at E5, then delete the old
+    composition layer, parameter table, migrations and legacy loading.
+- **Consequences:**
+  - D-005 and D-006 are revised (see there).
+  - The remaining items of S10–S13 move into stages E1–E7 of [07](07-engine-v2.md).
+  - The golden suite is re-baselined on v2 at E4. Until E5 the old suite keeps guarding
+    the shipping engine; v2 gets its own node-level goldens against the upstream kernels.
 

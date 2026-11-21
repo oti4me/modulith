@@ -73,12 +73,20 @@ set(MODULITH_DSP_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/effects/delay.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/effects/reverb.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/synth_engine/sound_engine.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/modules/synth_voice_handler.cpp")
+  "${CMAKE_CURRENT_SOURCE_DIR}/modules/synth_voice_handler.cpp"
+  # Engine v2 runtime (docs/07-engine-v2.md)
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/param.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/node.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/routing.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/voice_allocator.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/program.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/graph_engine.cpp")
 
 set(MODULITH_DSP_INCLUDE_DIRS
   "${CMAKE_CURRENT_SOURCE_DIR}/effects"
   "${CMAKE_CURRENT_SOURCE_DIR}/filters"
   "${CMAKE_CURRENT_SOURCE_DIR}/framework"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph"
   "${CMAKE_CURRENT_SOURCE_DIR}/lookups"
   "${CMAKE_CURRENT_SOURCE_DIR}/modulators"
   "${CMAKE_CURRENT_SOURCE_DIR}/modules"
