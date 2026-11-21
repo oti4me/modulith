@@ -719,6 +719,10 @@ namespace modulith::ui2 {
   }
 
   void MainEditor::timerCallback() {
+    bool learning = context_.host().midiLearning();
+    if (was_learning_ && !learning)
+      top_bar_->setStatus({});
+    was_learning_ = learning;
     if (++meter_ticks_ >= 10) {
       meter_ticks_ = 0;
       top_bar_->updateMeter();

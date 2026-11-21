@@ -171,6 +171,11 @@ namespace modulith::patch {
       if (!modules.count(id) && !patch.findRouting(id))
         slot.clear();
     }
+    patch.midi_map.erase(std::remove_if(patch.midi_map.begin(), patch.midi_map.end(),
+                                        [&](const MidiMapping& mapping) {
+                                          return !modules.count(mapping.target.substr(0, mapping.target.rfind('.')));
+                                        }),
+                         patch.midi_map.end());
   }
 
   // ---------------------------------------------------------------- additions
@@ -460,6 +465,42 @@ namespace modulith::patch {
     recordValueEdit();
     patch_.automation_slots[slot] = target;
     return true;
+  }
+
+  bool PatchEditor::setMidiMapping(int cc, const std::string& target) {
+    if (cc < 0 || cc >= 128)
+      return fail("no MIDI controller " + std::to_string(cc));
+    size_t dot = target.rfind('.');
+    const Module* module = dot == std::string::npos ? nullptr : patch_.findModule(target.substr(0, dot));
+    if (!module)
+      return fail("no parameter " + target);
+    recordValueEdit();
+    clearMidiMappingQuietly(target);
+    patch_.midi_map.push_back({ cc, target });
+    return true;
+  }
+
+  bool PatchEditor::clearMidiMapping(const std::string& target) {
+    if (midiMappingFor(target) < 0)
+      return true;
+    recordValueEdit();
+    clearMidiMappingQuietly(target);
+    return true;
+  }
+
+  void PatchEditor::clearMidiMappingQuietly(const std::string& target) {
+    auto& map = patch_.midi_map;
+    map.erase(std::remove_if(map.begin(), map.end(),
+                             [&](const MidiMapping& mapping) { return mapping.target == target; }),
+              map.end());
+  }
+
+  int PatchEditor::midiMappingFor(const std::string& target) const {
+    for (const MidiMapping& mapping : patch_.midi_map) {
+      if (mapping.target == target)
+        return mapping.cc;
+    }
+    return -1;
   }
 
   // ---------------------------------------------------------------- values

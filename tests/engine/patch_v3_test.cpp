@@ -383,3 +383,50 @@ TEST_CASE("patch v3: tempo-synced phases follow the song position", "[patch3]") 
     difference = std::max(difference, std::abs(steady[i] - jumped[i]));
   CHECK(difference > 0.01f);
 }
+
+TEST_CASE("patch v3: MIDI learn maps a controller to a parameter", "[patch3]") {
+  EngineHost host;
+  Patch init = initPatch();
+  init.voice.oversampling = 1;
+  REQUIRE(host.editor().load(init));
+  host.prepare(kSampleRate);
+  host.idle();
+  std::string osc = host.editor().patch().chains[0].sources[0].id;
+  std::string target = osc + ".transpose";
+  graph::Node* node = host.builder().node(osc);
+  int param = node->findParam("transpose");
+  const graph::ParamSpec& spec = node->type().params[param];
+
+  AudioBuffer<float> buffer(2, 256);
+  auto send = [&](int cc, int value) {
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::controllerEvent(1, cc, value), 0);
+    host.processBlock(buffer, midi);
+  };
+
+  // Learning: the next controller moved is mapped.
+  host.startMidiLearn(target);
+  CHECK(host.midiLearning());
+  send(21, 64);
+  CHECK_FALSE(host.midiLearning());
+  host.idle();
+  CHECK(host.editor().midiMappingFor(target) == 21);
+  REQUIRE(host.editor().patch().midi_map.size() == 1);
+
+  // The controller drives the parameter over its range, and the patch keeps the value.
+  send(21, 127);
+  CHECK(node->param(param).get() == spec.max);
+  send(21, 0);
+  CHECK(node->param(param).get() == spec.min);
+  host.idle();
+  CHECK(host.editor().patch().findModule(osc)->params.at("transpose") == spec.min);
+
+  // Other controllers do nothing; the mapping saves, and goes with the module.
+  send(22, 127);
+  CHECK(node->param(param).get() == spec.min);
+  Patch loaded;
+  REQUIRE(fromJson(toJson(host.editor().patch()), loaded));
+  CHECK(loaded.midi_map == host.editor().patch().midi_map);
+  REQUIRE(host.editor().removeModule(osc));
+  CHECK(host.editor().patch().midi_map.empty());
+}

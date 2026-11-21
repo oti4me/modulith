@@ -28,6 +28,10 @@ namespace modulith::patch {
       value.store(0.0f);
     for (auto& dirty : dirty_)
       dirty.store(false);
+    for (auto& binding : midi_bindings_)
+      binding.store(nullptr);
+    for (auto& value : midi_values_)
+      value.store(-1);
   }
 
   EngineHost::~EngineHost() = default;
@@ -44,6 +48,16 @@ namespace modulith::patch {
       float value = binding->min + values_[i].load() * (binding->max - binding->min);
       editor_->setParamFromHost(binding->module_id, binding->param_name, value);
     }
+    // Controllers: the last value each mapped CC sent since the previous tick.
+    for (int cc = 0; cc < kNumControllers; ++cc) {
+      int value = midi_values_[cc].exchange(-1);
+      const MidiBinding* binding = midi_live_[cc].get();
+      if (value < 0 || !binding)
+        continue;
+      for (const Binding& target : binding->targets)
+        editor_->setParamFromHost(target.module_id, target.param_name,
+                                  target.min + (value / 127.0f) * (target.max - target.min));
+    }
     if (bindings_current)
       bound_revision_ = editor_->revision();
   }
@@ -59,6 +73,11 @@ namespace modulith::patch {
   void EngineHost::idle() {
     static constexpr int kRetireTicks = 60;
     tick_++;
+    int learned = learned_cc_.exchange(-1);
+    if (learned >= 0 && !learn_target_.empty()) {
+      editor_->setMidiMapping(learned, learn_target_);
+      learn_target_.clear();
+    }
     syncHostValues();
     editor_->idle();
     if (bound_revision_ != editor_->revision()) {
@@ -68,6 +87,9 @@ namespace modulith::patch {
     retired_.erase(std::remove_if(retired_.begin(), retired_.end(),
                                   [this](const Retired& retired) { return tick_ - retired.tick > kRetireTicks; }),
                    retired_.end());
+    midi_retired_.erase(std::remove_if(midi_retired_.begin(), midi_retired_.end(),
+                                       [this](const RetiredMidi& retired) { return tick_ - retired.tick > kRetireTicks; }),
+                        midi_retired_.end());
   }
 
   void EngineHost::publishBinding(int index, std::unique_ptr<Binding> binding) {
@@ -111,7 +133,63 @@ namespace modulith::patch {
       else
         publish(kFirstSlotParameter + i, target.substr(0, dot), target.substr(dot + 1));
     }
+    refreshMidiBindings();
     bound_revision_ = editor_->revision();
+  }
+
+  void EngineHost::refreshMidiBindings() {
+    std::array<std::unique_ptr<MidiBinding>, kNumControllers> next;
+    for (const MidiMapping& mapping : editor_->patch().midi_map) {
+      size_t dot = mapping.target.rfind('.');
+      std::string module_id = mapping.target.substr(0, dot);
+      std::string param_name = mapping.target.substr(dot + 1);
+      std::shared_ptr<graph::Node> node = builder_->nodeHandle(module_id);
+      int param = node ? node->findParam(param_name) : -1;
+      if (param < 0)
+        continue;
+      if (!next[mapping.cc])
+        next[mapping.cc] = std::make_unique<MidiBinding>();
+      Binding target;
+      target.node = node;
+      target.module_id = module_id;
+      target.param_name = param_name;
+      target.param = param;
+      target.min = node->type().params[param].min;
+      target.max = node->type().params[param].max;
+      next[mapping.cc]->targets.push_back(std::move(target));
+    }
+    for (int cc = 0; cc < kNumControllers; ++cc) {
+      if (!next[cc] && !midi_live_[cc])
+        continue;
+      midi_bindings_[cc].store(next[cc].get(), std::memory_order_release);
+      if (midi_live_[cc])
+        midi_retired_.push_back({ std::move(midi_live_[cc]), tick_ });
+      midi_live_[cc] = std::move(next[cc]);
+    }
+  }
+
+  void EngineHost::startMidiLearn(const std::string& target) {
+    learn_target_ = target;
+    learned_cc_.store(-1);
+    learning_.store(true);
+  }
+
+  void EngineHost::cancelMidiLearn() {
+    learning_.store(false);
+    learn_target_.clear();
+  }
+
+  void EngineHost::controlChange(int cc, int value) MODULITH_NONBLOCKING {
+    if (learning_.load(std::memory_order_relaxed)) {
+      learning_.store(false, std::memory_order_relaxed);
+      learned_cc_.store(cc, std::memory_order_release);
+    }
+    const MidiBinding* binding = midi_bindings_[cc].load(std::memory_order_acquire);
+    if (!binding)
+      return;
+    for (const Binding& target : binding->targets)
+      target.node->param(target.param).set(target.min + (value / 127.0f) * (target.max - target.min));
+    midi_values_[cc].store(value, std::memory_order_relaxed);
   }
 
   std::string EngineHost::hostParameterName(int index) const {
@@ -151,6 +229,8 @@ namespace modulith::patch {
       int samples = std::min(kMaxBufferSize, total - start);
       for (; event != midi.cend() && (*event).samplePosition < start + samples; ++event) {
         const MidiMessageMetadata message = *event;
+        if (message.numBytes >= 3 && (message.data[0] & 0xf0) == 0xb0)
+          controlChange(message.data[1] & 0x7f, message.data[2] & 0x7f);
         midi_.process(message.data, message.numBytes, std::max(0, message.samplePosition - start));
       }
       engine_.process(samples);

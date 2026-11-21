@@ -53,6 +53,12 @@ namespace modulith::patch {
       // Timer: engine housekeeping, and host-parameter bindings after patch edits.
       void idle();
       std::string hostParameterName(int index) const;
+
+      // MIDI learn: the next controller moved is mapped to `target` ("<id>.<param>").
+      void startMidiLearn(const std::string& target);
+      void cancelMidiLearn();
+      bool midiLearning() const { return learning_.load(std::memory_order_relaxed); }
+      const std::string& midiLearnTarget() const { return learn_target_; }
       // Forces MPE on whatever the patch says (the headless renderer's "mpe_enabled").
       void setMpeEnabled(bool enabled) {
         mpe_forced_ = enabled;
@@ -81,6 +87,9 @@ namespace modulith::patch {
       };
 
       void refreshBindings();
+      void refreshMidiBindings();
+      // Audio thread: a controller moved.
+      void controlChange(int cc, int value) MODULITH_NONBLOCKING;
       void applyMpe() { midi_.setMpeEnabled(mpe_forced_ || editor_->patch().voice.mpe); }
       // Writes values the host set into the patch, so rebuilds and saves keep them.
       void syncHostValues();
@@ -104,6 +113,23 @@ namespace modulith::patch {
           int tick = 0;
       };
       std::vector<Retired> retired_;
+
+      // MIDI learn bindings: per controller, the parameters it drives.
+      struct MidiBinding {
+          std::vector<Binding> targets;
+      };
+      static constexpr int kNumControllers = 128;
+      std::array<std::atomic<const MidiBinding*>, kNumControllers> midi_bindings_;
+      std::array<std::unique_ptr<MidiBinding>, kNumControllers> midi_live_;
+      std::array<std::atomic<int>, kNumControllers> midi_values_; // last value, -1 = none pending
+      struct RetiredMidi {
+          std::unique_ptr<MidiBinding> binding;
+          int tick = 0;
+      };
+      std::vector<RetiredMidi> midi_retired_;
+      std::atomic<bool> learning_{ false };
+      std::atomic<int> learned_cc_{ -1 };
+      std::string learn_target_;
       int tick_ = 0;
   };
 } // namespace modulith::patch

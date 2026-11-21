@@ -111,6 +111,13 @@ namespace modulith::patch {
       json map; // remap curve (LineGenerator state), null = linear
   };
 
+  // MIDI learn: a controller (CC 0-127) drives a module parameter over its full range.
+  struct MidiMapping {
+      int cc = 0;
+      std::string target; // "<module id>.<param>"
+      bool operator==(const MidiMapping& other) const { return cc == other.cc && target == other.target; }
+  };
+
   struct Patch {
       std::string name = "Init";
       std::string author;
@@ -123,6 +130,7 @@ namespace modulith::patch {
       std::array<Module, kNumMacros> macros;
       std::vector<Routing> routings;
       std::array<std::string, kNumAutomationSlots> automation_slots; // slot → "<id>.<param>"
+      std::vector<MidiMapping> midi_map;
       int next_id = 1;
 
       // ---- Lookup ----

@@ -286,6 +286,19 @@ namespace modulith::ui2 {
     else if (free_slot >= 0)
       add(menu, "Assign to Automation Slot " + juce::String(free_slot + 1),
           [this, free_slot, target] { context_.check(context_.editor().setAutomationSlot(free_slot, target)); });
+    patch::EngineHost& host = context_.host();
+    if (host.midiLearning() && host.midiLearnTarget() == target)
+      add(menu, "Cancel MIDI Learn", [&host] { host.cancelMidiLearn(); });
+    else
+      add(menu, "MIDI Learn", [this, &host, target] {
+        host.startMidiLearn(target);
+        if (context_.report)
+          context_.report("MIDI learn: move a controller for " + paramLabel(spec_).toStdString());
+      });
+    int cc = context_.editor().midiMappingFor(target);
+    if (cc >= 0)
+      add(menu, "Clear MIDI CC " + juce::String(cc),
+          [this, target] { context_.check(context_.editor().clearMidiMapping(target)); });
     add(menu, "Reset to Default", [this] {
       setValue(spec_.default_value);
       refresh();

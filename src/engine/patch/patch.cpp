@@ -403,6 +403,12 @@ namespace modulith::patch {
         slots[std::to_string(i)] = patch.automation_slots[i];
     }
     data["automation_slots"] = slots;
+    if (!patch.midi_map.empty()) {
+      json midi = json::array();
+      for (const MidiMapping& mapping : patch.midi_map)
+        midi.push_back({ { "cc", mapping.cc }, { "target", mapping.target } });
+      data["midi_map"] = midi;
+    }
     return data;
   }
 
@@ -487,6 +493,16 @@ namespace modulith::patch {
           int slot = std::stoi(it.key());
           if (slot >= 0 && slot < kNumAutomationSlots && it.value().is_string())
             result.automation_slots[slot] = it.value().get<std::string>();
+        }
+      }
+
+      if (data.count("midi_map") > 0 && data["midi_map"].is_array()) {
+        for (const json& mapping : data["midi_map"]) {
+          MidiMapping entry;
+          entry.cc = mapping.value("cc", -1);
+          entry.target = mapping.value("target", std::string());
+          if (entry.cc >= 0 && entry.cc < 128 && !entry.target.empty())
+            result.midi_map.push_back(entry);
         }
       }
 

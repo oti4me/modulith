@@ -66,5 +66,6 @@ namespace modulith::ui2 {
       std::string signature_;
       int revision_ = -1;
       int meter_ticks_ = 0;
+      bool was_learning_ = false;
   };
 } // namespace modulith::ui2

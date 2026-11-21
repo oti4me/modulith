@@ -75,6 +75,11 @@ namespace modulith::patch {
       bool pasteSettings(const std::string& module_id, const Module& source);
       bool setVoice(const VoiceSettings& voice);
       bool setAutomationSlot(int slot, const std::string& target);
+      // MIDI learn. A parameter has at most one controller; a controller may drive several.
+      bool setMidiMapping(int cc, const std::string& target);
+      bool clearMidiMapping(const std::string& target);
+      // The controller driving `target`, or -1.
+      int midiMappingFor(const std::string& target) const;
 
       // ---- Values (no rebuild) ----
       bool setParam(const std::string& module_id, const std::string& param, float value);
@@ -100,6 +105,7 @@ namespace modulith::patch {
       // on the undo stack.
       bool commit(Patch next);
       void recordValueEdit();
+      void clearMidiMappingQuietly(const std::string& target);
       bool fail(std::string message);
       // Removes routings, FM references and automation slots that point at missing ids.
       static void prune(Patch& patch);
