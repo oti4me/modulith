@@ -114,6 +114,7 @@ int main() {
     GraphEngine real;
     real.setSampleRate(48000);
     real.setOversample(2);
+    real.setMetering(true);
     real.voices().setPolyphony(8);
     auto osc = make(real, wavetableOscillatorType(), "osc1", -1.0f);
     {

@@ -255,3 +255,25 @@ TEST_CASE("voice graph: chains with inserts feed lanes that feed the master", "[
   rig.render(200);
   CHECK(rig.engine.numActiveVoices() == 0);
 }
+
+TEST_CASE("voice graph: CPU meters report per node and in total while enabled", "[voicegraph]") {
+  Rig rig;
+  auto osc = rig.make(wavetableOscillatorType(), "osc1");
+  loadSaw(*osc);
+  setParam(*osc, "unison_voices", 8.0f);
+  GraphSpec spec;
+  spec.buses = { "out" };
+  spec.output_bus = "out";
+  spec.nodes = { entry(osc, {}, { { 0, "out" } }) };
+  rig.publish(spec);
+  rig.engine.voices().noteOn(60, 1.0f, 0, 0);
+
+  rig.render(64);
+  CHECK(rig.engine.cpuLoad() > 0.0f);
+  CHECK(osc->cpuLoad() == 0.0f);
+
+  rig.engine.setMetering(true);
+  rig.render(64);
+  CHECK(osc->cpuLoad() > 0.0f);
+  CHECK(osc->cpuLoad() < 1.0f);
+}

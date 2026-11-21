@@ -56,6 +56,7 @@ namespace modulith::ui2 {
       std::string address() const { return module_id_ + "." + spec_.name; }
       void setValue(float value);
       void showMenu();
+      void editAmount(const std::string& routing_id);
 
       UiContext& context_;
       std::string module_id_;

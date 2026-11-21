@@ -93,6 +93,44 @@ namespace modulith::ui2 {
               path.lineTo(x, y);
           }
         }
+        else if (node->type().id == std::string_view("mod.envelope")) {
+          // Delay, attack, hold, decay, sustain (fixed width), release; times have a quartic curve.
+          const patch::Module* module = context_.patch().findModule(module_id_);
+          if (!module)
+            return;
+          auto value = [&](const char* name) {
+            int index = node->findParam(name);
+            return index < 0 ? 0.0f : paramValue(*module, node->type().params[index]);
+          };
+          auto time = [&](const char* name) {
+            float v = value(name);
+            return v * v * v * v;
+          };
+          float delay = time("delay");
+          float attack = time("attack");
+          float hold = time("hold");
+          float decay = time("decay");
+          float release = time("release");
+          float sustain = juce::jlimit(0.0f, 1.0f, value("sustain"));
+          float sustain_time = std::max(0.25f, (delay + attack + hold + decay + release) * 0.25f);
+          float total = delay + attack + hold + decay + sustain_time + release;
+          float scale = bounds.getWidth() / std::max(total, 1e-4f);
+          float x = bounds.getX();
+          auto y = [&](float level) { return bounds.getBottom() - 3.0f - level * (bounds.getHeight() - 6.0f); };
+          path.startNewSubPath(x, y(0.0f));
+          x += delay * scale;
+          path.lineTo(x, y(0.0f));
+          x += attack * scale;
+          path.lineTo(x, y(1.0f));
+          x += hold * scale;
+          path.lineTo(x, y(1.0f));
+          x += decay * scale;
+          path.lineTo(x, y(sustain));
+          x += sustain_time * scale;
+          path.lineTo(x, y(sustain));
+          x += release * scale;
+          path.lineTo(x, y(0.0f));
+        }
         else if (::LineGenerator* shape = graph::nodeLfoShape(*node)) {
           for (int i = 0; i <= 128; ++i) {
             float phase = i / 128.0f;
@@ -114,6 +152,130 @@ namespace modulith::ui2 {
       std::string module_id_;
   };
 
+  // Edits an LFO shape: drag points, double-click to add one, right-click to remove one.
+  // Each drag is committed as one undo step.
+  class ShapeEditor : public juce::Component {
+    public:
+      ShapeEditor(const json& state, std::function<void(json)> commit) : commit_(std::move(commit)) {
+        if (state.is_null())
+          line_.initTriangle();
+        else
+          line_.jsonToState(state);
+        line_.render();
+        setSize(420, 220);
+      }
+
+      void paint(juce::Graphics& g) override {
+        auto area = plotArea();
+        g.fillAll(colours::kPanel);
+        g.setColour(colours::kBackground);
+        g.fillRect(area);
+        g.setColour(colours::kOutline);
+        for (int i = 1; i < 4; ++i)
+          g.drawVerticalLine(juce::roundToInt(area.getX() + area.getWidth() * i / 4.0f), area.getY(), area.getBottom());
+        juce::Path path;
+        for (int i = 0; i <= 256; ++i) {
+          float phase = i / 256.0f;
+          float x = area.getX() + phase * area.getWidth();
+          float y = area.getBottom() - line_.valueAtPhase(phase) * area.getHeight();
+          if (i == 0)
+            path.startNewSubPath(x, y);
+          else
+            path.lineTo(x, y);
+        }
+        g.setColour(colours::kModulation);
+        g.strokePath(path, juce::PathStrokeType(2.0f));
+        for (int i = 0; i < line_.getNumPoints(); ++i) {
+          auto point = toScreen(line_.getPoint(i));
+          g.setColour(i == dragging_ ? colours::kText : colours::kModulation);
+          g.fillEllipse(point.x - 5.0f, point.y - 5.0f, 10.0f, 10.0f);
+        }
+      }
+
+      void mouseDown(const juce::MouseEvent& event) override {
+        dragging_ = nearest(event.position);
+        if (event.mods.isPopupMenu() && dragging_ > 0 && dragging_ < line_.getNumPoints() - 1) {
+          line_.removePoint(dragging_);
+          dragging_ = -1;
+          changed(true);
+        }
+      }
+
+      void mouseDrag(const juce::MouseEvent& event) override {
+        if (dragging_ < 0)
+          return;
+        auto area = plotArea();
+        float x = juce::jlimit(0.0f, 1.0f, (event.position.x - area.getX()) / area.getWidth());
+        float y = juce::jlimit(0.0f, 1.0f, (event.position.y - area.getY()) / area.getHeight());
+        int last = line_.getNumPoints() - 1;
+        if (dragging_ == 0)
+          x = 0.0f;
+        else if (dragging_ == last)
+          x = 1.0f;
+        else
+          x = juce::jlimit(line_.getPoint(dragging_ - 1).first, line_.getPoint(dragging_ + 1).first, x);
+        line_.setPoint(dragging_, { x, y });
+        // The ends share a value so the shape loops.
+        if (dragging_ == 0)
+          line_.setPoint(last, { 1.0f, y });
+        else if (dragging_ == last)
+          line_.setPoint(0, { 0.0f, y });
+        changed(false);
+      }
+
+      void mouseUp(const juce::MouseEvent&) override {
+        if (dragging_ >= 0)
+          changed(true);
+        dragging_ = -1;
+        repaint();
+      }
+
+      void mouseDoubleClick(const juce::MouseEvent& event) override {
+        auto area = plotArea();
+        float x = juce::jlimit(0.0f, 1.0f, (event.position.x - area.getX()) / area.getWidth());
+        float y = juce::jlimit(0.0f, 1.0f, (event.position.y - area.getY()) / area.getHeight());
+        if (line_.getNumPoints() >= LineGenerator::kMaxPoints)
+          return;
+        int index = 1;
+        while (index < line_.getNumPoints() && line_.getPoint(index).first < x)
+          index++;
+        line_.addPoint(index, { x, y });
+        changed(true);
+      }
+
+    private:
+      juce::Rectangle<float> plotArea() const { return getLocalBounds().toFloat().reduced(12.0f); }
+
+      juce::Point<float> toScreen(std::pair<float, float> point) const {
+        auto area = plotArea();
+        return { area.getX() + point.first * area.getWidth(), area.getY() + point.second * area.getHeight() };
+      }
+
+      int nearest(juce::Point<float> position) const {
+        int best = -1;
+        float best_distance = 12.0f;
+        for (int i = 0; i < line_.getNumPoints(); ++i) {
+          float distance = toScreen(line_.getPoint(i)).getDistanceFrom(position);
+          if (distance < best_distance) {
+            best_distance = distance;
+            best = i;
+          }
+        }
+        return best;
+      }
+
+      void changed(bool commit) {
+        line_.render();
+        repaint();
+        if (commit && commit_)
+          commit_(line_.stateToJson());
+      }
+
+      LineGenerator line_;
+      std::function<void(json)> commit_;
+      int dragging_ = -1;
+  };
+
   ModulePanel::ModulePanel(UiContext& context, const patch::Module& module, PanelRole role) :
       context_(context), module_id_(module.id), type_(module.type), role_(role) {
     name_.setText(module.name, juce::dontSendNotification);
@@ -124,6 +286,11 @@ namespace modulith::ui2 {
       context_.check(context_.editor().rename(module_id_, name_.getText().toStdString()));
     };
     addAndMakeVisible(name_);
+    meter_.setFont(juce::Font(juce::FontOptions(10.0f)));
+    meter_.setColour(juce::Label::textColourId, colours::kDimText);
+    meter_.setJustificationType(juce::Justification::centredRight);
+    meter_.setTooltip("Share of real time this module uses");
+    addAndMakeVisible(meter_);
 
     bool can_toggle = role == PanelRole::kSource || role == PanelRole::kInsert || role == PanelRole::kEffect ||
         role == PanelRole::kModulator;
@@ -142,7 +309,11 @@ namespace modulith::ui2 {
       addAndMakeVisible(*handle_);
     }
 
-    if (module.type == "gen.wavetable" || module.type.rfind("mod.lfo", 0) == 0) {
+    if (module.type == "mod.envelope") {
+      waveform_ = std::make_unique<Waveform>(context, module.id);
+      addAndMakeVisible(*waveform_);
+    }
+    else if (module.type == "gen.wavetable" || module.type.rfind("mod.lfo", 0) == 0) {
       waveform_ = std::make_unique<Waveform>(context, module.id);
       addAndMakeVisible(*waveform_);
       extra_button_.setButtonText(module.type == "gen.wavetable" ? "Wave" : "Shape");
@@ -240,14 +411,17 @@ namespace modulith::ui2 {
       handle_->setBounds(header.removeFromRight(22));
     if (menu_.isVisible())
       menu_.setBounds(header.removeFromRight(28).reduced(0, 1));
+    meter_.setBounds(header.removeFromRight(46));
     name_.setBounds(header);
 
     bounds.reduce(kPadding, kPadding);
     if (waveform_ || extra_button_.isVisible()) {
       auto extra = bounds.removeFromTop(kExtraHeight - kPadding);
       bounds.removeFromTop(kPadding);
-      auto button = extra.removeFromRight(waveform_ ? 70 : extra.getWidth());
-      extra_button_.setBounds(button.withSizeKeepingCentre(button.getWidth() - 6, 26));
+      if (extra_button_.isVisible()) {
+        auto button = extra.removeFromRight(waveform_ ? 70 : extra.getWidth());
+        extra_button_.setBounds(button.withSizeKeepingCentre(button.getWidth() - 6, 26));
+      }
       if (waveform_)
         waveform_->setBounds(extra.reduced(0, 2));
     }
@@ -290,6 +464,12 @@ namespace modulith::ui2 {
       control->refresh();
     if (waveform_)
       waveform_->repaint();
+  }
+
+  void ModulePanel::updateMeter() {
+    graph::Node* node = context_.host().builder().node(module_id_);
+    float load = node ? node->cpuLoad() * 100.0f : 0.0f;
+    meter_.setText(load >= 0.05f ? juce::String(load, 1) + "%" : juce::String(), juce::dontSendNotification);
   }
 
   void ModulePanel::setFm(int slot, juce::ComboBox& box) {
@@ -372,13 +552,27 @@ namespace modulith::ui2 {
 
   void ModulePanel::showShapeMenu() {
     juce::PopupMenu menu;
+    menu.addItem(100, "Edit Shape...");
+    menu.addSeparator();
     for (int shape = 0; shape < 5; ++shape)
       menu.addItem(shape + 1, kShapeNames[shape]);
     juce::Component::SafePointer<ModulePanel> safe(this);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&extra_button_), [safe](int result) {
       if (!safe || result == 0)
         return;
-      safe->context_.check(safe->context_.editor().setState(safe->module_id_, shapeState(result - 1)));
+      UiContext& context = safe->context_;
+      std::string id = safe->module_id_;
+      if (result == 100) {
+        const patch::Module* module = context.patch().findModule(id);
+        if (!module || !context.callOut)
+          return;
+        auto editor = std::make_unique<ShapeEditor>(module->state, [&context, id](json state) {
+          context.check(context.editor().setState(id, std::move(state)));
+        });
+        context.callOut(std::move(editor), safe->extra_button_);
+        return;
+      }
+      context.check(context.editor().setState(id, shapeState(result - 1)));
     });
   }
 

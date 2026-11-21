@@ -422,12 +422,21 @@ In [`src/engine/patch/`](../src/engine/patch):
   refresh the controls.
 - **`modulith_ui_snapshot`** renders the editor off-screen to a PNG (it runs as the
   `ui2_snapshot` test).
+- **LFO shapes:** the LFO "Shape" menu has "Edit Shape…": drag points, double-click to add
+  one, right-click to remove one. Each drag is one undo step.
+- **Envelopes:** the panel shows the envelope's shape.
+- **Routing amounts:** each routing's menu has "Edit Amount…", a −100% to +100% slider in a
+  call-out.
+- **CPU meters (E7):**
+  - Each panel header shows its module's share of real time.
+  - The top bar shows the total and the voice count.
+  - The engine times one block in eight. Per-node timing runs only while the editor is open.
+  - Covered by a test and by the RTSan check.
 - **Still to do for E6:**
-  - the full wavetable editor;
-  - graphical LFO and envelope editors;
-  - dragging modulation depth directly on the knob;
+  - the full wavetable editor (frames, keyframes, modifiers; the old UI's editor is
+    OpenGL-based and tied to the old engine);
+  - dragging modulation depth directly on the knob ring;
   - drag-and-drop reordering (menus do it for now);
   - a preset browser;
-  - module copy and paste between patches;
-  - per-module CPU meters (E7).
+  - module copy and paste between patches.
 

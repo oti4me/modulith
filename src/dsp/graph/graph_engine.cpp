@@ -20,6 +20,7 @@
 #include "utils.h"
 
 #include <algorithm>
+#include <chrono>
 
 namespace modulith::graph {
   namespace {
@@ -187,6 +188,14 @@ namespace modulith::graph {
     int voice_samples = num_samples * oversample_;
     beginFades(*program, voice_samples);
 
+    // Meters: one block in eight is timed.
+    constexpr int kMeterInterval = 8;
+    constexpr float kMeterSmoothing = 0.2f;
+    meter_counter_ = (meter_counter_ + 1) % kMeterInterval;
+    bool measure_block = meter_counter_ == 0;
+    measuring_ = measure_block && metering_.load(std::memory_order_relaxed);
+    auto block_start = std::chrono::steady_clock::now();
+
     for (size_t b = 0; b < program->buses.size(); ++b) {
       Bus& bus = *program->buses[b];
       utils::zeroBuffer(bus.buffer.buffer, voice_samples);
@@ -232,6 +241,21 @@ namespace modulith::graph {
     }
 
     runPhase(*program, Phase::kPost, kMonoSlot, voice_samples, 0, false);
+
+    if (measure_block) {
+      double block_ns = 1e9 * num_samples / sample_rate_;
+      double used_ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - block_start).count();
+      float load = static_cast<float>(used_ns / block_ns);
+      float smoothed = cpu_load_.load(std::memory_order_relaxed);
+      cpu_load_.store(smoothed + (load - smoothed) * kMeterSmoothing, std::memory_order_relaxed);
+      if (measuring_) {
+        for (const std::shared_ptr<Node>& node : program->nodes) {
+          float node_load = static_cast<float>(node->meter_ns / block_ns);
+          node->setCpuLoad(node->cpuLoad() + (node_load - node->cpuLoad()) * kMeterSmoothing);
+          node->meter_ns = 0;
+        }
+      }
+    }
 
     // Everything runs at the voice rate; decimate the result to the host rate.
     const Output* result = &program->buses[program->output_bus]->buffer;
@@ -279,7 +303,14 @@ namespace modulith::graph {
       ProcessContext context;
       context.num_samples = num_samples;
       context.slot = slot;
-      node->process(context);
+      if (measuring_) {
+        auto start = std::chrono::steady_clock::now();
+        node->process(context);
+        node->meter_ns += static_cast<uint64_t>(
+            std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count());
+      }
+      else
+        node->process(context);
 
       for (int c = 0; c < step.num_captures; ++c)
         capture(program, program.captures[step.first_capture + c], slot, num_samples, newest);

@@ -65,6 +65,10 @@ namespace modulith::graph {
       // Stereo result in lanes 0 and 1 (lanes 2 and 3 hold the same).
       const Output& output() const { return output_; }
       int numActiveVoices() const { return voices_.numActiveVoices(); }
+      // Share of real time the whole engine used (smoothed, measured one block in eight).
+      float cpuLoad() const { return cpu_load_.load(std::memory_order_relaxed); }
+      // Per-node meters cost a clock read per node; they run only while something shows them.
+      void setMetering(bool enabled) { metering_.store(enabled, std::memory_order_relaxed); }
       void setBeatsPerSecond(mono_float beats_per_second) { beats_per_second_.buffer[0] = beats_per_second; }
 
       // ---- Any thread: voice settings, applied at the next block ----
@@ -101,6 +105,10 @@ namespace modulith::graph {
 
       Output output_;
       cr::Output beats_per_second_;
+      std::atomic<float> cpu_load_{ 0.0f };
+      std::atomic<bool> metering_{ false };
+      bool measuring_ = false;
+      int meter_counter_ = 0;
       int requested_oversample_ = 1;
       std::atomic<int> polyphony_{ -1 };
       std::atomic<bool> legato_{ false };

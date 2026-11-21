@@ -22,6 +22,8 @@
 #include "graph_common.h"
 #include "param.h"
 
+#include <atomic>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
@@ -108,6 +110,13 @@ namespace modulith::graph {
       // A zero buffer for unconnected inputs.
       static const Output* silence();
 
+      // CPU meter: this node's share of real time (smoothed), written by the engine on the
+      // blocks it measures and read by the UI.
+      float cpuLoad() const { return cpu_load_.load(std::memory_order_relaxed); }
+      void setCpuLoad(float load) { cpu_load_.store(load, std::memory_order_relaxed); }
+      // Engine scratch: time spent in this node during the block being measured.
+      uint64_t meter_ns = 0;
+
     private:
       const NodeType& type_;
       std::string id_;
@@ -115,5 +124,6 @@ namespace modulith::graph {
       std::vector<const Output*> audio_inputs_;
       std::vector<std::unique_ptr<Output>> owned_outputs_;
       PrepareInfo info_;
+      std::atomic<float> cpu_load_{ 0.0f };
   };
 } // namespace modulith::graph

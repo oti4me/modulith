@@ -43,6 +43,8 @@ namespace modulith::ui2 {
 
       int preferredHeight(int width) const;
       void refresh();
+      // Updates the CPU readout in the header.
+      void updateMeter();
       const std::string& moduleId() const { return module_id_; }
 
       void resized() override;
@@ -66,6 +68,7 @@ namespace modulith::ui2 {
       std::string type_;
       PanelRole role_;
       juce::Label name_;
+      juce::Label meter_;
       juce::ToggleButton power_;
       juce::TextButton menu_{ "..." };
       std::unique_ptr<DragHandle> handle_;

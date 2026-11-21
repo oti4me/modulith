@@ -190,6 +190,7 @@ namespace modulith::ui2 {
             std::abs(routing.amount - amount) < 1e-4f);
       }
       sub.addSeparator();
+      add(sub, "Edit Amount...", [this, id = routing.id] { editAmount(id); });
       add(
           sub, "Bipolar",
           [this, routing] {
@@ -242,6 +243,44 @@ namespace modulith::ui2 {
       if (found != actions.end())
         found->second();
     });
+  }
+
+  // A slider for one routing's amount, shown in a call-out.
+  class AmountEditor : public juce::Component {
+    public:
+      AmountEditor(UiContext& context, std::string routing_id) : context_(context), routing_id_(std::move(routing_id)) {
+        slider_.setSliderStyle(juce::Slider::LinearHorizontal);
+        slider_.setRange(-100.0, 100.0, 0.1);
+        slider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 60, 22);
+        slider_.setTextValueSuffix("%");
+        slider_.setDoubleClickReturnValue(true, 0.0);
+        slider_.setColour(juce::Slider::trackColourId, colours::kModulation);
+        if (const patch::Routing* routing = context.patch().findRouting(routing_id_))
+          slider_.setValue(routing->amount * 100.0, juce::dontSendNotification);
+        slider_.onDragStart = [this] { context_.editor().beginGesture(); };
+        slider_.onDragEnd = [this] { context_.editor().endGesture(); };
+        slider_.onValueChange = [this] {
+          const patch::Routing* routing = context_.patch().findRouting(routing_id_);
+          if (!routing)
+            return;
+          patch::Routing changed = *routing;
+          changed.amount = static_cast<float>(slider_.getValue() / 100.0);
+          context_.check(context_.editor().setRouting(changed));
+        };
+        addAndMakeVisible(slider_);
+        setSize(280, 40);
+      }
+      void resized() override { slider_.setBounds(getLocalBounds().reduced(6)); }
+
+    private:
+      UiContext& context_;
+      std::string routing_id_;
+      juce::Slider slider_;
+  };
+
+  void ParamControl::editAmount(const std::string& routing_id) {
+    if (context_.callOut)
+      context_.callOut(std::make_unique<AmountEditor>(context_, routing_id), *this);
   }
 
   bool ParamControl::isInterestedInDragSource(const SourceDetails& details) {

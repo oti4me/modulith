@@ -52,7 +52,7 @@ Release                                                                       S1
 | E4 | Engine v2: patch model, presets v3, golden re-baseline | [07](07-engine-v2.md#stages) | E3 | ☑ Done (2026-11-21) |
 | E5 | Engine v2: switch plugin, delete old engine | [07](07-engine-v2.md#stages) | E4 | ◐ Plugin switched (auval passes); old engine deletion waits for the v2 wavetable/LFO editors |
 | E6 | Engine v2: Phase Plant UI | [07](07-engine-v2.md#stages) | E5 | ◐ Generated editor done; wavetable/LFO/envelope editors and browser open |
-| E7 | Engine v2: scaling (replaces S14) | [07](07-engine-v2.md#stages), [06 §P4–P7](06-performance-plan.md#p4--dsp-and-voice-optimization) | E5 | ☐ |
+| E7 | Engine v2: scaling (replaces S14) | [07](07-engine-v2.md#stages), [06 §P4–P7](06-performance-plan.md#p4--dsp-and-voice-optimization) | E5 | ◐ CPU meters done; lane threading, AVX2, voice culling open |
 | S15 | Release readiness | [02 §G](02-modernization-plan.md#phase-g--release-readiness) | E7 | ☐ |
 
 Status legend: ☐ not started · ◐ in progress · ☑ done (exit criteria met) · ⊘ superseded.

@@ -139,6 +139,11 @@ namespace modulith::ui2 {
           panel->refresh();
       }
 
+      void updateMeters() {
+        for (auto& panel : panels_)
+          panel->updateMeter();
+      }
+
     private:
       struct Item {
           ModulePanel* panel = nullptr;
@@ -176,6 +181,10 @@ namespace modulith::ui2 {
         status_.setFont(juce::Font(juce::FontOptions(12.0f)));
         status_.setColour(juce::Label::textColourId, colours::kModulation);
         addAndMakeVisible(status_);
+        meter_.setFont(juce::Font(juce::FontOptions(12.0f)));
+        meter_.setColour(juce::Label::textColourId, colours::kDimText);
+        meter_.setJustificationType(juce::Justification::centredRight);
+        addAndMakeVisible(meter_);
 
         for (auto* button : { &init_, &load_, &save_, &undo_, &redo_, &voice_ })
           addAndMakeVisible(*button);
@@ -221,6 +230,13 @@ namespace modulith::ui2 {
 
       void setStatus(const juce::String& text) { status_.setText(text, juce::dontSendNotification); }
 
+      void updateMeter() {
+        graph::GraphEngine& engine = context_.host().engine();
+        meter_.setText("CPU " + juce::String(engine.cpuLoad() * 100.0f, 1) + "%   Voices " +
+                           juce::String(engine.numActiveVoices()),
+                       juce::dontSendNotification);
+      }
+
       void refresh() {
         const patch::Patch& patch = context_.patch();
         name_.setText(patch.name, juce::dontSendNotification);
@@ -243,6 +259,7 @@ namespace modulith::ui2 {
         legato_.setBounds(bounds.removeFromLeft(80));
         polyphony_.setBounds(bounds.removeFromLeft(110));
         oversampling_.setBounds(bounds.removeFromLeft(70).reduced(2, 0));
+        meter_.setBounds(bounds.removeFromRight(150));
         status_.setBounds(bounds.reduced(8, 0));
       }
 
@@ -307,6 +324,7 @@ namespace modulith::ui2 {
       juce::Label title_;
       juce::Label name_;
       juce::Label status_;
+      juce::Label meter_;
       juce::TextButton init_{ "Init" };
       juce::TextButton load_{ "Load" };
       juce::TextButton save_{ "Save" };
@@ -338,12 +356,14 @@ namespace modulith::ui2 {
     };
 
     setWantsKeyboardFocus(true);
+    context_.host().engine().setMetering(true);
     setSize(kDefaultWidth, kDefaultHeight);
     rebuild();
     startTimerHz(30);
   }
 
   MainEditor::~MainEditor() {
+    context_.host().engine().setMetering(false);
     context_.report = nullptr;
     context_.callOut = nullptr;
     setLookAndFeel(nullptr);
@@ -598,6 +618,14 @@ namespace modulith::ui2 {
   }
 
   void MainEditor::timerCallback() {
+    if (++meter_ticks_ >= 10) {
+      meter_ticks_ = 0;
+      top_bar_->updateMeter();
+      for (auto& column : columns_)
+        column->updateMeters();
+      for (auto& panel : modulator_panels_)
+        panel->updateMeter();
+    }
     int revision = context_.editor().revision();
     if (revision == revision_) {
       return;
