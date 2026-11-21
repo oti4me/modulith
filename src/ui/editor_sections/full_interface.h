@@ -220,6 +220,7 @@ class FullInterface : public SynthSection,
     bool engineIsSounding() const;
     // Cmd/Ctrl+Z undoes a structural edit, Cmd/Ctrl+Shift+Z redoes it (S13).
     bool handleUndoKey(const KeyPress& key);
+    void refreshModulationNames(); // matrix menus follow added / removed modules (S13)
 
     // Marks UI activity for any mouse or key event inside the interface.
     class ActivityListener : public MouseListener, public KeyListener {

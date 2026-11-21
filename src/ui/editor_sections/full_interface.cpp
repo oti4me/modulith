@@ -378,8 +378,15 @@ bool FullInterface::handleUndoKey(const KeyPress& key) {
   return synth_->undo();
 }
 
+void FullInterface::refreshModulationNames() {
+  if (modulation_matrix_ && synth_)
+    modulation_matrix_->setModulationNames(synth_->getEngine()->getModulationSources(),
+                                           synth_->getEngine()->getMonoModulations());
+}
+
 void FullInterface::effectSectionsAdded(const std::vector<SynthSection*>& sections) {
   ScopedLock lock(open_gl_critical_section_);
+  refreshModulationNames();
   pending_open_gl_init_.insert(pending_open_gl_init_.end(), sections.begin(), sections.end());
 
   if (modulation_manager_ == nullptr || synth_ == nullptr)
@@ -417,6 +424,7 @@ void FullInterface::modulationSourcesRemoved(const std::vector<std::string>& nam
 
 void FullInterface::effectSectionsRetired(const std::vector<SynthSection*>& sections) {
   ScopedLock lock(open_gl_critical_section_);
+  refreshModulationNames();
   if (modulation_manager_ == nullptr)
     return;
   for (SynthSection* section : sections)

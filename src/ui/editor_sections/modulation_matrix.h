@@ -54,6 +54,8 @@ class ModulationSelector : public OpenGlSlider {
     bool connected() const { return getValue() != 0.0f; }
 
     void setValueFromName(const String& name, NotificationType notification_type);
+    // After the selection list changed (S13: modules added or removed).
+    void refreshRange() { setRange(0.0, std::max(1.0, selections_->size() - 1.0), 1.0); }
 
     void mouseDown(const juce::MouseEvent& e) override;
 
@@ -118,6 +120,11 @@ class ModulationMatrixRow : public SynthSection {
 
     void updateDisplay();
     void updateDisplayValue();
+    void refreshSelectors() {
+      source_->refreshRange();
+      destination_->refreshRange();
+      updateDisplay();
+    }
     bool connected() const;
 
     bool matchesSourceAndDestination(const std::string& source, const std::string& destination) const;
@@ -194,6 +201,11 @@ class ModulationMatrix : public SynthSection,
     };
 
     ModulationMatrix(const modulith::output_map& sources, const modulith::output_map& destinations);
+    // Rebuilds the source / destination menus from the engine's current names (S13: added
+    // modules appear in the matrix). Rows keep their connections.
+    void setModulationNames(const modulith::output_map& sources, const modulith::output_map& destinations);
+    const std::vector<String>& sourceNames() const { return source_strings_; }
+    const std::vector<String>& destinationNames() const { return destination_strings_; }
     virtual ~ModulationMatrix();
 
     void paintBackground(Graphics& g) override;

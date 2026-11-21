@@ -18,6 +18,7 @@
 
 #include "full_interface.h"
 #include "generators_interface.h"
+#include "modulation_matrix.h"
 #include "synth_gui_interface.h"
 
 #include <random>
@@ -120,6 +121,14 @@ void GeneratorsInterfaceTest::runTest() {
   generators->syncWithSynth();
   expect(full_interface->getAllSliders().count("lfo_9_frequency") == 1);
   expect(full_interface->getAllModulationButtons().count("lfo_9") == 1);
+  ModulationMatrix* matrix = findChildOfType<ModulationMatrix>(full_interface);
+  expect(matrix != nullptr);
+  if (matrix) {
+    const std::vector<String>& sources = matrix->sourceNames();
+    const std::vector<String>& destinations = matrix->destinationNames();
+    expect(std::find(sources.begin(), sources.end(), String("lfo_9")) != sources.end());
+    expect(std::find(destinations.begin(), destinations.end(), String("lfo_9_frequency")) != destinations.end());
+  }
   expect(synth->connectModulation("lfo_9", "filter_1_cutoff"));
   full_interface->modulationChanged();
   std::string envelope = synth->addModulator("env");

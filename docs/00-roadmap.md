@@ -403,8 +403,6 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
   - **Not done yet (M5 items still open):**
     - `env_1` stays the voice amplitude envelope (no assignable amp-envelope role yet).
     - Macros stay at 4 (D-005).
-    - Modulation-matrix menus list only the classic sources and destinations; added
-      ones are connected by drag and drop.
     - An LFO's shape editor is small in the MODULES panel height.
   - Tests: engine (numbering, caps, modulation and exact restore for each kind,
     presets, LFO shapes, a higher-numbered modulator listed alone) and interface (panels,
@@ -423,6 +421,9 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
     the user "Modules" folder). Settings include the wavetable for oscillators and the
     shape for LFOs; pasting needs a module of the same type.
   - Adding a module at a cap now shows a message instead of doing nothing.
+  - The modulation matrix's source and destination menus follow the patch: added
+    oscillators, modulators, effects and lanes appear (and removed ones go) as the patch
+    changes. Rows keep their connections.
   - Every compressor / chorus / phaser / flanger instance has meter readouts, in any lane
     (S8 left them for the classic instances only). They follow the rack as instances are
     added or removed.

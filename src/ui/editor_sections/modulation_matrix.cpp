@@ -538,19 +538,13 @@ String ModulationMatrix::getUiSourceDisplayName(const String& original) {
   return getMenuSourceDisplayName(original).toUpperCase();
 }
 
-ModulationMatrix::ModulationMatrix(const modulith::output_map& sources, const modulith::output_map& destinations) :
-    SynthSection("MODULATION MATRIX"), container_("Container") {
+void ModulationMatrix::setModulationNames(const modulith::output_map& sources,
+                                          const modulith::output_map& destinations) {
   const NaturalStringComparator comparator;
-
-  sort_column_ = kNumber;
-  sort_ascending_ = true;
-  selected_index_ = 0;
-  num_shown_ = 1;
-
-  addAndMakeVisible(viewport_);
-  viewport_.setViewedComponent(&container_);
-  viewport_.addListener(this);
-  viewport_.setScrollBarsShown(false, false, true, false);
+  source_strings_.clear();
+  destination_strings_.clear();
+  source_popup_items_ = PopupItems();
+  destination_popup_items_ = PopupItems();
 
   source_strings_.push_back(kNoConnectionString);
   for (const auto& source : sources)
@@ -582,6 +576,28 @@ ModulationMatrix::ModulationMatrix(const modulith::output_map& sources, const mo
       destination_popup_items_.addItem(sub_items);
     }
   }
+
+  for (auto& row : rows_) {
+    if (row)
+      row->refreshSelectors();
+  }
+}
+
+ModulationMatrix::ModulationMatrix(const modulith::output_map& sources, const modulith::output_map& destinations) :
+    SynthSection("MODULATION MATRIX"), container_("Container") {
+  const NaturalStringComparator comparator;
+
+  sort_column_ = kNumber;
+  sort_ascending_ = true;
+  selected_index_ = 0;
+  num_shown_ = 1;
+
+  addAndMakeVisible(viewport_);
+  viewport_.setViewedComponent(&container_);
+  viewport_.addListener(this);
+  viewport_.setScrollBarsShown(false, false, true, false);
+
+  setModulationNames(sources, destinations);
 
   for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
     rows_[i] = std::make_unique<ModulationMatrixRow>(i, &source_popup_items_, &destination_popup_items_,
