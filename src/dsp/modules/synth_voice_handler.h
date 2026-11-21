@@ -70,7 +70,19 @@ namespace modulith {
       // an added oscillator's parameters (S10). Message thread, audio paused.
       void refreshPolyModulationReadouts();
       Sample* getSample() { return producers_->getSample(); }
-      LineGenerator* getLfoSource(int index) { return &lfo_sources_[index]; }
+      // Classic LFO shapes and added LFOs' shapes (index = LFO number - 1); nullptr if none.
+      LineGenerator* getLfoSource(int index);
+
+      // Dynamic modulators (S12): LFOs, envelopes and random LFOs beyond the classic sets
+      // ("lfo_9", "env_7", "random_5", ...). kind: "lfo", "env" or "random". Returns the new
+      // id, or "" when that kind is full. Message thread, audio paused.
+      static constexpr int kMaxLfos = 16;
+      static constexpr int kMaxEnvelopes = 12;
+      static constexpr int kMaxRandomLfos = 8;
+      std::string addModulator(const std::string& kind);
+      bool removeModulator(const std::string& id);
+      std::vector<std::string> modulatorIds() const; // added ones, in creation order
+      SynthModule* modulatorModule(const std::string& id) const;
       Output* getDirectOutput() { return getAccumulatedOutput(direct_output_->output()); }
 
       Output* note_retrigger() { return &note_retriggered_; }
@@ -84,6 +96,15 @@ namespace modulith {
       }
 
     private:
+      struct AddedModulator {
+          std::string id;
+          SynthModule* module;
+          std::unique_ptr<LineGenerator> source; // LFOs only
+      };
+      std::vector<AddedModulator> added_modulators_;
+      std::vector<std::unique_ptr<SynthModule>> retired_modulators_;
+      std::vector<std::unique_ptr<LineGenerator>> retired_lfo_sources_;
+
       void createNoteArticulation();
       void createProducers();
       void createModulators();

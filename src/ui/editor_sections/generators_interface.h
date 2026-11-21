@@ -23,16 +23,18 @@
 #include <string>
 #include <vector>
 
+class ModulationButton;
 class SynthBase;
 namespace modulith {
   class SynthModule;
 }
 
-// The "OSC+" tab (S10): wavetable oscillators added beyond osc_1..3. A list on the left
-// ("Osc 4", ..., right-click to remove, "+ Add oscillator" at the end) and one oscillator
-// panel per added oscillator. Panels are matched to oscillators by id and engine module;
-// a panel whose oscillator went away is retired (hidden, unregistered, kept until the
-// interface closes), like effect panels.
+// The "MODULES" tab (S10, S12): modules added beyond the classic patch, i.e. wavetable
+// oscillators (osc_4, ...) and modulators (lfo_9, env_7, random_5, ...). A list on the left
+// (right-click a row to remove; "+ Add ..." rows at the end) and one panel per added module;
+// modulator panels carry a drag-to-modulate button. Panels are matched to modules by id and
+// engine module; a panel whose module went away is retired (hidden, unregistered, kept until
+// the interface closes), like effect panels.
 class GeneratorsInterface : public SynthSection {
   public:
     static constexpr int kExtraModulationMeters = 256;
@@ -42,6 +44,8 @@ class GeneratorsInterface : public SynthSection {
         virtual ~Listener() { }
         virtual void generatorSectionsAdded(const std::vector<SynthSection*>& sections) = 0;
         virtual void generatorSectionsRetired(const std::vector<SynthSection*>& sections) = 0;
+        virtual void modulationSourcesAdded(const std::vector<ModulationButton*>& buttons) = 0;
+        virtual void modulationSourcesRemoved(const std::vector<std::string>& names) = 0;
     };
 
     GeneratorsInterface(SynthBase* synth);
@@ -68,13 +72,26 @@ class GeneratorsInterface : public SynthSection {
         std::string id;
         const modulith::SynthModule* module;
         std::unique_ptr<SynthSection> section;
+        ModulationButton* button = nullptr; // modulators only
     };
+
+    enum AddAction {
+      kAddOscillator,
+      kAddLfo,
+      kAddEnvelope,
+      kAddRandom,
+      kNumAddActions
+    };
+
+    std::vector<std::string> currentIds() const;
+    const modulith::SynthModule* moduleFor(const std::string& id) const;
+    std::unique_ptr<SynthSection> createPanel(const std::string& id, ModulationButton*& button);
 
     Rectangle<int> listBounds() const;
     Rectangle<int> rowBounds(int row) const;
     void setPanelPositions();
-    void addOscillator();
-    void removeOscillator(const std::string& id);
+    void add(AddAction action);
+    void remove(const std::string& id);
     CriticalSection& renderLock() { return render_lock_ ? *render_lock_ : own_lock_; }
 
     SynthBase* synth_;

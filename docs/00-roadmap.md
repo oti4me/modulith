@@ -44,7 +44,7 @@ Release                                                          S15
 | S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☑ Done (2026-11-21) |
 | S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ◐ Added oscillators done (engine, presets, OSC+ tab); gaps listed below |
 | S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ☐ |
-| S12 | Modular M5: dynamic modulators | [05 §M5](05-modular-roadmap.md#m5--dynamic-modulators) | S9 | ☐ |
+| S12 | Modular M5: dynamic modulators | [05 §M5](05-modular-roadmap.md#m5--dynamic-modulators) | S9 | ◐ Added LFOs/envelopes/randoms done (engine, presets, MODULES tab); gaps listed below |
 | S13 | Modular M6: glitch-free edits, module presets, UI polish | [05 §M6](05-modular-roadmap.md#m6--glitch-free-graph-edits-module-presets-polish) | S11, S12 | ☐ |
 | S14 | Performance pass 2 (scaling to many modules) | [06 §P4–P7](06-performance-plan.md#p4--dsp-and-voice-optimization) | S13 (parts can start at S10) | ☐ |
 | S15 | Release readiness | [02 §G](02-modernization-plan.md#phase-g--release-readiness) | S14 | ☐ |
@@ -358,6 +358,32 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
   - Tests: engine (parameters, sound, exact restore on removal, FM, presets, slot cap,
     memory) and interface (panels, registration, retirement, Init, random add/remove
     while rendering).
+
+- **S12 progress (2026-11-21):**
+  - LFOs, envelopes and random LFOs can be added beyond the classic sets (`lfo_9` …
+    `lfo_16`, `env_7` … `env_12`, `random_5` … `random_8`) and removed. Removing one
+    disconnects modulations from it and into its parameters.
+  - Each added modulator is a poly module with the classic parameters (details derived
+    from `lfo_1_*` and so on), a modulation source, readouts and, for LFOs, its own shape.
+    Like the classic ones, it is enabled only while something modulates from it.
+  - Presets list added modulators as `mod.lfo` / `mod.env` / `mod.random` modules (in
+    canonical order), and `lfos` holds every LFO's shape by number. Init and classic
+    presets drop them.
+  - The "OSC+" tab is now "MODULES": added oscillators and modulators, each modulator
+    panel with a drag-to-modulate button. `ModulationManager` registers sources at
+    runtime (button, readout, callout, meter headroom).
+  - Fixed: enabling or disabling a modulation source that no longer exists dereferenced
+    null; a retired panel's button could trigger it.
+  - **Not done yet (M5 items still open):**
+    - `env_1` stays the voice amplitude envelope (no assignable amp-envelope role yet).
+    - Macros stay at 4 (D-005).
+    - Modulation-matrix menus list only the classic sources and destinations; added
+      ones are connected by drag and drop.
+    - An LFO's shape editor is small in the MODULES panel height.
+  - Tests: engine (numbering, caps, modulation and exact restore for each kind,
+    presets, LFO shapes, a higher-numbered modulator listed alone) and interface (panels,
+    sources registered and removed, random edits mixing oscillators and modulators while
+    rendering).
 
 ### S14 — Performance pass 2
 - **Exit:** a stress patch (e.g. 16 generators, 32 effects, 32 modulators, 32 voices)

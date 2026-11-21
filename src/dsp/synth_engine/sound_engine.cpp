@@ -318,7 +318,8 @@ namespace modulith {
   }
 
   void SoundEngine::enableModSource(const std::string& source) {
-    getModulationSource(source)->owner->enable(true);
+    if (Output* output = getModulationSource(source)) // an added modulator may already be gone (S12)
+      output->owner->enable(true);
   }
 
   void SoundEngine::disableModSource(const std::string& source) {
@@ -326,7 +327,8 @@ namespace modulith {
   }
 
   bool SoundEngine::isModSourceEnabled(const std::string& source) {
-    return getModulationSource(source)->owner->enabled();
+    Output* output = getModulationSource(source);
+    return output && output->owner->enabled();
   }
 
   const StereoMemory* SoundEngine::getEqualizerMemory() {
@@ -373,6 +375,22 @@ namespace modulith {
 
   Sample* SoundEngine::getSample() {
     return voice_handler_->getSample();
+  }
+
+  std::string SoundEngine::addModulator(const std::string& kind) {
+    return voice_handler_->addModulator(kind);
+  }
+
+  bool SoundEngine::removeModulator(const std::string& id) {
+    return voice_handler_->removeModulator(id);
+  }
+
+  SynthModule* SoundEngine::modulatorModule(const std::string& id) const {
+    return voice_handler_->modulatorModule(id);
+  }
+
+  std::vector<std::string> SoundEngine::modulatorIds() const {
+    return voice_handler_->modulatorIds();
   }
 
   LineGenerator* SoundEngine::getLfoSource(int index) {

@@ -187,6 +187,14 @@ class ModulationManager : public SynthSection,
                                    const modulith::output_map& poly_modulations);
     void removeModulationDestinations(const std::map<std::string, SynthSlider*>& sliders);
 
+    // Runtime modulation sources (S12: added LFOs / envelopes / randoms). Add registers the
+    // button (drag to modulate), its readout and a callout button; it returns the callout's
+    // OpenGL component, which the caller initialises on the GL thread. Remove unregisters;
+    // the callout is hidden and kept until the manager closes. Message thread, render lock.
+    static constexpr int kExtraModulationSources = 64;
+    OpenGlComponent* addModulationSource(ModulationButton* button, const modulith::StatusOutput* readout);
+    void removeModulationSource(const std::string& name);
+
     void connectModulation(std::string source, std::string destination);
     void removeModulation(std::string source, std::string destination);
     void setModulationSliderValue(int index, float value);
@@ -308,6 +316,7 @@ class ModulationManager : public SynthSection,
     ModulationButton* current_modulator_;
     std::map<std::string, ModulationButton*> modulation_buttons_;
     std::map<std::string, std::unique_ptr<ExpandModulationButton>> modulation_callout_buttons_;
+    std::vector<std::unique_ptr<ExpandModulationButton>> retired_callout_buttons_;
     std::map<std::string, const modulith::StatusOutput*> modulation_source_readouts_;
     std::map<std::string, modulith::poly_float> smooth_mod_values_;
     std::map<std::string, bool> active_mod_values_;

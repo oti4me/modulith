@@ -210,6 +210,99 @@ std::vector<std::string> SynthBase::oscillatorIds() const {
   return ids;
 }
 
+std::string SynthBase::addModulator(const std::string& kind) {
+  pauseProcessing(true);
+  std::string id = engine_->addModulator(kind);
+  if (!id.empty())
+    engine_->refreshPolyModulationReadouts();
+  pauseProcessing(false);
+  if (!id.empty())
+    controlsChanged();
+  return id;
+}
+
+bool SynthBase::removeModulator(const std::string& id) {
+  std::vector<std::string> ids = engine_->modulatorIds();
+  if (std::find(ids.begin(), ids.end(), id) == ids.end())
+    return false;
+
+  std::string prefix = id + "_";
+  std::vector<modulith::ModulationConnection*> to_disconnect;
+  for (modulith::ModulationConnection* connection : mod_connections_) {
+    if (connection->source_name == id || connection->destination_name.compare(0, prefix.size(), prefix) == 0)
+      to_disconnect.push_back(connection);
+  }
+  for (modulith::ModulationConnection* connection : to_disconnect)
+    disconnectModulation(connection);
+
+  pauseProcessing(true);
+  processModulationChanges();
+  bool removed = engine_->removeModulator(id);
+  pauseProcessing(false);
+  controlsChanged();
+  return removed;
+}
+
+std::vector<std::string> SynthBase::modulatorIds() const {
+  return engine_->modulatorIds();
+}
+
+void SynthBase::applyModulatorLayout(const json& data) {
+  struct Kind {
+      const char* type;
+      const char* prefix;
+      int classic;
+  };
+  const Kind kinds[] = { { "mod.lfo", "lfo", modulith::kNumLfos },
+                         { "mod.env", "env", modulith::kNumEnvelopes },
+                         { "mod.random", "random", modulith::kNumRandomLfos } };
+  std::vector<std::pair<std::string, std::string>> wanted; // id, kind
+  if (data.count("modules") && data["modules"].is_array()) {
+    for (const json& module : data["modules"]) {
+      std::string type = module.value("type", std::string());
+      std::string id = module.value("id", std::string());
+      for (const Kind& kind : kinds) {
+        std::string stem = std::string(kind.prefix) + "_";
+        if (type == kind.type && id.compare(0, stem.size(), stem) == 0 &&
+            std::atoi(id.c_str() + stem.size()) > kind.classic)
+          wanted.push_back({ id, kind.prefix });
+      }
+    }
+  }
+  for (const std::string& id : modulatorIds()) {
+    bool keep = false;
+    for (const auto& entry : wanted)
+      keep = keep || entry.first == id;
+    if (!keep)
+      removeModulator(id);
+  }
+  // Ids are assigned lowest-free first, so add in numeric order until each wanted one exists.
+  std::sort(wanted.begin(), wanted.end(), [](const auto& a, const auto& b) {
+    if (a.second != b.second)
+      return a.second < b.second;
+    return std::atoi(a.first.c_str() + a.second.size() + 1) < std::atoi(b.first.c_str() + b.second.size() + 1);
+  });
+  for (const auto& entry : wanted) {
+    std::vector<std::string> ids = modulatorIds();
+    std::vector<std::string> created;
+    while (std::find(ids.begin(), ids.end(), entry.first) == ids.end()) {
+      std::string id = addModulator(entry.second);
+      if (id.empty())
+        break;
+      created.push_back(id);
+      ids.push_back(id);
+    }
+    // Fill-ins below the wanted number that the preset does not list go again.
+    for (const std::string& id : created) {
+      bool listed = false;
+      for (const auto& other : wanted)
+        listed = listed || other.first == id;
+      if (!listed)
+        removeModulator(id);
+    }
+  }
+}
+
 void SynthBase::applyGeneratorLayout(const json& data) {
   std::vector<std::string> wanted;
   if (data.count("modules") && data["modules"].is_array()) {
@@ -645,6 +738,8 @@ void SynthBase::initEngine() {
   clearModulations();
   for (const std::string& id : oscillatorIds()) // Init is the classic three
     removeOscillator(id);
+  for (const std::string& id : modulatorIds()) // and the classic modulators
+    removeModulator(id);
   if (getWavetableCreator(0)) {
     for (int i = 0; i < modulith::kNumOscillators; ++i)
       getWavetableCreator(i)->init();

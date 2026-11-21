@@ -184,6 +184,7 @@ void FullInterface::newOpenGLContextCreated() {
   {
     ScopedLock lock(open_gl_critical_section_);
     pending_open_gl_init_.clear(); // the full initialisation below covers them
+    pending_open_gl_component_init_.clear();
     initOpenGlComponents(open_gl_);
   }
 }
@@ -202,6 +203,9 @@ void FullInterface::renderOpenGL() {
   for (SynthSection* section : pending_open_gl_init_)
     section->initOpenGlComponents(open_gl_);
   pending_open_gl_init_.clear();
+  for (OpenGlComponent* component : pending_open_gl_component_init_)
+    component->init(open_gl_);
+  pending_open_gl_component_init_.clear();
 
   open_gl_.display_scale = display_scale_;
   background_.render(open_gl_);

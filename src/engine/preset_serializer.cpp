@@ -80,9 +80,15 @@ json PresetSerializer::stateToJson(SynthBase* synth) {
   }
 
   json lfos;
-  for (int i = 0; i < modulith::kNumLfos; ++i) {
+  // Classic eight, then added LFOs by number (null for numbers not in use).
+  int num_lfos = modulith::kNumLfos;
+  for (const std::string& id : synth->modulatorIds()) {
+    if (id.compare(0, 4, "lfo_") == 0)
+      num_lfos = std::max(num_lfos, std::atoi(id.c_str() + 4));
+  }
+  for (int i = 0; i < num_lfos; ++i) {
     LineGenerator* lfo_source = synth->getLfoSource(i);
-    lfos.push_back(lfo_source->stateToJson());
+    lfos.push_back(lfo_source ? lfo_source->stateToJson() : json());
   }
 
   settings_data["lfos"] = lfos;
@@ -249,10 +255,11 @@ void PresetSerializer::loadWavetables(SynthBase* synth, const json& wavetables) 
 void PresetSerializer::loadLfos(SynthBase* synth, const json& lfos) {
   int i = 0;
   for (const json& lfo : lfos) {
-    LineGenerator* lfo_source = synth->getLfoSource(i);
+    LineGenerator* lfo_source = synth->getLfoSource(i++);
+    if (lfo_source == nullptr || lfo.is_null())
+      continue;
     lfo_source->jsonToState(lfo);
     lfo_source->render();
-    i++;
   }
 }
 
@@ -323,6 +330,7 @@ bool PresetSerializer::jsonToState(SynthBase* synth, std::map<std::string, Strin
   // Rack structure first, so extra instances' controls exist when values are applied.
   synth->applyEffectLayout(data);
   synth->applyGeneratorLayout(data);
+  synth->applyModulatorLayout(data);
   loadControls(synth, settings);
   loadModulations(synth, modulations);
   synth->automationSlotsFromJson(data);

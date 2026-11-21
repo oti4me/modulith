@@ -42,11 +42,25 @@ namespace {
       void timerCallback() override {
         if (generators_ == nullptr)
           return;
-        std::vector<std::string> ids = synth_->oscillatorIds();
-        if (ids.empty() || random_() % 2)
-          synth_->addOscillator();
-        else
-          synth_->removeOscillator(ids[random_() % ids.size()]);
+        std::vector<std::string> oscillators = synth_->oscillatorIds();
+        std::vector<std::string> modulators = synth_->modulatorIds();
+        const char* kinds[] = { "lfo", "env", "random" };
+        switch (random_() % 4) {
+          case 0: synth_->addOscillator(); break;
+          case 1: synth_->addModulator(kinds[random_() % 3]); break;
+          case 2:
+            if (!oscillators.empty())
+              synth_->removeOscillator(oscillators[random_() % oscillators.size()]);
+            break;
+          default:
+            if (!modulators.empty()) {
+              std::string id = modulators[random_() % modulators.size()];
+              if (random_() % 2)
+                synth_->connectModulation(id, "filter_1_cutoff");
+              else
+                synth_->removeModulator(id);
+            }
+        }
         generators_->syncWithSynth();
         edits_++;
       }
@@ -100,7 +114,26 @@ void GeneratorsInterfaceTest::runTest() {
   generators->syncWithSynth();
   expect(full_interface->getAllSliders()["osc_4_level"] != removed);
 
-  beginTest("Loading Init removes added oscillators from the tab");
+  beginTest("An added LFO gets a panel and a drag-to-modulate source");
+  std::string lfo = synth->addModulator("lfo");
+  expect(lfo == "lfo_9");
+  generators->syncWithSynth();
+  expect(full_interface->getAllSliders().count("lfo_9_frequency") == 1);
+  expect(full_interface->getAllModulationButtons().count("lfo_9") == 1);
+  expect(synth->connectModulation("lfo_9", "filter_1_cutoff"));
+  full_interface->modulationChanged();
+  std::string envelope = synth->addModulator("env");
+  std::string random = synth->addModulator("random");
+  generators->syncWithSynth();
+  expect(full_interface->getAllModulationButtons().count(envelope) == 1);
+  expect(full_interface->getAllModulationButtons().count(random) == 1);
+  expect(synth->removeModulator(lfo));
+  generators->syncWithSynth();
+  full_interface->modulationChanged();
+  expect(full_interface->getAllModulationButtons().count("lfo_9") == 0);
+  expect(full_interface->getAllSliders().count("lfo_9_frequency") == 0);
+
+  beginTest("Loading Init removes added modules from the tab");
   synth->loadInitPreset();
   modulith::control_map controls = synth->getControls();
   full_interface->setAllValues(controls);

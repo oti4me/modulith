@@ -236,6 +236,143 @@ namespace modulith {
     createStatusOutput("pitch_wheel", pitch_wheel_percent());
   }
 
+  LineGenerator* SynthVoiceHandler::getLfoSource(int index) {
+    if (index >= 0 && index < kNumLfos)
+      return &lfo_sources_[index];
+    std::string id = "lfo_" + std::to_string(index + 1);
+    for (AddedModulator& modulator : added_modulators_) {
+      if (modulator.id == id)
+        return modulator.source.get();
+    }
+    return nullptr;
+  }
+
+  std::vector<std::string> SynthVoiceHandler::modulatorIds() const {
+    // Canonical order (LFOs, envelopes, randoms, each by number), so presets and the patch
+    // model do not depend on the order modulators were added in.
+    auto rank = [](const std::string& id) {
+      std::string kind = id.substr(0, id.find('_'));
+      int group = kind == "lfo" ? 0 : (kind == "env" ? 1 : 2);
+      return std::make_pair(group, std::atoi(id.c_str() + kind.size() + 1));
+    };
+    std::vector<std::string> ids;
+    for (const AddedModulator& modulator : added_modulators_)
+      ids.push_back(modulator.id);
+    std::sort(ids.begin(), ids.end(),
+              [&rank](const std::string& a, const std::string& b) { return rank(a) < rank(b); });
+    return ids;
+  }
+
+  SynthModule* SynthVoiceHandler::modulatorModule(const std::string& id) const {
+    for (const AddedModulator& modulator : added_modulators_) {
+      if (modulator.id == id)
+        return modulator.module;
+    }
+    return nullptr;
+  }
+
+  std::string SynthVoiceHandler::addModulator(const std::string& kind) {
+    int classic = 0;
+    int maximum = 0;
+    if (kind == "lfo") {
+      classic = kNumLfos;
+      maximum = kMaxLfos;
+    }
+    else if (kind == "env") {
+      classic = kNumEnvelopes;
+      maximum = kMaxEnvelopes;
+    }
+    else if (kind == "random") {
+      classic = kNumRandomLfos;
+      maximum = kMaxRandomLfos;
+    }
+    else
+      return "";
+
+    std::string id;
+    for (int number = classic + 1; number <= maximum && id.empty(); ++number) {
+      std::string candidate = kind + "_" + std::to_string(number);
+      if (modulatorModule(candidate) == nullptr)
+        id = candidate;
+    }
+    if (id.empty())
+      return "";
+
+    AddedModulator added{ id, nullptr, nullptr };
+    if (kind == "lfo") {
+      added.source = std::make_unique<LineGenerator>();
+      added.source->setLoop(false);
+      added.source->initTriangle();
+      LfoModule* lfo = new LfoModule(id, added.source.get(), beats_per_second_);
+      addSubmodule(lfo);
+      addProcessor(lfo);
+      lfo->plug(retrigger(), LfoModule::kNoteTrigger);
+      lfo->plug(note_count(), LfoModule::kNoteCount);
+      lfo->plug(bent_midi_, LfoModule::kMidi);
+      added.module = lfo;
+    }
+    else if (kind == "env") {
+      EnvelopeModule* envelope = new EnvelopeModule(id, false);
+      envelope->plug(retrigger(), EnvelopeModule::kTrigger);
+      addSubmodule(envelope);
+      addProcessor(envelope);
+      added.module = envelope;
+    }
+    else {
+      RandomLfoModule* random = new RandomLfoModule(id, beats_per_second_);
+      random->plug(retrigger(), RandomLfoModule::kNoteTrigger);
+      random->plug(bent_midi_, RandomLfoModule::kMidi);
+      addSubmodule(random);
+      addProcessor(random);
+      added.module = random;
+    }
+
+    SynthModule* module = added.module;
+    module->init();
+    module->setOversampleAmount(getOversampleAmount());
+    module->setSampleRate(getSampleRate());
+
+    if (kind == "lfo") {
+      data_->mod_sources[id] = module->output(LfoModule::kValue);
+      createStatusOutput(id, module->output(LfoModule::kValue));
+      createStatusOutput(id + "_phase", module->output(LfoModule::kOscPhase));
+      createStatusOutput(id + "_frequency", module->output(LfoModule::kOscFrequency));
+    }
+    else if (kind == "env") {
+      data_->mod_sources[id] = module->output();
+      createStatusOutput(id, module->output(EnvelopeModule::kValue));
+      createStatusOutput(id + "_phase", module->output(EnvelopeModule::kPhase));
+    }
+    else {
+      data_->mod_sources[id] = module->output();
+      createStatusOutput(id, module->output());
+    }
+    module->enable(false); // enabled when something modulates from it, like the classic ones
+    added_modulators_.push_back(std::move(added));
+    return id;
+  }
+
+  bool SynthVoiceHandler::removeModulator(const std::string& id) {
+    auto found = std::find_if(added_modulators_.begin(), added_modulators_.end(),
+                              [&id](const AddedModulator& modulator) { return modulator.id == id; });
+    if (found == added_modulators_.end())
+      return false;
+
+    SynthModule* module = found->module;
+    module->enable(false);
+    data_->mod_sources.erase(id);
+    data_->status_outputs.erase(id);
+    data_->status_outputs.erase(id + "_phase");
+    data_->status_outputs.erase(id + "_frequency");
+    removeSubmodule(module);
+    removeProcessor(module); // releases ownership to us
+    retired_modulators_.emplace_back(module); // voices' copies may still point at it until their next block
+    if (found->source)
+      retired_lfo_sources_.push_back(std::move(found->source));
+    added_modulators_.erase(found);
+    return true;
+  }
+
   void SynthVoiceHandler::createFilters(Output* keytrack) {
     filters_module_ = new FiltersModule();
     addSubmodule(filters_module_);
@@ -400,8 +537,9 @@ namespace modulith {
   }
 
   void SynthVoiceHandler::disableModSource(const std::string& source) {
-    if (source != "env_1")
-      getModulationSource(source)->owner->enable(false);
+    Output* output = getModulationSource(source);
+    if (source != "env_1" && output) // an added modulator may already be gone (S12)
+      output->owner->enable(false);
   }
 
   void SynthVoiceHandler::enableModulationConnection(ModulationConnectionProcessor* processor) {

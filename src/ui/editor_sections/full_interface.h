@@ -118,6 +118,8 @@ class FullInterface : public SynthSection,
     void generatorSectionsRetired(const std::vector<SynthSection*>& sections) override {
       effectSectionsRetired(sections);
     }
+    void modulationSourcesAdded(const std::vector<ModulationButton*>& buttons) override;
+    void modulationSourcesRemoved(const std::vector<std::string>& names) override;
     void modulationsScrolled() override;
 
     void setFocus();
@@ -258,6 +260,7 @@ class FullInterface : public SynthSection,
     // Sections created after the OpenGL context: initialised on the GL thread before the
     // next frame (guarded by open_gl_critical_section_).
     std::vector<SynthSection*> pending_open_gl_init_;
+    std::vector<OpenGlComponent*> pending_open_gl_component_init_;
     OpenGLContext open_gl_context_;
     std::unique_ptr<Shaders> shaders_;
     OpenGlWrapper open_gl_;

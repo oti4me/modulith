@@ -385,6 +385,27 @@ void FullInterface::effectSectionsAdded(const std::vector<SynthSection*>& sectio
   modulation_manager_->setVisibleMeterBounds();
 }
 
+void FullInterface::modulationSourcesAdded(const std::vector<ModulationButton*>& buttons) {
+  ScopedLock lock(open_gl_critical_section_);
+  if (modulation_manager_ == nullptr || synth_ == nullptr)
+    return;
+  for (ModulationButton* button : buttons) {
+    std::string name = button->getName().toStdString();
+    OpenGlComponent* component = modulation_manager_->addModulationSource(button, synth_->getStatusOutput(name));
+    if (component)
+      pending_open_gl_component_init_.push_back(component);
+  }
+  modulation_manager_->resized();
+}
+
+void FullInterface::modulationSourcesRemoved(const std::vector<std::string>& names) {
+  ScopedLock lock(open_gl_critical_section_);
+  if (modulation_manager_ == nullptr)
+    return;
+  for (const std::string& name : names)
+    modulation_manager_->removeModulationSource(name);
+}
+
 void FullInterface::effectSectionsRetired(const std::vector<SynthSection*>& sections) {
   ScopedLock lock(open_gl_critical_section_);
   if (modulation_manager_ == nullptr)

@@ -147,6 +147,14 @@ class SynthBase : public MidiManager::Listener {
     // Preset v2: the "gen.wavetable" modules decide which added oscillators exist.
     void applyGeneratorLayout(const json& data);
 
+    // Dynamic modulators (S12): kind "lfo", "env" or "random"; ids continue the classic
+    // numbering ("lfo_9", "env_7", "random_5"). Removing one disconnects modulations from
+    // it and into its parameters. Message thread.
+    std::string addModulator(const std::string& kind);
+    bool removeModulator(const std::string& id);
+    std::vector<std::string> modulatorIds() const;
+    void applyModulatorLayout(const json& data);
+
     // Host automation (S8 interim, until M2 automation slots): host parameters are the
     // classic parameter list. Returns the control a classic parameter currently drives: the
     // control itself, or for an effect parameter whose classic instance was removed, the same

@@ -95,6 +95,11 @@ namespace modulith {
       Wavetable* getWavetable(int index);
       Sample* getSample();
       LineGenerator* getLfoSource(int index);
+      // Dynamic modulators (S12), see SynthVoiceHandler. Message thread, audio paused.
+      std::string addModulator(const std::string& kind);
+      bool removeModulator(const std::string& id);
+      std::vector<std::string> modulatorIds() const;
+      SynthModule* modulatorModule(const std::string& id) const;
 
       void sustainOn(int channel);
       void sustainOff(int sample, int channel);

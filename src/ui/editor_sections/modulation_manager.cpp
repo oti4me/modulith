@@ -233,7 +233,9 @@ ModulationManager::ModulationManager(std::map<std::string, ModulationButton*> mo
     modulation_callout_buttons_[modulation_button.first]->addListener(this);
   }
 
-  modulation_source_meters_ = std::make_unique<BarRenderer>(modulation_buttons.size());
+  modulation_source_meters_ =
+      std::make_unique<BarRenderer>(static_cast<int>(modulation_buttons.size()) + kExtraModulationSources);
+  modulation_source_meters_->setNumPoints(static_cast<int>(modulation_buttons.size()));
   modulation_source_meters_->setBarWidth(0.0f);
   addAndMakeVisible(modulation_source_meters_.get());
   modulation_source_meters_->setInterceptsMouseClicks(false, false);

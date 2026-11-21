@@ -54,7 +54,8 @@ target_sources(modulith_engine_tests PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/engine/effect_rack_test.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/engine/automation_slots_test.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/engine/patch_model_test.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/engine/generators_test.cpp")
+  "${CMAKE_CURRENT_SOURCE_DIR}/engine/generators_test.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/engine/modulators_test.cpp")
 modulith_configure_target(modulith_engine_tests HEADLESS EXTRA_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/engine")
 target_link_libraries(modulith_engine_tests PRIVATE modulith_engine Catch2::Catch2WithMain)
 catch_discover_tests(modulith_engine_tests TEST_PREFIX "engine." PROPERTIES LABELS "engine")

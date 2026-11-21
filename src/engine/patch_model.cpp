@@ -54,6 +54,16 @@ PatchModel PatchModel::fromSynth(SynthBase* synth) {
     model.add("env_" + std::to_string(i), "mod.env", "Envelope " + std::to_string(i));
   for (int i = 1; i <= modulith::kNumRandomLfos; ++i)
     model.add("random_" + std::to_string(i), "mod.random", "Random " + std::to_string(i));
+  for (const std::string& id : synth->modulatorIds()) {
+    std::string kind = id.substr(0, id.find('_'));
+    std::string number = id.substr(id.find('_') + 1);
+    if (kind == "lfo")
+      model.add(id, "mod.lfo", "LFO " + number);
+    else if (kind == "env")
+      model.add(id, "mod.env", "Envelope " + number);
+    else
+      model.add(id, "mod.random", "Random " + number);
+  }
   int connections = synth->getModulationBank().numActive();
   for (int i = 1; i <= connections; ++i)
     model.add("modulation_" + std::to_string(i), "mod.connection", "Modulation " + std::to_string(i));

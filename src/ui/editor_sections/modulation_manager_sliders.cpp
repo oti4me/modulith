@@ -107,6 +107,54 @@ void ModulationManager::removeModulationDestinations(const std::map<std::string,
   }
 }
 
+OpenGlComponent* ModulationManager::addModulationSource(ModulationButton* button,
+                                                        const modulith::StatusOutput* readout) {
+  std::string name = button->getName().toStdString();
+  if (modulation_buttons_.count(name) && modulation_buttons_[name] == button)
+    return nullptr;
+
+  modulation_buttons_[name] = button;
+  button->addListener(this);
+
+  auto callout = std::make_unique<ExpandModulationButton>();
+  addChildComponent(callout.get());
+  addOpenGlComponent(callout->getGlComponent());
+  callout->addListener(this);
+  OpenGlComponent* gl_component = callout->getGlComponent();
+  if (modulation_callout_buttons_.count(name))
+    retired_callout_buttons_.push_back(std::move(modulation_callout_buttons_[name]));
+  modulation_callout_buttons_[name] = std::move(callout);
+
+  if (readout) {
+    modulation_source_readouts_[name] = readout;
+    smooth_mod_values_[name] = 0.0f;
+    active_mod_values_[name] = false;
+  }
+  int capacity = static_cast<int>(modulation_buttons_.size());
+  modulation_source_meters_->setNumPoints(std::min(capacity, static_cast<int>(modulation_source_readouts_.size())));
+  return gl_component;
+}
+
+void ModulationManager::removeModulationSource(const std::string& name) {
+  if (modulation_buttons_.count(name) == 0)
+    return;
+  if (current_source_ == modulation_buttons_[name])
+    clearModulationSource();
+  if (current_modulator_ == modulation_buttons_[name])
+    current_modulator_ = nullptr;
+  modulation_buttons_.erase(name);
+  modulation_source_readouts_.erase(name);
+  smooth_mod_values_.erase(name);
+  active_mod_values_.erase(name);
+  auto callout = modulation_callout_buttons_.find(name);
+  if (callout != modulation_callout_buttons_.end()) {
+    callout->second->setVisible(false);
+    retired_callout_buttons_.push_back(std::move(callout->second));
+    modulation_callout_buttons_.erase(callout);
+  }
+  modulation_source_meters_->setNumPoints(static_cast<int>(modulation_source_readouts_.size()));
+}
+
 void ModulationManager::hideUnusedHoverModulations() {
   SynthGuiInterface* parent = findParentComponentOfClass<SynthGuiInterface>();
   if (parent == nullptr || changing_hover_modulation_)
