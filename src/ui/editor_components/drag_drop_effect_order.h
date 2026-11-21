@@ -92,6 +92,9 @@ class DragDropEffectOrder : public SynthSection, public DraggableEffect::Listene
         virtual void effectDuplicateRequested(const std::string& id) = 0;
         virtual void effectRemoveRequested(const std::string& id) = 0;
         virtual void laneMenuRequested(Point<int> position) { } // S11: header row clicked
+        // Extra right-click items for an effect row (ids >= kExtraBase), and their results (S13).
+        virtual void addEffectMenuItems(PopupItems& options, const std::string& id) { }
+        virtual void effectMenuResult(int result, const std::string& id) { }
     };
 
     DragDropEffectOrder(String name);
@@ -132,6 +135,10 @@ class DragDropEffectOrder : public SynthSection, public DraggableEffect::Listene
       kAddBase = 100
     };
 
+  public:
+    static constexpr int kExtraBase = 200; // listener items (addEffectMenuItems)
+
+  private:
     // Row 0 is the lane header, rows 1.. the effects, then the "+" slot.
     int numRows() const { return std::max(kMinRows, numEffects() + 2); }
     int positionFromY(float y) const { return getRowFromY(y) - 1; }

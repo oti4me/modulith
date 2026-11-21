@@ -103,6 +103,7 @@ class GeneratorsInterface : public SynthSection {
     CriticalSection* render_lock_;
     std::vector<Panel> panels_;
     std::vector<Panel> retired_panels_;
+    std::unique_ptr<FileChooser> module_chooser_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GeneratorsInterface)
 };

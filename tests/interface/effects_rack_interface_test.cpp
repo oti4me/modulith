@@ -41,15 +41,21 @@ namespace {
   // initialisation of new panels and modulation registration under the render lock.
   class RandomRackEdits : public Timer {
     public:
-      RandomRackEdits(EffectsInterface* effects, DragDropEffectOrder* list) :
-          effects_(effects), list_(list), random_(1234) { }
+      RandomRackEdits(EffectsInterface* effects, DragDropEffectOrder* list, SynthBase* synth = nullptr) :
+          effects_(effects), list_(list), synth_(synth), random_(1234) { }
 
       void timerCallback() override {
         // The stress window deletes the interface when it closes; a last tick can follow.
         if (effects_ == nullptr || list_ == nullptr)
           return;
         int count = list_->numEffects();
-        int choice = random_() % 4;
+        int choice = random_() % 6;
+        if (choice >= 4) { // undo / redo (S13), then the view follows the restored patch
+          if (synth_ && (choice == 4 ? synth_->undo() : synth_->redo()))
+            effects_->syncWithRack();
+          edits_++;
+          return;
+        }
         if (choice == 0 || count == 0)
           effects_->effectAddRequested(
               static_cast<modulith::constants::Effect>(random_() % modulith::constants::kNumEffects));
@@ -67,6 +73,7 @@ namespace {
     private:
       Component::SafePointer<EffectsInterface> effects_;
       Component::SafePointer<DragDropEffectOrder> list_;
+      SynthBase* synth_;
       std::mt19937 random_;
       int edits_ = 0;
   };
@@ -164,7 +171,7 @@ void EffectsRackInterfaceTest::runTest() {
   expect(full_interface->getAllSliders().count("lane_2_send") == 0);
 
   beginTest("Random rack edits keep the view consistent");
-  RandomRackEdits edits(effects, list);
+  RandomRackEdits edits(effects, list, synth);
   for (int i = 0; i < 200; ++i)
     edits.timerCallback();
   std::vector<std::string> engine_order;

@@ -269,6 +269,10 @@ void DragDropEffectOrder::handleMenu(int result, const std::string& id) {
     for (Listener* listener : listeners_)
       listener->effectRemoveRequested(id);
   }
+  else if (result >= kExtraBase) {
+    for (Listener* listener : listeners_)
+      listener->effectMenuResult(result, id);
+  }
   else if (result >= kAddBase && result < kAddBase + modulith::constants::kNumEffects) {
     for (Listener* listener : listeners_)
       listener->effectAddRequested(static_cast<modulith::constants::Effect>(result - kAddBase));
@@ -296,6 +300,8 @@ void DragDropEffectOrder::mouseDown(const MouseEvent& e) {
     PopupItems options;
     options.addItem(kDuplicate, "Duplicate");
     options.addItem(kRemove, "Remove");
+    for (Listener* listener : listeners_)
+      listener->addEffectMenuItems(options, id);
     options.addItem(-1, "");
     for (const PopupItems& item : addMenu().items)
       options.addItem(item);

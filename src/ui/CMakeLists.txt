@@ -66,6 +66,7 @@ target_sources(modulith_ui INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/editor_sections/macro_knob_section.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/editor_sections/effects_interface.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/editor_sections/generators_interface.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/editor_sections/module_actions.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/editor_sections/synthesis_interface.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/editor_sections/filter_section.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/editor_sections/modulation_interface.cpp"

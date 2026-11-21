@@ -45,7 +45,7 @@ Release                                                          S15
 | S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ◐ Added oscillators done (engine, presets, OSC+ tab); gaps listed below |
 | S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ◐ Effect lanes done; per-generator filter inserts and lane routing open |
 | S12 | Modular M5: dynamic modulators | [05 §M5](05-modular-roadmap.md#m5--dynamic-modulators) | S9 | ◐ Added LFOs/envelopes/randoms done (engine, presets, MODULES tab); gaps listed below |
-| S13 | Modular M6: glitch-free edits, module presets, UI polish | [05 §M6](05-modular-roadmap.md#m6--glitch-free-graph-edits-module-presets-polish) | S11, S12 | ☐ |
+| S13 | Modular M6: glitch-free edits, module presets, UI polish | [05 §M6](05-modular-roadmap.md#m6--glitch-free-graph-edits-module-presets-polish) | S11, S12 | ◐ Undo/redo, module copy/paste and presets done; glitch-free edits open |
 | S14 | Performance pass 2 (scaling to many modules) | [06 §P4–P7](06-performance-plan.md#p4--dsp-and-voice-optimization) | S13 (parts can start at S10) | ☐ |
 | S15 | Release readiness | [02 §G](02-modernization-plan.md#phase-g--release-readiness) | S14 | ☐ |
 
@@ -410,6 +410,28 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
     presets, LFO shapes, a higher-numbered modulator listed alone) and interface (panels,
     sources registered and removed, random edits mixing oscillators and modulators while
     rendering).
+
+- **S13 progress (2026-11-21):**
+  - Undo / redo for every structural edit: add, remove, duplicate or move an effect;
+    add or remove an oscillator, modulator or lane; paste module settings. Each keeps a
+    snapshot of the patch from before the edit (up to 16 steps). Failed edits are not
+    recorded, loading a preset or Init clears the history, and a new edit clears redo.
+    Keys: Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z.
+  - Module copy / paste and module presets: right-click an effect row, or a row in the
+    MODULES tab, for Copy settings / Paste settings (system clipboard, so it works across
+    patches and plugin instances) and Save / Load module preset (`.modulithmodule` files in
+    the user "Modules" folder). Settings include the wavetable for oscillators and the
+    shape for LFOs; pasting needs a module of the same type.
+  - **Not done yet (M6 items still open):**
+    - Glitch-free edits during playback: building modules off the audio thread, a
+      lock-free hand-over and a crossfade. Edits still pause audio briefly (v1 strategy).
+    - Per-module CPU meters in the UI (per-processor timings exist in profiling builds,
+      `--profile`).
+    - A message when a soft cap is reached (adds fail silently at the cap).
+    - Collapsible panels, search in add menus, and a lane preset (a whole lane).
+  - Tests: engine (every edit kind undone and redone, exact patch restore, failed edits
+    not recorded, history cleared by loads, cap, module copy / paste with LFO shapes) and
+    interface (random undo / redo mixed with rack edits while rendering).
 
 ### S14 — Performance pass 2
 - **Exit:** a stress patch (e.g. 16 generators, 32 effects, 32 modulators, 32 voices)

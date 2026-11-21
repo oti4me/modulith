@@ -16,6 +16,7 @@
 
 #include "synth_base.h"
 
+#include "patch_model.h"
 #include "producers_module.h"
 
 #include <set>
@@ -112,29 +113,34 @@ void SynthBase::controlsChanged() {
 }
 
 std::string SynthBase::addEffect(modulith::constants::Effect kind, const std::string& lane) {
+  recordEdit();
   modulith::EffectRack* master = engine_->getEffectRack();
   modulith::EffectRack* rack = lane.empty() || lane == "master" ? master : master->lane(lane);
   if (rack == nullptr)
-    return "";
+    return finishEdit(false), "";
   pauseProcessing(true);
   std::string id = rack->addEffect(kind);
   pauseProcessing(false);
   controlsChanged();
+  finishEdit(!id.empty());
   return id;
 }
 
 std::string SynthBase::duplicateEffect(const std::string& id) {
+  recordEdit();
   modulith::EffectRack* rack = engine_->getEffectRack()->rackOf(id);
   if (rack == nullptr)
-    return "";
+    return finishEdit(false), "";
   pauseProcessing(true);
   std::string new_id = rack->duplicateEffect(id);
   pauseProcessing(false);
   controlsChanged();
+  finishEdit(!new_id.empty());
   return new_id;
 }
 
 bool SynthBase::removeEffect(const std::string& id) {
+  recordEdit();
   // Modulations into the instance's parameters go first ("<id>_<param>").
   std::string prefix = id + "_";
   std::vector<modulith::ModulationConnection*> to_disconnect;
@@ -147,32 +153,36 @@ bool SynthBase::removeEffect(const std::string& id) {
 
   modulith::EffectRack* rack = engine_->getEffectRack()->rackOf(id);
   if (rack == nullptr)
-    return false;
+    return finishEdit(false), false;
   pauseProcessing(true);
   processModulationChanges();
   bool removed = rack->removeEffect(id);
   pauseProcessing(false);
   controlsChanged();
+  finishEdit(removed);
   return removed;
 }
 
 bool SynthBase::moveEffect(const std::string& id, int position) {
+  recordEdit();
   modulith::EffectRack* rack = engine_->getEffectRack()->rackOf(id);
   if (rack == nullptr)
-    return false;
+    return finishEdit(false), false;
   pauseProcessing(true);
   bool moved = rack->moveEffect(id, position);
   pauseProcessing(false);
+  finishEdit(moved);
   return moved;
 }
 
 std::string SynthBase::addOscillator() {
+  recordEdit();
   modulith::ProducersModule* producers = engine_->getProducers();
   int index = modulith::kNumOscillators;
   while (index < modulith::ProducersModule::kMaxOscillators && producers->oscillatorAt(index))
     index++;
   if (index >= modulith::ProducersModule::kMaxOscillators)
-    return "";
+    return finishEdit(false), "";
 
   pauseProcessing(true);
   bool added = producers->addOscillator(index);
@@ -184,18 +194,20 @@ std::string SynthBase::addOscillator() {
     engine_->refreshPolyModulationReadouts();
   pauseProcessing(false);
   if (!added)
-    return "";
+    return finishEdit(false), "";
   controlsChanged();
+  finishEdit(true);
   return "osc_" + std::to_string(index + 1);
 }
 
 bool SynthBase::removeOscillator(const std::string& id) {
+  recordEdit();
   if (id.compare(0, 4, "osc_") != 0)
-    return false;
+    return finishEdit(false), false;
   int index = std::atoi(id.c_str() + 4) - 1;
   modulith::ProducersModule* producers = engine_->getProducers();
   if (index < modulith::kNumOscillators || producers->oscillatorAt(index) == nullptr)
-    return false;
+    return finishEdit(false), false;
 
   std::string prefix = id + "_";
   std::vector<modulith::ModulationConnection*> to_disconnect;
@@ -212,6 +224,7 @@ bool SynthBase::removeOscillator(const std::string& id) {
   wavetable_creators_[index].reset();
   pauseProcessing(false);
   controlsChanged();
+  finishEdit(removed);
   return removed;
 }
 
@@ -226,6 +239,7 @@ std::vector<std::string> SynthBase::oscillatorIds() const {
 }
 
 std::string SynthBase::addModulator(const std::string& kind) {
+  recordEdit();
   pauseProcessing(true);
   std::string id = engine_->addModulator(kind);
   if (!id.empty())
@@ -233,13 +247,15 @@ std::string SynthBase::addModulator(const std::string& kind) {
   pauseProcessing(false);
   if (!id.empty())
     controlsChanged();
+  finishEdit(!id.empty());
   return id;
 }
 
 bool SynthBase::removeModulator(const std::string& id) {
+  recordEdit();
   std::vector<std::string> ids = engine_->modulatorIds();
   if (std::find(ids.begin(), ids.end(), id) == ids.end())
-    return false;
+    return finishEdit(false), false;
 
   std::string prefix = id + "_";
   std::vector<modulith::ModulationConnection*> to_disconnect;
@@ -255,6 +271,7 @@ bool SynthBase::removeModulator(const std::string& id) {
   bool removed = engine_->removeModulator(id);
   pauseProcessing(false);
   controlsChanged();
+  finishEdit(removed);
   return removed;
 }
 
@@ -388,19 +405,143 @@ void SynthBase::effectLayoutToJson(json& data) {
   data["lanes"] = lanes;
 }
 
+json SynthBase::moduleToJson(const std::string& id) {
+  PatchModel patch = PatchModel::fromSynth(this);
+  const PatchModel::Instance* instance = patch.find(id);
+  if (instance == nullptr || instance->type == nullptr)
+    return json();
+
+  json data;
+  data["modulith_module"] = 1;
+  data["type"] = instance->type->id;
+  data["name"] = instance->name;
+  json params = json::object();
+  for (auto& control : controls_) {
+    if (patch.ownerOf(control.first) == id)
+      params[control.first.substr(id.size() + 1)] = control.second->value();
+  }
+  data["params"] = params;
+
+  if (instance->type->id == "gen.wavetable") {
+    WavetableCreator* creator = getWavetableCreator(std::atoi(id.c_str() + 4) - 1);
+    if (creator)
+      data["state"] = { { "wavetable", creator->stateToJson() } };
+  }
+  else if (instance->type->id == "mod.lfo") {
+    LineGenerator* shape = getLfoSource(std::atoi(id.c_str() + 4) - 1);
+    if (shape)
+      data["state"] = { { "shape", shape->stateToJson() } };
+  }
+  return data;
+}
+
+bool SynthBase::moduleFromJson(const std::string& id, const json& data) {
+  if (!data.is_object() || !data.count("modulith_module") || !data.count("params"))
+    return false;
+  PatchModel patch = PatchModel::fromSynth(this);
+  const PatchModel::Instance* instance = patch.find(id);
+  if (instance == nullptr || instance->type == nullptr || data.value("type", std::string()) != instance->type->id)
+    return false;
+
+  recordEdit();
+  pauseProcessing(true);
+  for (auto& param : data["params"].items()) {
+    auto control = controls_.find(id + "_" + param.key());
+    if (control != controls_.end() && param.value().is_number())
+      control->second->set(param.value().get<float>());
+  }
+  if (data.count("state")) {
+    const json& state = data["state"];
+    if (state.count("wavetable")) {
+      if (WavetableCreator* creator = getWavetableCreator(std::atoi(id.c_str() + 4) - 1)) {
+        creator->jsonToState(state["wavetable"]);
+        creator->render();
+      }
+    }
+    if (state.count("shape")) {
+      if (LineGenerator* shape = getLfoSource(std::atoi(id.c_str() + 4) - 1)) {
+        shape->jsonToState(state["shape"]);
+        shape->render();
+      }
+    }
+  }
+  pauseProcessing(false);
+  finishEdit(true);
+  if (SynthGuiCallbacks* gui_interface = getGuiInterface())
+    gui_interface->updateFullGui();
+  return true;
+}
+
+void SynthBase::recordEdit() {
+  if (suppress_undo_ > 0)
+    return;
+  undo_stack_.push_back(PresetSerializer::stateToJson(this));
+  if (static_cast<int>(undo_stack_.size()) > kMaxUndoSteps)
+    undo_stack_.erase(undo_stack_.begin());
+}
+
+void SynthBase::finishEdit(bool changed) {
+  if (suppress_undo_ > 0)
+    return;
+  if (!changed) {
+    if (!undo_stack_.empty())
+      undo_stack_.pop_back();
+    return;
+  }
+  redo_stack_.clear();
+}
+
+bool SynthBase::restoreSnapshot(const json& snapshot) {
+  suppress_undo_++;
+  bool loaded = loadFromJson(snapshot);
+  suppress_undo_--;
+  SynthGuiCallbacks* gui_interface = getGuiInterface();
+  if (loaded && gui_interface)
+    gui_interface->updateFullGui();
+  return loaded;
+}
+
+bool SynthBase::undo() {
+  if (undo_stack_.empty())
+    return false;
+  json current = PresetSerializer::stateToJson(this);
+  json previous = std::move(undo_stack_.back());
+  undo_stack_.pop_back();
+  redo_stack_.push_back(std::move(current));
+  return restoreSnapshot(previous);
+}
+
+bool SynthBase::redo() {
+  if (redo_stack_.empty())
+    return false;
+  json current = PresetSerializer::stateToJson(this);
+  json next = std::move(redo_stack_.back());
+  redo_stack_.pop_back();
+  undo_stack_.push_back(std::move(current));
+  return restoreSnapshot(next);
+}
+
+void SynthBase::clearUndoHistory() {
+  undo_stack_.clear();
+  redo_stack_.clear();
+}
+
 std::string SynthBase::addLane() {
+  recordEdit();
   pauseProcessing(true);
   std::string id = engine_->getEffectRack()->addLane();
   pauseProcessing(false);
   if (!id.empty())
     controlsChanged();
+  finishEdit(!id.empty());
   return id;
 }
 
 bool SynthBase::removeLane(const std::string& id) {
+  recordEdit();
   modulith::EffectRack* lane = engine_->getEffectRack()->lane(id);
   if (lane == nullptr)
-    return false;
+    return finishEdit(false), false;
   std::vector<std::string> prefixes = { id + "_" };
   for (const modulith::EffectInstance& instance : lane->instances())
     prefixes.push_back(instance.id + "_");
@@ -421,6 +562,7 @@ bool SynthBase::removeLane(const std::string& id) {
   bool removed = engine_->getEffectRack()->removeLane(id);
   pauseProcessing(false);
   controlsChanged();
+  finishEdit(removed);
   return removed;
 }
 
@@ -911,23 +1053,31 @@ void SynthBase::loadTuningFile(const File& file) {
 }
 
 void SynthBase::loadInitPreset() {
+  clearUndoHistory();
+  suppress_undo_++;
   pauseProcessing(true);
   engine_->allSoundsOff();
   initEngine();
+  suppress_undo_--;
   PresetSerializer::initSaveInfo(save_info_);
   pauseProcessing(false);
 }
 
 bool SynthBase::loadFromJson(const json& data) {
+  if (suppress_undo_ == 0)
+    clearUndoHistory(); // a new patch, not an undo step
+  suppress_undo_++; // layout steps below use the edit API
   pauseProcessing(true);
   engine_->allSoundsOff();
   try {
     bool result = PresetSerializer::jsonToState(this, save_info_, data);
     pauseProcessing(false);
+    suppress_undo_--;
     return result;
   }
   catch (const json::exception& e) {
     pauseProcessing(false);
+    suppress_undo_--;
     throw e;
   }
 }

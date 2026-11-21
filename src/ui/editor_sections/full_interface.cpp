@@ -369,6 +369,15 @@ void FullInterface::effectsMoved() {
   modulation_manager_->setVisibleMeterBounds();
 }
 
+bool FullInterface::handleUndoKey(const KeyPress& key) {
+  int code = key.getKeyCode();
+  if (synth_ == nullptr || !key.getModifiers().isCommandDown() || (code != 'Z' && code != 'z'))
+    return false;
+  if (key.getModifiers().isShiftDown())
+    return synth_->redo();
+  return synth_->undo();
+}
+
 void FullInterface::effectSectionsAdded(const std::vector<SynthSection*>& sections) {
   ScopedLock lock(open_gl_critical_section_);
   pending_open_gl_init_.insert(pending_open_gl_init_.end(), sections.begin(), sections.end());

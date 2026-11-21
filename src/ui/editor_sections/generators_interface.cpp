@@ -21,6 +21,7 @@
 #include "full_interface.h"
 #include "lfo_section.h"
 #include "modulation_button.h"
+#include "module_actions.h"
 #include "oscillator_section.h"
 #include "random_section.h"
 #include "producers_module.h"
@@ -327,11 +328,16 @@ void GeneratorsInterface::mouseDown(const MouseEvent& e) {
     if (rowBounds(row++).contains(e.getPosition())) {
       if (e.mods.isPopupMenu()) {
         std::string id = panel.id;
+        static constexpr int kActionBase = 10;
         PopupItems options;
         options.addItem(1, "Remove " + displayName(id));
+        options.addItem(-1, "");
+        ModuleActions::addMenuItems(options, kActionBase);
         showPopupSelector(this, e.getPosition(), options, [this, id](int result) {
           if (result == 1)
             remove(id);
+          else
+            ModuleActions::handle(result, kActionBase, synth_, id, module_chooser_);
         });
       }
       return;

@@ -143,6 +143,23 @@ class SynthBase : public MidiManager::Listener {
     // send / gain / mute. Removing a lane removes its effects (and modulations into them).
     std::string addLane();
     bool removeLane(const std::string& id);
+
+    // Undo / redo of structural edits (S13): adding, removing, duplicating or moving an
+    // effect, oscillator, modulator or lane. Each edit keeps a snapshot of the patch before it
+    // (up to kMaxUndoSteps); undo / redo restore a snapshot. Loading a preset or Init clears
+    // the history. Message thread.
+    static constexpr int kMaxUndoSteps = 16;
+    // Module presets / copy-paste (S13): one module's settings as JSON
+    // ({ "modulith_module": 1, "type": "fx.reverb", "params": { "size": 0.5 }, "state": ... }).
+    // moduleFromJson() applies them to a module of the same type (undoable).
+    json moduleToJson(const std::string& id);
+    bool moduleFromJson(const std::string& id, const json& data);
+
+    bool canUndo() const { return !undo_stack_.empty(); }
+    bool canRedo() const { return !redo_stack_.empty(); }
+    bool undo();
+    bool redo();
+    void clearUndoHistory();
     std::vector<std::string> laneIds() const;
     std::string laneOfEffect(const std::string& effect_id) const; // "master", a lane id, or ""
     std::vector<std::string> laneEffectIds(const std::string& lane) const; // processing order
@@ -282,6 +299,14 @@ class SynthBase : public MidiManager::Listener {
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthBase)
   private:
     std::array<std::string, modulith::kNumAutomationSlots> automation_slots_;
+    // Undo history (S13). recordEdit() snapshots the patch before an edit; finishEdit(false)
+    // drops that snapshot when the edit did nothing.
+    void recordEdit();
+    void finishEdit(bool changed);
+    bool restoreSnapshot(const json& snapshot);
+    std::vector<json> undo_stack_;
+    std::vector<json> redo_stack_;
+    int suppress_undo_ = 0;
 };
 
 class HeadlessSynth : public SynthBase {

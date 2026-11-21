@@ -218,6 +218,8 @@ class FullInterface : public SynthSection,
     void timerCallback() override;
     void noteUiActivity();
     bool engineIsSounding() const;
+    // Cmd/Ctrl+Z undoes a structural edit, Cmd/Ctrl+Shift+Z redoes it (S13).
+    bool handleUndoKey(const KeyPress& key);
 
     // Marks UI activity for any mouse or key event inside the interface.
     class ActivityListener : public MouseListener, public KeyListener {
@@ -229,9 +231,9 @@ class FullInterface : public SynthSection,
         void mouseUp(const MouseEvent&) override { owner_.noteUiActivity(); }
         void mouseExit(const MouseEvent&) override { owner_.noteUiActivity(); }
         void mouseWheelMove(const MouseEvent&, const MouseWheelDetails&) override { owner_.noteUiActivity(); }
-        bool keyPressed(const KeyPress&, Component*) override {
+        bool keyPressed(const KeyPress& key, Component*) override {
           owner_.noteUiActivity();
-          return false;
+          return owner_.handleUndoKey(key);
         }
 
       private:

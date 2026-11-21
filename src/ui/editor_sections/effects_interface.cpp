@@ -23,6 +23,7 @@
 #include "effect_rack.h"
 #include "equalizer_section.h"
 #include "full_interface.h"
+#include "module_actions.h"
 #include "filter_section.h"
 #include "flanger_section.h"
 #include "phaser_section.h"
@@ -346,6 +347,15 @@ void EffectsInterface::effectDuplicateRequested(const std::string& id) {
 void EffectsInterface::effectRemoveRequested(const std::string& id) {
   if (synth_ && synth_->removeEffect(id))
     rackEdited();
+}
+
+void EffectsInterface::addEffectMenuItems(PopupItems& options, const std::string& id) {
+  options.addItem(-1, "");
+  ModuleActions::addMenuItems(options, DragDropEffectOrder::kExtraBase);
+}
+
+void EffectsInterface::effectMenuResult(int result, const std::string& id) {
+  ModuleActions::handle(result, DragDropEffectOrder::kExtraBase, synth_, id, module_chooser_);
 }
 
 void EffectsInterface::selectLane(const std::string& lane) {

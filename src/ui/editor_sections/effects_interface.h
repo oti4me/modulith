@@ -100,6 +100,8 @@ class EffectsInterface : public SynthSection,
     void effectDuplicateRequested(const std::string& id) override;
     void effectRemoveRequested(const std::string& id) override;
     void laneMenuRequested(Point<int> position) override;
+    void addEffectMenuItems(PopupItems& options, const std::string& id) override;
+    void effectMenuResult(int result, const std::string& id) override;
     const std::string& currentLane() const { return current_lane_; }
     void selectLane(const std::string& lane);
 
@@ -165,6 +167,7 @@ class EffectsInterface : public SynthSection,
     std::vector<Panel> retired_panels_; // hidden, never shown again
     std::unique_ptr<DragDropEffectOrder> effect_order_;
     std::unique_ptr<OpenGlScrollBar> scroll_bar_;
+    std::unique_ptr<FileChooser> module_chooser_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectsInterface)
 };
