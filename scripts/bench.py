@@ -3,7 +3,8 @@
 """Benchmark harness around `modulith-headless --bench` (S5, docs/06-performance-plan.md P0).
 
   scripts/bench.py run [--iterations N] [--save-baseline] [--filter REGEX] [--out FILE]
-  scripts/bench.py compare BASELINE.json CURRENT.json [--threshold 5]
+  scripts/bench.py micro [--save-baseline] [--out FILE]
+  scripts/bench.py compare BASELINE.json CURRENT.json [--threshold 5] [--gate patches|golden|micro]
 
 `run` times every spec in benchmarks/patches/ (48 kHz / 128 heavy patches) and
 tests/golden/cases/ (one module per case), one process per spec, sequentially.
@@ -17,6 +18,10 @@ only comparable on the same machine and build fingerprint.
 Per-module cost: each golden case enables one module on top of the init preset, so
 `module_cost_pct` (CPU % of real time minus the init case's) approximates that module's
 cost until in-engine per-module counters exist (P0 item 4).
+
+`micro` runs the Google Benchmark DSP micro-benchmarks (benchmarks/micro, median of five
+repetitions) into the same report format; `--save-baseline` writes
+benchmarks/baseline/<machine>-micro.json.
 
 Python standard library only.
 """
@@ -36,6 +41,51 @@ CORPORA = {
     "golden": (os.path.join(ROOT, "tests", "golden", "cases"), "init_saw"),
 }
 METRIC = "best_mean_us"
+
+
+def find_micro():
+    for preset in ("release", "ci", "relwithdebinfo"):
+        for name in ("modulith_dsp_benchmarks", "modulith_dsp_benchmarks.exe"):
+            path = os.path.join(ROOT, "build", preset, "benchmarks", "micro", name)
+            if os.path.isfile(path):
+                return path
+    return None
+
+
+def micro(args):
+    binary = args.binary or find_micro()
+    if not binary:
+        sys.exit("modulith_dsp_benchmarks not found; build it (cmake --build --preset release) or pass --binary")
+    completed = subprocess.run([binary, "--benchmark_repetitions=5", "--benchmark_report_aggregates_only=true",
+                                "--benchmark_format=json"], capture_output=True, text=True)
+    if completed.returncode != 0:
+        sys.exit(completed.stderr)
+    data = json.loads(completed.stdout)
+    group = {}
+    for entry in data["benchmarks"]:
+        if entry.get("aggregate_name") != "median":
+            continue
+        name = entry["run_name"]
+        scale = {"ns": 1e-3, "us": 1.0, "ms": 1e3}[entry["time_unit"]]
+        group[name] = {METRIC: entry["cpu_time"] * scale, "items_per_second": entry.get("items_per_second")}
+        print(f"  micro/{name:<34} {group[name][METRIC]:10.3f} us")
+    report = {
+        "machine": {"id": machine_id(), "cpu": cpu_name(), "os": platform.system(), "arch": platform.machine(),
+                    "logical_cpus": os.cpu_count()},
+        "date": datetime.date.today().isoformat(),
+        "metric": METRIC + " (median CPU time per call)",
+        "results": {"micro": group},
+    }
+    out = args.out
+    if args.save_baseline:
+        out = os.path.join(ROOT, "benchmarks", "baseline", machine_id() + "-micro.json")
+    if not out:
+        out = os.path.join(ROOT, "build", "bench", "micro.json")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, "w") as f:
+        json.dump(report, f, indent=2, sort_keys=True)
+        f.write("\n")
+    print(f"Wrote {out}")
 
 
 def find_headless():
@@ -179,11 +229,17 @@ def main():
     run_parser.add_argument("--out", help="output JSON (default build/bench/latest.json)")
     run_parser.add_argument("--save-baseline", action="store_true", help="write benchmarks/baseline/<machine>.json")
 
+    micro_parser = sub.add_parser("micro", help="run the DSP micro-benchmarks")
+    micro_parser.add_argument("--binary", help="path to modulith_dsp_benchmarks (default: build/release)")
+    micro_parser.add_argument("--out", help="output JSON (default build/bench/micro.json)")
+    micro_parser.add_argument("--save-baseline", action="store_true",
+                              help="write benchmarks/baseline/<machine>-micro.json")
+
     compare_parser = sub.add_parser("compare", help="compare two run outputs")
     compare_parser.add_argument("baseline")
     compare_parser.add_argument("current")
     compare_parser.add_argument("--threshold", type=float, default=5.0, help="max allowed slowdown in percent")
-    compare_parser.add_argument("--gate", action="append", choices=sorted(CORPORA),
+    compare_parser.add_argument("--gate", action="append", choices=sorted(CORPORA) + ["micro"],
                                 help="corpus whose regressions fail the comparison (default: patches)")
 
     args = parser.parse_args()
@@ -191,6 +247,9 @@ def main():
         args.gate = ["patches"]
     if args.command == "run":
         run(args)
+        return 0
+    if args.command == "micro":
+        micro(args)
         return 0
     return compare(args)
 

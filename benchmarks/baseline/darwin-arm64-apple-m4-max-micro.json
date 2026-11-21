@@ -1,0 +1,103 @@
+{
+  "date": "2026-11-21",
+  "machine": {
+    "arch": "arm64",
+    "cpu": "Apple M4 Max",
+    "id": "darwin-arm64-apple-m4-max",
+    "logical_cpus": 16,
+    "os": "Darwin"
+  },
+  "metric": "best_mean_us (median CPU time per call)",
+  "results": {
+    "micro": {
+      "BM_Effect_Compressor": {
+        "best_mean_us": 1.3237150042921135,
+        "items_per_second": 96697551.6519516
+      },
+      "BM_Effect_Distortion": {
+        "best_mean_us": 0.22798781211458094,
+        "items_per_second": 561433520.5588552
+      },
+      "BM_Effect_MultibandCompressor": {
+        "best_mean_us": 6.097233608344509,
+        "items_per_second": 20993127.083866797
+      },
+      "BM_Effect_Phaser": {
+        "best_mean_us": 10.395458937198088,
+        "items_per_second": 12313068.69406
+      },
+      "BM_Effect_Reverb": {
+        "best_mean_us": 8.579739217653003,
+        "items_per_second": 14918868.3656768
+      },
+      "BM_Effect_StereoDelay": {
+        "best_mean_us": 1.0341139074478143,
+        "items_per_second": 123777466.94839749
+      },
+      "BM_Engine_Voices/1": {
+        "best_mean_us": 18.27554610375965,
+        "items_per_second": 7003894.6728748
+      },
+      "BM_Engine_Voices/32": {
+        "best_mean_us": 182.176752865907,
+        "items_per_second": 702614.345608716
+      },
+      "BM_Engine_Voices/8": {
+        "best_mean_us": 50.931609070491525,
+        "items_per_second": 2513174.084542323
+      },
+      "BM_FFT_RoundTrip2048": {
+        "best_mean_us": 5.15450100959301,
+        "items_per_second": 397322649.8915182
+      },
+      "BM_Filter_Comb": {
+        "best_mean_us": 1.7908592340390792,
+        "items_per_second": 71474070.97503169
+      },
+      "BM_Filter_DigitalSvf": {
+        "best_mean_us": 1.3969876383979167,
+        "items_per_second": 91625721.28898151
+      },
+      "BM_Filter_Diode": {
+        "best_mean_us": 3.776082465352488,
+        "items_per_second": 33897564.78426155
+      },
+      "BM_Filter_Dirty": {
+        "best_mean_us": 3.5209426388709013,
+        "items_per_second": 36353900.96586383
+      },
+      "BM_Filter_Formant": {
+        "best_mean_us": 5.635194844295422,
+        "items_per_second": 22714387.61865989
+      },
+      "BM_Filter_Ladder": {
+        "best_mean_us": 4.13633861506863,
+        "items_per_second": 30945242.13605182
+      },
+      "BM_Filter_Phaser": {
+        "best_mean_us": 10.764394694472157,
+        "items_per_second": 11891054.131054102
+      },
+      "BM_Filter_SallenKey": {
+        "best_mean_us": 2.3289598903256246,
+        "items_per_second": 54960156.47659077
+      },
+      "BM_Math_Exp2": {
+        "best_mean_us": 0.1398005990575869,
+        "items_per_second": 3662359127.582108
+      },
+      "BM_Math_Log2": {
+        "best_mean_us": 0.18100821828995944,
+        "items_per_second": 2828600849.381438
+      },
+      "BM_Math_Sin1": {
+        "best_mean_us": 0.0836928438102422,
+        "items_per_second": 6117607870.523122
+      },
+      "BM_Math_Tanh": {
+        "best_mean_us": 0.13900595634484278,
+        "items_per_second": 3683295403.0390043
+      }
+    }
+  }
+}

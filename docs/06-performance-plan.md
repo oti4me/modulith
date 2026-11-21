@@ -100,8 +100,16 @@ regression check running.
     - Init, 1 voice, 48 kHz: 14.2 µs per 128-sample block (0.5% of real time).
     - `stress_classic`: 417 µs per block (15.6% of real time).
   - The nightly workflow uploads a macOS benchmark JSON for trends only.
+- **Micro-benchmarks (item 3, done after S6):** `modulith_dsp_benchmarks` uses Google
+  Benchmark v1.9.5 and links only `modulith_dsp`.
+  - It covers every filter (cutoff MIDI 60, resonance 0.5), every effect processor, the
+    FFT round trip, `futils` sin1/exp2/log2/tanh, and `SoundEngine` with 1, 8 and 32
+    sampler voices.
+  - `scripts/bench.py micro [--save-baseline]` records the median of five repetitions;
+    the baseline is `benchmarks/baseline/darwin-arm64-apple-m4-max-micro.json`.
+  - Back-to-back runs agree within 1.5%, so `compare --gate micro` is usable.
+  - The CTest test `dsp_benchmarks_smoke` (label `bench`) runs each benchmark briefly.
 - **Not yet:**
-  - Google Benchmark micro-benchmarks (item 3), which need the `modulith_dsp` split (S6).
   - `MODULITH_PROFILE_SCOPE` per-module counters (item 4) and Tracy (item 5): S7.
   - A Windows/x86_64 reference baseline.
 

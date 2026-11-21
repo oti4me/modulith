@@ -152,7 +152,8 @@ history carried over):
   - Commit Linux/Windows baselines from the first CI run's `golden-renders-*` artifacts.
   - ~~Add MPE cases~~ **done:** `mpe_per_note_pitch_bend`, `mpe_pressure_slide`,
     `mpe_lift_release`.
-  - Google Benchmark micro-benchmarks after the S6 library split.
+  - ~~Google Benchmark micro-benchmarks~~ **done:** `benchmarks/micro`,
+    `scripts/bench.py micro`, plus a micro baseline.
 
 ### S6 — Code structure refactors
 - **Exit:** `modulith_dsp` builds without JUCE; library dependency direction enforced;

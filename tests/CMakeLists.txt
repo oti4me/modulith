@@ -36,7 +36,6 @@ add_test(NAME layering COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/cmak
 set_tests_properties(layering PROPERTIES LABELS "lint")
 
 # JUCE-free DSP tests (Catch2): link only modulith_dsp.
-include(Dependencies)
 include(Catch)
 add_executable(modulith_dsp_tests "${CMAKE_CURRENT_SOURCE_DIR}/dsp/dsp_tests.cpp")
 target_link_libraries(modulith_dsp_tests PRIVATE modulith_dsp Catch2::Catch2WithMain)

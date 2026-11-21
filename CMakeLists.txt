@@ -62,7 +62,9 @@ endif()
 add_subdirectory(src)
 
 if(MODULITH_TESTS_ENABLED)
+  include(Dependencies)  # Catch2, Google Benchmark (FetchContent, pinned; D-011)
   add_subdirectory(tests)
+  add_subdirectory(benchmarks/micro)
 endif()
 
 if(PROJECT_IS_TOP_LEVEL)
