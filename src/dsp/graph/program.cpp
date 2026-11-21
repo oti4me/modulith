@@ -355,6 +355,7 @@ namespace modulith::graph {
           draft.key = key;
           draft.fade = departingFade();
           draft.previous = old_index;
+          program->has_departing = true;
           new_send_keys.insert(key);
           info.sends.push_back(draft);
         }
@@ -544,6 +545,7 @@ namespace modulith::graph {
         draft.routing = record.routing;
         draft.departing = true;
         draft.fade = departingFade();
+        program->has_departing = true;
         auto old = previous->routing_keys.find(record.routing.get());
         if (old != previous->routing_keys.end())
           draft.previous = old->second;
@@ -628,6 +630,70 @@ namespace modulith::graph {
       }
     }
 
+    // ---- Liveness ----
+    // Roots: the output bus, departing nodes (fading out), and voice-lifetime envelopes that
+    // are routed (they decide when voices end). Then: a bus a live node reads is live; a node
+    // sending to a live bus is live; so is everything a live node reads (inputs, a source
+    // being faded from, feedback) and every routing source whose target is live.
+    std::vector<bool> live(infos.size(), false);
+    {
+      std::vector<bool> live_bus(program->buses.size(), false);
+      if (program->output_bus >= 0)
+        live_bus[program->output_bus] = true;
+      for (size_t i = 0; i < infos.size(); ++i)
+        live[i] = infos[i].departing;
+      for (const RoutingDraft& draft : routings) {
+        if (draft.source_info < 0 || draft.departing)
+          continue;
+        Node* source = infos[draft.source_info].node.get();
+        if (source->poly() && source->hasFlag(kVoiceLifetime))
+          live[draft.source_info] = true;
+      }
+      auto mark = [&](const Output* output, bool& changed) {
+        auto found = owner_of.find(output);
+        if (found != owner_of.end() && !live[found->second]) {
+          live[found->second] = true;
+          changed = true;
+        }
+      };
+      for (bool changed = true; changed;) {
+        changed = false;
+        for (size_t i = 0; i < infos.size(); ++i) {
+          if (!live[i]) {
+            for (const SendDraft& send : infos[i].sends) {
+              if (live_bus[send.bus]) {
+                live[i] = true;
+                changed = true;
+              }
+            }
+          }
+          if (!live[i])
+            continue;
+          for (int bus : infos[i].input_buses) {
+            if (bus >= 0 && !live_bus[bus]) {
+              live_bus[bus] = true;
+              changed = true;
+            }
+          }
+          for (const InputDraft& input : infos[i].inputs) {
+            mark(input.source, changed);
+            mark(input.previous_source, changed);
+            if (input.feedback && input.feedback_source_info >= 0 && !live[input.feedback_source_info]) {
+              live[input.feedback_source_info] = true;
+              changed = true;
+            }
+          }
+        }
+        for (const RoutingDraft& draft : routings) {
+          if (draft.source_info >= 0 && draft.target_info >= 0 && live[draft.target_info] &&
+              !live[draft.source_info]) {
+            live[draft.source_info] = true;
+            changed = true;
+          }
+        }
+      }
+    }
+
     // ---- Order ----
     std::vector<int> order;
     {
@@ -703,6 +769,7 @@ namespace modulith::graph {
       Step step;
       step.node = info.node.get();
       step.departing = info.departing;
+      step.active = live[info_index];
 
       step.first_input = static_cast<int>(program->inputs.size());
       for (size_t index = 0; index < info.inputs.size(); ++index) {
@@ -713,8 +780,10 @@ namespace modulith::graph {
         ref.previous_source = draft.previous_source;
         ref.fade = draft.fade;
         ref.previous = draft.previous;
-        if (ref.previous_source)
+        if (ref.previous_source) {
           ref.mix = std::make_unique<Output>(kMaxBufferSize, kMaxOversample);
+          program->has_departing = true;
+        }
         std::string key = inputKey(step.node, static_cast<int>(index));
         if (draft.feedback) {
           std::shared_ptr<FeedbackStore> store;

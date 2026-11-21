@@ -66,13 +66,17 @@ namespace modulith::graph {
       block_start_ = block_end_ = target;
       primed_ = true;
     }
+    else if (block_end_ == target) {
+      // Settled: nothing to smooth.
+      block_start_ = target;
+      target_ = target;
+    }
     else {
       block_start_ = block_end_;
       if (audioRate()) {
-        mono_float decay = futils::exp(-2.0f * kPi * kAudioSmoothCutoff / sample_rate_);
-        mono_float value = block_start_;
-        for (int i = 0; i < num_samples; ++i)
-          value = target + (value - target) * decay;
+        // The per-sample one-pole over the block, in closed form.
+        mono_float decay = futils::exp(-2.0f * kPi * kAudioSmoothCutoff * num_samples / sample_rate_);
+        mono_float value = target + (block_start_ - target) * decay;
         block_end_ = std::abs(value - target) < kSnapDistance ? target : value;
       }
       else {
@@ -83,12 +87,23 @@ namespace modulith::graph {
       target_ = target;
     }
 
-    if (!modulated)
-      writeBase(num_samples);
+    if (modulated) {
+      clean_samples_ = 0; // routings write over the buffer this block
+      return;
+    }
+    // A settled audio-rate value only needs filling when it changed or the block grew.
+    if (audioRate() && block_start_ == block_end_ && clean_samples_ >= num_samples && clean_value_ == block_end_)
+      return;
+    writeBase(num_samples);
+    if (audioRate() && block_start_ == block_end_) {
+      clean_samples_ = num_samples;
+      clean_value_ = block_end_;
+    }
   }
 
   void ParamSlot::writeBase(int num_samples) {
     poly_float* buffer = output_->buffer;
+    clean_samples_ = 0;
     if (!audioRate()) {
       buffer[0] = scaled(block_end_);
       return;

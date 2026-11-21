@@ -530,3 +530,39 @@ TEST_CASE("patch v3: module state edits apply without a rebuild and group into o
   CHECK(host.editor->patch().findModule(osc)->state == saw);
   CHECK_FALSE(host.editor->canUndo());
 }
+
+TEST_CASE("patch v3: nodes nothing listens to are compiled but not run", "[patch3]") {
+  Host host;
+  auto active = [&](const std::string& id) {
+    const graph::Node* node = host.builder->node(id);
+    const graph::Program* program = host.engine.latestProgram();
+    for (graph::Phase phase : { graph::Phase::kGlobal, graph::Phase::kVoice, graph::Phase::kPost }) {
+      for (const graph::Step& step : program->phase(phase)) {
+        if (step.node == node)
+          return step.active;
+      }
+    }
+    FAIL("no step for " << id);
+    return false;
+  };
+  std::string osc = host.editor->patch().chains[0].sources[0].id;
+  std::string env = host.editor->patch().modulators[0].id;
+  CHECK(active(osc));
+  CHECK(active(env)); // shapes the chain fader
+
+  std::string lfo = host.editor->addModulator("mod.lfo");
+  REQUIRE_FALSE(lfo.empty());
+  CHECK_FALSE(active(lfo));
+  std::string routing = host.editor->addRouting(lfo, osc + ".transpose", 0.2f);
+  REQUIRE_FALSE(routing.empty());
+  CHECK(active(lfo));
+
+  // A chain sent nowhere stops running, and so does what only it reads.
+  std::string chain = host.editor->patch().chains[0].id;
+  REQUIRE(host.editor->setChainLanes(chain, {}));
+  host.render(10); // the send fades out first
+  host.editor->idle();
+  CHECK_FALSE(active(osc));
+  CHECK_FALSE(active(lfo));
+  CHECK(active(env)); // a voice-lifetime envelope keeps running
+}

@@ -277,7 +277,7 @@ namespace modulith::graph {
                              bool newest) {
     bool voice_phase = phase == Phase::kVoice;
     for (Step& step : program.phase(phase)) {
-      if (step.departing && program.settled_on_audio)
+      if (!step.active || (step.departing && program.settled_on_audio))
         continue;
 
       for (int m = 0; m < step.num_mods; ++m)

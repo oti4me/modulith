@@ -234,13 +234,21 @@ namespace modulith::patch {
         midi_.process(message.data, message.numBytes, std::max(0, message.samplePosition - start));
       }
       engine_.process(samples);
-      const poly_float* out = engine_.output().buffer;
-      for (int channel = 0; channel < channels; ++channel) {
-        float* dest = buffer.getWritePointer(channel, start);
-        int lane = std::min(channel, 1);
+      // Lanes 0 and 1 of each sample are left and right; copy both in one pass.
+      const poly_float* __restrict out = engine_.output().buffer;
+      float* __restrict left = channels > 0 ? buffer.getWritePointer(0, start) : nullptr;
+      float* __restrict right = channels > 1 ? buffer.getWritePointer(1, start) : nullptr;
+      if (left && right) {
+        for (int i = 0; i < samples; ++i) {
+          left[i] = out[i][0];
+          right[i] = out[i][1];
+        }
+      } else if (left) {
         for (int i = 0; i < samples; ++i)
-          dest[i] = out[i][lane];
+          left[i] = out[i][0];
       }
+      for (int channel = 2; channel < channels; ++channel)
+        buffer.copyFrom(channel, start, buffer, 1, start, samples);
     }
   }
 } // namespace modulith::patch

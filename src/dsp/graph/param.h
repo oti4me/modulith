@@ -103,6 +103,9 @@ namespace modulith::graph {
       mono_float block_end_ = 0.0f;
       mono_float target_ = 0.0f;
       bool primed_ = false;
+      // The audio-rate buffer already holds clean_value_ for this many samples.
+      int clean_samples_ = 0;
+      mono_float clean_value_ = 0.0f;
       int sample_rate_ = kDefaultSampleRate;
       std::unique_ptr<Output> output_;
   };

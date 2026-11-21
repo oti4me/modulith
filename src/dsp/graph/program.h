@@ -161,6 +161,9 @@ namespace modulith::graph {
   struct Step {
       Node* node = nullptr;
       bool departing = false;
+      // False for nodes nothing listens to (no send, no live consumer, no live routing): the
+      // step stays for identity and fades, but the engine skips it.
+      bool active = true;
       int first_input = 0, num_inputs = 0;
       int first_mod = 0, num_mods = 0;
       int first_send = 0, num_sends = 0;
@@ -199,6 +202,8 @@ namespace modulith::graph {
       std::unordered_map<std::string, std::shared_ptr<FeedbackStore>> feedback_stores;
       std::vector<ParamEntry> params;
       std::vector<Node*> lifetime_nodes;
+      // Something is fading out (a node, send or routing) or crossfading (an input): once
+      // settled, a cleanup compile drops it.
       bool has_departing = false;
 
       // Identity for fade transfer: a program carries fade state over from the program it
