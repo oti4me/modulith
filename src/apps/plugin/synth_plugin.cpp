@@ -160,21 +160,8 @@ void SynthPlugin::processBlock(AudioSampleBuffer& buffer, MidiBuffer& midi_messa
     }
   }
 
-  processModulationChanges();
-  if (total_samples)
-    processKeyboardEvents(midi_messages, total_samples);
-
-  double sample_time = 1.0 / AudioProcessor::getSampleRate();
-  for (int sample_offset = 0; sample_offset < total_samples;) {
-    int num_samples = std::min<int>(total_samples - sample_offset, modulith::kMaxBufferSize);
-
-    engine_->correctToTime(last_seconds_time_);
-    processMidi(midi_messages, sample_offset, sample_offset + num_samples);
-    processAudio(&buffer, num_channels, num_samples, sample_offset);
-
-    last_seconds_time_ += num_samples * sample_time;
-    sample_offset += num_samples;
-  }
+  processHostBlock(&buffer, num_channels, midi_messages, total_samples, AudioProcessor::getSampleRate(),
+                   last_seconds_time_);
 }
 
 bool SynthPlugin::hasEditor() const {
@@ -190,7 +177,7 @@ void SynthPlugin::parameterChanged(std::string name, modulith::mono_float value)
 }
 
 void SynthPlugin::getStateInformation(MemoryBlock& dest_data) {
-  json data = PresetSerializer::stateToJson(this, getCallbackLock());
+  json data = PresetSerializer::stateToJson(this);
   data["tuning"] = getTuning()->stateToJson();
 
   String data_string = data.dump();

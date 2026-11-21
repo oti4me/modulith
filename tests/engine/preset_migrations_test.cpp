@@ -136,7 +136,7 @@ namespace {
   json initState() {
     static json state = [] {
       HeadlessSynth synth;
-      return PresetSerializer::stateToJson(&synth, synth.getCriticalSection());
+      return PresetSerializer::stateToJson(&synth);
     }();
     return state;
   }

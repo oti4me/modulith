@@ -56,6 +56,9 @@ namespace {
                  "                               (default -50)\n"
                  "  --band-tolerance-db <dB>     max third-octave band change (default 0.25)\n"
                  "  --build-info                 print this binary's build fingerprint\n"
+                 "  --rt-check                   run the host audio path (processHostBlock) with\n"
+                 "                               the events as MIDI; aborts on real-time\n"
+                 "                               violations in rtsan builds\n"
                  "  --roundtrip                  save -> load -> save must match, and render\n"
                  "                               identically\n"
                  "  --bench <N>                  time N renders (after one warm-up); print JSON\n"
@@ -353,6 +356,20 @@ namespace {
 
     if (hasFlag(argc, argv, "--roundtrip", "--roundtrip"))
       return runRoundtrip(spec);
+
+    if (hasFlag(argc, argv, "--rt-check", "--rt-check")) {
+      resetRandomSeed(spec.seed);
+      auto synth = std::make_unique<OfflineSynth>();
+      applySpec(*synth, spec);
+      int blocks = renderThroughHost(*synth, spec);
+#ifdef MODULITH_RTSAN
+      std::cout << "PASS " << spec.name << ": " << blocks << " host blocks, no real-time violations\n";
+#else
+      std::cout << "PASS " << spec.name << ": " << blocks << " host blocks (not a RealtimeSanitizer build, "
+                << "so nothing was checked; use the rtsan preset)\n";
+#endif
+      return kExitOk;
+    }
 
     String bench = getArgumentValue(argc, argv, "--bench", "--bench");
     if (bench.isNotEmpty())

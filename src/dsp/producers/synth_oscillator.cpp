@@ -86,10 +86,14 @@ namespace modulith {
       return utils::toInt((new_phase - 0.5f) * kPhaseMult);
     }
 
+    // Namespace-scope (initialised at load), not function statics: see operators.cpp (S7).
+    const poly_float kSqueezeCenterPhase = kPhaseMult / 4.0f;
+    const poly_float kSqueezeMaxPhase = kPhaseMult / 2.0f;
+
     force_inline poly_int squeezePhase(poly_int phase, poly_float distortion, poly_int distortion_phase,
                                        const poly_float*, int) {
-      static const poly_float kCenterPhase = kPhaseMult / 4.0f;
-      static const poly_float kMaxPhase = kPhaseMult / 2.0f;
+      const poly_float& kCenterPhase = kSqueezeCenterPhase;
+      const poly_float& kMaxPhase = kSqueezeMaxPhase;
       poly_float float_phase = utils::toFloat(phase - distortion_phase);
       poly_mask positive_mask = poly_float::greaterThan(float_phase, 0.0f);
       float_phase = poly_float::abs(float_phase);

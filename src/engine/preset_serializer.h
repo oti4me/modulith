@@ -45,7 +45,7 @@ class PresetSerializer {
 
     static const int kMaxCommentLength = 500;
 
-    static json stateToJson(SynthBase* synth, const CriticalSection& critical_section);
+    static json stateToJson(SynthBase* synth);
     static void loadControls(SynthBase* synth, const json& data);
     static void loadModulations(SynthBase* synth, const json& modulations);
     static void loadSample(SynthBase* synth, const json& sample);

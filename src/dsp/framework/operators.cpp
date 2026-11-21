@@ -19,6 +19,15 @@
 
 namespace modulith {
 
+  namespace {
+    // Namespace-scope constants, initialised at load. As function-local statics their first
+    // use took a global guard mutex on the audio thread (found by RealtimeSanitizer, S7);
+    // as plain locals fast-math folded them differently and changed the output.
+    const poly_float kRotateSign(1.0f, -1.0f);
+    const poly_float kDottedRatio = 2.0f / 3.0f;
+    const poly_float kTripletRatio = 3.0f / 2.0f;
+  } // namespace
+
   void Clamp::process(int num_samples) {
     MODULITH_ASSERT(inputMatchesBufferSize());
 
@@ -268,7 +277,7 @@ namespace modulith {
   }
 
   void StereoEncoder::processRotate(int num_samples) {
-    static const poly_float kSign(1.0f, -1.0f);
+    const poly_float& kSign = kRotateSign;
     MODULITH_ASSERT(inputMatchesBufferSize());
 
     poly_float current_cos_mult = cos_mult_;
@@ -314,8 +323,8 @@ namespace modulith {
   }
 
   void TempoChooser::process(int num_samples) {
-    static const poly_float dotted_ratio = 2.0f / 3.0f;
-    static const poly_float triplet_ratio = 3.0f / 2.0f;
+    const poly_float& dotted_ratio = kDottedRatio;
+    const poly_float& triplet_ratio = kTripletRatio;
 
     poly_float tempo = utils::clamp(input(kTempoIndex)->at(0), 0.0f, constants::kNumSyncedFrequencyRatios - 1);
     poly_int tempo_index = utils::toInt(tempo + 0.3f);

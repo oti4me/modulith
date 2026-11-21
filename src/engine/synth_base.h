@@ -25,6 +25,7 @@
 #include "tuning.h"
 #include "wavetable_creator.h"
 
+#include <atomic>
 #include <set>
 #include <string>
 
@@ -125,16 +126,10 @@ class SynthBase : public MidiManager::Listener {
     virtual void pauseProcessing(bool pause) = 0;
     Tuning* getTuning() { return &tuning_; }
 
-    struct ValueChangedCallback : public CallbackMessage {
-        ValueChangedCallback(std::shared_ptr<SynthBase*> listener, std::string name, modulith::mono_float val) :
-            listener(listener), control_name(std::move(name)), value(val) { }
+    // Message thread: show control changes made from other threads (MIDI learn, wheels,
+    // host automation) in the GUI. Called by MidiManager's timer (S7).
+    void drainGuiNotifications();
 
-        void messageCallback() override;
-
-        std::weak_ptr<SynthBase*> listener;
-        std::string control_name;
-        modulith::mono_float value;
-    };
 
   protected:
     modulith::modulation_change createModulationChange(modulith::ModulationConnection* connection);
@@ -154,6 +149,12 @@ class SynthBase : public MidiManager::Listener {
         ;
     }
 
+    // One host audio callback: pending modulation changes, MIDI (from the host and the
+    // on-screen keyboard), then the engine in kMaxBufferSize chunks, writing `channels`
+    // channels of `buffer`. Shared by the plugin, the standalone app and the headless RT
+    // check. `seconds_time` is the host transport time, advanced by the block length.
+    void processHostBlock(AudioSampleBuffer* buffer, int channels, MidiBuffer& midi, int num_samples,
+                          double sample_rate, double& seconds_time) MODULITH_NONBLOCKING;
     void processAudio(AudioSampleBuffer* buffer, int channels, int samples, int offset);
     void processAudioWithInput(AudioSampleBuffer* buffer, const modulith::poly_float* input_buffer, int channels,
                                int samples, int offset);
@@ -168,7 +169,6 @@ class SynthBase : public MidiManager::Listener {
     std::unique_ptr<MidiKeyboardState> keyboard_state_;
 
     std::unique_ptr<WavetableCreator> wavetable_creators_[modulith::kNumOscillators];
-    std::shared_ptr<SynthBase*> self_reference_;
 
     File active_file_;
     modulith::poly_float oscilloscope_memory_[2 * modulith::kOscilloscopeMemoryResolution];
@@ -178,6 +178,20 @@ class SynthBase : public MidiManager::Listener {
     int last_num_pressed_;
     modulith::mono_float memory_reset_period_;
     modulith::mono_float memory_input_offset_;
+
+    // Control changes made off the message thread, for the GUI: one atomic value and dirty
+    // flag per control, set lock-free from any thread (audio, MIDI, host automation) and
+    // drained by drainGuiNotifications(). Replaces a heap-allocated CallbackMessage per
+    // change (S7). Built once in the constructor, after controls_ is filled.
+    struct PendingGuiValue {
+        std::atomic<modulith::mono_float> value{ 0.0f };
+        std::atomic<bool> dirty{ false };
+    };
+    void notifyGui(const std::string& name, modulith::mono_float value);
+    void buildGuiNotificationTable();
+    std::map<std::string, int> gui_control_index_;
+    std::vector<const std::string*> gui_control_names_;
+    std::unique_ptr<PendingGuiValue[]> pending_gui_values_;
     int memory_index_;
 
     std::map<std::string, String> save_info_;

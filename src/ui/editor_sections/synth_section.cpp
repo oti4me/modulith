@@ -630,18 +630,6 @@ void SynthSection::placeKnobsInArea(Rectangle<int> area, std::vector<Component*>
   }
 }
 
-void SynthSection::lockCriticalSection() {
-  SynthGuiInterface* parent = findParentComponentOfClass<SynthGuiInterface>();
-  if (parent)
-    parent->getSynth()->getCriticalSection().enter();
-}
-
-void SynthSection::unlockCriticalSection() {
-  SynthGuiInterface* parent = findParentComponentOfClass<SynthGuiInterface>();
-  if (parent)
-    parent->getSynth()->getCriticalSection().exit();
-}
-
 float SynthSection::getTitleWidth() {
   return findValue(Skin::kTitleWidth);
 }

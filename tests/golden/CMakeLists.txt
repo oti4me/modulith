@@ -44,6 +44,13 @@ foreach(case_file IN LISTS MODULITH_GOLDEN_CASES)
 
   add_test(NAME roundtrip.${case_name} COMMAND modulith_headless --spec "${case_file}" --roundtrip)
   set_tests_properties(roundtrip.${case_name} PROPERTIES LABELS "roundtrip" TIMEOUT 300)
+
+  # RealtimeSanitizer builds (rtsan preset): the host audio path must not allocate, lock or
+  # block from the first note on (S7).
+  if(CMAKE_CXX_FLAGS MATCHES "fsanitize=realtime")
+    add_test(NAME rtcheck.${case_name} COMMAND modulith_headless --spec "${case_file}" --rt-check)
+    set_tests_properties(rtcheck.${case_name} PROPERTIES LABELS "realtime" TIMEOUT 300)
+  endif()
 endforeach()
 
 add_custom_target(golden-update

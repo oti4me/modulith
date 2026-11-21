@@ -49,9 +49,44 @@ MidiManager::MidiManager(SynthBase* synth, MidiKeyboardState* keyboard_state, st
 
   mpe_enabled_ = false;
   mpe_zone_layout_.setLowerZone(modulith::kNumMidiChannels - 1);
+
+  keyboard_state_->addListener(this);
+  // The display side needs a message loop (absent in the headless renderer, where nobody
+  // looks at the keyboard and the bounded display queue simply fills and drops).
+  if (MessageManager::getInstanceWithoutCreating() != nullptr)
+    startTimerHz(30);
 }
 
-MidiManager::~MidiManager() { }
+MidiManager::~MidiManager() {
+  stopTimer();
+  keyboard_state_->removeListener(this);
+}
+
+void MidiManager::handleNoteOn(MidiKeyboardState*, int midi_channel, int midi_note, float velocity) {
+  if (!applying_display_)
+    keyboard_queue_.push(MidiMessage::noteOn(midi_channel, midi_note, velocity));
+}
+
+void MidiManager::handleNoteOff(MidiKeyboardState*, int midi_channel, int midi_note, float velocity) {
+  if (!applying_display_)
+    keyboard_queue_.push(MidiMessage::noteOff(midi_channel, midi_note, velocity));
+}
+
+void MidiManager::timerCallback() {
+  // Show host/MIDI-input notes on the keyboard without re-sending them to the engine.
+  applying_display_ = true;
+  MidiMessage message;
+  while (display_queue_.pop(message))
+    keyboard_state_->processNextMidiEvent(message);
+  applying_display_ = false;
+
+  // UI presses are delivered through keyboard_queue_; drop MidiKeyboardState's own copy of
+  // them so its internal buffer does not grow.
+  MidiBuffer unused;
+  keyboard_state_->processNextMidiBuffer(unused, 0, 1, false);
+
+  synth_->drainGuiNotifications();
+}
 
 void MidiManager::armMidiLearn(std::string name) {
   current_bank_ = -1;
@@ -309,5 +344,14 @@ void MidiManager::handleIncomingMidiMessage(MidiInput* source, const MidiMessage
 }
 
 void MidiManager::replaceKeyboardMessages(MidiBuffer& buffer, int num_samples) {
-  keyboard_state_->processNextMidiBuffer(buffer, 0, num_samples, true);
+  // Audio thread: no locks, no allocation (push drops when the display queue is full).
+  for (const auto metadata : buffer) {
+    const MidiMessage& message = metadata.getMessage();
+    if (message.isNoteOnOrOff())
+      display_queue_.push(message);
+  }
+
+  MidiMessage message;
+  while (keyboard_queue_.pop(message))
+    buffer.addEvent(message, 0);
 }

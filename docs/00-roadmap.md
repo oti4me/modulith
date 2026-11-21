@@ -39,7 +39,7 @@ Release                                                          S15
 | S4 | Tooling and CI | [02 §D](02-modernization-plan.md#phase-d--tooling-and-ci) | S1 (CI needs S2) | ◐ Implemented; first green CI run pending |
 | S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☑ Done (2026-11-21) |
 | S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ☑ Done (2026-11-21) |
-| S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☐ |
+| S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ◐ RT safety done (RTSan clean); quick wins, preset load next |
 | S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☐ |
 | S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☐ |
 | S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ☐ |
@@ -185,14 +185,19 @@ history carried over):
 - **Carried forward:**
   - ~~The `modulation_manager.cpp` split~~ done.
   - ~~The `full_interface.cpp` split~~ done.
-  - F4 (generated JuceHeader removed; per-layer module headers), F5 and F7 done
-    (2026-11-21, see 02 §F4/§F5/§F7 as built). Remaining: `juce::` qualification (with F9,
-    file by file) and F6.
+  - F4 (generated JuceHeader removed; per-layer module headers), F5, F6 (threading doc)
+    and F7 done (2026-11-21, see 02 §F4–§F7 as built). Remaining: `juce::` qualification,
+    with F9, file by file.
 
 ### S7 — Performance pass 1
 - **Exit:** no locks/allocations on the audio thread in steady state (verified by RT-safety
   checks); denormal protection in place; UI frame rate capped/vsynced; numbers recorded vs
   baseline.
+- **Progress:**
+  - **RT safety (2026-11-21):** RealtimeSanitizer is clean on the host audio path for all
+    69 golden cases. Lock-free keyboard and GUI-notification handoffs are in;
+    `docs/threading.md` is written. Details:
+    [06 §P1 as built](06-performance-plan.md#p1-as-built-s7-2026-11-21).
 
 ### S8–S13 — Modular migration
 See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit criteria.

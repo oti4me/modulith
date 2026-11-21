@@ -18,6 +18,7 @@
 
 #include "juce_engine.h"
 #include "common.h"
+#include "spsc_queue.h"
 
 #include <string>
 #include <map>
@@ -48,7 +49,12 @@ namespace modulith {
   struct ValueDetails;
 } // namespace modulith
 
-class MidiManager : public MidiInputCallback {
+// On-screen / computer keyboard (MidiKeyboardState) traffic crosses threads through two
+// lock-free queues instead of MidiKeyboardState::processNextMidiBuffer, which takes the
+// keyboard's lock on the audio thread (S7, found by RealtimeSanitizer):
+//   UI note presses  -> keyboard_queue_ -> audio thread (replaceKeyboardMessages)
+//   host/MIDI notes  -> display_queue_  -> message thread timer -> keyboard display
+class MidiManager : public MidiInputCallback, public MidiKeyboardState::Listener, private Timer {
   public:
     typedef std::map<int, std::map<std::string, const modulith::ValueDetails*>> midi_map;
 
@@ -139,8 +145,17 @@ class MidiManager : public MidiInputCallback {
         File preset;
     };
 
+    void handleNoteOn(MidiKeyboardState* source, int midi_channel, int midi_note, float velocity) override;
+    void handleNoteOff(MidiKeyboardState* source, int midi_channel, int midi_note, float velocity) override;
+
   protected:
     void readMpeMessage(const MidiMessage& message);
+    void timerCallback() override;
+
+    static constexpr size_t kKeyboardQueueSize = 1024;
+    modulith::SpscQueue<MidiMessage, kKeyboardQueueSize> keyboard_queue_; // message thread -> audio
+    modulith::SpscQueue<MidiMessage, kKeyboardQueueSize> display_queue_; // audio -> message thread
+    bool applying_display_ = false;
 
     SynthBase* synth_;
     modulith::SoundEngine* engine_;

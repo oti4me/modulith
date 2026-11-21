@@ -26,6 +26,10 @@
 #include <cmath>
 #include <stdexcept>
 
+#ifdef MODULITH_RTSAN
+#include <sanitizer/rtsan_interface.h>
+#endif
+
 namespace modulith::headless {
 
   namespace {
@@ -414,6 +418,78 @@ namespace modulith::headless {
 
     engine->allSoundsOff();
     return output;
+  }
+
+  namespace {
+    MidiMessage toMidi(const RenderEvent& event) {
+      int channel = event.channel + 1;
+      auto to7Bit = [](float value) { return static_cast<int>(std::lround(utils::clamp(value, 0.0f, 1.0f) * 127.0f)); };
+      switch (event.type) {
+        case RenderEvent::Type::NoteOn: return MidiMessage::noteOn(channel, event.note, event.value);
+        case RenderEvent::Type::NoteOff: return MidiMessage::noteOff(channel, event.note, event.value);
+        case RenderEvent::Type::ModWheel: return MidiMessage::controllerEvent(channel, 1, to7Bit(event.value));
+        case RenderEvent::Type::PitchBend: {
+          int position = static_cast<int>(std::lround((utils::clamp(event.value, -1.0f, 1.0f) + 1.0f) * 8191.5f));
+          return MidiMessage::pitchWheel(channel, std::min(position, 16383));
+        }
+        case RenderEvent::Type::Aftertouch:
+          return MidiMessage::aftertouchChange(channel, event.note, to7Bit(event.value));
+        case RenderEvent::Type::ChannelPressure:
+          return MidiMessage::channelPressureChange(channel, to7Bit(event.value));
+        case RenderEvent::Type::Slide: return MidiMessage::controllerEvent(channel, 74, to7Bit(event.value));
+        case RenderEvent::Type::Sustain:
+          return MidiMessage::controllerEvent(channel, 64, event.value >= 0.5f ? 127 : 0);
+        case RenderEvent::Type::Param: break;
+      }
+      return MidiMessage();
+    }
+  } // namespace
+
+  int renderThroughHost(OfflineSynth& synth, const RenderSpec& spec) {
+    SoundEngine* engine = synth.getEngine();
+    synth.applyModulationChanges();
+    engine->setSampleRate(spec.sample_rate);
+    engine->setBpm(spec.bpm);
+    engine->updateAllModulationSwitches();
+
+    // Everything is allocated before the first block so only the engine's own behaviour is
+    // being checked.
+    AudioBuffer<float> buffer(2, spec.block_size);
+    MidiBuffer midi;
+    midi.ensureSize(8192);
+    double seconds_time = -1.0;
+    const int pre_roll_blocks = (spec.sample_rate + spec.block_size - 1) / spec.block_size;
+    {
+      // Settling (e.g. buffers resized for a changed oversampling factor) is a state
+      // transition, not steady state; real-time rules are enforced from the first note on.
+#ifdef MODULITH_RTSAN
+      __rtsan::ScopedDisabler settling;
+#endif
+      for (int i = 0; i < pre_roll_blocks; ++i)
+        synth.hostBlock(buffer, midi, spec.block_size, spec.sample_rate, seconds_time);
+    }
+
+    const int total = static_cast<int>(std::lround(spec.length * spec.sample_rate));
+    size_t next_event = 0;
+    int blocks = 0;
+    for (int block_start = 0; block_start < total; block_start += spec.block_size) {
+      int block_samples = std::min(spec.block_size, total - block_start);
+      midi.clear();
+      while (next_event < spec.events.size()) {
+        const RenderEvent& event = spec.events[next_event];
+        int sample = static_cast<int>(std::lround(event.time * spec.sample_rate));
+        if (sample >= block_start + block_samples)
+          break;
+        if (event.type == RenderEvent::Type::Param)
+          synth.valueChanged(event.name, event.value); // host automation, between blocks
+        else
+          midi.addEvent(toMidi(event), std::max(0, sample - block_start));
+        next_event++;
+      }
+      synth.hostBlock(buffer, midi, block_samples, spec.sample_rate, seconds_time);
+      blocks++;
+    }
+    return blocks;
   }
 
   uint64_t hashAudio(const AudioBuffer<float>& audio) {

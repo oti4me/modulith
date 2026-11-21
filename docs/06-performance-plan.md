@@ -147,6 +147,40 @@ Known issues from the audit ([01 §6](01-current-state.md#6-threading-and-real-t
 **Exit:** RTSan/alloc-hook clean during a 60 s scripted session with preset changes, mod
 edits and UI interaction; no audio-lock use outside the audio callback.
 
+### P1 as built (S7, 2026-11-21)
+
+- **RealtimeSanitizer is wired in.**
+  - The `rtsan` preset needs LLVM clang 20+.
+  - `modulith-headless --rt-check` drives a render spec through
+    `SynthBase::processHostBlock()`, the exact plugin/standalone audio path, which the
+    plugin and the standalone now share, with its events as host MIDI.
+  - CTest label `realtime` covers every golden case (69).
+  - **Result:** zero violations from the first note on.
+- **Violations it found, all fixed:**
+  - `MidiKeyboardState::processNextMidiBuffer` locked the keyboard state every block. It
+    is replaced by lock-free `SpscQueue`s both ways (UI notes in, host notes out for the
+    display).
+  - Every MIDI mod-wheel, pitch-bend and MIDI-learn event, and every host automation
+    change, heap-allocated a `CallbackMessage` for the GUI. These are now per-control
+    atomics drained by a message-thread timer.
+  - Three function-local `static` constants (`TempoChooser`, `StereoEncoder`, squeeze
+    distortion) took the C++ static-init guard mutex on first use. They are now
+    namespace-scope constants; a plain local changed fast-math codegen, and the golden
+    suite caught it.
+  - The standalone app built a new `MidiBuffer` every callback. It is now reused.
+- **Items 1 and 2 (UI thread / state save take the audio lock):**
+  - `SynthSection::lockCriticalSection()` had no callers. Removed.
+  - `PresetSerializer::stateToJson` never used the lock it was handed. The parameter is
+    removed.
+- **Items 3 and 4:**
+  - Preset load and oversampling changes still pause audio, by design, until M6.
+  - Denormals were already handled: `SoundEngine::process` sets FTZ/DAZ every block via
+    `utils::disableDenormals()`.
+- **Item 5 (no string lookups on the audio thread):** steady state has none; the RT check
+  enforces allocation-freedom, and `std::map` lookups with existing keys allocate nothing.
+- **Not done:** the 60 s interactive session (UI interaction and preset changes) needs a
+  person at the GUI, and item 7 (thread priorities / audio workgroups).
+
 ---
 
 ## P2 — Quick wins

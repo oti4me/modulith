@@ -27,8 +27,6 @@
 #include "utils.h"
 
 SynthBase::SynthBase() {
-  self_reference_ = std::make_shared<SynthBase*>();
-  *self_reference_ = this;
 
   engine_ = std::make_unique<modulith::SoundEngine>();
   engine_->setTuning(&tuning_);
@@ -56,6 +54,7 @@ SynthBase::SynthBase() {
   memory_index_ = 0;
 
   controls_ = engine_->getControls();
+  buildGuiNotificationTable();
 
   Startup::doStartupChecks(midi_manager_.get());
 }
@@ -71,21 +70,53 @@ void SynthBase::valueChangedInternal(const std::string& name, modulith::mono_flo
   setValueNotifyHost(name, value);
 }
 
+// These run on the audio thread (MidiManager::processMidi). They used to post a heap-
+// allocated CallbackMessage per MIDI event; now they queue a notification that the message
+// thread drains (S7: no allocation on the audio thread).
 void SynthBase::valueChangedThroughMidi(const std::string& name, modulith::mono_float value) {
   controls_[name]->set(value);
-  ValueChangedCallback* callback = new ValueChangedCallback(self_reference_, name, value);
   setValueNotifyHost(name, value);
-  callback->post();
+  notifyGui(name, value);
 }
 
 void SynthBase::pitchWheelMidiChanged(modulith::mono_float value) {
-  ValueChangedCallback* callback = new ValueChangedCallback(self_reference_, "pitch_wheel", value);
-  callback->post();
+  notifyGui("pitch_wheel", value);
 }
 
 void SynthBase::modWheelMidiChanged(modulith::mono_float value) {
-  ValueChangedCallback* callback = new ValueChangedCallback(self_reference_, "mod_wheel", value);
-  callback->post();
+  notifyGui("mod_wheel", value);
+}
+
+void SynthBase::buildGuiNotificationTable() {
+  pending_gui_values_ = std::make_unique<PendingGuiValue[]>(controls_.size());
+  for (auto& control : controls_) {
+    gui_control_index_[control.first] = static_cast<int>(gui_control_names_.size());
+    gui_control_names_.push_back(&control.first);
+  }
+}
+
+void SynthBase::notifyGui(const std::string& name, modulith::mono_float value) {
+  auto index = gui_control_index_.find(name);
+  if (index == gui_control_index_.end())
+    return;
+  PendingGuiValue& pending = pending_gui_values_[index->second];
+  pending.value.store(value, std::memory_order_relaxed);
+  pending.dirty.store(true, std::memory_order_release);
+}
+
+void SynthBase::drainGuiNotifications() {
+  SynthGuiCallbacks* gui_interface = getGuiInterface();
+  for (size_t i = 0; i < gui_control_names_.size(); ++i) {
+    if (!pending_gui_values_[i].dirty.exchange(false, std::memory_order_acq_rel))
+      continue;
+    modulith::mono_float value = pending_gui_values_[i].value.load(std::memory_order_relaxed);
+    const std::string& name = *gui_control_names_[i];
+    if (gui_interface) {
+      gui_interface->updateGuiControl(name, value);
+      if (name != "pitch_wheel")
+        gui_interface->notifyChange();
+    }
+  }
 }
 
 void SynthBase::pitchWheelGuiChanged(modulith::mono_float value) {
@@ -111,8 +142,7 @@ void SynthBase::valueChangedExternal(const std::string& name, modulith::mono_flo
   else if (name == "pitch_wheel")
     engine_->setZonedPitchWheel(value, 0, modulith::kNumMidiChannels - 1);
 
-  ValueChangedCallback* callback = new ValueChangedCallback(self_reference_, name, value);
-  callback->post();
+  notifyGui(name, value);
 }
 
 modulith::ModulationConnection* SynthBase::getConnection(const std::string& source, const std::string& destination) {
@@ -295,7 +325,7 @@ LineGenerator* SynthBase::getLfoSource(int index) {
 }
 
 json SynthBase::saveToJson() {
-  return PresetSerializer::stateToJson(this, getCriticalSection());
+  return PresetSerializer::stateToJson(this);
 }
 
 const modulith::ParameterRegistry& SynthBase::getParameterRegistry() const {
@@ -581,6 +611,25 @@ void SynthBase::setMpeEnabled(bool enabled) {
   midi_manager_->setMpeEnabled(enabled);
 }
 
+void SynthBase::processHostBlock(AudioSampleBuffer* buffer, int channels, MidiBuffer& midi, int num_samples,
+                                 double sample_rate, double& seconds_time) MODULITH_NONBLOCKING {
+  processModulationChanges();
+  if (num_samples)
+    processKeyboardEvents(midi, num_samples);
+
+  double sample_time = 1.0 / sample_rate;
+  for (int sample_offset = 0; sample_offset < num_samples;) {
+    int chunk = std::min<int>(num_samples - sample_offset, modulith::kMaxBufferSize);
+
+    engine_->correctToTime(seconds_time);
+    processMidi(midi, sample_offset, sample_offset + chunk);
+    processAudio(buffer, channels, chunk, sample_offset);
+
+    seconds_time += chunk * sample_time;
+    sample_offset += chunk;
+  }
+}
+
 void SynthBase::processAudio(AudioSampleBuffer* buffer, int channels, int samples, int offset) {
   engine_->process(samples);
   writeAudio(buffer, channels, samples, offset);
@@ -754,15 +803,4 @@ void SynthBase::notifyOversamplingChanged() {
 
 void SynthBase::checkOversampling() {
   return engine_->checkOversampling();
-}
-
-void SynthBase::ValueChangedCallback::messageCallback() {
-  if (auto synth_base = listener.lock()) {
-    SynthGuiCallbacks* gui_interface = (*synth_base)->getGuiInterface();
-    if (gui_interface) {
-      gui_interface->updateGuiControl(control_name, value);
-      if (control_name != "pitch_wheel")
-        gui_interface->notifyChange();
-    }
-  }
 }

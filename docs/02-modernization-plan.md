@@ -546,6 +546,15 @@ How S1 was actually done, where it differs from the plan above:
   ([`synth_section.cpp:636`](../src/ui/editor_sections/synth_section.cpp)) — see
   [06 §P1](06-performance-plan.md#p1--real-time-safety).
 
+#### F6 as built (2026-11-21)
+
+- [`docs/threading.md`](threading.md) covers the threads, what each owns, every
+  cross-thread mechanism (including the known benign races), the audio-thread rules and
+  how to check them.
+- The UI-thread entry into the audio lock (`SynthSection::lockCriticalSection`) was dead
+  code and is removed; S7 found and fixed the real violations
+  ([06 §P1 as built](06-performance-plan.md#p1-as-built-s7-2026-11-21)).
+
 ### F7. Parameter registry object
 - Wrap the static `modulith::Parameters` / `ValueDetailsLookup` in an instance-based
   `ParameterRegistry` owned by the synth. Behavior unchanged; this is the seam the

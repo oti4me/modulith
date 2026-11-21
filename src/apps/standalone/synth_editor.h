@@ -54,6 +54,7 @@ class SynthEditor : public AudioAppComponent, public SynthBase, public SynthGuiI
     CriticalSection critical_section_;
     StringArray current_midi_ins_;
     double current_time_;
+    MidiBuffer midi_messages_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthEditor)
 };

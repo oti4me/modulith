@@ -34,6 +34,18 @@
 
 #define UNUSED(x) ((void)x)
 
+// Marks real-time code paths. In RealtimeSanitizer builds (the rtsan preset defines
+// MODULITH_RTSAN), any allocation, lock or blocking system call made while such a function
+// runs aborts with a report (S7). Elsewhere it expands to nothing.
+#if defined(MODULITH_RTSAN) && defined(__has_cpp_attribute)
+#if __has_cpp_attribute(clang::nonblocking)
+#define MODULITH_NONBLOCKING [[clang::nonblocking]]
+#endif
+#endif
+#ifndef MODULITH_NONBLOCKING
+#define MODULITH_NONBLOCKING
+#endif
+
 #include "leak_detector.h"
 
 #if !defined(force_inline)

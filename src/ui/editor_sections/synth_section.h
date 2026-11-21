@@ -325,9 +325,6 @@ class SynthSection : public Component,
     void placeTempoControls(int x, int y, int width, int height, SynthSlider* tempo, SynthSlider* sync);
     void placeRotaryOption(Component* option, SynthSlider* rotary);
     void placeKnobsInArea(Rectangle<int> area, std::vector<Component*> knobs);
-
-    void lockCriticalSection();
-    void unlockCriticalSection();
     Rectangle<int> getPresetBrowserBounds();
     int getTitleTextRight();
     Rectangle<int> getPowerButtonBounds();

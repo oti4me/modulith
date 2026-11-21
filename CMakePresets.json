@@ -110,6 +110,23 @@
       }
     },
     {
+      "name": "rtsan",
+      "displayName": "Release with debug info + RealtimeSanitizer (needs LLVM clang 20+ first on PATH; Apple clang lacks it)",
+      "inherits": "relwithdebinfo",
+      "binaryDir": "${sourceDir}/build/rtsan",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_CXX_FLAGS": "-fsanitize=realtime -DMODULITH_RTSAN=1",
+        "CMAKE_C_FLAGS": "-fsanitize=realtime",
+        "CMAKE_OBJCXX_FLAGS": "-fsanitize=realtime -DMODULITH_RTSAN=1",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=realtime",
+        "CMAKE_SHARED_LINKER_FLAGS": "-fsanitize=realtime",
+        "CMAKE_MODULE_LINKER_FLAGS": "-fsanitize=realtime",
+        "MODULITH_LTO": "OFF"
+      }
+    },
+    {
       "name": "tidy",
       "displayName": "Debug + clang-tidy (build a single target)",
       "inherits": ["debug", "clang-tidy-flags"]
@@ -156,6 +173,7 @@
     { "name": "release-universal", "configurePreset": "release-universal" },
     { "name": "asan", "configurePreset": "asan" },
     { "name": "tsan", "configurePreset": "tsan" },
+    { "name": "rtsan", "configurePreset": "rtsan" },
     { "name": "tidy", "configurePreset": "tidy" },
     { "name": "cppcheck", "configurePreset": "cppcheck" },
     { "name": "ci-linux", "configurePreset": "ci-linux" },
@@ -177,6 +195,7 @@
     { "name": "release", "inherits": "test-base", "configurePreset": "release" },
     { "name": "asan", "inherits": "test-base", "configurePreset": "asan" },
     { "name": "tsan", "inherits": "test-base", "configurePreset": "tsan" },
+    { "name": "rtsan", "inherits": "test-base", "configurePreset": "rtsan" },
     { "name": "ci-linux", "inherits": "test-base", "configurePreset": "ci-linux" },
     { "name": "ci-macos", "inherits": "test-base", "configurePreset": "ci-macos" },
     { "name": "ci-windows", "inherits": "test-base", "configurePreset": "ci-windows" },

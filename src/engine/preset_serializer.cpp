@@ -26,7 +26,7 @@
 #include "synth_oscillator.h"
 #include "user_config.h"
 
-json PresetSerializer::stateToJson(SynthBase* synth, const CriticalSection& critical_section) {
+json PresetSerializer::stateToJson(SynthBase* synth) {
   json settings_data;
   modulith::control_map& controls = synth->getControls();
   for (auto& control : controls)

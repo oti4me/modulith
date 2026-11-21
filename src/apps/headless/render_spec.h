@@ -98,6 +98,10 @@ namespace modulith::headless {
       json saveState() { return saveToJson(); }
       bool loadState(const json& state) { return loadFromJson(state); }
       void applyModulationChanges() { processModulationChanges(); }
+      void hostBlock(AudioSampleBuffer& buffer, MidiBuffer& midi, int num_samples, double sample_rate,
+                     double& seconds_time) {
+        processHostBlock(&buffer, buffer.getNumChannels(), midi, num_samples, sample_rate, seconds_time);
+      }
   };
 
   // Builds the full preset JSON for a spec (preset or init state, plus overrides) and
@@ -113,6 +117,12 @@ namespace modulith::headless {
   // no notes (so parameter smoothing settles) before events start at time 0.
   // `timing`, when given, receives per-block processing time.
   AudioBuffer<float> render(OfflineSynth& synth, const RenderSpec& spec, BlockTiming* timing = nullptr);
+
+  // Drives the spec through SynthBase::processHostBlock (the plugin/standalone audio path)
+  // with the events as host MIDI, one host block at a time. In RealtimeSanitizer builds any
+  // allocation, lock or blocking call on that path aborts with a report. Returns the number
+  // of host blocks processed.
+  int renderThroughHost(OfflineSynth& synth, const RenderSpec& spec);
 
   // Resets the global RandomGenerator seed counter. Call before constructing a synth so
   // every synth built for a spec gets the same random streams.

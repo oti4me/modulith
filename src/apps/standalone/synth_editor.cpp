@@ -30,6 +30,7 @@ SynthEditor::SynthEditor(bool use_gui) : SynthGuiInterface(this, use_gui) {
 
   computer_keyboard_ = std::make_unique<SynthComputerKeyboard>(engine_.get(), keyboard_state_.get());
   current_time_ = 0.0;
+  midi_messages_.ensureSize(4096);
 
   setAudioChannels(0, modulith::kNumChannels);
 
@@ -95,22 +96,11 @@ void SynthEditor::getNextAudioBlock(const AudioSourceChannelInfo& buffer) {
   ScopedLock lock(getCriticalSection());
 
   int num_samples = buffer.buffer->getNumSamples();
-  int synth_samples = std::min(num_samples, modulith::kMaxBufferSize);
 
-  processModulationChanges();
-  MidiBuffer midi_messages;
-  midi_manager_->removeNextBlockOfMessages(midi_messages, num_samples);
-  processKeyboardEvents(midi_messages, num_samples);
-
-  double sample_time = 1.0 / getSampleRate();
-  for (int b = 0; b < num_samples; b += synth_samples) {
-    int current_samples = std::min<int>(synth_samples, num_samples - b);
-    engine_->correctToTime(current_time_);
-
-    processMidi(midi_messages, b, b + current_samples);
-    processAudio(buffer.buffer, modulith::kNumChannels, current_samples, b);
-    current_time_ += current_samples * sample_time;
-  }
+  // Reused across callbacks (cleared, capacity kept) so the audio thread doesn't allocate.
+  midi_messages_.clear();
+  midi_manager_->removeNextBlockOfMessages(midi_messages_, num_samples);
+  processHostBlock(buffer.buffer, modulith::kNumChannels, midi_messages_, num_samples, getSampleRate(), current_time_);
 }
 
 void SynthEditor::releaseResources() { }
