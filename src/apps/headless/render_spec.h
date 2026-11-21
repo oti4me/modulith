@@ -22,12 +22,9 @@
 //
 //   {
 //     "description": "what this case covers",
-//     "preset": "optional/path/relative/to/spec.modulith",   // default: init preset
-//     "seed": 0,                                              // RandomGenerator seed
-//     "effects": [ "fx.distortion", "fx.reverb", "fx.reverb" ],  // optional rack layout
-//     "settings": { "osc_1_unison_voices": 4, ... },          // control overrides
-//     "modulations": [ { "source": "lfo_1", "destination": "filter_1_cutoff",
-//                        "amount": 0.5, "bipolar": 0, "stereo": 0, "power": 0 } ],
+//     "seed": 0,                                  // RandomGenerator seed
+//     "patch": { "format": 3, ... } | "path/to/patch.modulith",
+//     "mpe_enabled": 0,                           // 1: channel 1 is the MPE lower zone's master
 //     "render": {
 //       "sample_rate": 44100, "block_size": 128, "bpm": 120, "length": 2.0,
 //       "events": [ { "time": 0.0, "type": "note_on", "note": "C3", "velocity": 0.7 },
@@ -38,24 +35,18 @@
 // Event types: note_on, note_off (note as MIDI number or name, velocity/lift, channel),
 // mod_wheel (value 0..1), pitch_bend (value -1..1), aftertouch (note, value),
 // channel_pressure (value), slide (value 0..1, MPE CC74), sustain (value 0/1),
-// param (name, value). With "mpe_enabled": 1, put each note on its own channel (1..15)
-// and send pitch_bend / channel_pressure / slide on that channel for per-note expression.
-//
-// Settings and modulations are applied to the preset's saved JSON and loaded through the
-// normal preset path (PresetSerializer::jsonToState), so specs exercise the same code as presets.
-// "effects" (S8) replaces the effect rack with the listed types in that order: the first of
-// a type is the classic instance ("reverb_*" settings), later ones are numbered
-// ("reverb_2_*"). Without it the rack is whatever the preset has (classic nine for Init).
+// param (name "<module id>.<param>", value). Events reach the engine as MIDI through the
+// engine host, so specs exercise the plugin's audio path.
 
 #include "juce_engine.h"
-#include "preset_serializer.h"
-#include "synth_base.h"
+#include "json/json.h"
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
 namespace modulith::headless {
+  using json = nlohmann::json;
 
   struct RenderEvent {
       enum class Type {
@@ -81,13 +72,9 @@ namespace modulith::headless {
   struct RenderSpec {
       std::string name;
       std::string description;
-      File preset; // empty: init preset
       int seed = 0;
-      json settings = json::object();
-      json modulations = json::array();
-      std::vector<std::string> effects; // effect types in rack order; empty: keep the preset's rack
       // Engine v2: a format 3 patch ("patch": inline object or a path). When set, the spec
-      // renders through the v2 engine host and settings/modulations/effects are not used.
+      // renders through the v2 engine host.
       json patch;
       bool mpe_enabled = false; // v2 specs: "mpe_enabled": 1
 
@@ -102,37 +89,10 @@ namespace modulith::headless {
   RenderSpec loadSpec(const File& file);
 
 
-  // SynthBase with the protected state accessors the renderer needs.
-  class OfflineSynth : public HeadlessSynth {
-    public:
-      json saveState() { return saveToJson(); }
-      bool loadState(const json& state) { return loadFromJson(state); }
-      void applyModulationChanges() { processModulationChanges(); }
-      void hostBlock(AudioSampleBuffer& buffer, MidiBuffer& midi, int num_samples, double sample_rate,
-                     double& seconds_time) {
-        processHostBlock(&buffer, buffer.getNumChannels(), midi, num_samples, sample_rate, seconds_time);
-      }
-  };
-
-  // Builds the full preset JSON for a spec (preset or init state, plus overrides) and
-  // loads it into `synth`. Throws std::runtime_error on unknown controls or modulation
-  // endpoints, so typos in specs fail loudly.
-  json applySpec(OfflineSynth& synth, const RenderSpec& spec);
-
   struct BlockTiming {
       std::vector<double> block_seconds; // wall time of each host block, in seconds
   };
 
-  // Renders the spec into a stereo buffer. The engine is pre-rolled for one second with
-  // no notes (so parameter smoothing settles) before events start at time 0.
-  // `timing`, when given, receives per-block processing time.
-  AudioBuffer<float> render(OfflineSynth& synth, const RenderSpec& spec, BlockTiming* timing = nullptr);
-
-  // Drives the spec through SynthBase::processHostBlock (the plugin/standalone audio path)
-  // with the events as host MIDI, one host block at a time. In RealtimeSanitizer builds any
-  // allocation, lock or blocking call on that path aborts with a report. Returns the number
-  // of host blocks processed.
-  int renderThroughHost(OfflineSynth& synth, const RenderSpec& spec);
 
   // Engine v2 renders of a spec with a "patch" (same events and pre-roll as render()).
   AudioBuffer<float> renderPatch(const RenderSpec& spec, BlockTiming* timing = nullptr);

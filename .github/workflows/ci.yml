@@ -117,10 +117,10 @@ jobs:
         run: |
           # Renders every golden case in baseline format. Platforms without committed
           # baselines skip the golden.* tests; their baselines come from this artifact
-          # (copy into tests/golden/baseline/<platform>/). See docs/03-testing-strategy.md.
+          # (copy into tests/golden/baseline_v3/<platform>/). See docs/03-testing-strategy.md.
           headless=$(find build/ci/src/modulith_headless_artefacts -type f \( -name modulith-headless -o -name modulith-headless.exe \) | head -1)
           "$headless" --build-info
-          cmake "-DHEADLESS=$headless" "-DCASES_DIR=$PWD/tests/golden/cases" \
+          cmake "-DHEADLESS=$headless" "-DCASES_DIR=$PWD/tests/golden/cases_v3" \
                 "-DBASELINE_DIR=$PWD/build/ci/golden-renders" -P cmake/GoldenUpdate.cmake
 
       - name: Upload golden renders

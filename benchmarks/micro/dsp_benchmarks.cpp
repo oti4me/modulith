@@ -38,7 +38,6 @@
 #include "phaser_filter.h"
 #include "reverb.h"
 #include "sallen_key_filter.h"
-#include "sound_engine.h"
 #include "synth_filter.h"
 #include "synth_parameters.h"
 #include "value.h"
@@ -90,7 +89,7 @@ namespace {
   }
 
   const std::map<int, float> kFilterSettings = {
-    { SynthFilter::kMidiCutoff, 60.0f }, { SynthFilter::kResonance, 0.5f }, { SynthFilter::kDriveGain, 1.0f },
+    { SynthFilter::kMidiCutoff, 60.0f }, { SynthFilter::kResonance, 0.5f },    { SynthFilter::kDriveGain, 1.0f },
     { SynthFilter::kPassBlend, 0.5f },   { SynthFilter::kInterpolateX, 0.5f }, { SynthFilter::kInterpolateY, 0.5f },
   };
 } // namespace
@@ -203,37 +202,31 @@ static void runMath(benchmark::State& state, float low, float high) {
   }
   state.SetItemsProcessed(state.iterations() * kMaxBufferSize * poly_float::kSize);
 }
-static poly_float sin1(poly_float value) { return futils::sin1(value); }
-static poly_float exp2(poly_float value) { return futils::exp2(value); }
-static poly_float log2(poly_float value) { return futils::log2(value); }
-static poly_float tanh(poly_float value) { return futils::tanh(value); }
-static void BM_Math_Sin1(benchmark::State& state) { runMath<sin1>(state, 0.0f, 1.0f); }
-static void BM_Math_Exp2(benchmark::State& state) { runMath<exp2>(state, -8.0f, 8.0f); }
-static void BM_Math_Log2(benchmark::State& state) { runMath<log2>(state, 0.01f, 100.0f); }
-static void BM_Math_Tanh(benchmark::State& state) { runMath<tanh>(state, -4.0f, 4.0f); }
+static poly_float sin1(poly_float value) {
+  return futils::sin1(value);
+}
+static poly_float exp2(poly_float value) {
+  return futils::exp2(value);
+}
+static poly_float log2(poly_float value) {
+  return futils::log2(value);
+}
+static poly_float tanh(poly_float value) {
+  return futils::tanh(value);
+}
+static void BM_Math_Sin1(benchmark::State& state) {
+  runMath<sin1>(state, 0.0f, 1.0f);
+}
+static void BM_Math_Exp2(benchmark::State& state) {
+  runMath<exp2>(state, -8.0f, 8.0f);
+}
+static void BM_Math_Log2(benchmark::State& state) {
+  runMath<log2>(state, 0.01f, 100.0f);
+}
+static void BM_Math_Tanh(benchmark::State& state) {
+  runMath<tanh>(state, -4.0f, 4.0f);
+}
 BENCHMARK(BM_Math_Sin1);
 BENCHMARK(BM_Math_Exp2);
 BENCHMARK(BM_Math_Log2);
 BENCHMARK(BM_Math_Tanh);
-
-// --- Whole engine (sampler voice; wavetables need the engine layer) ------------------------
-static void BM_Engine_Voices(benchmark::State& state) {
-  SoundEngine engine;
-  for (auto& control : engine.getControls())
-    control.second->set(Parameters::getDetails(control.first).default_value);
-  engine.getControls()["sample_on"]->set(1.0f);
-  engine.getControls()["polyphony"]->set(32.0f);
-  engine.setSampleRate(kSampleRate);
-  engine.updateAllModulationSwitches();
-  for (int i = 0; i < kWarmUpBlocks; ++i)
-    engine.process(kMaxBufferSize);
-  for (int voice = 0; voice < state.range(0); ++voice)
-    engine.noteOn(48 + voice, 0.8f, 0, 0);
-
-  for (auto _ : state) {
-    engine.process(kMaxBufferSize);
-    benchmark::DoNotOptimize(engine.output(0)->buffer);
-  }
-  state.SetItemsProcessed(state.iterations() * kMaxBufferSize);
-}
-BENCHMARK(BM_Engine_Voices)->Arg(1)->Arg(8)->Arg(32);

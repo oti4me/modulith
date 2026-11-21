@@ -16,7 +16,6 @@
 
 #include "wavetable_creator.h"
 #include "line_generator.h"
-#include "preset_migrations.h"
 #include "synth_constants.h"
 #include "wave_frame.h"
 #include "wave_line_source.h"
@@ -312,153 +311,9 @@ bool WavetableCreator::isValidJson(json data) {
   return groups_data.is_array();
 }
 
+// Engine v2 reads only wavetables written by Modulith's own WavetableCreator, so the
+// upstream format upgrades (versions before 0.7.7) are gone (D-006 revised).
 json WavetableCreator::updateJson(json data) {
-  std::string version = "0.0.0";
-  if (data.count("version")) {
-    std::string ver = data["version"];
-    version = ver;
-  }
-
-  if (PresetMigrations::compareVersionStrings(version, "0.3.3") < 0) {
-    const std::string kOldOrder[] = { "Wave Source",  "Line Source", "Audio File Source",
-                                      "Phase Shift",  "Wave Window", "Frequency Filter",
-                                      "Slew Limiter", "Wave Folder", "Wave Warp" };
-    json json_groups = data["groups"];
-    json new_groups;
-    for (json json_group : json_groups) {
-      json json_components = json_group["components"];
-      json new_components;
-      for (json json_component : json_components) {
-        int int_type = json_component["type"];
-        json_component["type"] = kOldOrder[int_type];
-
-        new_components.push_back(json_component);
-      }
-      json_group["components"] = new_components;
-      new_groups.push_back(json_group);
-    }
-    data["groups"] = new_groups;
-  }
-
-  if (PresetMigrations::compareVersionStrings(version, "0.3.7") < 0) {
-    json json_groups = data["groups"];
-    json new_groups;
-    for (json json_group : json_groups) {
-      json json_components = json_group["components"];
-      json new_components;
-      for (json json_component : json_components) {
-        std::string type = json_component["type"];
-        if (type == "Audio File Source")
-          PresetMigrations::convertBufferToPcm(json_component, "audio_file");
-
-        new_components.push_back(json_component);
-      }
-
-      json_group["components"] = new_components;
-      new_groups.push_back(json_group);
-    }
-
-    data["groups"] = new_groups;
-  }
-
-  if (PresetMigrations::compareVersionStrings(version, "0.3.8") < 0)
-    data["remove_all_dc"] = false;
-
-  if (PresetMigrations::compareVersionStrings(version, "0.3.9") < 0 &&
-      PresetMigrations::compareVersionStrings(version, "0.3.7") >= 0) {
-    json json_groups = data["groups"];
-    json new_groups;
-    for (json json_group : json_groups) {
-      json json_components = json_group["components"];
-      json new_components;
-      for (json json_component : json_components) {
-        std::string type = json_component["type"];
-        if (type == "Wave Source" || type == "Shepard Tone Source") {
-          json old_keyframes = json_component["keyframes"];
-          json new_keyframes;
-          for (json json_keyframe : old_keyframes) {
-            PresetMigrations::convertPcmToFloatBuffer(json_keyframe, "wave_data");
-            new_keyframes.push_back(json_keyframe);
-          }
-
-          json_component["keyframes"] = new_keyframes;
-        }
-
-        new_components.push_back(json_component);
-      }
-
-      json_group["components"] = new_components;
-      new_groups.push_back(json_group);
-    }
-
-    data["groups"] = new_groups;
-  }
-
-  if (PresetMigrations::compareVersionStrings(version, "0.4.7") < 0)
-    data["full_normalize"] = false;
-
-  if (PresetMigrations::compareVersionStrings(version, "0.7.7") < 0) {
-    LineGenerator line_converter;
-
-    json json_groups = data["groups"];
-    json new_groups;
-    for (json json_group : json_groups) {
-      json json_components = json_group["components"];
-      json new_components;
-      for (json json_component : json_components) {
-        std::string type = json_component["type"];
-        if (type == "Line Source") {
-          json old_keyframes = json_component["keyframes"];
-          int num_points = json_component["num_points"];
-          json_component["num_points"] = num_points + 2;
-          line_converter.setNumPoints(num_points + 2);
-
-          json new_keyframes;
-          for (json json_keyframe : old_keyframes) {
-            json point_data = json_keyframe["points"];
-            json power_data = json_keyframe["powers"];
-            for (int i = 0; i < num_points; ++i) {
-              float x = point_data[2 * i];
-              float y = point_data[2 * i + 1];
-              line_converter.setPoint(i + 1, { x, y * 0.5f + 0.5f });
-              line_converter.setPower(i + 1, power_data[i]);
-            }
-            float start_x = point_data[0];
-            float start_y = point_data[1];
-            float end_x = point_data[2 * (num_points - 1)];
-            float end_y = point_data[2 * (num_points - 1) + 1];
-
-            float range_x = start_x - end_x + 1.0f;
-            float y = end_y;
-            if (range_x < 0.001f)
-              y = 0.5f * (start_y + end_y);
-            else {
-              float t = (1.0f - end_x) / range_x;
-              y = modulith::utils::interpolate(end_y, start_y, t);
-            }
-
-            line_converter.setPoint(0, { 0.0f, y * 0.5f + 0.5f });
-            line_converter.setPoint(num_points + 1, { 1.0f, y * 0.5f + 0.5f });
-            line_converter.setPower(0, 0.0f);
-            line_converter.setPower(num_points + 1, 0.0f);
-
-            json_keyframe["line"] = line_converter.stateToJson();
-            new_keyframes.push_back(json_keyframe);
-          }
-
-          json_component["keyframes"] = new_keyframes;
-        }
-
-        new_components.push_back(json_component);
-      }
-
-      json_group["components"] = new_components;
-      new_groups.push_back(json_group);
-    }
-
-    data["groups"] = new_groups;
-  }
-
   return data;
 }
 
@@ -471,7 +326,7 @@ json WavetableCreator::stateToJson() {
     { "groups", json_groups },
     { "name", wavetable_->getName() },
     { "author", wavetable_->getAuthor() },
-    { "version", PresetMigrations::kFormatVersion },
+    { "version", "1.0.6" }, // the wavetable JSON layout version (unchanged since upstream 1.0.6)
     { "remove_all_dc", remove_all_dc_ },
     { "full_normalize", full_normalize_ },
   };

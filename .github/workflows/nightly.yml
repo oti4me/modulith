@@ -77,7 +77,7 @@ jobs:
         with:
           key: bench-release
           max-size: 2G
-      - run: cmake --preset release -DMODULITH_BUILD_PLUGIN=OFF -DMODULITH_BUILD_STANDALONE_APP=OFF
+      - run: cmake --preset release -DMODULITH_BUILD_PLUGIN=OFF
       - run: cmake --build --preset release --target modulith_headless
       # Shared runners are too noisy to gate on; the JSON is kept for trends. Regression
       # gating runs on reference machines with scripts/bench.py compare.

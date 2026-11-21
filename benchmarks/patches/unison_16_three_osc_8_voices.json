@@ -1,13 +1,187 @@
 {
-  "description": "Three oscillators at 16-voice unison, 8 voices.",
-  "settings": {
-    "osc_2_on": 1,
-    "osc_2_transpose": 7,
-    "osc_3_on": 1,
-    "osc_3_transpose": -12,
-    "osc_1_unison_voices": 16,
-    "osc_2_unison_voices": 16,
-    "osc_3_unison_voices": 16
+  "description": "Three oscillators x unison 16, 8 voices.",
+  "seed": 0,
+  "patch": {
+    "format": 3,
+    "name": "Init",
+    "next_id": 100,
+    "voice": {
+      "polyphony": 8,
+      "legato": false,
+      "priority": 4,
+      "override": 0,
+      "oversampling": 1,
+      "pitch": {
+        "id": "voice",
+        "type": "voice.pitch",
+        "name": "Voice"
+      }
+    },
+    "chains": [
+      {
+        "id": "chain3",
+        "name": "Generator 1",
+        "sources": [
+          {
+            "id": "osc4",
+            "type": "gen.wavetable",
+            "name": "Oscillator 1",
+            "params": {
+              "unison_voices": 16
+            }
+          },
+          {
+            "id": "osc6",
+            "type": "gen.wavetable",
+            "name": "Oscillator 2",
+            "params": {
+              "unison_voices": 16,
+              "transpose": 7.0
+            }
+          },
+          {
+            "id": "osc7",
+            "type": "gen.wavetable",
+            "name": "Oscillator 3",
+            "params": {
+              "unison_voices": 16,
+              "transpose": -12.0
+            }
+          }
+        ],
+        "inserts": [],
+        "output": {
+          "id": "chain3",
+          "type": "mix.gain",
+          "name": "Generator 1",
+          "params": {
+            "gain": 0.0
+          }
+        },
+        "lanes": [
+          "lane2"
+        ]
+      }
+    ],
+    "lanes": [
+      {
+        "id": "lane2",
+        "name": "Lane A",
+        "effects": [],
+        "fader": {
+          "id": "lane2",
+          "type": "fx.gain",
+          "name": "Lane A"
+        },
+        "output": "master"
+      }
+    ],
+    "master": {
+      "effects": [],
+      "fader": {
+        "id": "master",
+        "type": "fx.gain",
+        "name": "Master"
+      }
+    },
+    "modulators": [
+      {
+        "id": "env1",
+        "type": "mod.envelope",
+        "name": "Envelope 1"
+      }
+    ],
+    "macros": [
+      {
+        "id": "macro1",
+        "type": "mod.macro",
+        "name": "Macro 1"
+      },
+      {
+        "id": "macro2",
+        "type": "mod.macro",
+        "name": "Macro 2"
+      },
+      {
+        "id": "macro3",
+        "type": "mod.macro",
+        "name": "Macro 3"
+      },
+      {
+        "id": "macro4",
+        "type": "mod.macro",
+        "name": "Macro 4"
+      },
+      {
+        "id": "macro5",
+        "type": "mod.macro",
+        "name": "Macro 5"
+      },
+      {
+        "id": "macro6",
+        "type": "mod.macro",
+        "name": "Macro 6"
+      },
+      {
+        "id": "macro7",
+        "type": "mod.macro",
+        "name": "Macro 7"
+      },
+      {
+        "id": "macro8",
+        "type": "mod.macro",
+        "name": "Macro 8"
+      },
+      {
+        "id": "macro9",
+        "type": "mod.macro",
+        "name": "Macro 9"
+      },
+      {
+        "id": "macro10",
+        "type": "mod.macro",
+        "name": "Macro 10"
+      },
+      {
+        "id": "macro11",
+        "type": "mod.macro",
+        "name": "Macro 11"
+      },
+      {
+        "id": "macro12",
+        "type": "mod.macro",
+        "name": "Macro 12"
+      },
+      {
+        "id": "macro13",
+        "type": "mod.macro",
+        "name": "Macro 13"
+      },
+      {
+        "id": "macro14",
+        "type": "mod.macro",
+        "name": "Macro 14"
+      },
+      {
+        "id": "macro15",
+        "type": "mod.macro",
+        "name": "Macro 15"
+      },
+      {
+        "id": "macro16",
+        "type": "mod.macro",
+        "name": "Macro 16"
+      }
+    ],
+    "routings": [
+      {
+        "id": "r5",
+        "source": "env1",
+        "target": "chain3.gain",
+        "amount": 0.5
+      }
+    ],
+    "automation_slots": {}
   },
   "render": {
     "sample_rate": 48000,
@@ -18,90 +192,90 @@
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "C2",
-        "velocity": 0.7
+        "note": 36,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "C2"
+        "note": 36
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "D2",
-        "velocity": 0.7
+        "note": 38,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "D2"
+        "note": 38
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "E2",
-        "velocity": 0.7
+        "note": 40,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "E2"
+        "note": 40
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "F2",
-        "velocity": 0.7
+        "note": 42,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "F2"
+        "note": 42
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "G2",
-        "velocity": 0.7
+        "note": 44,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "G2"
+        "note": 44
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "A2",
-        "velocity": 0.7
+        "note": 46,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "A2"
+        "note": 46
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "B2",
-        "velocity": 0.7
+        "note": 48,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "B2"
+        "note": 48
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "C3",
-        "velocity": 0.7
+        "note": 50,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "C3"
+        "note": 50
       }
     ]
   }

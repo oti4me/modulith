@@ -16,12 +16,10 @@
 
 #include "render_spec.h"
 
-#include "effect_rack.h"
 #include "engine_host.h"
-#include "patch.h"
-#include "sound_engine.h"
 #include "synth_oscillator.h"
 #include "tuning.h"
+#include "patch.h"
 #include "utils.h"
 
 #include <algorithm>
@@ -128,29 +126,6 @@ namespace modulith::headless {
       return event;
     }
 
-    void dispatch(OfflineSynth& synth, const RenderEvent& event, int sample_offset) {
-      SoundEngine* engine = synth.getEngine();
-      switch (event.type) {
-        case RenderEvent::Type::NoteOn: engine->noteOn(event.note, event.value, sample_offset, event.channel); break;
-        case RenderEvent::Type::NoteOff: engine->noteOff(event.note, event.value, sample_offset, event.channel); break;
-        case RenderEvent::Type::ModWheel: engine->setModWheel(event.value, event.channel); break;
-        case RenderEvent::Type::PitchBend: engine->setPitchWheel(event.value, event.channel); break;
-        case RenderEvent::Type::Aftertouch:
-          engine->setAftertouch(static_cast<mono_float>(event.note), event.value, sample_offset, event.channel);
-          break;
-        case RenderEvent::Type::ChannelPressure:
-          engine->setChannelAftertouch(event.channel, event.value, sample_offset);
-          break;
-        case RenderEvent::Type::Slide: engine->setChannelSlide(event.channel, event.value, sample_offset); break;
-        case RenderEvent::Type::Sustain:
-          if (event.value >= 0.5f)
-            engine->sustainOn(event.channel);
-          else
-            engine->sustainOff(sample_offset, event.channel);
-          break;
-        case RenderEvent::Type::Param: synth.getControls()[event.name]->set(event.value); break;
-      }
-    }
 
     double toDb(double linear) {
       return 20.0 * std::log10(std::max(linear, 1e-10));
@@ -251,12 +226,10 @@ namespace modulith::headless {
     spec.name = file.getFileNameWithoutExtension().toStdString();
     try {
       spec.description = data.value("description", "");
-      if (data.count("preset"))
-        spec.preset = file.getParentDirectory().getChildFile(String(data["preset"].get<std::string>()));
       spec.seed = data.value("seed", 0);
+      if (!data.count("patch"))
+        fail("a spec needs a \"patch\" (format 3, inline or a path)");
       if (data.count("patch")) {
-        if (data.count("preset") || data.count("settings") || data.count("modulations") || data.count("effects"))
-          fail("a spec with a \"patch\" cannot also have preset, settings, modulations or effects");
         const json& patch = data["patch"];
         if (patch.is_string()) {
           File patch_file = file.getParentDirectory().getChildFile(String(patch.get<std::string>()));
@@ -272,26 +245,6 @@ namespace modulith::headless {
         if (!modulith::patch::fromJson(spec.patch, parsed, &error))
           fail("patch: " + error);
       }
-      if (data.count("settings"))
-        spec.settings = data["settings"];
-      if (data.count("modulations"))
-        spec.modulations = data["modulations"];
-      if (data.count("effects")) {
-        for (const json& type : data["effects"]) {
-          constants::Effect kind;
-          std::string name = type.get<std::string>();
-          if (!EffectRack::kindFromTypeName(name, kind))
-            fail("unknown effect type in effects: " + name);
-          spec.effects.push_back(name);
-        }
-        if (spec.effects.size() > static_cast<size_t>(EffectRack::kMaxInstances))
-          fail("too many effects");
-      }
-      if (!spec.settings.is_object())
-        fail("settings must be an object");
-      if (!spec.modulations.is_array())
-        fail("modulations must be an array");
-
       json render = data.value("render", json::object());
       spec.sample_rate = render.value("sample_rate", spec.sample_rate);
       spec.block_size = render.value("block_size", spec.block_size);
@@ -319,85 +272,6 @@ namespace modulith::headless {
     return spec;
   }
 
-  json applySpec(OfflineSynth& synth, const RenderSpec& spec) {
-    if (spec.preset != File()) {
-      std::string error;
-      if (!synth.loadFromFile(spec.preset, error))
-        fail("could not load preset " + spec.preset.getFullPathName().toStdString() + " " + error);
-    }
-    else {
-      synth.loadInitPreset();
-    }
-
-    if (!spec.effects.empty()) {
-      // Preset format v2 modules + lane; the first of a type keeps the classic id.
-      json layout;
-      json modules = json::array();
-      json chain = json::array();
-      std::map<std::string, int> count;
-      for (const std::string& type : spec.effects) {
-        constants::Effect kind;
-        EffectRack::kindFromTypeName(type, kind);
-        int number = ++count[type];
-        std::string id = EffectRack::classicPrefix(kind);
-        if (number > 1)
-          id += "_" + std::to_string(number);
-        modules.push_back({ { "id", id }, { "type", type } });
-        chain.push_back(id);
-      }
-      layout["modules"] = modules;
-      layout["lanes"] = json::array({ { { "id", "master" }, { "chain", chain } } });
-      synth.applyEffectLayout(layout);
-    }
-
-    json state = synth.saveState();
-    PresetSerializer::flattenControls(state); // overrides use engine control names
-    json& settings = state["settings"];
-
-    for (auto it = spec.settings.begin(); it != spec.settings.end(); ++it) {
-      const std::string& key = it.key();
-      const json& value = it.value();
-      bool structured = key == "modulations" || key == "wavetables" || key == "lfos" || key == "sample";
-      if (!structured && !settings.count(key))
-        fail("unknown control in settings: " + key);
-      settings[key] = value;
-    }
-
-    json& modulations = settings["modulations"];
-    size_t slot = 0;
-    for (const json& modulation : spec.modulations) {
-      std::string source = modulation.at("source").get<std::string>();
-      std::string destination = modulation.at("destination").get<std::string>();
-      if (synth.getEngine()->getModulationSource(source) == nullptr)
-        fail("unknown modulation source: " + source);
-      if (synth.getEngine()->getMonoModulationDestination(destination) == nullptr)
-        fail("unknown modulation destination: " + destination);
-
-      while (slot < modulations.size() && !modulations[slot].value("source", std::string()).empty())
-        slot++;
-      if (slot >= modulations.size())
-        fail("too many modulations");
-
-      modulations[slot]["source"] = source;
-      modulations[slot]["destination"] = destination;
-      if (modulation.count("line_mapping"))
-        modulations[slot]["line_mapping"] = modulation["line_mapping"];
-
-      std::string prefix = "modulation_" + std::to_string(slot + 1) + "_";
-      for (const char* field : { "amount", "bipolar", "stereo", "power", "bypass" }) {
-        if (!modulation.count(field))
-          continue;
-        if (!settings.count(prefix + field))
-          fail("unknown modulation control: " + prefix + field);
-        settings[prefix + field] = modulation[field];
-      }
-      slot++;
-    }
-
-    if (!synth.loadState(state))
-      fail("preset state was rejected (newer version?)");
-    return state;
-  }
 
   void resetRandomSeed(int seed) {
     // Lazily created singletons that construct a RandomGenerator take a value from the
@@ -407,73 +281,6 @@ namespace modulith::headless {
     utils::RandomGenerator::next_seed_ = seed;
   }
 
-  AudioBuffer<float> render(OfflineSynth& synth, const RenderSpec& spec, BlockTiming* timing) {
-    using Clock = std::chrono::steady_clock;
-
-    ScopedLock lock(synth.getCriticalSection());
-    SoundEngine* engine = synth.getEngine();
-
-    synth.applyModulationChanges();
-    engine->setSampleRate(spec.sample_rate);
-    engine->setBpm(spec.bpm);
-    engine->updateAllModulationSwitches();
-
-    const double sample_time = 1.0 / spec.sample_rate;
-    const int pre_roll = spec.sample_rate;
-    double current_time = -pre_roll * sample_time;
-
-    for (int done = 0; done < pre_roll;) {
-      int chunk = std::min(kMaxBufferSize, pre_roll - done);
-      engine->correctToTime(current_time);
-      engine->process(chunk);
-      current_time += chunk * sample_time;
-      done += chunk;
-    }
-
-    const int total = static_cast<int>(std::lround(spec.length * spec.sample_rate));
-    AudioBuffer<float> output(2, total);
-    output.clear();
-    const auto* engine_output = reinterpret_cast<const mono_float*>(engine->output(0)->buffer);
-
-    if (timing) {
-      timing->block_seconds.clear();
-      timing->block_seconds.reserve(static_cast<size_t>(total / spec.block_size + 1));
-    }
-
-    size_t next_event = 0;
-    for (int block_start = 0; block_start < total; block_start += spec.block_size) {
-      int block_end = std::min(total, block_start + spec.block_size);
-      Clock::time_point block_begin = Clock::now();
-
-      for (int chunk_start = block_start; chunk_start < block_end; chunk_start += kMaxBufferSize) {
-        int chunk_end = std::min(block_end, chunk_start + kMaxBufferSize);
-        while (next_event < spec.events.size()) {
-          const RenderEvent& event = spec.events[next_event];
-          int sample = static_cast<int>(std::lround(event.time * spec.sample_rate));
-          if (sample >= chunk_end)
-            break;
-          dispatch(synth, event, std::max(0, sample - chunk_start));
-          next_event++;
-        }
-
-        int chunk = chunk_end - chunk_start;
-        engine->correctToTime(current_time);
-        engine->process(chunk);
-        current_time += chunk * sample_time;
-
-        for (int i = 0; i < chunk; ++i) {
-          output.setSample(0, chunk_start + i, engine_output[poly_float::kSize * i]);
-          output.setSample(1, chunk_start + i, engine_output[poly_float::kSize * i + 1]);
-        }
-      }
-
-      if (timing)
-        timing->block_seconds.push_back(std::chrono::duration<double>(Clock::now() - block_begin).count());
-    }
-
-    engine->allSoundsOff();
-    return output;
-  }
 
   namespace {
     MidiMessage toMidi(const RenderEvent& event) {
@@ -500,52 +307,6 @@ namespace modulith::headless {
     }
   } // namespace
 
-  int renderThroughHost(OfflineSynth& synth, const RenderSpec& spec) {
-    SoundEngine* engine = synth.getEngine();
-    synth.applyModulationChanges();
-    engine->setSampleRate(spec.sample_rate);
-    engine->setBpm(spec.bpm);
-    engine->updateAllModulationSwitches();
-
-    // Everything is allocated before the first block so only the engine's own behaviour is
-    // being checked.
-    AudioBuffer<float> buffer(2, spec.block_size);
-    MidiBuffer midi;
-    midi.ensureSize(8192);
-    double seconds_time = -1.0;
-    const int pre_roll_blocks = (spec.sample_rate + spec.block_size - 1) / spec.block_size;
-    {
-      // Settling (e.g. buffers resized for a changed oversampling factor) is a state
-      // transition, not steady state; real-time rules are enforced from the first note on.
-#ifdef MODULITH_RTSAN
-      __rtsan::ScopedDisabler settling;
-#endif
-      for (int i = 0; i < pre_roll_blocks; ++i)
-        synth.hostBlock(buffer, midi, spec.block_size, spec.sample_rate, seconds_time);
-    }
-
-    const int total = static_cast<int>(std::lround(spec.length * spec.sample_rate));
-    size_t next_event = 0;
-    int blocks = 0;
-    for (int block_start = 0; block_start < total; block_start += spec.block_size) {
-      int block_samples = std::min(spec.block_size, total - block_start);
-      midi.clear();
-      while (next_event < spec.events.size()) {
-        const RenderEvent& event = spec.events[next_event];
-        int sample = static_cast<int>(std::lround(event.time * spec.sample_rate));
-        if (sample >= block_start + block_samples)
-          break;
-        if (event.type == RenderEvent::Type::Param)
-          synth.valueChanged(event.name, event.value); // host automation, between blocks
-        else
-          midi.addEvent(toMidi(event), std::max(0, sample - block_start));
-        next_event++;
-      }
-      synth.hostBlock(buffer, midi, block_samples, spec.sample_rate, seconds_time);
-      blocks++;
-    }
-    return blocks;
-  }
 
   uint64_t hashAudio(const AudioBuffer<float>& audio) {
     uint64_t hash = 14695981039346656037ull;

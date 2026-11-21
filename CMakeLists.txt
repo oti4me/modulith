@@ -20,7 +20,6 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 option(MODULITH_BUILD_PLUGIN "Build the VST3/AU/Standalone plugin" ON)
-option(MODULITH_BUILD_STANDALONE_APP "Build the legacy standalone application on the old engine (src/apps/standalone); the plugin's Standalone format is the engine v2 app" OFF)
 option(MODULITH_BUILD_HEADLESS "Build the headless command-line renderer" ON)
 option(MODULITH_BUILD_TESTS "Build the unit tests (developer mode only)" ON)
 option(MODULITH_DEVELOPER_MODE "Enable developer targets: tests, format/spell checks, coverage" OFF)

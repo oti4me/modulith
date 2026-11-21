@@ -7,7 +7,7 @@
   scripts/bench.py compare BASELINE.json CURRENT.json [--threshold 5] [--gate patches|golden|micro]
 
 `run` times every spec in benchmarks/patches/ (48 kHz / 128 heavy patches) and
-tests/golden/cases/ (one module per case), one process per spec, sequentially.
+tests/golden/cases_v3/ (engine v2 golden cases), one process per spec, sequentially.
 `--save-baseline` writes benchmarks/baseline/<machine>.json.
 
 `compare` fails (exit 1) when a spec in a gated corpus (default: patches) regressed by more
@@ -38,7 +38,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORPORA = {
     "patches": (os.path.join(ROOT, "benchmarks", "patches"), "init_1voice"),
-    "golden": (os.path.join(ROOT, "tests", "golden", "cases"), "init_saw"),
+    "golden": (os.path.join(ROOT, "tests", "golden", "cases_v3"), "v3_init_chord"),
 }
 METRIC = "best_mean_us"
 

@@ -1,5 +1,5 @@
 # Paths and embedded resources shared by all targets. Source lists live with each library
-# (src/dsp, src/engine, src/ui) and app (src/CMakeLists.txt).
+# (src/dsp, src/engine, src/ui2) and app (src/CMakeLists.txt).
 
 set(MODULITH_ROOT "${PROJECT_SOURCE_DIR}")
 set(MODULITH_SRC "${MODULITH_ROOT}/src")

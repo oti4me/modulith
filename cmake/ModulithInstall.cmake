@@ -47,19 +47,6 @@ if(MODULITH_BUILD_PLUGIN)
   endif()
 endif()
 
-# Standalone application (the custom app in src/standalone, not the JUCE plugin wrapper).
-if(MODULITH_BUILD_STANDALONE_APP)
-  if(APPLE)
-    install(TARGETS modulith_app BUNDLE DESTINATION "${MODULITH_INSTALL_APP_DIR}" COMPONENT app)
-  elseif(WIN32)
-    install(TARGETS modulith_app RUNTIME DESTINATION "${MODULITH_INSTALL_APP_DIR}" COMPONENT app)
-  else()
-    install(PROGRAMS "$<TARGET_FILE:modulith_app>" DESTINATION "${MODULITH_INSTALL_APP_DIR}"
-            RENAME modulith COMPONENT app)
-    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/modulith.desktop"
-            DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/applications" COMPONENT app)
-  endif()
-endif()
 
 if(MODULITH_BUILD_HEADLESS)
   install(TARGETS modulith_headless RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT tools)

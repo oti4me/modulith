@@ -2,7 +2,6 @@
 # below it (dsp <- engine <- ui <- apps); the layering CTest test checks this.
 add_subdirectory(dsp)     # modulith_dsp: static library, no JUCE
 add_subdirectory(engine)  # modulith_engine: INTERFACE (JUCE shared-code pattern)
-add_subdirectory(ui)      # modulith_ui: INTERFACE
 add_subdirectory(ui2)     # modulith_ui2: INTERFACE, the engine v2 editor
 
 set(MODULITH_APPS "${MODULITH_SRC}/apps")
@@ -82,23 +81,3 @@ if(MODULITH_BUILD_PLUGIN)
   target_link_libraries(modulith_plugin PRIVATE modulith_ui2 juce::juce_audio_plugin_client)
 endif()
 
-# ---------------------------------------------------------------------------------------
-# Standalone application (custom app with computer keyboard, CLI options)
-# ---------------------------------------------------------------------------------------
-if(MODULITH_BUILD_STANDALONE_APP)
-  juce_add_gui_app(modulith_app
-    PRODUCT_NAME "Modulith"
-    COMPANY_NAME "Modulith"
-    BUNDLE_ID "io.github.oti4me.modulith.standalone"
-    VERSION "${PROJECT_VERSION}"
-    DOCUMENT_EXTENSIONS modulith modulithbank modulithtable
-    HARDENED_RUNTIME_ENABLED TRUE)
-
-  target_sources(modulith_app PRIVATE
-    "${MODULITH_APPS}/standalone/main.cpp"
-    "${MODULITH_APPS}/standalone/synth_computer_keyboard.cpp"
-    "${MODULITH_APPS}/standalone/synth_editor.cpp")
-  modulith_configure_target(modulith_app GUI
-    EXTRA_INCLUDE_DIRS "${MODULITH_APPS}/standalone")
-  target_link_libraries(modulith_app PRIVATE modulith_ui)
-endif()

@@ -1,7 +1,166 @@
 {
-  "description": "32 voices of the init patch.",
-  "settings": {
-    "polyphony": 32
+  "description": "Init patch, 32 voices.",
+  "seed": 0,
+  "patch": {
+    "format": 3,
+    "name": "Init",
+    "next_id": 100,
+    "voice": {
+      "polyphony": 32,
+      "legato": false,
+      "priority": 4,
+      "override": 0,
+      "oversampling": 1,
+      "pitch": {
+        "id": "voice",
+        "type": "voice.pitch",
+        "name": "Voice"
+      }
+    },
+    "chains": [
+      {
+        "id": "chain3",
+        "name": "Generator 1",
+        "sources": [
+          {
+            "id": "osc4",
+            "type": "gen.wavetable",
+            "name": "Oscillator 1"
+          }
+        ],
+        "inserts": [],
+        "output": {
+          "id": "chain3",
+          "type": "mix.gain",
+          "name": "Generator 1",
+          "params": {
+            "gain": 0.0
+          }
+        },
+        "lanes": [
+          "lane2"
+        ]
+      }
+    ],
+    "lanes": [
+      {
+        "id": "lane2",
+        "name": "Lane A",
+        "effects": [],
+        "fader": {
+          "id": "lane2",
+          "type": "fx.gain",
+          "name": "Lane A"
+        },
+        "output": "master"
+      }
+    ],
+    "master": {
+      "effects": [],
+      "fader": {
+        "id": "master",
+        "type": "fx.gain",
+        "name": "Master"
+      }
+    },
+    "modulators": [
+      {
+        "id": "env1",
+        "type": "mod.envelope",
+        "name": "Envelope 1"
+      }
+    ],
+    "macros": [
+      {
+        "id": "macro1",
+        "type": "mod.macro",
+        "name": "Macro 1"
+      },
+      {
+        "id": "macro2",
+        "type": "mod.macro",
+        "name": "Macro 2"
+      },
+      {
+        "id": "macro3",
+        "type": "mod.macro",
+        "name": "Macro 3"
+      },
+      {
+        "id": "macro4",
+        "type": "mod.macro",
+        "name": "Macro 4"
+      },
+      {
+        "id": "macro5",
+        "type": "mod.macro",
+        "name": "Macro 5"
+      },
+      {
+        "id": "macro6",
+        "type": "mod.macro",
+        "name": "Macro 6"
+      },
+      {
+        "id": "macro7",
+        "type": "mod.macro",
+        "name": "Macro 7"
+      },
+      {
+        "id": "macro8",
+        "type": "mod.macro",
+        "name": "Macro 8"
+      },
+      {
+        "id": "macro9",
+        "type": "mod.macro",
+        "name": "Macro 9"
+      },
+      {
+        "id": "macro10",
+        "type": "mod.macro",
+        "name": "Macro 10"
+      },
+      {
+        "id": "macro11",
+        "type": "mod.macro",
+        "name": "Macro 11"
+      },
+      {
+        "id": "macro12",
+        "type": "mod.macro",
+        "name": "Macro 12"
+      },
+      {
+        "id": "macro13",
+        "type": "mod.macro",
+        "name": "Macro 13"
+      },
+      {
+        "id": "macro14",
+        "type": "mod.macro",
+        "name": "Macro 14"
+      },
+      {
+        "id": "macro15",
+        "type": "mod.macro",
+        "name": "Macro 15"
+      },
+      {
+        "id": "macro16",
+        "type": "mod.macro",
+        "name": "Macro 16"
+      }
+    ],
+    "routings": [
+      {
+        "id": "r5",
+        "source": "env1",
+        "target": "chain3.gain",
+        "amount": 0.5
+      }
+    ],
+    "automation_slots": {}
   },
   "render": {
     "sample_rate": 48000,
@@ -12,354 +171,354 @@
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "C2",
-        "velocity": 0.7
+        "note": 24,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "C2"
+        "note": 24
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "D2",
-        "velocity": 0.7
+        "note": 26,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "D2"
+        "note": 26
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "E2",
-        "velocity": 0.7
+        "note": 28,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "E2"
+        "note": 28
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "F2",
-        "velocity": 0.7
+        "note": 30,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "F2"
+        "note": 30
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "G2",
-        "velocity": 0.7
+        "note": 32,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "G2"
+        "note": 32
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "A2",
-        "velocity": 0.7
+        "note": 34,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "A2"
+        "note": 34
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "B2",
-        "velocity": 0.7
+        "note": 36,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "B2"
+        "note": 36
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "C3",
-        "velocity": 0.7
+        "note": 38,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "C3"
+        "note": 38
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "D3",
-        "velocity": 0.7
+        "note": 40,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "D3"
+        "note": 40
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "E3",
-        "velocity": 0.7
+        "note": 42,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "E3"
+        "note": 42
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "F3",
-        "velocity": 0.7
+        "note": 44,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "F3"
+        "note": 44
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "G3",
-        "velocity": 0.7
+        "note": 46,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "G3"
+        "note": 46
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "A3",
-        "velocity": 0.7
+        "note": 48,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "A3"
+        "note": 48
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "B3",
-        "velocity": 0.7
+        "note": 50,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "B3"
+        "note": 50
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "C4",
-        "velocity": 0.7
+        "note": 52,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "C4"
+        "note": 52
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "D4",
-        "velocity": 0.7
+        "note": 54,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "D4"
+        "note": 54
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "E4",
-        "velocity": 0.7
+        "note": 56,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "E4"
+        "note": 56
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "F4",
-        "velocity": 0.7
+        "note": 58,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "F4"
+        "note": 58
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "G4",
-        "velocity": 0.7
+        "note": 60,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "G4"
+        "note": 60
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "A4",
-        "velocity": 0.7
+        "note": 62,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "A4"
+        "note": 62
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "B4",
-        "velocity": 0.7
+        "note": 64,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "B4"
+        "note": 64
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "C5",
-        "velocity": 0.7
+        "note": 66,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "C5"
+        "note": 66
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "D5",
-        "velocity": 0.7
+        "note": 68,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "D5"
+        "note": 68
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "E5",
-        "velocity": 0.7
+        "note": 70,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "E5"
+        "note": 70
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "F5",
-        "velocity": 0.7
+        "note": 72,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "F5"
+        "note": 72
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "G5",
-        "velocity": 0.7
+        "note": 74,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "G5"
+        "note": 74
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "A5",
-        "velocity": 0.7
+        "note": 76,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "A5"
+        "note": 76
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "B5",
-        "velocity": 0.7
+        "note": 78,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "B5"
+        "note": 78
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "C6",
-        "velocity": 0.7
+        "note": 80,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "C6"
+        "note": 80
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "D6",
-        "velocity": 0.7
+        "note": 82,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "D6"
+        "note": 82
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "E6",
-        "velocity": 0.7
+        "note": 84,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "E6"
+        "note": 84
       },
       {
         "time": 0.0,
         "type": "note_on",
-        "note": "F6",
-        "velocity": 0.7
+        "note": 86,
+        "velocity": 0.8
       },
       {
         "time": 1.6,
         "type": "note_off",
-        "note": "F6"
+        "note": 86
       }
     ]
   }

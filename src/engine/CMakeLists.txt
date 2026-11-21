@@ -1,23 +1,16 @@
-# modulith_engine: SynthBase, preset load/save, MIDI, tuning files, wavetable creation.
+# modulith_engine: the engine v2 patch model, builder, editor and host; tuning files;
+# wavetable creation.
 # Uses JUCE (core, audio, data structures) but no GUI modules, and may include only DSP and
 # engine headers. An INTERFACE library: JUCE modules are compiled once per final target, so
 # these sources compile inside each target that links it (JUCE's "shared code" pattern).
 
 add_library(modulith_engine INTERFACE)
 target_sources(modulith_engine INTERFACE
-  "${CMAKE_CURRENT_SOURCE_DIR}/midi_manager.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/tuning.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/startup.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/preset_serializer.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/patch_model.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/patch.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/patch_builder.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/patch_editor.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/engine_host.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/preset_migrations.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/user_config.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/user_paths.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/synth_base.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/wavetable/wavetable_component_factory.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/wavetable/wavetable_keyframe.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/wavetable/file_source.cpp"

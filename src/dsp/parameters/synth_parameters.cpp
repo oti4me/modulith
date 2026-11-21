@@ -24,7 +24,7 @@
 #include "synth_lfo.h"
 #include "synth_oscillator.h"
 #include "synth_strings.h"
-#include "voice_handler.h"
+#include "voice_allocator.h"
 #include "wavetable.h"
 #include "utils.h"
 
@@ -332,9 +332,9 @@ namespace modulith {
       ValueDetails::kQuadratic, false, "", "EQ High Resonance", nullptr },
     { "effect_chain_order", 0x000000, 0.0, modulith::utils::factorial(modulith::kNumEffects) - 1, 0.0, 0.0, 1.0,
       ValueDetails::kIndexed, false, "", "Effect Chain Order", nullptr },
-    { "voice_priority", 0x000000, 0.0, VoiceHandler::kNumVoicePriorities - 1, VoiceHandler::kRoundRobin, 0.0, 1.0,
+    { "voice_priority", 0x000000, 0.0, graph::VoiceAllocator::kNumVoicePriorities - 1, graph::VoiceAllocator::kRoundRobin, 0.0, 1.0,
       ValueDetails::kIndexed, false, "", "Voice Priority", strings::kVoicePriorityNames },
-    { "voice_override", 0x000700, 0.0, VoiceHandler::kNumVoiceOverrides - 1, VoiceHandler::kKill, 0.0, 1.0,
+    { "voice_override", 0x000700, 0.0, graph::VoiceAllocator::kNumVoiceOverrides - 1, graph::VoiceAllocator::kKill, 0.0, 1.0,
       ValueDetails::kIndexed, false, "", "Voice Override", strings::kVoiceOverrideNames },
     { "oversampling", 0x000000, 0.0, 3.0, 1.0, 0.0, 1.0,
       ValueDetails::kIndexed, false, "", "Oversampling", strings::kOversamplingNames },

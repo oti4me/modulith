@@ -15,25 +15,17 @@
  */
 
 #include "juce_engine.h"
-#include "preset_serializer.h"
-#include "preset_migrations.h"
-#include "preset_serializer.h"
 #include "patch.h"
 #include "render_spec.h"
-#include "sound_engine.h"
-#include "synth_base.h"
-#include "tuning.h"
 
 #include <algorithm>
-#if defined(__GNUC__) || defined(__clang__)
-#include <cxxabi.h>
-#endif
-#include <typeinfo>
 #include <chrono>
-#include <map>
 #include <cmath>
 #include <iostream>
 #include <numeric>
+
+using namespace modulith::headless;
+using json = nlohmann::json;
 
 namespace {
   // Exit codes. 77 is CTest's conventional "skipped" code (SKIP_RETURN_CODE).
@@ -51,219 +43,58 @@ namespace {
 
   void printUsage() {
     std::cout << "Usage:\n"
-                 "  modulith-headless [preset] -o out.wav [-l seconds] [-m C3,E3,G3] [-b bpm] [-i]\n"
                  "  modulith-headless --spec case.json [options]\n"
                  "\n"
-                 "Spec options (see src/headless/render_spec.h for the spec format):\n"
+                 "A spec renders a format 3 patch with note events (see render_spec.h).\n"
                  "  -o, --output <file>          render to .wav (32-bit float) or .flac (24-bit)\n"
                  "  --write-baseline <file.flac> write a golden baseline (+ .json sidecar)\n"
                  "  --compare <file.flac>        compare against a baseline; exit 1 on failure,\n"
-                 "                               77 if the baseline does not exist\n"
+                 "                               77 when the baseline is missing\n"
                  "  --compare-mode <mode>        auto (default): exact if this binary has the\n"
-                 "                               baseline's build fingerprint, else tolerance;\n"
-                 "                               or exact / tolerance\n"
-                 "  --tolerance-db <dB>          max residual RMS relative to the signal\n"
-                 "                               (default -50)\n"
-                 "  --band-tolerance-db <dB>     max third-octave band change (default 0.25)\n"
-                 "  --build-info                 print this binary's build fingerprint\n"
-                 "  --rt-check                   run the host audio path (processHostBlock) with\n"
-                 "                               the events as MIDI; aborts on real-time\n"
-                 "                               violations in rtsan builds\n"
-                 "  --roundtrip                  save -> load -> save must match, and render\n"
-                 "                               identically\n"
+                 "                               baseline's build fingerprint, else tolerance\n"
+                 "  --tolerance-db <dB>          tolerance mode: max residual relative to the signal\n"
+                 "  --band-tolerance-db <dB>     tolerance mode: max third-octave band change\n"
+                 "  --roundtrip                  save -> load -> save must match and render identically\n"
+                 "  --rt-check                   run the host audio path (in rtsan builds, any\n"
+                 "                               allocation, lock or blocking call aborts)\n"
                  "  --bench <N>                  time N renders (after one warm-up); print JSON\n"
                  "  --bench-out <file.json>      also write the benchmark JSON to a file\n"
-                 "  --bench-load <N>             time preset loading by phase (median of N)\n"
-                 "  --profile                    time per processor type (MODULITH_PROFILE builds)\n"
-                 "  --dump-state <file>          write the resulting preset JSON\n";
-  }
-} // namespace
-
-String getArgumentValue(int argc, const char* argv[], const String& flag, const String& full_flag) {
-  for (int i = 0; i < argc - 1; ++i) {
-    std::string arg = argv[i];
-    if (arg == flag || arg == full_flag)
-      return argv[i + 1];
+                 "  --dump-state <file.json>     write the patch as rendered\n"
+                 "  --build-info                 print this binary's build fingerprint\n";
   }
 
-  return "";
-}
-
-bool hasFlag(int argc, const char* argv[], const String& flag, const String& full_flag) {
-  for (int i = 0; i < argc; ++i) {
-    std::string arg = argv[i];
-    if (arg == flag || arg == full_flag)
-      return true;
-  }
-
-  return false;
-}
-
-File getFileArgument(int argc, const char* argv[], const String& flag, const String& full_flag) {
-  String value = getArgumentValue(argc, argv, flag, full_flag);
-  if (value.isEmpty())
-    return File();
-  return File::getCurrentWorkingDirectory().getChildFile(value);
-}
-
-float getRenderLength(int argc, const char* argv[]) {
-  static constexpr float kDefaultRenderLength = 5.0f;
-  static constexpr float kMaxRenderLength = 15.0f;
-
-  String string_length = getArgumentValue(argc, argv, "-l", "--length");
-  float length = kDefaultRenderLength;
-  if (string_length.isEmpty())
-    return kDefaultRenderLength;
-
-  float float_val = string_length.getFloatValue();
-  if (float_val > 0.0f)
-    length = std::min(float_val, kMaxRenderLength);
-
-  return length;
-}
-
-std::vector<int> getRenderMidiNotes(int argc, const char* argv[]) {
-  static constexpr int kDefaultMidiNote = 48;
-
-  String string_midi = getArgumentValue(argc, argv, "-m", "--midi");
-  std::vector<int> midi_notes;
-  if (!string_midi.isEmpty()) {
-    StringArray midi_tokens;
-    midi_tokens.addTokens(string_midi, ",", "");
-
-    for (const String& midi_token : midi_tokens) {
-      int midi = Tuning::noteToMidiKey(midi_token);
-      if (midi >= 0)
-        midi_notes.push_back(midi);
+  String getArgumentValue(int argc, const char* argv[], const String& flag, const String& full_flag) {
+    for (int i = 0; i < argc - 1; ++i) {
+      std::string arg = argv[i];
+      if (arg == flag || arg == full_flag)
+        return argv[i + 1];
     }
+
+    return "";
   }
 
-  if (midi_notes.empty())
-    midi_notes.push_back(kDefaultMidiNote);
+  bool hasFlag(int argc, const char* argv[], const String& flag, const String& full_flag) {
+    for (int i = 0; i < argc; ++i) {
+      std::string arg = argv[i];
+      if (arg == flag || arg == full_flag)
+        return true;
+    }
 
-  return midi_notes;
-}
-
-float getRenderBpm(int argc, const char* argv[]) {
-  static constexpr float kDefaultBpm = 120.0f;
-  static constexpr float kMinBpm = 5.0f;
-  static constexpr float kMaxBpm = 900.0f;
-
-  String string_length = getArgumentValue(argc, argv, "-b", "--bpm");
-  float bpm = kDefaultBpm;
-  if (string_length.isEmpty())
-    return kDefaultBpm;
-
-  bpm = std::min(string_length.getFloatValue(), kMaxBpm);
-  return std::max(bpm, kMinBpm);
-}
-
-void doRenderToFile(HeadlessSynth& headless_synth, int argc, const char* argv[]) {
-  String string_output_file = getArgumentValue(argc, argv, "-o", "--output");
-  bool render_images = hasFlag(argc, argv, "-i", "--render-images");
-
-  if (string_output_file.isEmpty())
-    return;
-
-  if (!string_output_file.startsWith("/"))
-    string_output_file = "./" + string_output_file;
-
-  File output_file(string_output_file);
-  if (!output_file.hasWriteAccess()) {
-    std::cout << "Error: Don't have permission to write output file." << newLine;
-    return;
-  }
-
-  float length = getRenderLength(argc, argv);
-  float bpm = getRenderBpm(argc, argv);
-  std::vector<int> midi_notes = getRenderMidiNotes(argc, argv);
-
-  headless_synth.renderAudioToFile(output_file, length, bpm, midi_notes, render_images);
-}
-
-bool loadFromCommandLine(HeadlessSynth& synth, const String& command_line) {
-  String file_path = command_line;
-  if (file_path[0] == '"' && file_path[file_path.length() - 1] == '"')
-    file_path = command_line.substring(1, command_line.length() - 1);
-  File file = File::getCurrentWorkingDirectory().getChildFile(file_path);
-  if (!file.exists())
     return false;
+  }
 
-  std::string error;
-  synth.loadFromFile(file, error);
-  return true;
-}
+  File getFileArgument(int argc, const char* argv[], const String& flag, const String& full_flag) {
+    String value = getArgumentValue(argc, argv, flag, full_flag);
+    if (value.isEmpty())
+      return File();
+    return File::getCurrentWorkingDirectory().getChildFile(value);
+  }
 
-namespace {
-  using namespace modulith::headless;
-
-  // Every render of a spec starts from a fresh synth with the random seed counter reset,
-  // so renders are reproducible within and across processes.
   AudioBuffer<float> renderFresh(const RenderSpec& spec, json* state_out = nullptr, BlockTiming* timing = nullptr) {
     resetRandomSeed(spec.seed);
-    if (!spec.patch.is_null()) {
-      if (state_out)
-        *state_out = spec.patch;
-      return renderPatch(spec, timing);
-    }
-    auto synth = std::make_unique<OfflineSynth>();
-    applySpec(*synth, spec);
     if (state_out)
-      *state_out = synth->saveState();
-    return render(*synth, spec, timing);
-  }
-
-  AudioBuffer<float> renderFromState(const RenderSpec& spec, const json& state, json* state_out) {
-    resetRandomSeed(spec.seed);
-    auto synth = std::make_unique<OfflineSynth>();
-    synth->loadInitPreset();
-    if (!synth->loadState(state))
-      throw std::runtime_error("saved state was rejected on reload");
-    *state_out = synth->saveState();
-    return render(*synth, spec);
-  }
-
-  int runRoundtrip(const RenderSpec& spec) {
-    json saved;
-    AudioBuffer<float> direct = renderFresh(spec, &saved);
-
-    // Two identical renders in one process must match, or the comparison below is
-    // meaningless (state leaking between synth instances).
-    AudioBuffer<float> repeat = renderFresh(spec);
-    if (hashAudio(repeat) != hashAudio(direct)) {
-      CompareResult diff = compare(repeat, direct, hashAudio(direct), spec.sample_rate);
-      std::cout << "FAIL " << spec.name << ": a second render in the same process differs (residual "
-                << diff.residual_rms_db << " dBFS)\n";
-      return kExitFailed;
-    }
-
-    // Through text, as a preset file would be.
-    json reparsed = json::parse(saved.dump());
-    json resaved;
-    AudioBuffer<float> reloaded = renderFromState(spec, reparsed, &resaved);
-
-    bool ok = true;
-    if (resaved != saved) {
-      ok = false;
-      json patch = json::diff(saved, resaved);
-      std::cout << "FAIL " << spec.name << ": state changed after save -> load -> save (" << patch.size()
-                << " differences)\n";
-      for (size_t i = 0; i < std::min<size_t>(patch.size(), 10); ++i)
-        std::cout << "  " << patch[i].dump() << "\n";
-    }
-
-    uint64_t direct_hash = hashAudio(direct);
-    uint64_t reloaded_hash = hashAudio(reloaded);
-    if (direct_hash != reloaded_hash) {
-      ok = false;
-      CompareResult diff = compare(reloaded, direct, direct_hash, spec.sample_rate);
-      std::cout << "FAIL " << spec.name << ": reloaded preset renders differently (residual " << diff.residual_rms_db
-                << " dBFS, peak " << diff.residual_peak << ")\n";
-    }
-
-    if (ok)
-      std::cout << "PASS " << spec.name << ": round trip is lossless (" << hashToString(direct_hash) << ")\n";
-    return ok ? kExitOk : kExitFailed;
+      *state_out = spec.patch;
+    return renderPatch(spec, timing);
   }
 
   // Engine v2: save -> load -> save is identical, and two renders in one process match.
@@ -392,129 +223,13 @@ namespace {
     return kExitOk;
   }
 
-  // Preset load time by phase (P3): the steps PresetSerializer::jsonToState runs, timed
-  // separately on the spec's preset, N times. Parse time is measured from the JSON text.
-  int runBenchLoad(const RenderSpec& spec, int iterations) {
-    using Clock = std::chrono::steady_clock;
-    resetRandomSeed(spec.seed);
-    auto synth = std::make_unique<OfflineSynth>();
-    applySpec(*synth, spec);
-    const json state = synth->saveState();
-    const std::string text = state.dump();
-
-    const char* phases[] = { "parse",  "migrate",    "controls", "modulations",
-                             "sample", "wavetables", "lfos",     "oversampling" };
-    constexpr int kNumPhases = 8;
-    std::vector<std::vector<double>> times(kNumPhases);
-    std::map<std::string, String> save_info;
-    for (int i = 0; i < iterations; ++i) {
-      double t[kNumPhases];
-      auto start = Clock::now();
-      auto lap = [&](int phase) {
-        auto now = Clock::now();
-        t[phase] = std::chrono::duration<double, std::milli>(now - start).count();
-        start = now;
-      };
-      json data = json::parse(text);
-      PresetSerializer::flattenControls(data);
-      lap(0);
-      data = PresetMigrations::migrate(data);
-      lap(1);
-      json& settings = data["settings"];
-      PresetSerializer::loadControls(synth.get(), settings);
-      lap(2);
-      PresetSerializer::loadModulations(synth.get(), settings["modulations"]);
-      lap(3);
-      PresetSerializer::loadSample(synth.get(), settings["sample"]);
-      lap(4);
-      PresetSerializer::loadWavetables(synth.get(), settings["wavetables"]);
-      lap(5);
-      PresetSerializer::loadLfos(synth.get(), settings["lfos"]);
-      lap(6);
-      synth->checkOversampling();
-      lap(7);
-      for (int phase = 0; phase < kNumPhases; ++phase)
-        times[phase].push_back(t[phase]);
-    }
-
-    json result;
-    result["spec"] = spec.name;
-    result["iterations"] = iterations;
-    result["preset_bytes"] = text.size();
-    double total = 0.0;
-    for (int phase = 0; phase < kNumPhases; ++phase) {
-      double median = percentile(times[phase], 0.5);
-      result["median_ms"][phases[phase]] = median;
-      total += median;
-    }
-    result["median_ms"]["total"] = total;
-    std::cout << result.dump(2) << std::endl;
-    return kExitOk;
-  }
-
-#if MODULITH_PROFILE
-  std::string demangle(const char* name) {
-#if defined(__GNUC__) || defined(__clang__)
-    int status = 0;
-    char* demangled = abi::__cxa_demangle(name, nullptr, nullptr, &status);
-    if (status == 0 && demangled) {
-      std::string result(demangled);
-      std::free(demangled);
-      return result;
-    }
-#endif
-    return name;
-  }
-#endif
-
-  // Per-processor-type time for one render of the spec (MODULITH_PROFILE builds).
-  int runProfile(const RenderSpec& spec) {
-#if MODULITH_PROFILE
-    resetRandomSeed(spec.seed);
-    auto synth = std::make_unique<OfflineSynth>();
-    applySpec(*synth, spec);
-    render(*synth, spec);
-
-    struct Totals {
-        double nanoseconds = 0.0;
-        int instances = 0;
-    };
-    std::map<std::string, Totals> by_type;
-    synth->getEngine()->visitProfiled([&](const modulith::Processor& processor, int) {
-      Totals& totals = by_type[demangle(typeid(processor).name())];
-      totals.nanoseconds += static_cast<double>(processor.profileNanoseconds());
-      totals.instances++;
-    });
-
-    // Inclusive: a module's time includes the processors it runs, so rows overlap (the
-    // engine and voice handler contain nearly everything). See docs/profiling.md.
-    double audio_seconds = spec.length + 1.0; // includes the one-second pre-roll
-    std::vector<std::pair<std::string, Totals>> rows(by_type.begin(), by_type.end());
-    std::sort(rows.begin(), rows.end(),
-              [](const auto& a, const auto& b) { return a.second.nanoseconds > b.second.nanoseconds; });
-    std::cout << "Processor time for " << spec.name << ", inclusive, as % of real time (" << audio_seconds
-              << " s of audio)\n";
-    std::cout << String("incl %").paddedLeft(' ', 8) << "  instances  type\n";
-    for (size_t i = 0; i < rows.size() && i < 30; ++i) {
-      const Totals& totals = rows[i].second;
-      std::cout << String(100.0 * totals.nanoseconds * 1e-9 / audio_seconds, 3).paddedLeft(' ', 8)
-                << String(totals.instances).paddedLeft(' ', 11) << "  " << rows[i].first << "\n";
-    }
-    return kExitOk;
-#else
-    std::cerr << "Error: --profile needs a build with -DMODULITH_PROFILE=ON (see docs/profiling.md)\n";
-    UNUSED(spec);
-    return kExitUsage;
-#endif
-  }
-
   int runSpec(int argc, const char* argv[]) {
     RenderSpec spec = loadSpec(getFileArgument(argc, argv, "--spec", "--spec"));
 
     if (hasFlag(argc, argv, "--roundtrip", "--roundtrip"))
-      return spec.patch.is_null() ? runRoundtrip(spec) : runPatchRoundtrip(spec);
+      return runPatchRoundtrip(spec);
 
-    if (hasFlag(argc, argv, "--rt-check", "--rt-check") && !spec.patch.is_null()) {
+    if (hasFlag(argc, argv, "--rt-check", "--rt-check")) {
       resetRandomSeed(spec.seed);
       int blocks = renderPatchThroughHost(spec);
 #ifdef MODULITH_RTSAN
@@ -524,27 +239,6 @@ namespace {
 #endif
       return kExitOk;
     }
-
-    if (hasFlag(argc, argv, "--rt-check", "--rt-check")) {
-      resetRandomSeed(spec.seed);
-      auto synth = std::make_unique<OfflineSynth>();
-      applySpec(*synth, spec);
-      int blocks = renderThroughHost(*synth, spec);
-#ifdef MODULITH_RTSAN
-      std::cout << "PASS " << spec.name << ": " << blocks << " host blocks, no real-time violations\n";
-#else
-      std::cout << "PASS " << spec.name << ": " << blocks << " host blocks (not a RealtimeSanitizer build, "
-                << "so nothing was checked; use the rtsan preset)\n";
-#endif
-      return kExitOk;
-    }
-
-    if (hasFlag(argc, argv, "--profile", "--profile"))
-      return runProfile(spec);
-
-    String bench_load = getArgumentValue(argc, argv, "--bench-load", "--bench-load");
-    if (bench_load.isNotEmpty())
-      return runBenchLoad(spec, std::max(1, bench_load.getIntValue()));
 
     String bench = getArgumentValue(argc, argv, "--bench", "--bench");
     if (bench.isNotEmpty())
@@ -578,43 +272,25 @@ namespace {
     File compare_file = getFileArgument(argc, argv, "--compare", "--compare");
     if (compare_file != File())
       exit_code = std::max(exit_code, runCompare(spec, audio, compare_file, argc, argv));
-
     return exit_code;
   }
 } // namespace
 
 int main(int argc, const char* argv[]) {
-  if (hasFlag(argc, argv, "-h", "--help")) {
+  if (hasFlag(argc, argv, "-h", "--help") ||
+      !hasFlag(argc, argv, "--spec", "--spec") && !hasFlag(argc, argv, "--build-info", "--build-info")) {
     printUsage();
-    return kExitOk;
+    return hasFlag(argc, argv, "-h", "--help") ? kExitOk : kExitUsage;
   }
-
   if (hasFlag(argc, argv, "--build-info", "--build-info")) {
-    std::cout << modulith::headless::buildFingerprint() << std::endl;
+    std::cout << buildFingerprint() << std::endl;
     return kExitOk;
   }
-
-  if (hasFlag(argc, argv, "--spec", "--spec")) {
-    try {
-      return runSpec(argc, argv);
-    }
-    catch (const std::exception& e) {
-      std::cerr << "Error: " << e.what() << std::endl;
-      return kExitUsage;
-    }
+  try {
+    return runSpec(argc, argv);
   }
-
-  HeadlessSynth headless_synth;
-
-  bool last_arg_was_option = false;
-  for (int i = 1; i < argc; ++i) {
-    std::string arg = argv[i];
-    if (arg != "" && arg[0] != '-' && !last_arg_was_option && loadFromCommandLine(headless_synth, arg))
-      break;
-
-    last_arg_was_option = arg[0] == '-' && arg != "--headless";
+  catch (const std::exception& e) {
+    std::cerr << "Error: " << e.what() << std::endl;
+    return kExitUsage;
   }
-
-  doRenderToFile(headless_synth, argc, argv);
-  return kExitOk;
 }

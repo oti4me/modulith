@@ -9,7 +9,7 @@ case "${preset}" in
   relwithdebinfo) config="RelWithDebInfo" ;;
   *) config="Debug" ;;
 esac
-artefacts="build/${preset}/src/modulith_app_artefacts/${config}"
+artefacts="build/${preset}/src/modulith_plugin_artefacts/${config}/Standalone"
 
 case "$(uname -s)" in
   Darwin)

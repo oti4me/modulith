@@ -1,7 +1,7 @@
 # Enforces the library layering (S6/F1): a file may include headers only from its own layer
 # and the layers below it.
 #
-#   dsp (src/dsp) <- engine (src/engine) <- ui (src/ui), ui2 (src/ui2) <- apps (src/apps)
+#   dsp (src/dsp) <- engine (src/engine) <- ui2 (src/ui2) <- apps (src/apps)
 #
 #   cmake -P cmake/CheckLayering.cmake        (also the `layering` CTest test and CI lint)
 #
@@ -12,7 +12,7 @@
 cmake_minimum_required(VERSION 3.22)
 get_filename_component(root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
-set(layers dsp engine ui ui2 apps)
+set(layers dsp engine ui2 apps)
 set(header_layer_names "")
 foreach(layer IN LISTS layers)
   file(GLOB_RECURSE headers RELATIVE "${root}" "${root}/src/${layer}/*.h")
@@ -27,7 +27,6 @@ endforeach()
 
 set(rank_dsp 0)
 set(rank_engine 1)
-set(rank_ui 2)
 set(rank_ui2 2)
 set(rank_apps 3)
 

@@ -389,11 +389,26 @@ In [`src/engine/patch/`](../src/engine/patch):
   - Changing the oversampling suspends processing while the nodes are prepared again.
 - The old plugin sources (`synth_plugin`, `value_bridge`, `automation_slot_bridge`) are
   deleted. auval passes. The standalone app launches.
-- **Not yet deleted:** the old engine (`SynthBase`, `SoundEngine`, `*_module`, the parameter
-  table's classic registry, preset migrations) and the old UI (`src/ui`). Only the legacy
-  app (now off by default: `MODULITH_BUILD_STANDALONE_APP`), the old golden suite and the
-  interface tests still build them. They go once the v2 editor has the wavetable, LFO and
-  envelope editors the old UI provides.
+- **Old engine deleted** (2026-11-21), about 300 files. The deletion list was the include
+  closure of the v2 code:
+  - Composition layer and modules: `SynthBase`, `SoundEngine`, the voice handler,
+    `SynthModule`, every `*_module`, the modulation bank and the S9 module registry.
+  - Patch handling: the preset serializer and migrations, and the S9 patch model.
+  - App plumbing: `MidiManager`, startup, user config and paths, and the old UI (`src/ui`).
+  - The legacy standalone app and its option.
+  - Tests: the JUCE UnitTest suites (synthesis, interface, stress), the old engine Catch2
+    tests, and the 72 old golden cases with their baselines.
+- **What changed to make the cut clean:**
+  - The upstream parameter tables stay, because node schemas copy their ranges and display
+    data. They now take voice constants from `graph::VoiceAllocator`.
+  - `WavetableCreator::updateJson` no longer upgrades upstream wavetable files.
+  - The headless renderer is v3-only.
+  - The benchmark corpus is regenerated as format 3 patches
+    (`benchmarks/make_v3_patches.py`), with new baselines. `stress_classic` runs at
+    386 µs per block.
+- **Kept, because kernels use them internally:** `ProcessorRouter`, `Feedback`, the
+  operators and `Value`. `FormantFilter`, `Phaser` and the half-band decimator are built on
+  them. Tuning (`.scl`) is kept for wiring into the voice allocator.
 
 ### E6 — The engine v2 editor (2026-11-21, part)
 [`src/ui2/`](../src/ui2), plain JUCE components (screenshot: [images/engine-v2-editor.png](images/engine-v2-editor.png)):
