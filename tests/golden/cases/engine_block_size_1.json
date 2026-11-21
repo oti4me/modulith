@@ -1,0 +1,22 @@
+{
+  "description": "Single-sample blocks (stress for per-block state handling).",
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 1,
+    "bpm": 120,
+    "length": 0.3,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.2,
+        "type": "note_off",
+        "note": "C3"
+      }
+    ]
+  }
+}

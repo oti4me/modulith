@@ -1,0 +1,11 @@
+{
+  "build": "Darwin-arm64 AppleClang-21.0.0.21000401 Release lto=ON fast-math=ON flags=acc598d5",
+  "channels": 2,
+  "hash": "3f8fb8715a02d125",
+  "peak": 0.6098963618278503,
+  "rms_db": -16.327128286606023,
+  "sample_rate": 44100,
+  "samples": 44100,
+  "scale": 0.125,
+  "spec": "voice_steal_polyphony_2"
+}

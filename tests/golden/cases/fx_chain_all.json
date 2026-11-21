@@ -1,0 +1,45 @@
+{
+  "description": "Every effect enabled in the default order.",
+  "settings": {
+    "chorus_on": 1,
+    "compressor_on": 1,
+    "delay_on": 1,
+    "distortion_on": 1,
+    "eq_on": 1,
+    "filter_fx_on": 1,
+    "flanger_on": 1,
+    "phaser_on": 1,
+    "reverb_on": 1,
+    "distortion_drive": 4.0
+  },
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 1.5,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "C3"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "G3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "G3"
+      }
+    ]
+  }
+}

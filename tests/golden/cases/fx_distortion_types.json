@@ -1,0 +1,73 @@
+{
+  "description": "Distortion type swept 0..5 during the note.",
+  "settings": {
+    "distortion_on": 1,
+    "distortion_drive": 8.0
+  },
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 1.0,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "C3"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "G3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "G3"
+      },
+      {
+        "time": 0.0,
+        "type": "param",
+        "name": "distortion_type",
+        "value": 0
+      },
+      {
+        "time": 0.1,
+        "type": "param",
+        "name": "distortion_type",
+        "value": 1
+      },
+      {
+        "time": 0.2,
+        "type": "param",
+        "name": "distortion_type",
+        "value": 2
+      },
+      {
+        "time": 0.30000000000000004,
+        "type": "param",
+        "name": "distortion_type",
+        "value": 3
+      },
+      {
+        "time": 0.4,
+        "type": "param",
+        "name": "distortion_type",
+        "value": 4
+      },
+      {
+        "time": 0.5,
+        "type": "param",
+        "name": "distortion_type",
+        "value": 5
+      }
+    ]
+  }
+}

@@ -58,6 +58,48 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
 - `--compare <baseline.wav>` returning a non-zero exit code on failure,
 - `--bench` (time N renders, report µs per block — feeds [06](06-performance-plan.md)).
 
+### S5 as built (2026-11-21)
+
+- **Cases:** `tests/golden/cases/*.json`, 66 of them. Each case is a partial preset:
+  control overrides and modulation routes applied on top of the init preset (or a
+  `"preset"` file), loaded through the normal `LoadSave::jsonToState` path. It also holds
+  the render script: sample rate, block size, BPM, length, seed, and events (note on/off,
+  mod wheel, pitch bend, aftertouch, channel pressure, sustain, parameter automation).
+  - One file per case replaced the planned `presets/*.modulith` + `spec.json` pair, so
+    each case is a separate CTest test and needs no binary preset files.
+  - Unknown controls and modulation endpoints are errors, so a typo cannot silently test
+    the init patch.
+  - Format reference: [`src/headless/render_spec.h`](../src/headless/render_spec.h).
+- **Coverage:**
+  - Oscillators: every spectral morph and phase-distortion type, unison and stack style,
+    three oscillators.
+  - Sampler; every filter model; serial dual filters; FX filter.
+  - Each effect alone, plus the full chain.
+  - Modulators: LFO (synced and free), random styles, envelope shapes, macros, mod
+    wheel / pitch bend / aftertouch, velocity, note.
+  - Voices: portamento/legato, 32 voices, voice stealing, sustain pedal, velocity
+    tracking.
+  - Engine: oversampling 1×/4×/8×; 44.1/48/96 kHz; block sizes 1, 37, 128, 512.
+  - MPE is not covered yet.
+- **Tests:** `golden.<case>` (label `golden`) and `roundtrip.<case>` (label `roundtrip`)
+  in [`tests/golden/CMakeLists.txt`](../tests/golden/CMakeLists.txt). The legacy runner is
+  labelled `unit`. `ctest --preset release` runs all 133 in about 16 s.
+- **Baselines and comparison:** per-platform 24-bit FLAC plus a JSON sidecar. Exact mode
+  for the baseline's own build, tolerance mode otherwise
+  ([D-012](decisions.md#d-012-golden-audio-baselines-and-comparison)).
+  - Regenerate with `cmake --build --preset release --target golden-update`.
+  - Limit regeneration to some cases with `-DGOLDEN_CASES=<regex>` at configure time.
+  - Only `darwin-arm64` baselines exist so far. Linux and Windows skip until their
+    `golden-renders-*` CI artifacts are committed.
+- **Headless flags:**
+  - `--spec`;
+  - `-o` (float WAV / 24-bit FLAC);
+  - `--write-baseline`, `--compare`, `--compare-mode`;
+  - `--roundtrip`, which also checks that two renders in one process match;
+  - `--bench`, `--dump-state`, `--build-info`.
+- **Bugs found:** two sample-save bugs, fixed in
+  [D-013](decisions.md#d-013-preset-save-fixes-found-by-the-round-trip-test).
+
 ## Preset compatibility
 
 - Keep a **migration corpus**: presets saved by each historic upstream version that matters
@@ -127,4 +169,4 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
 | clang-tidy | advisory → required for `modulith_dsp` | — |
 | Coverage report | artifact (informational) | artifact |
 | ASan/UBSan, TSan, RTSan | — | required |
-| Benchmarks | optional (label-triggered) | required, fails on > 5% regression vs baseline |
+| Benchmarks | optional (label-triggered) | trend artifact on CI runners (too noisy to gate); the > 5% gate runs with `scripts/bench.py compare` on reference machines |

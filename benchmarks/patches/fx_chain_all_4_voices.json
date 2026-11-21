@@ -1,0 +1,66 @@
+{
+  "description": "Every effect enabled, 4 voices.",
+  "settings": {
+    "chorus_on": 1,
+    "compressor_on": 1,
+    "delay_on": 1,
+    "distortion_on": 1,
+    "eq_on": 1,
+    "filter_fx_on": 1,
+    "flanger_on": 1,
+    "phaser_on": 1,
+    "reverb_on": 1
+  },
+  "render": {
+    "sample_rate": 48000,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 2.0,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "C2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "D2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "D2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "E2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "E2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "F2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "F2"
+      }
+    ]
+  }
+}

@@ -37,7 +37,7 @@ Release                                                          S15
 | S2 | JUCE upgrade, C++20 | [02 §B](02-modernization-plan.md#phase-b--juce-upgrade-and-c20), [assessment](juce-upgrade.md) | S1 | ◐ Implemented; manual QA pending |
 | S3 | Remove dead weight | [02 §C](02-modernization-plan.md#phase-c--remove-dead-weight) | S2 | ☑ Done (2026-11-21) |
 | S4 | Tooling and CI | [02 §D](02-modernization-plan.md#phase-d--tooling-and-ci) | S1 (CI needs S2) | ◐ Implemented; first green CI run pending |
-| S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☐ |
+| S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☑ Done (2026-11-21) |
 | S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ☐ |
 | S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☐ |
 | S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☐ |
@@ -91,7 +91,11 @@ history carried over):
 - **Still open before ☑:**
   - Hands-on UI check at 1×/2× and fractional scale: mouse, drag-and-drop, popups, text
     entry, knob fine-adjust.
-  - Plugin opens in a DAW (AU and VST3).
+  - ~~Plugin opens in a DAW (AU and VST3).~~ Loads and plays in Ableton Live (AU and
+    VST3, 2026-11-21); `auval` passes.
+  - **UI renders incorrectly in Ableton** (reported 2026-11-21, deferred). Likely cause:
+    the S2 HiDPI scaling redesign in `FullInterface` (physical-pixel layout plus 1/scale
+    transform, GL viewport). Investigate before S2 is marked ☑.
   - Windows/Linux builds (S4 CI).
 
 ### S3 — Remove dead weight
@@ -118,6 +122,22 @@ history carried over):
 - **Exit:** existing JUCE unit tests run under CTest; golden-audio suite covers ≥ 30
   presets and passes; benchmark baseline (CPU per preset, per module) committed to
   `benchmarks/baseline/`.
+- **Done (2026-11-21):**
+  - Under CTest (`ctest --preset release`, about 16 s): the legacy unit suite, plus 66
+    `golden.*` cases and 66 `roundtrip.*` cases.
+  - Baselines exist for `darwin-arm64`. In the baseline's own build every case is
+    bit-exact; other builds use a calibrated tolerance
+    ([D-012](decisions.md#d-012-golden-audio-baselines-and-comparison)).
+  - Benchmark baseline: `benchmarks/baseline/darwin-arm64-apple-m4-max.json`. It covers
+    15 heavy patches, plus the 66 single-module cases for per-module cost.
+  - The round-trip test found two upstream sample-save bugs, now fixed. Loading is
+    unchanged ([D-013](decisions.md#d-013-preset-save-fixes-found-by-the-round-trip-test)).
+  - Details: [03 §S5 as built](03-testing-strategy.md#s5-as-built-2026-11-21),
+    [06 §P0 as built](06-performance-plan.md#p0-as-built-s5-2026-11-21).
+- **Follow-ups:**
+  - Commit Linux/Windows baselines from the first CI run's `golden-renders-*` artifacts.
+  - Add MPE cases.
+  - Google Benchmark micro-benchmarks after the S6 library split.
 
 ### S6 — Code structure refactors
 - **Exit:** `modulith_dsp` builds without JUCE; library dependency direction enforced;

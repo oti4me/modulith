@@ -17,6 +17,8 @@ that link here.
 | [D-009](#d-009-performance-budgets) | Performance budgets | S7 | Open (needs P0 data) |
 | [D-010](#d-010-product-version-vs-preset-format-version) | Product version vs preset format version | S6 | Decided for now (2026-11-21) |
 | [D-011](#d-011-dependency-management) | Dependency management | S4 | Decided (2026-11-21) |
+| [D-012](#d-012-golden-audio-baselines-and-comparison) | Golden-audio baselines and comparison | S5 | Decided (2026-11-21) |
+| [D-013](#d-013-preset-save-fixes-found-by-the-round-trip-test) | Preset save fixes found by the round-trip test | S5 | Decided (2026-11-21) |
 
 ---
 
@@ -178,3 +180,60 @@ that link here.
     dependencies (e.g. a codec or CLAP helpers with their own dependencies).
 - **Consequences:** a fresh clone builds with `git submodule update --init --depth 1`
   plus CMake and Ninja. CI caches the FetchContent download directory.
+
+## D-012: Golden-audio baselines and comparison
+
+- **Status:** Decided (2026-11-21)
+- **Context:** [03](03-testing-strategy.md#comparison) proposed 32-bit float WAV baselines,
+  a single tolerance (RMS diff < −100 dBFS), and Git LFS if the set grew large. Measured in
+  S5 on the 66-case corpus:
+  - Float WAV would be about 15 MB; 24-bit FLAC is 4.4 MB.
+  - Two binaries from the same build are bit-exact.
+  - Debug vs Release, and LTO on vs off, are never bit-exact. Debug drifts to −68 dBFS
+    residual (64 dB below the signal) while every third-octave band stays within 0.1 dB.
+    So one fixed RMS threshold is either too strict across builds or too loose within one.
+- **Decision:**
+  - **Format:** baselines are 24-bit FLAC stored at −18 dB, so engine output above 0 dBFS
+    survives. The quantization floor is about −130 dBFS. A JSON sidecar records the FNV-1a
+    hash of the float32 output, the build fingerprint, and render metadata. No Git LFS
+    while the set stays under about 20 MB.
+  - **Per platform:** `tests/golden/baseline/<os>-<arch>/`. A platform without baselines
+    skips the golden tests; its baselines come from the CI `golden-renders-*` artifact.
+  - **Comparison (auto mode):**
+    - Same build fingerprint as the baseline (compiler and version, configuration, LTO,
+      fast-math, flags hash): **bit-exact required**.
+    - Different build: **tolerance**. The residual RMS must be at least 50 dB below the
+      signal, and every third-octave band must be within 0.25 dB.
+    - Calibration: the worst cross-build drift measured has 14 dB margin. Deliberate
+      changes are all caught: ½ semitone cutoff, 1 cent tune, −0.1 dB level, 1 ms
+      timing, +2% reverb decay. The closest is caught by 5 dB.
+  - **Seeds:** each render resets `RandomGenerator::next_seed_` after creating the
+    lazily-built oscillator random table, so renders are reproducible within and across
+    processes.
+- **Consequences:**
+  - Pure refactors (S6) must stay bit-exact in the developer's own Release build.
+  - Optimizations that reorder float math are checked with `--compare-mode tolerance`,
+    then baselines are regenerated (`golden-update`) in a dedicated commit.
+  - Toolchain upgrades switch the comparison to tolerance mode until baselines are
+    regenerated.
+
+## D-013: Preset save fixes found by the round-trip test
+
+- **Status:** Decided (2026-11-21)
+- **Context:** the S5 round-trip test (save → load → save must be lossless, and the
+  reloaded preset must render identically) found two upstream bugs in how the sampler's
+  sample is saved:
+  - `Sample::stateToJson` read from the start of a buffer that begins with 4 samples of
+    padding. Each save/load cycle shifted the sample 4 samples later and dropped its last
+    4 samples.
+  - `utils::floatToPcmData` truncated instead of rounding, so pcm → float → pcm moved
+    some samples by one 16-bit step. The same function also writes embedded wavetable
+    audio (`load_save.cpp`, `file_source.cpp`).
+- **Decision:** fix both. Save from after the padding, and round to nearest.
+- **Consequences:**
+  - Loading is unchanged, so every existing preset loads and sounds exactly as before
+    ([D-006](#d-006-backward-compatibility-guarantees)). Legacy headless renders are
+    still byte-identical to the JUCE 6 build.
+  - Presets re-saved by Modulith keep their sample exactly instead of degrading on each
+    save. Their bytes differ from what the upstream synth would have written.
+

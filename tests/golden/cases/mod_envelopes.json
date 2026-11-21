@@ -1,0 +1,41 @@
+{
+  "description": "Envelope 1 shape (attack/decay powers, hold, delay) and envelope 3 on transpose.",
+  "settings": {
+    "env_1_attack": 0.4,
+    "env_1_attack_power": 3.0,
+    "env_1_hold": 0.2,
+    "env_1_decay": 0.6,
+    "env_1_decay_power": -4.0,
+    "env_1_sustain": 0.4,
+    "env_1_release": 0.5,
+    "env_3_delay": 0.2,
+    "env_3_attack": 0.3
+  },
+  "modulations": [
+    {
+      "source": "env_3",
+      "destination": "osc_1_transpose",
+      "amount": 0.1,
+      "power": 2.0
+    }
+  ],
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 1.0,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "C3"
+      }
+    ]
+  }
+}

@@ -44,3 +44,6 @@ target_link_libraries(modulith_tests PRIVATE
   juce::juce_opengl)
 
 add_test(NAME modulith_unit_tests COMMAND modulith_tests)
+set_tests_properties(modulith_unit_tests PROPERTIES LABELS "unit")
+
+add_subdirectory(golden)

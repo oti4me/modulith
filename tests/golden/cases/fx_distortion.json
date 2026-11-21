@@ -1,0 +1,40 @@
+{
+  "description": "Distortion (type 3) with its post filter.",
+  "settings": {
+    "distortion_on": 1,
+    "distortion_type": 3,
+    "distortion_drive": 12.0,
+    "distortion_filter_order": 1,
+    "distortion_mix": 0.8
+  },
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 1.0,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "C3"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "G3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "G3"
+      }
+    ]
+  }
+}

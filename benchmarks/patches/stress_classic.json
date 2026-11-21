@@ -1,0 +1,230 @@
+{
+  "description": "Heaviest classic patch: 3 osc x unison 8, sampler, both filters, all effects, modulation, 16 voices, 2x oversampling.",
+  "settings": {
+    "osc_2_on": 1,
+    "osc_2_transpose": 7,
+    "osc_3_on": 1,
+    "osc_3_transpose": -12,
+    "chorus_on": 1,
+    "compressor_on": 1,
+    "delay_on": 1,
+    "distortion_on": 1,
+    "eq_on": 1,
+    "filter_fx_on": 1,
+    "flanger_on": 1,
+    "phaser_on": 1,
+    "reverb_on": 1,
+    "osc_1_unison_voices": 8,
+    "osc_2_unison_voices": 8,
+    "osc_3_unison_voices": 8,
+    "osc_1_spectral_morph_type": 5,
+    "sample_on": 1,
+    "osc_1_destination": 2,
+    "filter_1_on": 1,
+    "filter_2_on": 1,
+    "filter_2_model": 2,
+    "polyphony": 16,
+    "oversampling": 1
+  },
+  "modulations": [
+    {
+      "source": "lfo_1",
+      "destination": "filter_1_cutoff",
+      "amount": 0.3
+    },
+    {
+      "source": "random_1",
+      "destination": "osc_2_pan",
+      "amount": 0.5
+    },
+    {
+      "source": "env_2",
+      "destination": "filter_2_cutoff",
+      "amount": 0.4
+    }
+  ],
+  "render": {
+    "sample_rate": 48000,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 2.0,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "C2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "D2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "D2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "E2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "E2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "F2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "F2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "G2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "G2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "A2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "A2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "B2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "B2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "C3"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "D3",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "D3"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "E3",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "E3"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "F3",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "F3"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "G3",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "G3"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "A3",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "A3"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "B3",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "B3"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C4",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "C4"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "D4",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "D4"
+      }
+    ]
+  }
+}

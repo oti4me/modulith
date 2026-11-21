@@ -1,0 +1,108 @@
+{
+  "description": "Oscillator FM from oscillator 2 plus sync on oscillator 3, unison 4.",
+  "settings": {
+    "osc_2_on": 1,
+    "osc_2_transpose": 7,
+    "osc_3_on": 1,
+    "osc_3_transpose": -12,
+    "osc_1_distortion_type": 7,
+    "osc_3_distortion_type": 1,
+    "osc_1_unison_voices": 4
+  },
+  "render": {
+    "sample_rate": 48000,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 2.0,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "C2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "D2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "D2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "E2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "E2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "F2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "F2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "G2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "G2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "A2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "A2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "B2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "B2"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "C3"
+      }
+    ]
+  }
+}

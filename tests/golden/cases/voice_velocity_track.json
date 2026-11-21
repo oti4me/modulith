@@ -1,0 +1,36 @@
+{
+  "description": "Velocity tracking on the amplitude, two velocities.",
+  "settings": {
+    "velocity_track": 1.0
+  },
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 1.0,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.25
+      },
+      {
+        "time": 0.3,
+        "type": "note_off",
+        "note": "C3"
+      },
+      {
+        "time": 0.4,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 1.0
+      },
+      {
+        "time": 0.7,
+        "type": "note_off",
+        "note": "C3"
+      }
+    ]
+  }
+}

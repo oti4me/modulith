@@ -1,0 +1,22 @@
+{
+  "description": "Init preset, one voice, 48 kHz / 128 (the budget table's reference case).",
+  "render": {
+    "sample_rate": 48000,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 2.0,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C2",
+        "velocity": 0.7
+      },
+      {
+        "time": 1.6,
+        "type": "note_off",
+        "note": "C2"
+      }
+    ]
+  }
+}

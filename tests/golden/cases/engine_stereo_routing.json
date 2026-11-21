@@ -1,0 +1,30 @@
+{
+  "description": "Stereo mode and routing, voice tune/transpose, global volume.",
+  "settings": {
+    "stereo_mode": 1,
+    "stereo_routing": 0.5,
+    "voice_transpose": 5,
+    "voice_tune": 0.2,
+    "volume": 4000.0,
+    "osc_1_unison_voices": 3
+  },
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 0.75,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.5,
+        "type": "note_off",
+        "note": "C3"
+      }
+    ]
+  }
+}

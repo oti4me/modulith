@@ -1,0 +1,38 @@
+{
+  "description": "Multiband compressor alone, all bands.",
+  "settings": {
+    "compressor_on": 1,
+    "compressor_mix": 1.0,
+    "compressor_enabled_bands": 0
+  },
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 1.0,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "C3"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "G3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "G3"
+      }
+    ]
+  }
+}

@@ -12,7 +12,20 @@ if(MODULITH_BUILD_HEADLESS)
 
   target_sources(modulith_headless PRIVATE
     ${MODULITH_ENGINE_SOURCES}
-    "${MODULITH_SRC}/headless/main.cpp")
+    "${MODULITH_SRC}/headless/main.cpp"
+    "${MODULITH_SRC}/headless/render_spec.cpp")
+  # Golden-audio renders are bit-exact only between identical builds; the fingerprint lets
+  # the compare step pick exact or tolerance mode (see src/headless/render_spec.h).
+  string(TOUPPER "${CMAKE_BUILD_TYPE}" _config_upper)
+  string(MD5 _flags_hash "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${_config_upper}} ${CMAKE_OSX_ARCHITECTURES}")
+  string(SUBSTRING "${_flags_hash}" 0 8 _flags_hash)
+  set(_lto OFF)
+  if(MODULITH_LTO)
+    set(_lto "$<IF:$<CONFIG:Release>,ON,OFF>")
+  endif()
+  target_compile_definitions(modulith_headless PRIVATE
+    "MODULITH_BUILD_FINGERPRINT=\"${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR} ${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION} $<CONFIG> lto=${_lto} fast-math=${MODULITH_FAST_MATH} flags=${_flags_hash}\"")
+
   modulith_configure_target(modulith_headless HEADLESS
     EXTRA_INCLUDE_DIRS "${MODULITH_SRC}/headless" "${MODULITH_SRC}/standalone")
   target_link_libraries(modulith_headless PRIVATE
@@ -56,7 +69,7 @@ if(MODULITH_BUILD_PLUGIN)
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     HARDENED_RUNTIME_ENABLED TRUE
-    COPY_PLUGIN_AFTER_BUILD FALSE)
+    COPY_PLUGIN_AFTER_BUILD ${MODULITH_COPY_PLUGIN_AFTER_BUILD})
 
   target_sources(modulith_plugin PRIVATE
     ${MODULITH_ENGINE_SOURCES}

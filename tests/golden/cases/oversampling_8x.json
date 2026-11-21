@@ -1,0 +1,29 @@
+{
+  "description": "Oversampling 8x with a bright distorted patch (aliasing differs).",
+  "settings": {
+    "oversampling": 3,
+    "osc_1_distortion_type": 4,
+    "osc_1_distortion_amount": 0.8,
+    "distortion_on": 1,
+    "distortion_drive": 10.0
+  },
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 0.5,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C5",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.35,
+        "type": "note_off",
+        "note": "C5"
+      }
+    ]
+  }
+}

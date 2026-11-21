@@ -63,3 +63,27 @@ jobs:
           name: coverage-report
           path: build/ci-coverage/coverage
           retention-days: 14
+
+  bench:
+    name: Benchmarks (macOS, trend only)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 1
+      - uses: lukka/get-cmake@latest
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: bench-release
+          max-size: 2G
+      - run: cmake --preset release -DMODULITH_BUILD_PLUGIN=OFF -DMODULITH_BUILD_STANDALONE_APP=OFF
+      - run: cmake --build --preset release --target modulith_headless
+      # Shared runners are too noisy to gate on; the JSON is kept for trends. Regression
+      # gating runs on reference machines with scripts/bench.py compare.
+      - run: python3 scripts/bench.py run --iterations 5 --out bench.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-macos
+          path: bench.json
+          retention-days: 90

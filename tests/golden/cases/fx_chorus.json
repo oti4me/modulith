@@ -1,0 +1,38 @@
+{
+  "description": "Chorus alone.",
+  "settings": {
+    "chorus_on": 1,
+    "chorus_dry_wet": 0.7,
+    "chorus_feedback": 0.3
+  },
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 1.25,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "C3"
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "G3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "G3"
+      }
+    ]
+  }
+}

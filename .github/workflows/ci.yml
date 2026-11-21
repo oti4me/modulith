@@ -109,6 +109,27 @@ jobs:
           "$headless" -o "$PWD/smoke.wav" -l 2 -m C3,E3,G3
           test -s smoke.wav
 
+      - name: Golden renders for this platform
+        if: always()
+        shell: bash
+        run: |
+          # Renders every golden case in baseline format. Platforms without committed
+          # baselines skip the golden.* tests; their baselines come from this artifact
+          # (copy into tests/golden/baseline/<platform>/). See docs/03-testing-strategy.md.
+          headless=$(find build/ci/src/modulith_headless_artefacts -type f \( -name modulith-headless -o -name modulith-headless.exe \) | head -1)
+          "$headless" --build-info
+          cmake "-DHEADLESS=$headless" "-DCASES_DIR=$PWD/tests/golden/cases" \
+                "-DBASELINE_DIR=$PWD/build/ci/golden-renders" -P cmake/GoldenUpdate.cmake
+
+      - name: Upload golden renders
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-renders-${{ matrix.name }}
+          path: build/ci/golden-renders
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: pluginval
         shell: bash
         run: |

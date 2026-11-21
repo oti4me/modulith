@@ -1,0 +1,43 @@
+{
+  "description": "Notes released while the sustain pedal holds them, then pedal up.",
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 1.0,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "sustain",
+        "value": 1
+      },
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.1,
+        "type": "note_on",
+        "note": "E3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.2,
+        "type": "note_off",
+        "note": "C3"
+      },
+      {
+        "time": 0.25,
+        "type": "note_off",
+        "note": "E3"
+      },
+      {
+        "time": 0.6,
+        "type": "sustain",
+        "value": 0
+      }
+    ]
+  }
+}

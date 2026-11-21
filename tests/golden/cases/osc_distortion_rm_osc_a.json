@@ -1,0 +1,33 @@
+{
+  "description": "Oscillator phase distortion 'rm_osc_a' at 60%.",
+  "settings": {
+    "osc_1_distortion_type": 10,
+    "osc_1_distortion_amount": 0.6,
+    "osc_1_distortion_spread": 0.1,
+    "osc_2_on": 1,
+    "osc_2_transpose": 12,
+    "osc_2_level": 0.5,
+    "osc_3_on": 1,
+    "osc_3_transpose": 19,
+    "osc_3_level": 0.4
+  },
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 0.5,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.7
+      },
+      {
+        "time": 0.35,
+        "type": "note_off",
+        "note": "C3"
+      }
+    ]
+  }
+}

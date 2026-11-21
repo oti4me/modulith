@@ -25,6 +25,8 @@ option(MODULITH_BUILD_HEADLESS "Build the headless command-line renderer" ON)
 option(MODULITH_BUILD_TESTS "Build the unit tests (developer mode only)" ON)
 option(MODULITH_DEVELOPER_MODE "Enable developer targets: tests, format/spell checks, coverage" OFF)
 option(MODULITH_USE_CCACHE "Use ccache/sccache as compiler launcher when available" ON)
+option(MODULITH_COPY_PLUGIN_AFTER_BUILD
+       "Copy VST3/AU/LV2 into the user plugin folders after every build (for DAW testing)" OFF)
 
 if(MODULITH_USE_CCACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
   find_program(MODULITH_CCACHE NAMES ccache sccache)

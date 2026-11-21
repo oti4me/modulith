@@ -1,0 +1,61 @@
+{
+  "description": "Velocity and note as modulation sources, notes at different velocities.",
+  "settings": {
+    "filter_1_on": 1,
+    "filter_1_cutoff": 55
+  },
+  "modulations": [
+    {
+      "source": "velocity",
+      "destination": "filter_1_cutoff",
+      "amount": 0.5
+    },
+    {
+      "source": "note",
+      "destination": "osc_1_pan",
+      "amount": 0.5,
+      "bipolar": 1
+    }
+  ],
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 1.0,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": "C2",
+        "velocity": 0.2
+      },
+      {
+        "time": 0.15,
+        "type": "note_on",
+        "note": "C3",
+        "velocity": 0.5
+      },
+      {
+        "time": 0.3,
+        "type": "note_on",
+        "note": "C4",
+        "velocity": 1.0
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "C2"
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "C3"
+      },
+      {
+        "time": 0.6,
+        "type": "note_off",
+        "note": "C4"
+      }
+    ]
+  }
+}

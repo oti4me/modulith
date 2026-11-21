@@ -75,6 +75,36 @@ Windows machine (AVX2-capable), CI runners for trends only (noisy).
 **Exit:** baseline exists for all corpus items on the reference machine; nightly
 regression check running.
 
+### P0 as built (S5, 2026-11-21)
+
+- **Done:**
+  - `modulith-headless --spec <case> --bench N` times N renders after one warm-up.
+    - It reports µs per host block: mean, best-run mean, p50, p99, max.
+    - It also reports CPU % of real time, worst block as % of the block's duration, and
+      the build fingerprint.
+  - Corpus:
+    - [`benchmarks/patches/`](../benchmarks/patches/): 15 heavy patches at 48 kHz / 128.
+      They cover init 1 voice, 32 voices, 3 osc × 16 unison, spectral, FM, dual and
+      formant/comb filters, all effects, sampler, oversampling 1/2/4/8×, dense
+      modulation, and a stress patch.
+    - The 66 golden cases (one module each).
+  - [`scripts/bench.py`](../scripts/bench.py) has two commands:
+    - `run --save-baseline` writes `benchmarks/baseline/<machine>.json`. The machine id
+      is OS, architecture and CPU model, never the host name.
+    - `compare` gates on a > 5% slowdown in `best_mean_us`, for the patch corpus only.
+      Golden-case timings repeat only to about ±6% (15 µs blocks, 0.5 s renders), so
+      they are reported, not gated. Patches repeat within 3%.
+  - **Per-module cost:** `module_cost_pct` is each golden case's CPU % minus the init
+    case's. It approximates per-module cost until the in-engine counters (item 4) exist.
+  - Baseline committed: `benchmarks/baseline/darwin-arm64-apple-m4-max.json`.
+    - Init, 1 voice, 48 kHz: 14.2 µs per 128-sample block (0.5% of real time).
+    - `stress_classic`: 417 µs per block (15.6% of real time).
+  - The nightly workflow uploads a macOS benchmark JSON for trends only.
+- **Not yet:**
+  - Google Benchmark micro-benchmarks (item 3), which need the `modulith_dsp` split (S6).
+  - `MODULITH_PROFILE_SCOPE` per-module counters (item 4) and Tracy (item 5): S7.
+  - A Windows/x86_64 reference baseline.
+
 ---
 
 ## P1 — Real-time safety
