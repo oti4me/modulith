@@ -55,7 +55,7 @@ cmake --build build/tracy
 - **Running it:** start the Tracy profiler GUI (same version), then the plugin, standalone
   or headless binary from that build.
 - **What you see:** each host audio block is a frame (`processHostBlock`), with zones for
-  `SoundEngine::process`, `VoiceHandler::process` and `ReorderableEffectChain::process`.
+  `SoundEngine::process`, `VoiceHandler::process` and `EffectRack::process`.
 - **Adding zones:** use `MODULITH_PROFILE_SCOPE("name")` (`src/dsp/framework/profiling.h`)
   anywhere. It is a no-op in normal builds.
 - **Networking:** the Tracy client listens on a local port while running. It is a

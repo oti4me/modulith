@@ -26,7 +26,7 @@ namespace modulith {
   class Decimator;
   class PeakMeter;
   class Sample;
-  class ReorderableEffectChain;
+  class EffectRack;
   class StereoMemory;
   class TuningTable;
   class ParameterRegistry;
@@ -105,7 +105,7 @@ namespace modulith {
       void setOversamplingAmount(int oversampling_amount, int sample_rate);
 
       SynthVoiceHandler* voice_handler_;
-      ReorderableEffectChain* effect_chain_;
+      EffectRack* effect_chain_;
       Add* output_total_;
 
       int last_oversampling_amount_;

@@ -21,6 +21,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "base64.h"
+#include "effect_rack.h"
 #include "fourier_transform.h"
 #include "operators.h"
 #include "processor_router.h"
@@ -30,6 +31,7 @@
 
 #include <cmath>
 #include <random>
+#include <set>
 #include <vector>
 
 using namespace modulith;
@@ -151,6 +153,69 @@ TEST_CASE("ProcessorRouter takes ownership through the unique_ptr overloads", "[
   Processor* idle = router.addIdleProcessor(std::make_unique<cr::Add>());
   CHECK(idle != nullptr);
   // The router deletes both when it goes out of scope (debug builds report leaks).
+}
+
+TEST_CASE("EffectRack starts with the classic nine, one of each type", "[effects]") {
+  Value bps(2.0f), keytrack(0.0f), order(0.0f);
+  EffectRack rack(bps.output(), keytrack.output());
+  REQUIRE(rack.instances().size() == constants::kNumEffects);
+  CHECK(rack.usesLegacyOrder());
+
+  std::set<std::string> ids;
+  for (int i = 0; i < constants::kNumEffects; ++i) {
+    const EffectInstance& instance = rack.instances()[i];
+    constants::Effect kind = static_cast<constants::Effect>(i);
+    CHECK(instance.kind == kind);
+    CHECK(instance.type == EffectRack::typeName(kind));
+    CHECK(ids.insert(instance.id).second);
+    CHECK(rack.getEffect(kind) == instance.module);
+    CHECK(rack.order()[i] == i);
+
+    constants::Effect parsed = constants::kNumEffects == 0 ? kind : constants::kChorus;
+    REQUIRE(EffectRack::kindFromTypeName(instance.type, parsed));
+    CHECK(parsed == kind);
+  }
+  constants::Effect unused;
+  CHECK_FALSE(EffectRack::kindFromTypeName("fx.unknown", unused));
+}
+
+TEST_CASE("EffectRack: the legacy order parameter reorders processing", "[effects]") {
+  Value bps(2.0f), keytrack(0.0f);
+  int reversed[constants::kNumEffects];
+  for (int i = 0; i < constants::kNumEffects; ++i)
+    reversed[i] = constants::kNumEffects - 1 - i;
+  Value order(utils::encodeOrderToFloat(reversed, constants::kNumEffects));
+
+  EffectRack rack(bps.output(), keytrack.output());
+  Output audio;
+  audio.ensureBufferSize(kMaxBufferSize);
+  rack.plug(&audio, EffectRack::kAudio);
+  rack.plug(&order, EffectRack::kOrder);
+  rack.init(); // modules create and wire their controls here (SoundEngine does this)
+  rack.setSampleRate(kDefaultSampleRate);
+  rack.process(kMaxBufferSize);
+
+  for (int i = 0; i < constants::kNumEffects; ++i)
+    CHECK(rack.order()[i] == reversed[i]);
+}
+
+TEST_CASE("EffectRack passes audio through when every effect is off", "[effects]") {
+  Value bps(2.0f), keytrack(0.0f), order(0.0f);
+  EffectRack rack(bps.output(), keytrack.output());
+  Output audio;
+  audio.ensureBufferSize(kMaxBufferSize);
+  for (int i = 0; i < kMaxBufferSize; ++i)
+    audio.buffer[i] = poly_float(0.1f * (i % 7), -0.05f * (i % 5), 0.0f, 0.0f);
+  rack.plug(&audio, EffectRack::kAudio);
+  rack.plug(&order, EffectRack::kOrder);
+  rack.init(); // modules create and wire their controls here (SoundEngine does this)
+  rack.setSampleRate(kDefaultSampleRate);
+  for (const EffectInstance& instance : rack.instances())
+    CHECK(instance.on->value() == 0.0f);
+
+  rack.process(kMaxBufferSize);
+  for (int i = 0; i < kMaxBufferSize; ++i)
+    REQUIRE(utils::equal(rack.output()->buffer[i], audio.buffer[i]));
 }
 
 TEST_CASE("SoundEngine renders a note without JUCE", "[engine]") {

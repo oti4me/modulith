@@ -19,7 +19,7 @@ Each phase ends shippable: old presets load and sound the same, the synth plays.
 
 ### Engine
 1. Introduce `EffectInstance { id, type, SynthModule* module, Value* on }`.
-2. Replace the fixed arrays in [`ReorderableEffectChain`](../src/dsp/modules/reorderable_effect_chain.h)
+2. Replace the fixed arrays in `ReorderableEffectChain` (now [`EffectRack`](../src/dsp/modules/effect_rack.h))
    (`effects_[kNumEffects]`, `effects_on_[]`, `effect_order_[]`) with an ordered
    `std::vector<EffectInstance>` → rename to `EffectRack`.
 3. `createEffectModule(int)` becomes a factory keyed by type string (`fx.chorus`, …),

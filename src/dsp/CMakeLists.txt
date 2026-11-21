@@ -51,7 +51,7 @@ set(MODULITH_DSP_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/modules/envelope_module.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/modules/lfo_module.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/modules/random_lfo_module.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/modules/reorderable_effect_chain.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/modules/effect_rack.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/modules/chorus_module.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/modules/modulation_connection_processor.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/modules/equalizer_module.cpp"

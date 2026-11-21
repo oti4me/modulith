@@ -26,7 +26,7 @@
 #include "synth_voice_handler.h"
 #include "peak_meter.h"
 #include "operators.h"
-#include "reorderable_effect_chain.h"
+#include "effect_rack.h"
 #include "value_switch.h"
 #include "chorus_module.h"
 
@@ -76,11 +76,11 @@ namespace modulith {
     createBaseControl("mod_wheel");
 
     Value* effect_chain_order = createBaseControl("effect_chain_order");
-    effect_chain_ = new ReorderableEffectChain(beats_per_second, voice_handler_->midi_offset_output());
+    effect_chain_ = new EffectRack(beats_per_second, voice_handler_->midi_offset_output());
     addSubmodule(effect_chain_);
     addProcessor(effect_chain_);
-    effect_chain_->plug(voice_handler_, ReorderableEffectChain::kAudio);
-    effect_chain_->plug(effect_chain_order, ReorderableEffectChain::kOrder);
+    effect_chain_->plug(voice_handler_, EffectRack::kAudio);
+    effect_chain_->plug(effect_chain_order, EffectRack::kOrder);
 
     SynthModule* compressor = effect_chain_->getEffect(constants::kCompressor);
     createStatusOutput("compressor_low_input", compressor->output(CompressorModule::kLowInputMeanSquared));

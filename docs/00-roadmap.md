@@ -222,6 +222,17 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
     LFOs and banks load by default, are found in the upstream data folder and are
     labelled "(Legacy)"; saves go to Modulith's own format and folder. Engine tests cover
     detection, folder discovery and loading a `.vital` file.
+  - **Step 1, `EffectRack` (2026-11-21):** `ReorderableEffectChain` became
+    `EffectRack`.
+    - Effects are `EffectInstance` records (id, type, module, on-switch) in an ordered
+      list. The processing order is reserved storage, so reordering never allocates.
+    - A type-name factory covers `fx.chorus` … `fx.filter`.
+    - The classic nine keep their ids and follow `effect_chain_order` while the set is
+      unchanged.
+    - Golden suite bit-exact, RT check clean, plus DSP tests for the structure.
+    - Audit of plan item 8: the per-effect oscillator/sample destinations (values 5–13)
+      were never routed by the DSP and are not in the UI menu, so "lane input" means
+      "Effects".
 
 ### S14 — Performance pass 2
 - **Exit:** a stress patch (e.g. 16 generators, 32 effects, 32 modulators, 32 voices)

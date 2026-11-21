@@ -14,7 +14,7 @@
  * along with vital.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "reorderable_effect_chain.h"
+#include "effect_rack.h"
 
 #include "chorus_module.h"
 #include "compressor_module.h"
@@ -63,25 +63,58 @@ namespace modulith {
       Output input_;
   };
 
-  ReorderableEffectChain::ReorderableEffectChain(const Output* beats_per_second, const Output* keytrack) :
-      modulith::SynthModule(kNumInputs, 1), equalizer_memory_(nullptr), beats_per_second_(beats_per_second),
-      keytrack_(keytrack), last_order_(0.0f) {
+  namespace {
+    const char* const kTypeNames[constants::kNumEffects] = {
+      "fx.chorus", "fx.compressor", "fx.delay",  "fx.distortion", "fx.eq",
+      "fx.filter", "fx.flanger",    "fx.phaser", "fx.reverb",
+    };
+  } // namespace
+
+  std::string EffectRack::typeName(constants::Effect kind) {
+    return kTypeNames[kind];
+  }
+
+  bool EffectRack::kindFromTypeName(const std::string& type, constants::Effect& kind) {
     for (int i = 0; i < constants::kNumEffects; ++i) {
-      SynthModule* effect_module = createEffectModule(i);
+      if (type == kTypeNames[i]) {
+        kind = static_cast<constants::Effect>(i);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  EffectRack::EffectRack(const Output* beats_per_second, const Output* keytrack) :
+      modulith::SynthModule(kNumInputs, 1), equalizer_memory_(nullptr), beats_per_second_(beats_per_second),
+      keytrack_(keytrack), legacy_order_(true), last_order_(0.0f) {
+    instances_.reserve(kMaxInstances);
+    order_.reserve(kMaxInstances);
+
+    int classic_order[constants::kNumEffects];
+    for (int i = 0; i < constants::kNumEffects; ++i) {
+      constants::Effect kind = static_cast<constants::Effect>(i);
+      SynthModule* effect_module = createEffectModule(kind);
       MODULITH_ASSERT(effect_module);
 
       addSubmodule(effect_module);
       addProcessor(effect_module);
-      effects_on_[i] = createBaseControl(strings::kEffectOrder[i] + "_on");
-      effects_[i] = effect_module;
-      effect_order_[i] = i;
+
+      EffectInstance instance;
+      instance.id = strings::kEffectOrder[i];
+      instance.type = typeName(kind);
+      instance.kind = kind;
+      instance.module = effect_module;
+      instance.on = createBaseControl(strings::kEffectOrder[i] + "_on");
+      instances_.push_back(instance);
+      order_.push_back(i);
+      classic_order[i] = i;
     }
 
-    last_order_ = utils::encodeOrderToFloat(effect_order_, constants::kNumEffects);
+    last_order_ = utils::encodeOrderToFloat(classic_order, constants::kNumEffects);
   }
 
-  SynthModule* ReorderableEffectChain::createEffectModule(int index) {
-    switch (index) {
+  SynthModule* EffectRack::createEffectModule(constants::Effect kind) {
+    switch (kind) {
       case constants::kChorus: return new ChorusModule(beats_per_second_);
       case constants::kCompressor: return new CompressorModule();
       case constants::kDelay: return new DelayModule(beats_per_second_);
@@ -99,30 +132,44 @@ namespace modulith {
     }
   }
 
-  void ReorderableEffectChain::process(int num_samples) {
-    MODULITH_PROFILE_SCOPE("ReorderableEffectChain::process");
+  SynthModule* EffectRack::getEffect(constants::Effect kind) const {
+    for (const EffectInstance& instance : instances_) {
+      if (instance.kind == kind)
+        return instance.module;
+    }
+    return nullptr;
+  }
+
+  void EffectRack::process(int num_samples) {
+    MODULITH_PROFILE_SCOPE("EffectRack::process");
     const poly_float* audio_in = input(kAudio)->source->buffer;
     processWithInput(audio_in, num_samples);
   }
 
-  void ReorderableEffectChain::processWithInput(const poly_float* audio_in, int num_samples) {
-    mono_float float_order = std::round(input(kOrder)->at(0)[0]);
-    if (float_order != last_order_)
-      utils::decodeFloatToOrder(effect_order_, float_order, constants::kNumEffects);
-    last_order_ = float_order;
+  void EffectRack::processWithInput(const poly_float* audio_in, int num_samples) {
+    if (legacy_order_) {
+      mono_float float_order = std::round(input(kOrder)->at(0)[0]);
+      if (float_order != last_order_) {
+        int classic_order[constants::kNumEffects];
+        utils::decodeFloatToOrder(classic_order, float_order, constants::kNumEffects);
+        for (int i = 0; i < constants::kNumEffects; ++i)
+          order_[i] = classic_order[i]; // classic instance i is kind i while legacy_order_
+      }
+      last_order_ = float_order;
+    }
 
-    for (int i = 0; i < constants::kNumEffects; ++i) {
+    for (int index : order_) {
       MODULITH_ASSERT(utils::isFinite(audio_in, num_samples));
 
-      int index = effect_order_[i];
-      bool on = effects_on_[index]->value();
-      bool enabled = effects_[index]->enabled();
+      EffectInstance& instance = instances_[index];
+      bool on = instance.on->value();
+      bool enabled = instance.module->enabled();
       if (on != enabled)
-        effects_[index]->enable(on);
+        instance.module->enable(on);
 
       if (on) {
-        effects_[index]->processWithInput(audio_in, num_samples);
-        audio_in = effects_[index]->output(0)->buffer;
+        instance.module->processWithInput(audio_in, num_samples);
+        audio_in = instance.module->output(0)->buffer;
       }
     }
 
@@ -130,13 +177,13 @@ namespace modulith {
     utils::copyBuffer(output()->buffer, audio_in, num_samples);
   }
 
-  void ReorderableEffectChain::hardReset() {
-    for (int i = 0; i < constants::kNumEffects; ++i)
-      effects_[i]->hardReset();
+  void EffectRack::hardReset() {
+    for (EffectInstance& instance : instances_)
+      instance.module->hardReset();
   }
 
-  void ReorderableEffectChain::correctToTime(double seconds) {
-    for (int i = 0; i < constants::kNumEffects; ++i)
-      effects_[i]->correctToTime(seconds);
+  void EffectRack::correctToTime(double seconds) {
+    for (EffectInstance& instance : instances_)
+      instance.module->correctToTime(seconds);
   }
 } // namespace modulith
