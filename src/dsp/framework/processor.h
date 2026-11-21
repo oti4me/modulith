@@ -18,6 +18,7 @@
 
 #include "common.h"
 #include "poly_utils.h"
+#include "profiling.h"
 
 #include <cstring>
 #include <vector>
@@ -126,6 +127,23 @@ namespace modulith {
       Processor(int num_inputs, int num_outputs, bool control_rate = false, int max_oversample = 1);
 
       virtual ~Processor() { }
+
+#if MODULITH_PROFILE
+      // Inclusive time spent in process(), accumulated by the router that runs this
+      // processor (single-threaded reads only; see docs/profiling.md).
+      void addProfileTime(uint64_t nanoseconds) {
+        profile_nanoseconds_ += nanoseconds;
+        profile_calls_++;
+      }
+      uint64_t profileNanoseconds() const { return profile_nanoseconds_; }
+      uint64_t profileCalls() const { return profile_calls_; }
+
+    private:
+      uint64_t profile_nanoseconds_ = 0;
+      uint64_t profile_calls_ = 0;
+
+    public:
+#endif
 
       // Clone for polyphony.
       virtual Processor* clone() const = 0;

@@ -243,6 +243,7 @@ namespace modulith {
   }
 
   void SoundEngine::process(int num_samples) {
+    MODULITH_PROFILE_SCOPE("SoundEngine::process");
     MODULITH_ASSERT(num_samples <= output()->buffer_size);
 
     utils::disableDenormals();

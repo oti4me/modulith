@@ -100,6 +100,7 @@ namespace modulith {
   }
 
   void ReorderableEffectChain::process(int num_samples) {
+    MODULITH_PROFILE_SCOPE("ReorderableEffectChain::process");
     const poly_float* audio_in = input(kAudio)->source->buffer;
     processWithInput(audio_in, num_samples);
   }

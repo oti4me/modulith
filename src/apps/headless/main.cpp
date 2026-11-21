@@ -19,10 +19,15 @@
 #include "preset_migrations.h"
 #include "preset_serializer.h"
 #include "render_spec.h"
+#include "sound_engine.h"
 #include "synth_base.h"
 #include "tuning.h"
 
 #include <algorithm>
+#if defined(__GNUC__) || defined(__clang__)
+#include <cxxabi.h>
+#endif
+#include <typeinfo>
 #include <chrono>
 #include <map>
 #include <cmath>
@@ -68,6 +73,7 @@ namespace {
                  "  --bench <N>                  time N renders (after one warm-up); print JSON\n"
                  "  --bench-out <file.json>      also write the benchmark JSON to a file\n"
                  "  --bench-load <N>             time preset loading by phase (median of N)\n"
+                 "  --profile                    time per processor type (MODULITH_PROFILE builds)\n"
                  "  --dump-state <file>          write the resulting preset JSON\n";
   }
 } // namespace
@@ -415,6 +421,62 @@ namespace {
     return kExitOk;
   }
 
+#if MODULITH_PROFILE
+  std::string demangle(const char* name) {
+#if defined(__GNUC__) || defined(__clang__)
+    int status = 0;
+    char* demangled = abi::__cxa_demangle(name, nullptr, nullptr, &status);
+    if (status == 0 && demangled) {
+      std::string result(demangled);
+      std::free(demangled);
+      return result;
+    }
+#endif
+    return name;
+  }
+#endif
+
+  // Per-processor-type time for one render of the spec (MODULITH_PROFILE builds).
+  int runProfile(const RenderSpec& spec) {
+#if MODULITH_PROFILE
+    resetRandomSeed(spec.seed);
+    auto synth = std::make_unique<OfflineSynth>();
+    applySpec(*synth, spec);
+    render(*synth, spec);
+
+    struct Totals {
+        double nanoseconds = 0.0;
+        int instances = 0;
+    };
+    std::map<std::string, Totals> by_type;
+    synth->getEngine()->visitProfiled([&](const modulith::Processor& processor, int) {
+      Totals& totals = by_type[demangle(typeid(processor).name())];
+      totals.nanoseconds += static_cast<double>(processor.profileNanoseconds());
+      totals.instances++;
+    });
+
+    // Inclusive: a module's time includes the processors it runs, so rows overlap (the
+    // engine and voice handler contain nearly everything). See docs/profiling.md.
+    double audio_seconds = spec.length + 1.0; // includes the one-second pre-roll
+    std::vector<std::pair<std::string, Totals>> rows(by_type.begin(), by_type.end());
+    std::sort(rows.begin(), rows.end(),
+              [](const auto& a, const auto& b) { return a.second.nanoseconds > b.second.nanoseconds; });
+    std::cout << "Processor time for " << spec.name << ", inclusive, as % of real time (" << audio_seconds
+              << " s of audio)\n";
+    std::cout << String("incl %").paddedLeft(' ', 8) << "  instances  type\n";
+    for (size_t i = 0; i < rows.size() && i < 30; ++i) {
+      const Totals& totals = rows[i].second;
+      std::cout << String(100.0 * totals.nanoseconds * 1e-9 / audio_seconds, 3).paddedLeft(' ', 8)
+                << String(totals.instances).paddedLeft(' ', 11) << "  " << rows[i].first << "\n";
+    }
+    return kExitOk;
+#else
+    std::cerr << "Error: --profile needs a build with -DMODULITH_PROFILE=ON (see docs/profiling.md)\n";
+    UNUSED(spec);
+    return kExitUsage;
+#endif
+  }
+
   int runSpec(int argc, const char* argv[]) {
     RenderSpec spec = loadSpec(getFileArgument(argc, argv, "--spec", "--spec"));
 
@@ -434,6 +496,9 @@ namespace {
 #endif
       return kExitOk;
     }
+
+    if (hasFlag(argc, argv, "--profile", "--profile"))
+      return runProfile(spec);
 
     String bench_load = getArgumentValue(argc, argv, "--bench-load", "--bench-load");
     if (bench_load.isNotEmpty())

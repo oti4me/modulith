@@ -14,7 +14,7 @@ that link here.
 | [D-006](#d-006-backward-compatibility-guarantees) | Backward-compatibility guarantees | S8 | Open |
 | [D-007](#d-007-simd-strategy) | SIMD strategy | S14 | Open (needs P0 data) |
 | [D-008](#d-008-ui-rendering-backend) | UI rendering backend | Later | Open |
-| [D-009](#d-009-performance-budgets) | Performance budgets | S7 | Open (needs P0 data) |
+| [D-009](#d-009-performance-budgets) | Performance budgets | S7 | Decided (2026-11-21) |
 | [D-010](#d-010-product-version-vs-preset-format-version) | Product version vs preset format version | S6 | Decided (2026-11-21) |
 | [D-011](#d-011-dependency-management) | Dependency management | S4 | Decided (2026-11-21) |
 | [D-012](#d-012-golden-audio-baselines-and-comparison) | Golden-audio baselines and comparison | S5 | Decided (2026-11-21) |
@@ -141,9 +141,28 @@ that link here.
 
 ## D-009: Performance budgets
 
-- **Status:** Open (needs P0 baseline)
-- **Proposal:** targets in [06 §Budgets](06-performance-plan.md#budgets-and-targets).
-- **Decision:** —
+- **Status:** Decided (2026-11-21, from the S5/S7 measurements)
+- **Context:** measured on an Apple M4 Max, the only reference machine so far. The plan
+  wanted an M1 base as the slow reference; budgets keep about 2× headroom for that until an
+  M1 baseline exists.
+- **Decision:**
+
+  | Metric | Measured (M4 Max) | Budget |
+  |--------|-------------------|--------|
+  | Init preset, 1 voice, 48 kHz / 128 | 14.2 µs/block (0.53% of real time) | no regression > 5% |
+  | 32 voices, init patch | 126 µs/block (4.7%) | ≤ 10% of real time |
+  | Classic stress patch (`benchmarks/patches/stress_classic`) worst block | 25.3% of block duration | < 50% |
+  | Idle UI (window open, not playing) | 10.4% of a core (after frame pacing; was 36.3%) | < 12% now; < 5% by S14 (needs damage-based redraw) |
+  | Animated UI (playing) | not yet measured; 60 fps cap | < 15% of a core |
+  | Preset load, init-class presets | 3.3 ms | < 10 ms; any preset < 150 ms to audible |
+  | Audio thread real-time safety | 0 RealtimeSanitizer violations (69 cases) | stays 0 (`ctest --preset rtsan -L realtime`) |
+  | Benchmark gate | — | > 5% slowdown fails, for the heavy-patch and micro corpora |
+
+- **Consequences:**
+  - Changes that move these numbers record before/after with `scripts/bench.py` (see
+    [profiling.md](profiling.md)).
+  - The S14 stress patch (16 generators, 32 effects, …) replaces `stress_classic` once
+    M3–M5 exist, keeping the < 50% worst-block budget.
 
 ## D-010: Product version vs preset format version
 

@@ -219,8 +219,22 @@ namespace modulith {
   }
 
   void VoiceHandler::processVoice(AggregateVoice* voice, int num_samples) {
-    voice->processor->process(num_samples);
+    MODULITH_PROFILE_CALL(voice->processor.get(), voice->processor->process(num_samples));
   }
+
+#if MODULITH_PROFILE
+  void VoiceHandler::visitProfiled(const ProfileVisitor& visit, int depth) const {
+    ProcessorRouter::visitProfiled(visit, depth);
+    // The mono router and the per-voice routers are run directly, not from local_order_.
+    visit(global_router_, depth);
+    global_router_.visitProfiled(visit, depth + 1);
+    for (const auto& voice : all_aggregate_voices_) {
+      visit(*voice->processor, depth);
+      if (auto* router = dynamic_cast<const ProcessorRouter*>(voice->processor.get()))
+        router->visitProfiled(visit, depth + 1);
+    }
+  }
+#endif
 
   void VoiceHandler::clearAccumulatedOutputs() {
     for (auto& output : accumulated_outputs_)
@@ -273,7 +287,8 @@ namespace modulith {
   }
 
   void VoiceHandler::process(int num_samples) {
-    global_router_.process(num_samples);
+    MODULITH_PROFILE_SCOPE("VoiceHandler::process");
+    MODULITH_PROFILE_CALL(&global_router_, global_router_.process(num_samples));
 
     int num_voices = active_voices_.size();
     if (num_voices == 0) {

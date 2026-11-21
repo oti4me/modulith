@@ -4,6 +4,8 @@
 option(MODULITH_USE_INTEL_IPP "Use Intel IPP for FFTs on Windows (requires IPP)" OFF)
 option(MODULITH_FAST_MATH "Compile with fast-math (upstream default)" ON)
 option(MODULITH_LTO "Enable link-time optimization in release builds" ON)
+option(MODULITH_PROFILE "Time every processor (modulith-headless --profile); see docs/profiling.md" OFF)
+option(MODULITH_TRACY "Tracy profiler zones and frame marks (fetches Tracy); see docs/profiling.md" OFF)
 option(MODULITH_PRECOMPILED_HEADERS "Precompile the layer JUCE header (juce_ui.h / juce_engine.h) for project sources" ON)
 
 # Precompile the layer JUCE header for Modulith's own sources. JUCE's module translation
@@ -82,6 +84,20 @@ function(modulith_add_dsp_library target)
   endif()
   if(APPLE)
     target_link_libraries(${target} PUBLIC "-framework Accelerate")
+  endif()
+  if(MODULITH_PROFILE)
+    target_compile_definitions(${target} PUBLIC MODULITH_PROFILE=1)
+  endif()
+  if(MODULITH_TRACY)
+    include(FetchContent)
+    FetchContent_Declare(tracy
+      GIT_REPOSITORY https://github.com/wolfpld/tracy.git
+      GIT_TAG 05cceee0df3b8d7c6fa87e9638af311dbabc63cb # v0.13.1
+      GIT_SHALLOW FALSE
+      SYSTEM)
+    FetchContent_MakeAvailable(tracy)
+    target_compile_definitions(${target} PUBLIC MODULITH_TRACY=1)
+    target_link_libraries(${target} PUBLIC Tracy::TracyClient)
   endif()
   _modulith_common_compile_settings(${target})
 endfunction()

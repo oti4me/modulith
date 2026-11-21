@@ -341,6 +341,9 @@ namespace modulith {
       virtual ProcessorRouter* getMonoRouter() override { return &global_router_; }
       virtual ProcessorRouter* getPolyRouter() override { return &voice_router_; }
 
+#if MODULITH_PROFILE
+      void visitProfiled(const ProfileVisitor& visit, int depth = 0) const override;
+#endif
       using ProcessorRouter::addIdleProcessor; // keep the unique_ptr overloads visible
       using ProcessorRouter::addProcessor;
       void addProcessor(Processor* processor) override;

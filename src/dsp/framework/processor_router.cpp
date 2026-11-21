@@ -77,7 +77,7 @@ namespace modulith {
         int processor_samples = normal_samples * processor->getOversampleAmount();
 
         MODULITH_ASSERT(processor->checkInputAndOutputSize(processor_samples));
-        processor->process(processor_samples);
+        MODULITH_PROFILE_CALL(processor, processor->process(processor_samples));
         MODULITH_ASSERT(
             utils::isFinite(processor->output()->buffer, processor->isControlRate() ? 0 : processor_samples));
       }
@@ -424,4 +424,14 @@ namespace modulith {
 
     dependencies_->removeAll(context);
   }
+#if MODULITH_PROFILE
+  void ProcessorRouter::visitProfiled(const ProfileVisitor& visit, int depth) const {
+    for (const Processor* processor : local_order_) {
+      visit(*processor, depth);
+      if (auto* router = dynamic_cast<const ProcessorRouter*>(processor))
+        router->visitProfiled(visit, depth + 1);
+    }
+  }
+#endif
+
 } // namespace modulith

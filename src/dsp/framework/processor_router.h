@@ -19,6 +19,7 @@
 #include "processor.h"
 #include "circular_queue.h"
 
+#include <functional>
 #include <map>
 #include <set>
 #include <vector>
@@ -52,6 +53,12 @@ namespace modulith {
       virtual void addProcessorRealTime(Processor* processor);
       virtual void addIdleProcessor(Processor* processor);
       virtual void removeProcessor(Processor* processor);
+
+#if MODULITH_PROFILE
+      // Visits every processor this router runs, recursively, with its nesting depth.
+      using ProfileVisitor = std::function<void(const Processor& processor, int depth)>;
+      virtual void visitProfiled(const ProfileVisitor& visit, int depth = 0) const;
+#endif
 
       template <typename T>
       T* addProcessor(std::unique_ptr<T> processor) {

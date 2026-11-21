@@ -39,7 +39,7 @@ Release                                                          S15
 | S4 | Tooling and CI | [02 §D](02-modernization-plan.md#phase-d--tooling-and-ci) | S1 (CI needs S2) | ◐ Implemented; first green CI run pending |
 | S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☑ Done (2026-11-21) |
 | S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ☑ Done (2026-11-21) |
-| S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ◐ RT safety done (RTSan clean); quick wins, preset load next |
+| S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☑ Done (2026-11-21) |
 | S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☐ |
 | S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☐ |
 | S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ☐ |
@@ -198,6 +198,22 @@ history carried over):
     69 golden cases. Lock-free keyboard and GUI-notification handoffs are in;
     `docs/threading.md` is written. Details:
     [06 §P1 as built](06-performance-plan.md#p1-as-built-s7-2026-11-21).
+  - **Quick wins (2026-11-21):** UI frame pacing cut idle CPU from 36.3% to 10.4% of a
+    core. Disabled-module and smoothing costs were verified as already zero.
+  - **Preset load:** about 3.3 ms, measured per phase.
+  - **Profiling:** per-processor profiling, Tracy and `docs/profiling.md`.
+  - **D-009:** budgets decided.
+- **Exit met (2026-11-21):**
+  - RTSan-clean audio path in steady state.
+  - Denormal protection in place (FTZ/DAZ per block).
+  - UI frame rate capped and vsynced.
+  - Numbers recorded against the baseline (D-009, 06 §P1–P3 as built).
+- **Carried forward (documented):**
+  - Silence detection for effect tails.
+  - Status outputs only with the editor open.
+  - Async wavetable generation, once heavy content exists to measure.
+  - Thread priorities and audio workgroups.
+  - The 60 s interactive RTSan session.
 
 ### S8–S13 — Modular migration
 See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit criteria.

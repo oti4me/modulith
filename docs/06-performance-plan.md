@@ -32,8 +32,8 @@ each module is cheap and its cost is visible.
 
 ## Budgets and targets
 
-Proposals; calibrate after the P0 baseline and record final values in
-[decisions.md](decisions.md).
+**Decided in [D-009](decisions.md#d-009-performance-budgets)** (2026-11-21) from the
+measured baseline. The table below is the original proposal, kept for reference.
 
 | Metric | Target |
 |--------|--------|
@@ -109,8 +109,12 @@ regression check running.
     the baseline is `benchmarks/baseline/darwin-arm64-apple-m4-max-micro.json`.
   - Back-to-back runs agree within 1.5%, so `compare --gate micro` is usable.
   - The CTest test `dsp_benchmarks_smoke` (label `bench`) runs each benchmark briefly.
+- **Items 4–5 (done in S7):**
+  - `MODULITH_PROFILE=ON` gives per-processor timing and `modulith-headless --profile`
+    reports it.
+  - `MODULITH_TRACY=ON` adds Tracy zones and a frame per host block.
+  - Instruments/perf are documented in [profiling.md](profiling.md).
 - **Not yet:**
-  - `MODULITH_PROFILE_SCOPE` per-module counters (item 4) and Tracy (item 5): S7.
   - A Windows/x86_64 reference baseline.
 
 ---

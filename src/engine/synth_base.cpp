@@ -613,6 +613,7 @@ void SynthBase::setMpeEnabled(bool enabled) {
 
 void SynthBase::processHostBlock(AudioSampleBuffer* buffer, int channels, MidiBuffer& midi, int num_samples,
                                  double sample_rate, double& seconds_time) MODULITH_NONBLOCKING {
+  MODULITH_PROFILE_SCOPE("processHostBlock");
   processModulationChanges();
   if (num_samples)
     processKeyboardEvents(midi, num_samples);
@@ -628,6 +629,7 @@ void SynthBase::processHostBlock(AudioSampleBuffer* buffer, int channels, MidiBu
     seconds_time += chunk * sample_time;
     sample_offset += chunk;
   }
+  MODULITH_PROFILE_FRAME();
 }
 
 void SynthBase::processAudio(AudioSampleBuffer* buffer, int channels, int samples, int offset) {
