@@ -52,6 +52,12 @@ namespace modulith {
       MODULITH_LEAK_DETECTOR(StatusOutput)
   };
 
+  // State shared by a module and its voice clones (S6/F5). clone() copies the SynthModule,
+  // and the copy shares data_ (a shared_ptr), so every voice instance sees the same control
+  // map, modulation endpoints, status outputs and submodule list. Only the original
+  // (non-clone) instance should register controls or endpoints, during init(); after
+  // that the data is read-only. Dynamic modules (M2/M3) must create a new ModuleData per
+  // module instance rather than adding to a shared one.
   struct ModuleData {
       std::vector<Processor*> owned_mono_processors;
       std::vector<SynthModule*> sub_modules;

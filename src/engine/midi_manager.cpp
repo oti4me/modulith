@@ -57,7 +57,7 @@ void MidiManager::armMidiLearn(std::string name) {
   current_bank_ = -1;
   current_folder_ = -1;
   current_preset_ = -1;
-  armed_value_ = &modulith::Parameters::getDetails(name);
+  armed_value_ = &synth_->getParameterRegistry().getDetails(name);
 }
 
 void MidiManager::cancelMidiLearn() {

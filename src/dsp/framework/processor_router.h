@@ -41,10 +41,31 @@ namespace modulith {
       virtual void setSampleRate(int sample_rate) override;
       virtual void setOversampleAmount(int oversample) override;
 
+      // Ownership (S6/F5): the router owns every processor added to it. It deletes them with
+      // itself, or in deleteRemovedProcessors() after removeProcessor(). Prefer the
+      // unique_ptr overloads in new code, which make the transfer explicit and return the raw
+      // pointer for wiring:
+      //     reverb_ = addIdleProcessor(std::make_unique<Reverb>());
+      // The raw-pointer overloads are the legacy form and also take ownership.
+      // (ValueSwitch::addProcessor is unrelated and does not take ownership.)
       virtual void addProcessor(Processor* processor);
       virtual void addProcessorRealTime(Processor* processor);
       virtual void addIdleProcessor(Processor* processor);
       virtual void removeProcessor(Processor* processor);
+
+      template <typename T>
+      T* addProcessor(std::unique_ptr<T> processor) {
+        T* raw = processor.release();
+        addProcessor(static_cast<Processor*>(raw));
+        return raw;
+      }
+
+      template <typename T>
+      T* addIdleProcessor(std::unique_ptr<T> processor) {
+        T* raw = processor.release();
+        addIdleProcessor(static_cast<Processor*>(raw));
+        return raw;
+      }
 
       // Any time new dependencies are added into the ProcessorRouter graph, we
       // should call _connect_ on the destination Processor and source Output.

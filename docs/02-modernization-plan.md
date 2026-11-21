@@ -505,6 +505,19 @@ How S1 was actually done, where it differs from the plan above:
   contract (needed for dynamic modules).
 - Replace raw owning pointers in UI sections with `std::unique_ptr` (most already are).
 
+#### F5 as built (2026-11-21)
+
+- `ProcessorRouter` documents that it owns every processor added to it.
+- New `unique_ptr` overloads of `addProcessor` and `addIdleProcessor` make the transfer
+  explicit and return the raw pointer for wiring:
+  `reverb_ = addIdleProcessor(std::make_unique<Reverb>());`.
+  - `VoiceHandler` re-exposes them with `using`.
+  - `ReverbModule` is migrated as the reference pattern.
+  - The other 107 call sites move as they are touched.
+  - A DSP test covers the overloads, and debug builds report leaks.
+- `ModuleData` documents the clone-sharing contract: voice clones share it; only the
+  original registers controls and endpoints; dynamic modules need one per instance.
+
 ### F6. Threading model
 - Write `docs/threading.md`: which thread owns `SynthBase`, the engine graph, GUI
   state, OpenGL resources; which queues cross threads.
@@ -516,6 +529,20 @@ How S1 was actually done, where it differs from the plan above:
 - Wrap the static `modulith::Parameters` / `ValueDetailsLookup` in an instance-based
   `ParameterRegistry` owned by the synth. Behavior unchanged; this is the seam the
   modular work (M2) extends with dynamic, namespaced parameters.
+
+#### F7 as built (2026-11-21)
+
+- `ValueDetailsLookup` became `ParameterRegistry`, an instance type.
+  - The built-in set is `ParameterRegistry::classic()`, a function-local static. That
+    removes a static-initialisation-order hazard in the old `Parameters::lookup_`.
+  - `SoundEngine::parameters()` and `SynthBase::getParameterRegistry()` expose the
+    engine's registry.
+- Moved to the instance: `SynthBase`, `PresetSerializer`, `MidiManager`, the plugin's
+  host-parameter setup and `ValueBridge` (now built from `ValueDetails`).
+- The static `Parameters` remains as a forwarding facade for code with no synth to hand:
+  DSP module constructors and UI widgets created by name. M2 replaces those when module
+  instances register their own parameters.
+- Behaviour unchanged: golden bit-exact, and a DSP test checks registry and facade agree.
 
 ### F8. Engine duplication
 - **Done in S3:** the forked `effects_engine/` was deleted ([D-004](decisions.md#d-004-effects-plugin-modulithfx)). Was: merge `effects_engine/` into the

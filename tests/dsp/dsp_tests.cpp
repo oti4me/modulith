@@ -22,6 +22,8 @@
 
 #include "base64.h"
 #include "fourier_transform.h"
+#include "operators.h"
+#include "processor_router.h"
 #include "sound_engine.h"
 #include "synth_parameters.h"
 #include "utils.h"
@@ -123,6 +125,32 @@ TEST_CASE("FFT puts a cosine in its bin", "[fft]") {
   auto magnitude = [&](int bin) { return std::hypot(data[2 * bin], data[2 * bin + 1]); };
   CHECK(magnitude(kBin) > 100.0f * magnitude(kBin + 3));
   CHECK(magnitude(kBin) > 100.0f * magnitude(kBin - 3));
+}
+
+TEST_CASE("ParameterRegistry: the engine's registry is the classic set, and Parameters forwards to it",
+          "[parameters]") {
+  SoundEngine engine;
+  const ParameterRegistry& registry = engine.parameters();
+  CHECK(&registry == &ParameterRegistry::classic());
+  CHECK(registry.getNumParameters() == Parameters::getNumParameters());
+  CHECK(registry.getNumParameters() > 700);
+
+  // Every engine control is a registered parameter, and the index order is stable.
+  for (auto& control : engine.getControls())
+    CHECK(registry.isParameter(control.first));
+  for (int i = 0; i < registry.getNumParameters(); ++i)
+    CHECK(registry.getDetails(i) == Parameters::getDetails(i));
+  CHECK(registry.getDetails("filter_1_cutoff").max == 136.0f);
+}
+
+TEST_CASE("ProcessorRouter takes ownership through the unique_ptr overloads", "[router]") {
+  ProcessorRouter router(0, 1);
+  cr::Add* added = router.addProcessor(std::make_unique<cr::Add>());
+  REQUIRE(added != nullptr);
+  CHECK(added->router() == &router);
+  Processor* idle = router.addIdleProcessor(std::make_unique<cr::Add>());
+  CHECK(idle != nullptr);
+  // The router deletes both when it goes out of scope (debug builds report leaks).
 }
 
 TEST_CASE("SoundEngine renders a note without JUCE", "[engine]") {

@@ -185,7 +185,8 @@ history carried over):
 - **Carried forward:**
   - ~~The `modulation_manager.cpp` split~~ done.
   - ~~The `full_interface.cpp` split~~ done.
-  - F4–F9, as noted under Scope.
+  - F5 and F7 done (2026-11-21, see 02 §F5/§F7 as built). F4, F6 and F9 remain as noted
+    under Scope.
 
 ### S7 — Performance pass 1
 - **Exit:** no locks/allocations on the audio thread in steady state (verified by RT-safety

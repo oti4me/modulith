@@ -26,9 +26,8 @@ namespace modulith {
   ReverbModule::~ReverbModule() { }
 
   void ReverbModule::init() {
-    reverb_ = new Reverb();
+    reverb_ = addIdleProcessor(std::make_unique<Reverb>());
     reverb_->useOutput(output());
-    addIdleProcessor(reverb_);
 
     Output* reverb_decay_time = createMonoModControl("reverb_decay_time");
     Output* reverb_pre_low_cutoff = createMonoModControl("reverb_pre_low_cutoff");

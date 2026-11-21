@@ -53,9 +53,16 @@ namespace modulith {
       std::string local_description;
   } typedef ValueDetails;
 
-  class ValueDetailsLookup {
+  // The parameters a synth exposes: name -> ValueDetails, plus a stable index order (used
+  // for host automation). Instance-based so a synth can own its registry; today every
+  // engine uses classic(), the fixed upstream parameter set. Modular stages (M2) extend an
+  // engine's registry with per-module parameters (S6/F7).
+  class ParameterRegistry {
     public:
-      ValueDetailsLookup();
+      ParameterRegistry();
+
+      // The built-in parameter set (constructed on first use).
+      static const ParameterRegistry& classic();
       const bool isParameter(const std::string& name) const { return details_lookup_.count(name); }
 
       const ValueDetails& getDetails(const std::string& name) const {
@@ -96,26 +103,35 @@ namespace modulith {
       std::map<std::string, ValueDetails> details_lookup_;
       std::vector<const ValueDetails*> details_list_;
 
-      MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ValueDetailsLookup)
+      MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ParameterRegistry)
   };
 
+  // Static access to ParameterRegistry::classic(), for code that has no synth to ask
+  // (DSP module constructors, UI widgets created by name). Code that can reach a synth
+  // should use SynthBase::getParameterRegistry() / SoundEngine::parameters() instead.
   class Parameters {
     public:
-      static const ValueDetails& getDetails(const std::string& name) { return lookup_.getDetails(name); }
+      static const ValueDetails& getDetails(const std::string& name) {
+        return ParameterRegistry::classic().getDetails(name);
+      }
 
-      static int getNumParameters() { return lookup_.getNumParameters(); }
+      static int getNumParameters() { return ParameterRegistry::classic().getNumParameters(); }
 
-      static const ValueDetails* getDetails(int index) { return lookup_.getDetails(index); }
+      static const ValueDetails* getDetails(int index) { return ParameterRegistry::classic().getDetails(index); }
 
-      static std::string getDisplayName(const std::string& name) { return lookup_.getDisplayName(name); }
+      static std::string getDisplayName(const std::string& name) {
+        return ParameterRegistry::classic().getDisplayName(name);
+      }
 
-      static const mono_float getParameterRange(const std::string& name) { return lookup_.getParameterRange(name); }
+      static const mono_float getParameterRange(const std::string& name) {
+        return ParameterRegistry::classic().getParameterRange(name);
+      }
 
-      static const bool isParameter(const std::string& name) { return lookup_.isParameter(name); }
+      static const bool isParameter(const std::string& name) { return ParameterRegistry::classic().isParameter(name); }
 
-      static std::map<std::string, ValueDetails> getAllDetails() { return lookup_.getAllDetails(); }
-
-      static ValueDetailsLookup lookup_;
+      static std::map<std::string, ValueDetails> getAllDetails() {
+        return ParameterRegistry::classic().getAllDetails();
+      }
 
     private:
       Parameters() { }

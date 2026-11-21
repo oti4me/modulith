@@ -29,6 +29,7 @@ namespace modulith {
   class ReorderableEffectChain;
   class StereoMemory;
   class TuningTable;
+  class ParameterRegistry;
   class SynthVoiceHandler;
   class SynthLfo;
   class Value;
@@ -56,6 +57,9 @@ namespace modulith {
       mono_float getLastActiveNote() const;
 
       void setTuning(const TuningTable* tuning);
+
+      // The parameter set this engine's controls come from (S6/F7).
+      const ParameterRegistry& parameters() const { return *parameters_; }
 
       void allSoundsOff() override;
       void allNotesOff(int sample) override;
@@ -106,6 +110,7 @@ namespace modulith {
 
       int last_oversampling_amount_;
       int last_sample_rate_;
+      const ParameterRegistry* parameters_;
       Value* oversampling_;
       Value* bps_;
       Value* legato_;

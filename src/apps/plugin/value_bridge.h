@@ -30,9 +30,9 @@ class ValueBridge : public AudioProcessorParameter {
 
     ValueBridge() = delete;
 
-    ValueBridge(std::string name, modulith::Value* value) :
-        AudioProcessorParameter(), name_(name), value_(value), listener_(nullptr), source_changed_(false) {
-      details_ = modulith::Parameters::getDetails(name);
+    ValueBridge(const modulith::ValueDetails& details, modulith::Value* value) :
+        AudioProcessorParameter(), name_(details.name), value_(value), listener_(nullptr), source_changed_(false) {
+      details_ = details;
       span_ = details_.max - details_.min;
       if (details_.value_scale == modulith::ValueDetails::kIndexed)
         span_ = std::round(span_);

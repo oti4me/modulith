@@ -22,13 +22,14 @@
 SynthPlugin::SynthPlugin() : AudioProcessor(BusesProperties().withOutput("Output", AudioChannelSet::stereo(), true)) {
   last_seconds_time_ = 0.0;
 
-  int num_params = modulith::Parameters::getNumParameters();
+  const modulith::ParameterRegistry& parameters = getParameterRegistry();
+  int num_params = parameters.getNumParameters();
   for (int i = 0; i < num_params; ++i) {
-    const modulith::ValueDetails* details = modulith::Parameters::getDetails(i);
+    const modulith::ValueDetails* details = parameters.getDetails(i);
     if (controls_.count(details->name) == 0)
       continue;
 
-    ValueBridge* bridge = new ValueBridge(details->name, controls_[details->name]);
+    ValueBridge* bridge = new ValueBridge(*details, controls_[details->name]);
     bridge->setListener(this);
     bridge_lookup_[details->name] = bridge;
     addParameter(bridge);

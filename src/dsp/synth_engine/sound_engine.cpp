@@ -22,6 +22,7 @@
 #include "decimator.h"
 #include "modulation_connection_processor.h"
 #include "synth_constants.h"
+#include "synth_parameters.h"
 #include "synth_voice_handler.h"
 #include "peak_meter.h"
 #include "operators.h"
@@ -33,8 +34,8 @@ namespace modulith {
 
   SoundEngine::SoundEngine() :
       SynthModule(0, 1), voice_handler_(nullptr), effect_chain_(nullptr), output_total_(nullptr),
-      last_oversampling_amount_(-1), last_sample_rate_(-1), oversampling_(nullptr), legato_(nullptr),
-      decimator_(nullptr), peak_meter_(nullptr) {
+      last_oversampling_amount_(-1), last_sample_rate_(-1), parameters_(&ParameterRegistry::classic()),
+      oversampling_(nullptr), legato_(nullptr), decimator_(nullptr), peak_meter_(nullptr) {
     SoundEngine::init();
     bps_ = data_->controls["beats_per_minute"];
     modulation_processors_.reserve(kMaxModulationConnections);

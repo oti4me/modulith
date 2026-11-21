@@ -113,6 +113,7 @@ class SynthBase : public MidiManager::Listener {
 
     modulith::control_map& getControls() { return controls_; }
     modulith::SoundEngine* getEngine() { return engine_.get(); }
+    const modulith::ParameterRegistry& getParameterRegistry() const;
     MidiKeyboardState* getKeyboardState() { return keyboard_state_.get(); }
     const modulith::poly_float* getOscilloscopeMemory() { return oscilloscope_memory_; }
     const modulith::StereoMemory* getAudioMemory() { return audio_memory_.get(); }

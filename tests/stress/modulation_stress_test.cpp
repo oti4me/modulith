@@ -45,7 +45,7 @@ namespace {
   }
 
   void turnEverythingOn(modulith::SoundEngine* engine) {
-    std::map<std::string, modulith::ValueDetails> parameters = modulith::Parameters::lookup_.getAllDetails();
+    std::map<std::string, modulith::ValueDetails> parameters = modulith::ParameterRegistry::classic().getAllDetails();
     modulith::control_map controls = engine->getControls();
     for (auto& parameter : parameters) {
       String name = parameter.second.name;

@@ -142,7 +142,7 @@ modulith::modulation_change SynthBase::createModulationChange(modulith::Modulati
   MODULITH_ASSERT(change.mono_destination != nullptr);
   MODULITH_ASSERT(change.mono_modulation_switch != nullptr);
 
-  change.destination_scale = modulith::Parameters::getParameterRange(connection->destination_name);
+  change.destination_scale = getParameterRegistry().getParameterRange(connection->destination_name);
   change.poly_modulation_switch = engine_->getPolyModulationSwitch(connection->destination_name);
   change.poly_destination = engine_->getPolyModulationDestination(connection->destination_name);
   change.modulation_processor = connection->modulation_processor.get();
@@ -298,6 +298,10 @@ json SynthBase::saveToJson() {
   return PresetSerializer::stateToJson(this, getCriticalSection());
 }
 
+const modulith::ParameterRegistry& SynthBase::getParameterRegistry() const {
+  return engine_->parameters();
+}
+
 int SynthBase::getSampleRate() {
   return engine_->getSampleRate();
 }
@@ -316,7 +320,7 @@ void SynthBase::initEngine() {
 
   modulith::control_map controls = engine_->getControls();
   for (auto& control : controls) {
-    modulith::ValueDetails details = modulith::Parameters::getDetails(control.first);
+    modulith::ValueDetails details = getParameterRegistry().getDetails(control.first);
     control.second->set(details.default_value);
   }
   checkOversampling();

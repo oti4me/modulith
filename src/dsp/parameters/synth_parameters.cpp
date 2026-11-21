@@ -55,7 +55,7 @@ namespace modulith {
   static const std::string kFilterNamePrefix = "Filter";
   static const std::string kModulationNamePrefix = "Modulation";
 
-  const ValueDetails ValueDetailsLookup::parameter_list[] = {
+  const ValueDetails ParameterRegistry::parameter_list[] = {
     { "bypass", 0x000702, 0.0, 1.0, 0.0, 0.0, 60.0,
       ValueDetails::kIndexed, false, "", "Bypass", nullptr },
     { "beats_per_minute", 0x000000, 0.333333333, 5.0, 2.0, 0.0, 60.0,
@@ -348,7 +348,7 @@ namespace modulith {
       ValueDetails::kIndexed, false, "", "View Spectrogram", strings::kOffOnNames },
   };
 
-  const ValueDetails ValueDetailsLookup::env_parameter_list[] = {
+  const ValueDetails ParameterRegistry::env_parameter_list[] = {
     { "delay", 0x000503, 0.0, 1.4142135624, 0.0, 0.0, 1.0,
       ValueDetails::kQuartic, false, " secs", "Delay", nullptr },
     { "attack", 0x000000, 0.0, 2.37842, 0.1495, 0.0, 1.0,
@@ -369,7 +369,7 @@ namespace modulith {
       ValueDetails::kLinear, false, "", "Sustain", nullptr },
   };
 
-  const ValueDetails ValueDetailsLookup::lfo_parameter_list[] = {
+  const ValueDetails ParameterRegistry::lfo_parameter_list[] = {
     { "phase", 0x000000, 0.0, 1.0, 0.0, 0.0, 1.0,
       ValueDetails::kLinear, false, "", "Phase", nullptr },
     { "sync_type", 0x000000, 0.0, SynthLfo::kNumSyncTypes - 1, 0.0, 0.0, 1.0,
@@ -396,7 +396,7 @@ namespace modulith {
       ValueDetails::kLinear, false, "", "Tune", nullptr },
   };
 
-  const ValueDetails ValueDetailsLookup::random_lfo_parameter_list[] = {
+  const ValueDetails ParameterRegistry::random_lfo_parameter_list[] = {
     { "style", 0x000401, 0.0, RandomLfo::kNumStyles - 1, 0.0, 0.0, 1.0,
       ValueDetails::kIndexed, false, "", "Style", strings::kRandomNames },
     { "frequency", 0x000401, -7.0, 9.0, 1.0, 0.0, 1.0,
@@ -415,7 +415,7 @@ namespace modulith {
       ValueDetails::kLinear, false, "", "Tune", nullptr },
   };
 
-  const ValueDetails ValueDetailsLookup::filter_parameter_list[] = {
+  const ValueDetails ParameterRegistry::filter_parameter_list[] = {
     { "mix", 0x000000, 0.0f, 1.0f, 1.0f, 0.0, 100.0,
       ValueDetails::kLinear, false, "%", "Mix", nullptr },
     { "cutoff", 0x000000, 8.0, 136.0, 60.0, -60.0, 1.0,
@@ -458,7 +458,7 @@ namespace modulith {
       ValueDetails::kIndexed, false, "", "FILTER Input", strings::kOffOnNames },
   };
 
-  const ValueDetails ValueDetailsLookup::osc_parameter_list[] = {
+  const ValueDetails ParameterRegistry::osc_parameter_list[] = {
     { "on", 0x000000, 0.0, 1.0, 0.0, 0.0, 1.0,
       ValueDetails::kIndexed, false, "", "Switch", strings::kOffOnNames },
     { "transpose", 0x000000, -48.0, 48.0, 0.0, 0.0, 1.0,
@@ -519,7 +519,7 @@ namespace modulith {
       ValueDetails::kIndexed, false, "", "View 2D", strings::kOffOnNames },
   };
 
-  const ValueDetails ValueDetailsLookup::mod_parameter_list[] = {
+  const ValueDetails ParameterRegistry::mod_parameter_list[] = {
     { "amount", 0x000000, -1.0, 1.0, 0.0, 0.0, 1.0,
       ValueDetails::kLinear, false, "", "Amount", nullptr },
     { "power", 0x000000, -10.0, 10.0, 0.0, 0.0, 1.0,
@@ -532,7 +532,7 @@ namespace modulith {
       ValueDetails::kIndexed, false, "", "Bypass", strings::kOffOnNames }
   };
 
-  ValueDetailsLookup::ValueDetailsLookup() {
+  ParameterRegistry::ParameterRegistry() {
     static constexpr int kNumOscillatorsOld = 2;
     static constexpr int kNewOscillatorVersion = 0x000500;
     static constexpr int kOldMaxModulations = 32;
@@ -592,13 +592,13 @@ namespace modulith {
     std::sort(details_list_.begin(), details_list_.end(), compareValueDetails);
   }
 
-  void ValueDetailsLookup::addParameterGroup(const ValueDetails* list, int num_parameters, int index,
+  void ParameterRegistry::addParameterGroup(const ValueDetails* list, int num_parameters, int index,
                                              std::string id_prefix, std::string name_prefix, int version) {
     std::string string_num = std::to_string(index + 1);
     addParameterGroup(list, num_parameters, string_num, id_prefix, name_prefix, version);
   }
 
-  void ValueDetailsLookup::addParameterGroup(const ValueDetails* list, int num_parameters, std::string id,
+  void ParameterRegistry::addParameterGroup(const ValueDetails* list, int num_parameters, std::string id,
                                              std::string id_prefix, std::string name_prefix, int version) {
     std::string id_start = id_prefix + kIdDelimiter + id + kIdDelimiter;
     std::string name_start = name_prefix + kNameDelimiter + id + kNameDelimiter;
@@ -616,6 +616,9 @@ namespace modulith {
     }
   }
 
-  ValueDetailsLookup Parameters::lookup_;
+  const ParameterRegistry& ParameterRegistry::classic() {
+    static const ParameterRegistry registry;
+    return registry;
+  }
 
 } // namespace modulith

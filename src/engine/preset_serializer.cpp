@@ -94,7 +94,7 @@ void PresetSerializer::loadControls(SynthBase* synth, const json& data) {
       control.second->set(value);
     }
     else {
-      modulith::ValueDetails details = modulith::Parameters::getDetails(name);
+      modulith::ValueDetails details = synth->getParameterRegistry().getDetails(name);
       control.second->set(details.default_value);
     }
   }
