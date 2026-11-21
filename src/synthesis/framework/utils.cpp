@@ -65,9 +65,11 @@ namespace modulith {
       }
     }
 
+    // Round to nearest so that pcm -> float -> pcm is lossless (upstream truncated, which
+    // drifted samples by one step on a save/load cycle).
     void floatToPcmData(int16_t* pcm_data, const float* float_data, int size) {
       for (int i = 0; i < size; ++i)
-        pcm_data[i] = utils::clamp(float_data[i] * kPcmScale, -kPcmScale, kPcmScale);
+        pcm_data[i] = static_cast<int16_t>(std::lround(utils::clamp(float_data[i] * kPcmScale, -kPcmScale, kPcmScale)));
     }
 
     void complexToPcmData(int16_t* pcm_data, const std::complex<float>* complex_data, int size) {
