@@ -78,23 +78,67 @@ File UserPaths::getDataDirectory() {
   return directory;
 }
 
-std::vector<File> UserPaths::getDirectories(const String& folder_name) {
-  File data_dir = getDataDirectory();
+std::vector<File> UserPaths::findDirectories(const File& root, const String& folder_name) {
   std::vector<File> directories;
-
-  if (!data_dir.exists() || !data_dir.isDirectory())
+  if (!root.exists() || !root.isDirectory())
     return directories;
 
   Array<File> sub_folders;
-  sub_folders.add(data_dir);
-  data_dir.findChildFiles(sub_folders, File::findDirectories, false);
+  sub_folders.add(root);
+  root.findChildFiles(sub_folders, File::findDirectories, false);
   for (const File& sub_folder : sub_folders) {
     File directory = sub_folder.getChildFile(folder_name);
     if (directory.exists() && directory.isDirectory())
       directories.push_back(directory);
   }
-
   return directories;
+}
+
+std::vector<File> UserPaths::getDirectories(const String& folder_name) {
+  File data_dir = getDataDirectory();
+  std::vector<File> directories = findDirectories(data_dir, folder_name);
+
+  File legacy_dir = getLegacyDataDirectory();
+  if (legacy_dir != data_dir) {
+    for (const File& directory : findDirectories(legacy_dir, folder_name))
+      directories.push_back(directory);
+  }
+  return directories;
+}
+
+File UserPaths::getLegacyDataDirectory() {
+  // The upstream synth's default data folder. The folder name is needed for
+  // interoperability only and is never shown in the UI (D-003, D-006).
+  static const String kLegacyFolder = "Vital";
+#ifdef LINUX
+  String xdg_data_home = SystemStats::getEnvironmentVariable("XDG_DATA_HOME", {});
+  if (!xdg_data_home.trim().isEmpty())
+    return File(xdg_data_home).getChildFile(kLegacyFolder.toLowerCase());
+  return File("~/.local/share").getChildFile(kLegacyFolder.toLowerCase());
+#elif defined(__APPLE__)
+  return File::getSpecialLocation(File::userHomeDirectory).getChildFile("Music").getChildFile(kLegacyFolder);
+#else
+  return File::getSpecialLocation(File::userDocumentsDirectory).getChildFile(kLegacyFolder);
+#endif
+}
+
+bool UserPaths::isLegacyFile(const File& file) {
+  String extension = file.getFileExtension().toLowerCase();
+  return extension == "." + String(modulith::kLegacyPresetExtension) ||
+      extension == "." + String(modulith::kLegacyWavetableExtension) ||
+      extension == "." + String(modulith::kLegacyLfoExtension) ||
+      extension == "." + String(modulith::kLegacyBankExtension);
+}
+
+String UserPaths::displayName(const File& file) {
+  String name = file.getFileNameWithoutExtension();
+  return isLegacyFile(file) ? name + " (Legacy)" : name;
+}
+
+bool UserPaths::isJsonWavetable(const File& file) {
+  String extension = file.getFileExtension().toLowerCase();
+  return extension == "." + String(modulith::kWavetableExtension) ||
+      extension == "." + String(modulith::kLegacyWavetableExtension);
 }
 
 std::vector<File> UserPaths::getPresetDirectories() {
@@ -169,7 +213,7 @@ void UserPaths::getAllFilesOfTypeInDirectories(Array<File>& files, const String&
 }
 
 void UserPaths::getAllPresets(Array<File>& presets) {
-  getAllFilesOfTypeInDirectories(presets, String("*.") + modulith::kPresetExtension, getPresetDirectories());
+  getAllFilesOfTypeInDirectories(presets, modulith::kPresetExtensionsList, getPresetDirectories());
 }
 
 void UserPaths::getAllWavetables(Array<File>& wavetables) {
@@ -181,7 +225,7 @@ void UserPaths::getAllSkins(Array<File>& skins) {
 }
 
 void UserPaths::getAllLfos(Array<File>& lfos) {
-  getAllFilesOfTypeInDirectories(lfos, String("*.") + modulith::kLfoExtension, getLfoDirectories());
+  getAllFilesOfTypeInDirectories(lfos, modulith::kLfoExtensionsList, getLfoDirectories());
 }
 
 void UserPaths::getAllSamples(Array<File>& samples) {
@@ -190,7 +234,7 @@ void UserPaths::getAllSamples(Array<File>& samples) {
 
 void UserPaths::getAllUserPresets(Array<File>& presets) {
   std::vector<File> directories = { getDataDirectory().getChildFile(kPresetFolderName), getUserPresetDirectory() };
-  getAllFilesOfTypeInDirectories(presets, String("*.") + modulith::kPresetExtension, directories);
+  getAllFilesOfTypeInDirectories(presets, modulith::kPresetExtensionsList, directories);
 }
 
 void UserPaths::getAllUserWavetables(Array<File>& wavetables) {
@@ -201,7 +245,7 @@ void UserPaths::getAllUserWavetables(Array<File>& wavetables) {
 
 void UserPaths::getAllUserLfos(Array<File>& lfos) {
   std::vector<File> directories = { getDataDirectory().getChildFile(kLfoFolderName), getUserLfoDirectory() };
-  getAllFilesOfTypeInDirectories(lfos, String("*.") + modulith::kLfoExtension, directories);
+  getAllFilesOfTypeInDirectories(lfos, modulith::kLfoExtensionsList, directories);
 }
 
 void UserPaths::getAllUserSamples(Array<File>& samples) {

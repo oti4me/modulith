@@ -1142,8 +1142,8 @@ void ModulationMatrix::destroyOpenGlComponents(OpenGlWrapper& open_gl) {
 }
 
 void ModulationMatrix::prevClicked() {
-  File lfo_file = UserPaths::getShiftedFile(UserPaths::kLfoFolderName, String("*.") + modulith::kLfoExtension, "",
-                                            getCurrentFile(), -1);
+  File lfo_file =
+      UserPaths::getShiftedFile(UserPaths::kLfoFolderName, modulith::kLfoExtensionsList, "", getCurrentFile(), -1);
   if (lfo_file.exists())
     loadFile(lfo_file);
 
@@ -1151,8 +1151,8 @@ void ModulationMatrix::prevClicked() {
 }
 
 void ModulationMatrix::nextClicked() {
-  File lfo_file = UserPaths::getShiftedFile(UserPaths::kLfoFolderName, String("*.") + modulith::kLfoExtension, "",
-                                            getCurrentFile(), 1);
+  File lfo_file =
+      UserPaths::getShiftedFile(UserPaths::kLfoFolderName, modulith::kLfoExtensionsList, "", getCurrentFile(), 1);
   if (lfo_file.exists())
     loadFile(lfo_file);
 
@@ -1167,7 +1167,7 @@ void ModulationMatrix::textMouseDown(const MouseEvent& e) {
   int browser_height = kBrowserHeight * size_ratio_;
   Rectangle<int> bounds(preset_selector_->getRight(), preset_selector_->getY(), browser_width, browser_height);
   bounds = getLocalArea(this, bounds);
-  showPopupBrowser(this, bounds, UserPaths::getLfoDirectories(), String("*.") + modulith::kLfoExtension,
+  showPopupBrowser(this, bounds, UserPaths::getLfoDirectories(), modulith::kLfoExtensionsList,
                    UserPaths::kLfoFolderName, "");
 }
 
@@ -1184,12 +1184,12 @@ void ModulationMatrix::togglePaintMode(bool enabled, bool temporary_switch) {
 }
 
 void ModulationMatrix::importLfo() {
-  FileChooser import_box("Import LFO", UserPaths::getUserLfoDirectory(), String("*.") + modulith::kLfoExtension);
+  FileChooser import_box("Import LFO", UserPaths::getUserLfoDirectory(), modulith::kLfoExtensionsList);
   if (!import_box.browseForFileToOpen())
     return;
 
   File choice = import_box.getResult();
-  loadFile(choice.withFileExtension(modulith::kLfoExtension));
+  loadFile(choice);
 }
 
 void ModulationMatrix::exportLfo() {

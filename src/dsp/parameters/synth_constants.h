@@ -51,11 +51,23 @@ namespace modulith {
 
   const std::string kPresetExtension = "modulith";
   const std::string kWavetableExtension = "modulithtable";
-  const std::string kWavetableExtensionsList = "*." + modulith::kWavetableExtension + ";*.wav;*.flac";
+  const std::string kWavetableExtensionsList = "*." + modulith::kWavetableExtension + ";*.vitaltable;*.wav;*.flac";
   const std::string kSampleExtensionsList = "*.wav;*.flac";
   const std::string kSkinExtension = "modulithskin";
   const std::string kLfoExtension = "modulithlfo";
   const std::string kBankExtension = "modulithbank";
+
+  // Files saved by the upstream synth (same JSON formats). They load everywhere by default
+  // and are labelled "Legacy" in the UI; Modulith never writes these extensions (D-006).
+  const std::string kLegacyPresetExtension = "vital";
+  const std::string kLegacyWavetableExtension = "vitaltable";
+  const std::string kLegacyLfoExtension = "vitallfo";
+  const std::string kLegacyBankExtension = "vitalbank";
+
+  // What open dialogs and browsers accept (save dialogs use the Modulith extension only).
+  const std::string kPresetExtensionsList = "*." + kPresetExtension + ";*." + kLegacyPresetExtension;
+  const std::string kLfoExtensionsList = "*." + kLfoExtension + ";*." + kLegacyLfoExtension;
+  const std::string kBankExtensionsList = "*." + kBankExtension + ";*." + kLegacyBankExtension;
 
   namespace constants {
     enum SourceDestination {

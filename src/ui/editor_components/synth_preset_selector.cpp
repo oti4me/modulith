@@ -152,6 +152,8 @@ void SynthPresetSelector::resetText() {
   String preset_text = parent->getSynth()->getPresetName();
   if (preset_text == "")
     preset_text = TRANS("Init Preset");
+  else if (UserPaths::isLegacyFile(parent->getSynth()->getActiveFile()))
+    preset_text += " (Legacy)";
 
   if (modified_)
     preset_text = "*" + preset_text;
@@ -261,7 +263,7 @@ void SynthPresetSelector::savePreset() {
 void SynthPresetSelector::importPreset() {
   SynthGuiInterface* parent = findParentComponentOfClass<SynthGuiInterface>();
   File active_file = parent->getSynth()->getActiveFile();
-  FileChooser open_box("Open Preset", active_file, String("*.") + modulith::kPresetExtension);
+  FileChooser open_box("Open Preset", active_file, modulith::kPresetExtensionsList);
   if (!open_box.browseForFileToOpen())
     return;
 
@@ -295,7 +297,7 @@ void SynthPresetSelector::exportPreset() {
 }
 
 void SynthPresetSelector::importBank() {
-  FileChooser import_box("Import Bank", File(), String("*.") + modulith::kBankExtension);
+  FileChooser import_box("Import Bank", File(), modulith::kBankExtensionsList);
   if (import_box.browseForFileToOpen()) {
     File result = import_box.getResult();
     FileInputStream input_stream(result);

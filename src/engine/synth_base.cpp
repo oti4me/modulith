@@ -15,6 +15,7 @@
  */
 
 #include "synth_base.h"
+#include "user_paths.h"
 
 #include "sample_source.h"
 #include "sound_engine.h"
@@ -601,9 +602,16 @@ bool SynthBase::saveToFile(File preset) {
 }
 
 bool SynthBase::saveToActiveFile() {
-  if (!active_file_.exists() || !active_file_.hasWriteAccess())
+  if (!active_file_.exists())
     return false;
 
+  // Never write into a legacy file or library: save a Modulith copy in the user presets
+  // folder and continue from that (D-006).
+  if (UserPaths::isLegacyFile(active_file_))
+    return saveToFile(UserPaths::getUserPresetDirectory().getChildFile(active_file_.getFileName()));
+
+  if (!active_file_.hasWriteAccess())
+    return false;
   return saveToFile(active_file_);
 }
 

@@ -48,6 +48,15 @@ class UserPaths {
 
     static File getDefaultSkin();
     static File getDataDirectory();
+
+    // Legacy (upstream synth) support, D-006. The upstream default data folder is scanned
+    // read-only alongside Modulith's own, so an existing library shows up without importing.
+    static File getLegacyDataDirectory();
+    static bool isLegacyFile(const File& file);
+    static String displayName(const File& file); // file name, plus " (Legacy)" for legacy files
+    static bool isJsonWavetable(const File& file);
+    // <root>/<folder_name> and <root>/<pack>/<folder_name> for every pack folder in root.
+    static std::vector<File> findDirectories(const File& root, const String& folder_name);
     static std::vector<File> getDirectories(const String& folder_name);
     static std::vector<File> getPresetDirectories();
     static std::vector<File> getWavetableDirectories();

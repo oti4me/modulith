@@ -40,7 +40,7 @@ Release                                                          S15
 | S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☑ Done (2026-11-21) |
 | S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ☑ Done (2026-11-21) |
 | S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☑ Done (2026-11-21) |
-| S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☐ |
+| S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ◐ D-006 legacy support done; engine next |
 | S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☐ |
 | S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ☐ |
 | S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ☐ |
@@ -217,6 +217,11 @@ history carried over):
 
 ### S8–S13 — Modular migration
 See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit criteria.
+- **S8 progress:**
+  - **D-006 decided and implemented (2026-11-21).** Legacy upstream presets, wavetables,
+    LFOs and banks load by default, are found in the upstream data folder and are
+    labelled "(Legacy)"; saves go to Modulith's own format and folder. Engine tests cover
+    detection, folder discovery and loading a `.vital` file.
 
 ### S14 — Performance pass 2
 - **Exit:** a stress patch (e.g. 16 generators, 32 effects, 32 modulators, 32 voices)

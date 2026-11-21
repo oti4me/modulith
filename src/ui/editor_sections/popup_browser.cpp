@@ -818,7 +818,7 @@ void SelectionList::loadBrowserCache(int start_index, int end_index) {
     Graphics g(row_image);
 
     File selection = filtered_selections_[i];
-    String name = selection.getFileNameWithoutExtension();
+    String name = UserPaths::displayName(selection);
     if (selection.isDirectory()) {
       int parents = getFolderDepth(selection);
       g.addTransform(AffineTransform::translation(Point<int>(parents * folder_draw_width, 0)));

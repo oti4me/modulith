@@ -15,6 +15,7 @@
  */
 
 #include "juce_ui.h"
+#include "user_paths.h"
 #include "wav_clm_chunk.h"
 #include "border_bounds_constrainer.h"
 #include "full_interface.h"
@@ -188,7 +189,7 @@ class SynthApplication : public JUCEApplication {
           }
           else if (info.commandID == kOpen) {
             File active_file = editor_->getActiveFile();
-            FileChooser open_box("Open Preset", active_file, String("*.") + modulith::kPresetExtension);
+            FileChooser open_box("Open Preset", active_file, modulith::kPresetExtensionsList);
             if (!open_box.browseForFileToOpen())
               return true;
 
@@ -293,7 +294,7 @@ class SynthApplication : public JUCEApplication {
             file = File("./" + arg);
 
           if (arg != "" && arg[0] != '-' && !last_arg_was_option && file.exists()) {
-            if (file.getFileExtension() == String(".") + String(modulith::kWavetableExtension)) {
+            if (UserPaths::isJsonWavetable(file)) {
               output_file =
                   File::getCurrentWorkingDirectory().getChildFile(file.getFileNameWithoutExtension() + ".wav");
 
@@ -369,7 +370,7 @@ class SynthApplication : public JUCEApplication {
           else
             file = File("./" + arg);
           if (arg != "" && arg[0] != '-' && !last_arg_was_option && file.exists()) {
-            if (file.getFileExtension() == String(".") + String(modulith::kWavetableExtension)) {
+            if (UserPaths::isJsonWavetable(file)) {
               try {
                 json parsed_json_state = json::parse(file.loadFileAsString().toStdString(), nullptr, false);
                 wavetable_creator.jsonToState(parsed_json_state);

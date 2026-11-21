@@ -358,7 +358,7 @@ void PresetList::finishRename() {
 void PresetList::reloadPresets() {
   presets_.clear();
   if (current_folder_.exists() && current_folder_.isDirectory())
-    current_folder_.findChildFiles(presets_, File::findFiles, true, "*." + modulith::kPresetExtension);
+    current_folder_.findChildFiles(presets_, File::findFiles, true, modulith::kPresetExtensionsList);
   else
     UserPaths::getAllPresets(presets_);
   sort();
@@ -496,7 +496,7 @@ void PresetList::loadBrowserCache(int start_index, int end_index) {
     Graphics g(row_image);
 
     File preset = filtered_presets_[i];
-    String name = preset.getFileNameWithoutExtension();
+    String name = UserPaths::displayName(preset);
     String author = preset_info_cache_.getAuthor(preset);
     String style = preset_info_cache_.getStyle(preset);
     if (!style.isEmpty())
@@ -893,7 +893,7 @@ void PresetBrowser::jumpToPreset(int indices) {
   File parent = external_preset_.getParentDirectory();
   if (parent.exists()) {
     Array<File> presets;
-    parent.findChildFiles(presets, File::findFiles, false, String("*.") + modulith::kPresetExtension);
+    parent.findChildFiles(presets, File::findFiles, false, modulith::kPresetExtensionsList);
     presets.sort(kFileSorter);
     int index = presets.indexOf(external_preset_);
     index = (index + indices + presets.size()) % presets.size();

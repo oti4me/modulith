@@ -11,7 +11,7 @@ that link here.
 | [D-003](#d-003-product-name-and-plugin-identifiers) | Product name and plugin identifiers | S0 | Decided (2026-11-21) |
 | [D-004](#d-004-effects-plugin-modulithfx) | Effects plugin (ModulithFX) | S3 | Decided (2026-11-21) |
 | [D-005](#d-005-automation-slots-and-macros) | Automation slots and macros | S9 | Open |
-| [D-006](#d-006-backward-compatibility-guarantees) | Backward-compatibility guarantees | S8 | Open |
+| [D-006](#d-006-backward-compatibility-guarantees) | Backward-compatibility guarantees | S8 | Decided (2026-11-21) |
 | [D-007](#d-007-simd-strategy) | SIMD strategy | S14 | Open (needs P0 data) |
 | [D-008](#d-008-ui-rendering-backend) | UI rendering backend | Later | Open |
 | [D-009](#d-009-performance-budgets) | Performance budgets | S7 | Decided (2026-11-21) |
@@ -108,8 +108,22 @@ that link here.
 
 ## D-006: Backward-compatibility guarantees
 
-- **Status:** Open
-- **Proposal:**
+- **Status:** Decided (2026-11-21)
+- **Decision:**
+  - The proposal below is adopted. For legacy upstream files the choice is **available by
+    default and clearly labelled**:
+    - Open dialogs and every browser (presets, wavetables, LFOs, banks) accept `.vital`,
+      `.vitaltable`, `.vitallfo` and `.vitalbank`.
+    - The upstream default data folder is scanned read-only next to Modulith's own, with
+      the same pack and `User/` layout, so an existing library appears without importing.
+      That folder is `~/Music/Vital` on macOS, `Documents/Vital` on Windows, and
+      `$XDG_DATA_HOME/vital` or `~/.local/share/vital` on Linux.
+    - Legacy items show " (Legacy)" in the browsers and in the preset selector.
+    - Modulith never writes legacy files. Saving over a legacy preset writes
+      `<name>.modulith` into the Modulith user presets folder.
+  - The upstream names appear only as file extensions and a folder name needed for
+    interoperability, never as branding (D-003).
+- **Proposal (adopted):**
   - All format-v1 Modulith presets load and render identically (golden-verified).
     **Hard guarantee.**
   - Legacy upstream preset files (`.vital`, `.vitalbank`, `.vitaltable`, `.vitallfo`):
