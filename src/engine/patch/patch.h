@@ -122,6 +122,7 @@ namespace modulith::patch {
       std::string name = "Init";
       std::string author;
       std::string comments;
+      std::vector<std::string> tags; // for the preset browser ("bass", "pad", "lead"...)
       VoiceSettings voice;
       std::vector<Chain> chains;
       std::vector<Lane> lanes;

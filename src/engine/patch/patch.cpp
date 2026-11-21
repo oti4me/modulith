@@ -325,6 +325,8 @@ namespace modulith::patch {
       data["author"] = patch.author;
     if (!patch.comments.empty())
       data["comments"] = patch.comments;
+    if (!patch.tags.empty())
+      data["tags"] = patch.tags;
     data["next_id"] = patch.next_id;
 
     json voice;
@@ -421,6 +423,12 @@ namespace modulith::patch {
       result.name = data.value("name", "Init");
       result.author = data.value("author", "");
       result.comments = data.value("comments", "");
+      if (data.count("tags") && data.at("tags").is_array()) {
+        for (const json& tag : data.at("tags")) {
+          if (tag.is_string() && !tag.get<std::string>().empty())
+            result.tags.push_back(tag.get<std::string>());
+        }
+      }
       result.next_id = data.value("next_id", 1);
 
       const json& voice = data.at("voice");

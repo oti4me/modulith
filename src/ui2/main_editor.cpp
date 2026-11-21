@@ -175,9 +175,9 @@ namespace modulith::ui2 {
         name_.setFont(juce::Font(juce::FontOptions(14.0f)));
         name_.setEditable(false, true);
         name_.onTextChange = [this] {
-          patch::Patch next = context_.patch();
-          next.name = name_.getText().toStdString();
-          context_.check(context_.editor().load(next));
+          const patch::Patch& patch = context_.patch();
+          context_.check(
+              context_.editor().setInfo(name_.getText().toStdString(), patch.author, patch.comments, patch.tags));
         };
         addAndMakeVisible(name_);
         status_.setFont(juce::Font(juce::FontOptions(12.0f)));
@@ -188,7 +188,12 @@ namespace modulith::ui2 {
         meter_.setJustificationType(juce::Justification::centredRight);
         addAndMakeVisible(meter_);
 
-        for (auto* button : { &init_, &load_, &save_, &undo_, &redo_, &voice_, &previous_, &next_ })
+        browse_.setTooltip("Preset browser: folders, tags and search");
+        browse_.onClick = [this] {
+          if (onBrowse)
+            onBrowse();
+        };
+        for (auto* button : { &browse_, &init_, &load_, &save_, &undo_, &redo_, &voice_, &previous_, &next_ })
           addAndMakeVisible(*button);
         previous_.setTooltip("Previous preset in the folder");
         next_.setTooltip("Next preset in the folder");
@@ -248,6 +253,8 @@ namespace modulith::ui2 {
       }
 
       void setStatus(const juce::String& text) { status_.setText(text, juce::dontSendNotification); }
+      std::function<void()> onBrowse;
+      void setBrowsing(bool browsing) { browse_.setToggleState(browsing, juce::dontSendNotification); }
 
       void updateMeter() {
         graph::GraphEngine& engine = context_.host().engine();
@@ -273,8 +280,8 @@ namespace modulith::ui2 {
         title_.setBounds(bounds.removeFromLeft(110));
         previous_.setBounds(bounds.removeFromLeft(26).reduced(1, 0));
         next_.setBounds(bounds.removeFromLeft(26).reduced(1, 0));
-        name_.setBounds(bounds.removeFromLeft(200));
-        for (auto* button : { &init_, &load_, &save_, &undo_, &redo_ }) {
+        name_.setBounds(bounds.removeFromLeft(190));
+        for (auto* button : { &browse_, &init_, &load_, &save_, &undo_, &redo_ }) {
           button->setBounds(bounds.removeFromLeft(58).reduced(2, 0));
         }
         bounds.removeFromLeft(10);
@@ -294,71 +301,49 @@ namespace modulith::ui2 {
       }
 
     private:
-      static juce::File presetFolder() {
-        return juce::File::getSpecialLocation(juce::File::userMusicDirectory)
-            .getChildFile("Modulith")
-            .getChildFile("Presets");
-      }
-
-      // Steps through the presets folder (alphabetical, wrapping), loading each.
+      // Steps through the browser's list (or the whole library, sorted), loading each.
       void stepPreset(int direction) {
-        juce::Array<juce::File> files = presetFolder().findChildFiles(juce::File::findFiles, true, "*.modulith");
-        if (files.isEmpty()) {
-          setStatus("No presets in " + presetFolder().getFullPathName());
+        std::vector<juce::File> files = context_.preset_order;
+        if (files.empty()) {
+          for (const patch::PresetInfo& preset : context_.library().scan())
+            files.push_back(preset.file);
+        }
+        if (files.empty()) {
+          setStatus("No presets in " + context_.library().root().getFullPathName());
           return;
         }
-        std::sort(files.begin(), files.end(), [](const juce::File& a, const juce::File& b) {
-          return a.getFileNameWithoutExtension().compareIgnoreCase(b.getFileNameWithoutExtension()) < 0;
-        });
-        int index = files.indexOf(current_file_);
-        index = index < 0 ? (direction > 0 ? 0 : files.size() - 1) : (index + direction + files.size()) % files.size();
-        loadFile(files[index]);
-      }
-
-      void loadFile(const juce::File& file) {
-        try {
-          json data = json::parse(file.loadFileAsString().toStdString());
-          if (!context_.editor().loadJson(data)) {
-            setStatus(juce::String("Not loaded: ") + context_.editor().lastError());
-            return;
-          }
-          current_file_ = file;
-          setStatus({});
-        }
-        catch (const std::exception& e) {
-          setStatus(juce::String("Not loaded: ") + e.what());
-        }
+        int count = static_cast<int>(files.size());
+        auto found = std::find(files.begin(), files.end(), context_.current_preset);
+        int index = found == files.end() ? (direction > 0 ? 0 : count - 1)
+                                         : (static_cast<int>(found - files.begin()) + direction + count) % count;
+        context_.loadPreset(files[index]);
       }
 
       void loadPatch() {
-        presetFolder().createDirectory();
-        chooser_ = std::make_unique<juce::FileChooser>("Load a patch", presetFolder(), "*.modulith");
+        juce::File root = context_.library().root();
+        root.createDirectory();
+        chooser_ = std::make_unique<juce::FileChooser>("Load a patch", root, "*.modulith");
         chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                               [this](const juce::FileChooser& chooser) {
                                 juce::File file = chooser.getResult();
                                 if (file != juce::File())
-                                  loadFile(file);
+                                  context_.loadPreset(file);
                               });
       }
 
       void savePatch() {
-        presetFolder().createDirectory();
-        juce::File initial =
-            presetFolder().getChildFile(juce::File::createLegalFileName(context_.patch().name) + ".modulith");
+        juce::File root = context_.library().root();
+        root.createDirectory();
+        juce::File initial = context_.current_preset.existsAsFile()
+            ? context_.current_preset
+            : root.getChildFile(juce::File::createLegalFileName(context_.patch().name) + ".modulith");
         chooser_ = std::make_unique<juce::FileChooser>("Save the patch", initial, "*.modulith");
         chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
                                   juce::FileBrowserComponent::warnAboutOverwriting,
                               [this](const juce::FileChooser& chooser) {
                                 juce::File file = chooser.getResult();
-                                if (file == juce::File())
-                                  return;
-                                file = file.withFileExtension(".modulith");
-                                if (!file.replaceWithText(context_.editor().saveJson().dump(2) + "\n"))
-                                  setStatus("Could not save " + file.getFileName());
-                                else {
-                                  current_file_ = file;
-                                  setStatus("Saved " + file.getFileName());
-                                }
+                                if (file != juce::File())
+                                  context_.savePreset(file.withFileExtension(".modulith"));
                               });
       }
 
@@ -421,6 +406,7 @@ namespace modulith::ui2 {
       juce::Label name_;
       juce::Label status_;
       juce::Label meter_;
+      juce::TextButton browse_{ "Browse" };
       juce::TextButton init_{ "Init" };
       juce::TextButton load_{ "Load" };
       juce::TextButton save_{ "Save" };
@@ -429,7 +415,6 @@ namespace modulith::ui2 {
       juce::TextButton voice_{ "Voice" };
       juce::TextButton previous_{ "<" };
       juce::TextButton next_{ ">" };
-      juce::File current_file_;
       juce::ToggleButton legato_;
       juce::ToggleButton mpe_;
       juce::TextButton tuning_{ "12-TET" };
@@ -443,6 +428,7 @@ namespace modulith::ui2 {
   MainEditor::MainEditor(UiContext& context) : context_(context) {
     setLookAndFeel(&look_);
     top_bar_ = std::make_unique<TopBar>(context);
+    top_bar_->onBrowse = [this] { showBrowser(browser_ == nullptr || !browser_->isVisible()); };
     addAndMakeVisible(*top_bar_);
     main_view_.setViewedComponent(&canvas_, false);
     main_view_.setScrollBarsShown(true, true);
@@ -463,7 +449,27 @@ namespace modulith::ui2 {
     startTimerHz(30);
   }
 
+  void MainEditor::showBrowser(bool show) {
+    if (show) {
+      if (!browser_) {
+        browser_ = std::make_unique<PresetBrowser>(context_);
+        browser_->onClose = [this] { showBrowser(false); };
+        addChildComponent(*browser_);
+      } else {
+        browser_->refresh();
+      }
+      browser_->setVisible(true);
+      resized();
+      browser_->grabKeyboardFocus();
+    } else if (browser_) {
+      browser_->setVisible(false);
+      grabKeyboardFocus();
+    }
+    top_bar_->setBrowsing(show);
+  }
+
   MainEditor::~MainEditor() {
+    browser_ = nullptr;
     context_.host().engine().setMetering(false);
     context_.report = nullptr;
     context_.callOut = nullptr;
@@ -697,6 +703,8 @@ namespace modulith::ui2 {
   void MainEditor::resized() {
     auto bounds = getLocalBounds();
     top_bar_->setBounds(bounds.removeFromTop(kTopBarHeight));
+    if (browser_)
+      browser_->setBounds(bounds);
     modulator_view_.setBounds(bounds.removeFromBottom(kModulatorHeight));
     main_view_.setBounds(bounds);
     layoutCanvas();
@@ -736,6 +744,8 @@ namespace modulith::ui2 {
       return;
     }
     revision_ = revision;
+    if (browser_ && browser_->isVisible())
+      browser_->refreshInfo();
     std::string signature = structureSignature();
     if (signature != signature_) {
       juce::Point<int> scroll = main_view_.getViewPosition();

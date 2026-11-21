@@ -85,6 +85,9 @@ namespace modulith::patch {
       bool setParam(const std::string& module_id, const std::string& param, float value);
       bool setRouting(const Routing& routing);
       bool setMacroName(int index, const std::string& name);
+      // Name, author, comments and tags (one undo step).
+      bool setInfo(const std::string& name, const std::string& author, const std::string& comments,
+                   const std::vector<std::string>& tags);
       // A value the host automated: stored in the patch without an undo step.
       bool setParamFromHost(const std::string& module_id, const std::string& param, float value);
 

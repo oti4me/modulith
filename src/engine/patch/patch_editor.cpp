@@ -467,6 +467,18 @@ namespace modulith::patch {
     return true;
   }
 
+  bool PatchEditor::setInfo(const std::string& name, const std::string& author, const std::string& comments,
+                            const std::vector<std::string>& tags) {
+    if (name == patch_.name && author == patch_.author && comments == patch_.comments && tags == patch_.tags)
+      return true;
+    recordValueEdit();
+    patch_.name = name.empty() ? std::string("Untitled") : name;
+    patch_.author = author;
+    patch_.comments = comments;
+    patch_.tags = tags;
+    return true;
+  }
+
   bool PatchEditor::setMidiMapping(int cc, const std::string& target) {
     if (cc < 0 || cc >= 128)
       return fail("no MIDI controller " + std::to_string(cc));

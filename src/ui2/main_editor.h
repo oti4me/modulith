@@ -21,6 +21,7 @@
 #pragma once
 
 #include "module_panel.h"
+#include "preset_browser.h"
 
 #include <memory>
 #include <vector>
@@ -37,6 +38,7 @@ namespace modulith::ui2 {
       void resized() override;
       void paint(juce::Graphics& g) override;
       bool keyPressed(const juce::KeyPress& key) override;
+      void showBrowser(bool show);
 
     private:
       class Column;
@@ -53,6 +55,7 @@ namespace modulith::ui2 {
       LookAndFeel look_;
       juce::TooltipWindow tooltips_{ this, 600 };
       std::unique_ptr<TopBar> top_bar_;
+      std::unique_ptr<PresetBrowser> browser_;
       juce::Viewport main_view_;
       juce::Component canvas_;
       juce::Viewport modulator_view_;

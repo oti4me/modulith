@@ -21,6 +21,7 @@
 #include "juce_ui.h"
 #include "engine_host.h"
 #include "node_library.h"
+#include "preset_library.h"
 
 #include <functional>
 #include <string>
@@ -57,6 +58,18 @@ namespace modulith::ui2 {
       // Shows a component in a call-out next to `anchor`.
       std::function<void(std::unique_ptr<juce::Component>, juce::Component& anchor)> callOut;
 
+      // ---- Presets ----
+      patch::PresetLibrary& library() { return *library_; }
+      void setLibraryRoot(const juce::File& root) { library_ = std::make_unique<patch::PresetLibrary>(root); }
+      // The file the patch was last loaded from or saved to.
+      juce::File current_preset;
+      // The browser's current list (its folder, search and tags), for the top bar's < and >.
+      std::vector<juce::File> preset_order;
+      // Loads a patch file; reports why it failed.
+      bool loadPreset(const juce::File& file);
+      // Writes the patch to `file`; reports failures.
+      bool savePreset(const juce::File& file);
+
       bool check(bool ok) {
         if (!ok && report)
           report(editor().lastError());
@@ -66,6 +79,7 @@ namespace modulith::ui2 {
     private:
       patch::EngineHost& host_;
       std::function<void(int)> set_oversampling_;
+      std::unique_ptr<patch::PresetLibrary> library_ = std::make_unique<patch::PresetLibrary>();
   };
 
   // Display text for a parameter value, using the upstream display rules.

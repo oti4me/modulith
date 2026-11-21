@@ -15,7 +15,7 @@
  */
 
 // Renders the engine v2 editor off-screen to a PNG, for reviewing the UI without a display:
-//   modulith-ui-snapshot <out.png> [patch.modulith]
+//   modulith-ui-snapshot <out.png> [patch.modulith] [--browser <preset folder>]
 // Without a patch it builds a demo patch (two generators with inserts, two lanes, master
 // effects, modulators and routings) through the patch editor. Also a smoke test: it
 // exercises every panel type's construction, layout and painting.
@@ -26,15 +26,24 @@
 
 int main(int argc, char* argv[]) {
   juce::ScopedJuceInitialiser_GUI gui;
-  if (argc < 2) {
-    std::cerr << "usage: modulith-ui-snapshot <out.png> [patch.modulith]\n";
+  juce::StringArray args;
+  for (int i = 1; i < argc; ++i)
+    args.add(argv[i]);
+  juce::File browser_root;
+  int browser_flag = args.indexOf("--browser");
+  if (browser_flag >= 0 && browser_flag + 1 < args.size()) {
+    browser_root = juce::File::getCurrentWorkingDirectory().getChildFile(args[browser_flag + 1]);
+    args.removeRange(browser_flag, 2);
+  }
+  if (args.isEmpty()) {
+    std::cerr << "usage: modulith-ui-snapshot <out.png> [patch.modulith] [--browser <preset folder>]\n";
     return 2;
   }
 
   modulith::patch::EngineHost host;
   modulith::patch::PatchEditor& editor = host.editor();
-  if (argc > 2) {
-    juce::File file(juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]));
+  if (args.size() > 1) {
+    juce::File file(juce::File::getCurrentWorkingDirectory().getChildFile(args[1]));
     if (!editor.loadJson(json::parse(file.loadFileAsString().toStdString()))) {
       std::cerr << "patch rejected: " << editor.lastError() << "\n";
       return 1;
@@ -63,11 +72,17 @@ int main(int argc, char* argv[]) {
   host.idle();
 
   modulith::ui2::UiContext context(host, [&host](int) { });
+  if (browser_root != juce::File())
+    context.setLibraryRoot(browser_root);
   modulith::ui2::MainEditor main(context);
   main.setSize(modulith::ui2::MainEditor::kDefaultWidth, modulith::ui2::MainEditor::kDefaultHeight);
+  if (browser_root != juce::File()) {
+    main.showBrowser(true);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(800); // the background scan
+  }
   juce::Image image = main.createComponentSnapshot(main.getLocalBounds(), true, 1.0f);
 
-  juce::File out(juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]));
+  juce::File out(juce::File::getCurrentWorkingDirectory().getChildFile(args[0]));
   out.deleteFile();
   juce::FileOutputStream stream(out);
   juce::PNGImageFormat png;

@@ -21,6 +21,38 @@
 #include <cmath>
 
 namespace modulith::ui2 {
+  bool UiContext::loadPreset(const juce::File& file) {
+    try {
+      json data = json::parse(file.loadFileAsString().toStdString());
+      if (!editor().loadJson(data)) {
+        if (report)
+          report("Not loaded: " + editor().lastError());
+        return false;
+      }
+      current_preset = file;
+      if (report)
+        report({});
+      return true;
+    } catch (const std::exception& e) {
+      if (report)
+        report(std::string("Not loaded: ") + e.what());
+      return false;
+    }
+  }
+
+  bool UiContext::savePreset(const juce::File& file) {
+    file.getParentDirectory().createDirectory();
+    if (!file.replaceWithText(editor().saveJson().dump(2) + "\n")) {
+      if (report)
+        report("Could not save " + file.getFullPathName().toStdString());
+      return false;
+    }
+    current_preset = file;
+    if (report)
+      report("Saved " + file.getFileName().toStdString());
+    return true;
+  }
+
   juce::String formatValue(const graph::ParamSpec& spec, float value) {
     const ValueDetails* details = spec.details;
     if (!details)

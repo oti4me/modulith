@@ -430,3 +430,73 @@ TEST_CASE("patch v3: MIDI learn maps a controller to a parameter", "[patch3]") {
   REQUIRE(host.editor().removeModule(osc));
   CHECK(host.editor().patch().midi_map.empty());
 }
+
+#include "preset_library.h"
+
+TEST_CASE("patch v3: the preset library reads, searches and filters patches", "[patch3]") {
+  TemporaryFile temp_root;
+  File root = temp_root.getFile();
+  REQUIRE(root.createDirectory());
+  auto write = [&](const String& path, const std::string& name, std::vector<std::string> tags,
+                   const std::string& author = "") {
+    Patch patch = initPatch();
+    patch.name = name;
+    patch.author = author;
+    patch.tags = std::move(tags);
+    File file = root.getChildFile(path);
+    file.getParentDirectory().createDirectory();
+    REQUIRE(file.replaceWithText(toJson(patch).dump()));
+  };
+  write("Basses/Sub One.modulith", "Sub One", { "Bass", "Dark" }, "ana");
+  write("Basses/Reese.modulith", "Reese", { "bass", "Wide" });
+  write("Pads/Warm/Glass Pad.modulith", "Glass Pad", { "Pad" }, "ana");
+  write("Loose Lead.modulith", "Loose Lead", {});
+  REQUIRE(root.getChildFile("not a patch.modulith").replaceWithText("{\"format\": 1}"));
+
+  PresetLibrary library(root);
+  std::vector<PresetInfo> presets = library.scan();
+  REQUIRE(presets.size() == 4);
+  CHECK(presets[0].name == "Loose Lead"); // root folder first, then by folder and name
+  CHECK(presets[1].folder == "Basses");
+  CHECK(presets[1].name == "Reese");
+  CHECK(presets[3].folder == "Pads/Warm");
+
+  auto names = [](const std::vector<PresetInfo>& found) {
+    std::vector<std::string> result;
+    for (const PresetInfo& preset : found)
+      result.push_back(preset.name);
+    return result;
+  };
+  CHECK(names(PresetLibrary::filter(presets, { "ana", {}, "" })) == std::vector<std::string>{ "Sub One", "Glass Pad" });
+  CHECK(names(PresetLibrary::filter(presets, { "", { "BASS" }, "" })) == std::vector<std::string>{ "Reese", "Sub One" });
+  CHECK(names(PresetLibrary::filter(presets, { "", { "bass", "dark" }, "" })) == std::vector<std::string>{ "Sub One" });
+  CHECK(names(PresetLibrary::filter(presets, { "", {}, "Pads" })) == std::vector<std::string>{ "Glass Pad" });
+  CHECK(names(PresetLibrary::filter(presets, { "warm glass", {}, "" })) == std::vector<std::string>{ "Glass Pad" });
+
+  std::vector<std::pair<std::string, int>> tags = PresetLibrary::tagCounts(presets);
+  REQUIRE(tags.size() == 4);
+  CHECK(tags[0].first == "bass"); // Reese is read first
+  CHECK(tags[0].second == 2);
+
+  std::vector<std::string> folders = library.folders();
+  CHECK(folders == std::vector<std::string>{ "", "Basses", "Pads", "Pads/Warm" });
+
+  // A changed file is read again; others come from the cache.
+  write("Basses/Reese.modulith", "Reese 2", { "bass" });
+  root.getChildFile("Basses/Reese.modulith").setLastModificationTime(Time::getCurrentTime() + RelativeTime::seconds(5));
+  CHECK(names(library.scan())[1] == "Reese 2");
+  root.deleteRecursively();
+}
+
+TEST_CASE("patch v3: patch info and tags are one undoable edit", "[patch3]") {
+  Host host;
+  REQUIRE(host.editor->setInfo("Bright Keys", "me", "a note", { "Keys", "Bright" }));
+  CHECK(host.editor->patch().tags == std::vector<std::string>{ "Keys", "Bright" });
+  Patch loaded;
+  REQUIRE(fromJson(toJson(host.editor->patch()), loaded));
+  CHECK(loaded.tags == host.editor->patch().tags);
+  CHECK(loaded.author == "me");
+  REQUIRE(host.editor->undo());
+  CHECK(host.editor->patch().tags.empty());
+  CHECK(host.editor->patch().name == "Init");
+}
