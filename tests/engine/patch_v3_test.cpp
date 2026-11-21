@@ -298,3 +298,25 @@ TEST_CASE("patch v3: the engine host plays MIDI in any block size and maps host 
   CHECK(host.builder().node("macro3")->param(0).get() == 0.75f);
   CHECK(host.hostParameterName(EngineHost::kFirstMacroParameter) == "Macro 1");
 }
+
+TEST_CASE("patch v3: module settings paste between modules of the same type", "[patch3]") {
+  Host host;
+  PatchEditor& editor = *host.editor;
+  std::string chain = editor.patch().chains[0].id;
+  std::string first = editor.addInsert(chain, "filter.ladder");
+  std::string second = editor.addInsert(chain, "filter.ladder");
+  std::string other = editor.addInsert(chain, "filter.comb");
+  REQUIRE(editor.setParam(first, "cutoff", 33.0f));
+  REQUIRE(editor.setParam(first, "resonance", 0.8f));
+
+  json copied = moduleToJson(*editor.patch().findModule(first));
+  Module source;
+  REQUIRE(moduleFromJson(copied, source));
+  REQUIRE(editor.pasteSettings(second, source));
+  CHECK(editor.patch().findModule(second)->params.at("cutoff") == 33.0f);
+  CHECK(editor.patch().findModule(second)->name != source.name + "x");
+  CHECK_FALSE(editor.pasteSettings(other, source));
+
+  REQUIRE(editor.undo());
+  CHECK(editor.patch().findModule(second)->params.count("cutoff") == 0);
+}

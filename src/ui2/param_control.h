@@ -23,6 +23,23 @@
 #include "ui_common.h"
 
 namespace modulith::ui2 {
+  // A rotary slider whose Option-drag edits modulation depth instead of the value.
+  class KnobSlider : public juce::Slider {
+    public:
+      std::function<bool()> canEditDepth;
+      std::function<void()> depthStart;
+      std::function<void(float delta)> depthDrag;
+      std::function<void()> depthEnd;
+
+      void mouseDown(const juce::MouseEvent& event) override;
+      void mouseDrag(const juce::MouseEvent& event) override;
+      void mouseUp(const juce::MouseEvent& event) override;
+
+    private:
+      bool editing_depth_ = false;
+      float last_y_ = 0.0f;
+  };
+
   class ParamControl : public juce::Component, public juce::DragAndDropTarget, public juce::SettableTooltipClient {
     public:
       static constexpr int kWidth = 64;
@@ -62,7 +79,9 @@ namespace modulith::ui2 {
       std::string module_id_;
       const graph::ParamSpec& spec_;
       Kind kind_ = Kind::kKnob;
-      juce::Slider slider_;
+      KnobSlider slider_;
+      std::string depth_routing_;
+      float depth_start_ = 0.0f;
       juce::ComboBox choice_;
       juce::ToggleButton toggle_;
       juce::Label label_;

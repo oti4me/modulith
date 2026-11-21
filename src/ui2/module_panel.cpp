@@ -481,6 +481,9 @@ namespace modulith::ui2 {
 
   void ModulePanel::showModuleMenu() {
     juce::PopupMenu menu;
+    menu.addItem(5, "Copy Settings");
+    menu.addItem(6, "Paste Settings", juce::SystemClipboard::getTextFromClipboard().contains("\"modulith_module\""));
+    menu.addSeparator();
     menu.addItem(1, "Duplicate");
     menu.addItem(2, "Move Up");
     menu.addItem(3, "Move Down");
@@ -493,6 +496,26 @@ namespace modulith::ui2 {
       UiContext& context = safe->context_;
       std::string id = safe->module_id_;
       const patch::Patch& patch = context.patch();
+      if (result == 5) {
+        if (const patch::Module* module = patch.findModule(id)) {
+          json data;
+          data["modulith_module"] = patch::moduleToJson(*module);
+          juce::SystemClipboard::copyTextToClipboard(data.dump());
+        }
+        return;
+      }
+      if (result == 6) {
+        try {
+          json data = json::parse(juce::SystemClipboard::getTextFromClipboard().toStdString());
+          patch::Module source;
+          std::string error;
+          if (data.count("modulith_module") && patch::moduleFromJson(data["modulith_module"], source, &error))
+            context.check(context.editor().pasteSettings(id, source));
+        }
+        catch (const std::exception&) {
+        }
+        return;
+      }
       if (result == 1)
         context.check(context.editor().duplicateModule(id));
       else if (result == 4)

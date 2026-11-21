@@ -434,6 +434,18 @@ namespace modulith::patch {
     return commit(std::move(next));
   }
 
+  bool PatchEditor::pasteSettings(const std::string& module_id, const Module& source) {
+    Patch next = patch_;
+    Module* module = next.findModule(module_id);
+    if (!module)
+      return fail("no module " + module_id);
+    if (module->type != source.type)
+      return fail("cannot paste " + source.type + " settings into " + module->type);
+    module->params = source.params;
+    module->state = source.state;
+    return commit(std::move(next));
+  }
+
   bool PatchEditor::setVoice(const VoiceSettings& voice) {
     Patch next = patch_;
     Module pitch = next.voice.pitch;

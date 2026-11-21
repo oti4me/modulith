@@ -19,6 +19,38 @@
 #include "synth_parameters.h"
 
 namespace modulith::ui2 {
+  void KnobSlider::mouseDown(const juce::MouseEvent& event) {
+    if (event.mods.isAltDown() && !event.mods.isPopupMenu() && canEditDepth && canEditDepth()) {
+      editing_depth_ = true;
+      last_y_ = event.position.y;
+      if (depthStart)
+        depthStart();
+      return;
+    }
+    juce::Slider::mouseDown(event);
+  }
+
+  void KnobSlider::mouseDrag(const juce::MouseEvent& event) {
+    if (!editing_depth_) {
+      juce::Slider::mouseDrag(event);
+      return;
+    }
+    float delta = (last_y_ - event.position.y) / 200.0f;
+    last_y_ = event.position.y;
+    if (depthDrag)
+      depthDrag(delta);
+  }
+
+  void KnobSlider::mouseUp(const juce::MouseEvent& event) {
+    if (!editing_depth_) {
+      juce::Slider::mouseUp(event);
+      return;
+    }
+    editing_depth_ = false;
+    if (depthEnd)
+      depthEnd();
+  }
+
   ParamControl::ParamControl(UiContext& context, std::string module_id, const graph::ParamSpec& spec,
                              juce::Colour colour) : context_(context), module_id_(std::move(module_id)), spec_(spec) {
     const ValueDetails* details = spec.details;
@@ -56,6 +88,30 @@ namespace modulith::ui2 {
           context_.editor().endGesture();
         };
         slider_.onValueChange = [this] { setValue(static_cast<float>(slider_.getValue())); };
+        // Option-drag: the depth of the most recent routing into this parameter.
+        slider_.canEditDepth = [this] {
+          depth_routing_.clear();
+          for (const patch::Routing& routing : context_.patch().routings) {
+            if (routing.target == address())
+              depth_routing_ = routing.id;
+          }
+          return !depth_routing_.empty();
+        };
+        slider_.depthStart = [this] {
+          context_.editor().beginGesture();
+          if (const patch::Routing* routing = context_.patch().findRouting(depth_routing_))
+            depth_start_ = routing->amount;
+        };
+        slider_.depthDrag = [this](float delta) {
+          const patch::Routing* routing = context_.patch().findRouting(depth_routing_);
+          if (!routing)
+            return;
+          patch::Routing changed = *routing;
+          changed.amount = juce::jlimit(-1.0f, 1.0f, routing->amount + delta);
+          context_.check(context_.editor().setRouting(changed));
+          repaint();
+        };
+        slider_.depthEnd = [this] { context_.editor().endGesture(); };
         slider_.addMouseListener(this, false);
         addAndMakeVisible(slider_);
         break;

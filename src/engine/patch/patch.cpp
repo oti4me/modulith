@@ -70,7 +70,7 @@ namespace modulith::patch {
       return type;
     }
 
-    json moduleToJson(const Module& module) {
+    json moduleJson(const Module& module) {
       json data;
       data["id"] = module.id;
       data["type"] = module.type;
@@ -94,7 +94,7 @@ namespace modulith::patch {
       return data;
     }
 
-    bool moduleFromJson(const json& data, Module& module, std::string* error) {
+    bool readModule(const json& data, Module& module, std::string* error) {
       if (!data.is_object() || !(data.count("id") > 0) || !(data.count("type") > 0)) {
         if (error)
           *error = "module needs an id and a type";
@@ -125,7 +125,7 @@ namespace modulith::patch {
         return true;
       for (const json& item : data[key]) {
         Module module;
-        if (!moduleFromJson(item, module, error))
+        if (!readModule(item, module, error))
           return false;
         modules.push_back(std::move(module));
       }
@@ -135,7 +135,7 @@ namespace modulith::patch {
     json modulesToJson(const std::vector<Module>& modules) {
       json list = json::array();
       for (const Module& module : modules)
-        list.push_back(moduleToJson(module));
+        list.push_back(moduleJson(module));
       return list;
     }
 
@@ -145,6 +145,14 @@ namespace modulith::patch {
       return false;
     }
   } // namespace
+
+  json moduleToJson(const Module& module) {
+    return moduleJson(module);
+  }
+
+  bool moduleFromJson(const json& data, Module& module, std::string* error) {
+    return readModule(data, module, error) && graph::findNodeType(module.type) != nullptr;
+  }
 
   // ---------------------------------------------------------------- lookup
 
@@ -325,7 +333,7 @@ namespace modulith::patch {
     voice["priority"] = patch.voice.priority;
     voice["override"] = patch.voice.override_mode;
     voice["oversampling"] = patch.voice.oversampling;
-    voice["pitch"] = moduleToJson(patch.voice.pitch);
+    voice["pitch"] = moduleJson(patch.voice.pitch);
     data["voice"] = voice;
 
     json chains = json::array();
@@ -335,7 +343,7 @@ namespace modulith::patch {
       item["name"] = chain.name;
       item["sources"] = modulesToJson(chain.sources);
       item["inserts"] = modulesToJson(chain.inserts);
-      item["output"] = moduleToJson(chain.output);
+      item["output"] = moduleJson(chain.output);
       item["lanes"] = chain.lanes;
       chains.push_back(item);
     }
@@ -347,7 +355,7 @@ namespace modulith::patch {
       item["id"] = lane.id;
       item["name"] = lane.name;
       item["effects"] = modulesToJson(lane.effects);
-      item["fader"] = moduleToJson(lane.fader);
+      item["fader"] = moduleJson(lane.fader);
       item["output"] = lane.output;
       lanes.push_back(item);
     }
@@ -355,13 +363,13 @@ namespace modulith::patch {
 
     json master;
     master["effects"] = modulesToJson(patch.master.effects);
-    master["fader"] = moduleToJson(patch.master.fader);
+    master["fader"] = moduleJson(patch.master.fader);
     data["master"] = master;
 
     data["modulators"] = modulesToJson(patch.modulators);
     json macros = json::array();
     for (const Module& macro : patch.macros)
-      macros.push_back(moduleToJson(macro));
+      macros.push_back(moduleJson(macro));
     data["macros"] = macros;
 
     json routings = json::array();
@@ -411,7 +419,7 @@ namespace modulith::patch {
       result.voice.priority = voice.value("priority", 4);
       result.voice.override_mode = voice.value("override", 0);
       result.voice.oversampling = voice.value("oversampling", 2);
-      if (!moduleFromJson(voice.at("pitch"), result.voice.pitch, error))
+      if (!readModule(voice.at("pitch"), result.voice.pitch, error))
         return false;
 
       for (const json& item : data.at("chains")) {
@@ -420,7 +428,7 @@ namespace modulith::patch {
         chain.name = item.value("name", chain.id);
         if (!modulesFromJson(item, "sources", chain.sources, error) ||
             !modulesFromJson(item, "inserts", chain.inserts, error) ||
-            !moduleFromJson(item.at("output"), chain.output, error))
+            !readModule(item.at("output"), chain.output, error))
           return false;
         chain.lanes = item.value("lanes", std::vector<std::string>());
         result.chains.push_back(std::move(chain));
@@ -430,8 +438,7 @@ namespace modulith::patch {
         Lane lane;
         lane.id = item.at("id").get<std::string>();
         lane.name = item.value("name", lane.id);
-        if (!modulesFromJson(item, "effects", lane.effects, error) ||
-            !moduleFromJson(item.at("fader"), lane.fader, error))
+        if (!modulesFromJson(item, "effects", lane.effects, error) || !readModule(item.at("fader"), lane.fader, error))
           return false;
         lane.output = item.value("output", std::string(kMasterId));
         result.lanes.push_back(std::move(lane));
@@ -439,7 +446,7 @@ namespace modulith::patch {
 
       const json& master = data.at("master");
       if (!modulesFromJson(master, "effects", result.master.effects, error) ||
-          !moduleFromJson(master.at("fader"), result.master.fader, error))
+          !readModule(master.at("fader"), result.master.fader, error))
         return false;
 
       if (!modulesFromJson(data, "modulators", result.modulators, error))
@@ -449,7 +456,7 @@ namespace modulith::patch {
       if (!macros.is_array() || macros.size() != kNumMacros)
         return fail(error, "a patch has 16 macros");
       for (int i = 0; i < kNumMacros; ++i) {
-        if (!moduleFromJson(macros[i], result.macros[i], error))
+        if (!readModule(macros[i], result.macros[i], error))
           return false;
       }
 

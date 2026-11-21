@@ -432,11 +432,14 @@ In [`src/engine/patch/`](../src/engine/patch):
   - The top bar shows the total and the voice count.
   - The engine times one block in eight. Per-node timing runs only while the editor is open.
   - Covered by a test and by the RTSan check.
+- **Option-drag** on a knob edits the depth of its most recent routing.
+- **Copy and paste:** the module menu has "Copy Settings" and "Paste Settings". They use the
+  system clipboard, so they work between patches and plugin instances, for modules of the
+  same type, with undo.
+- **Presets:** "<" and ">" in the top bar step through `~/Music/Modulith/Presets`.
 - **Still to do for E6:**
   - the full wavetable editor (frames, keyframes, modifiers; the old UI's editor is
     OpenGL-based and tied to the old engine);
-  - dragging modulation depth directly on the knob ring;
   - drag-and-drop reordering (menus do it for now);
-  - a preset browser;
-  - module copy and paste between patches.
+  - a preset browser with folders, tags and search.
 

@@ -186,8 +186,12 @@ namespace modulith::ui2 {
         meter_.setJustificationType(juce::Justification::centredRight);
         addAndMakeVisible(meter_);
 
-        for (auto* button : { &init_, &load_, &save_, &undo_, &redo_, &voice_ })
+        for (auto* button : { &init_, &load_, &save_, &undo_, &redo_, &voice_, &previous_, &next_ })
           addAndMakeVisible(*button);
+        previous_.setTooltip("Previous preset in the folder");
+        next_.setTooltip("Next preset in the folder");
+        previous_.onClick = [this] { stepPreset(-1); };
+        next_.onClick = [this] { stepPreset(1); };
         init_.onClick = [this] { context_.check(context_.editor().reset()); };
         undo_.onClick = [this] { context_.editor().undo(); };
         redo_.onClick = [this] { context_.editor().redo(); };
@@ -250,7 +254,9 @@ namespace modulith::ui2 {
       void resized() override {
         auto bounds = getLocalBounds().reduced(8, 6);
         title_.setBounds(bounds.removeFromLeft(110));
-        name_.setBounds(bounds.removeFromLeft(220));
+        previous_.setBounds(bounds.removeFromLeft(26).reduced(1, 0));
+        next_.setBounds(bounds.removeFromLeft(26).reduced(1, 0));
+        name_.setBounds(bounds.removeFromLeft(200));
         for (auto* button : { &init_, &load_, &save_, &undo_, &redo_ }) {
           button->setBounds(bounds.removeFromLeft(58).reduced(2, 0));
         }
@@ -275,22 +281,44 @@ namespace modulith::ui2 {
             .getChildFile("Presets");
       }
 
+      // Steps through the presets folder (alphabetical, wrapping), loading each.
+      void stepPreset(int direction) {
+        juce::Array<juce::File> files = presetFolder().findChildFiles(juce::File::findFiles, true, "*.modulith");
+        if (files.isEmpty()) {
+          setStatus("No presets in " + presetFolder().getFullPathName());
+          return;
+        }
+        std::sort(files.begin(), files.end(), [](const juce::File& a, const juce::File& b) {
+          return a.getFileNameWithoutExtension().compareIgnoreCase(b.getFileNameWithoutExtension()) < 0;
+        });
+        int index = files.indexOf(current_file_);
+        index = index < 0 ? (direction > 0 ? 0 : files.size() - 1) : (index + direction + files.size()) % files.size();
+        loadFile(files[index]);
+      }
+
+      void loadFile(const juce::File& file) {
+        try {
+          json data = json::parse(file.loadFileAsString().toStdString());
+          if (!context_.editor().loadJson(data)) {
+            setStatus(juce::String("Not loaded: ") + context_.editor().lastError());
+            return;
+          }
+          current_file_ = file;
+          setStatus({});
+        }
+        catch (const std::exception& e) {
+          setStatus(juce::String("Not loaded: ") + e.what());
+        }
+      }
+
       void loadPatch() {
         presetFolder().createDirectory();
         chooser_ = std::make_unique<juce::FileChooser>("Load a patch", presetFolder(), "*.modulith");
         chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                               [this](const juce::FileChooser& chooser) {
                                 juce::File file = chooser.getResult();
-                                if (file == juce::File())
-                                  return;
-                                try {
-                                  json data = json::parse(file.loadFileAsString().toStdString());
-                                  if (!context_.editor().loadJson(data))
-                                    setStatus(juce::String("Not loaded: ") + context_.editor().lastError());
-                                }
-                                catch (const std::exception& e) {
-                                  setStatus(juce::String("Not loaded: ") + e.what());
-                                }
+                                if (file != juce::File())
+                                  loadFile(file);
                               });
       }
 
@@ -308,8 +336,10 @@ namespace modulith::ui2 {
                                 file = file.withFileExtension(".modulith");
                                 if (!file.replaceWithText(context_.editor().saveJson().dump(2) + "\n"))
                                   setStatus("Could not save " + file.getFileName());
-                                else
+                                else {
+                                  current_file_ = file;
                                   setStatus("Saved " + file.getFileName());
+                                }
                               });
       }
 
@@ -331,6 +361,9 @@ namespace modulith::ui2 {
       juce::TextButton undo_{ "Undo" };
       juce::TextButton redo_{ "Redo" };
       juce::TextButton voice_{ "Voice" };
+      juce::TextButton previous_{ "<" };
+      juce::TextButton next_{ ">" };
+      juce::File current_file_;
       juce::ToggleButton legato_;
       juce::Slider polyphony_;
       juce::ComboBox oversampling_;

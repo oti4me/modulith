@@ -148,6 +148,10 @@ namespace modulith::patch {
   // shaped by an envelope, one empty lane, the master.
   Patch initPatch();
 
+  // One module, for the clipboard and module presets.
+  json moduleToJson(const Module& module);
+  bool moduleFromJson(const json& data, Module& module, std::string* error = nullptr);
+
   json toJson(const Patch& patch);
   // Returns false (and an explanation) for files that are not format 3 patches.
   bool fromJson(const json& data, Patch& patch, std::string* error = nullptr);
