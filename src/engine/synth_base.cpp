@@ -148,14 +148,31 @@ bool SynthBase::moveEffect(const std::string& id, int position) {
   return moved;
 }
 
+std::vector<std::string> SynthBase::effectOrderIds() const {
+  modulith::EffectRack* rack = engine_->getEffectRack();
+  std::vector<std::string> ids;
+  if (rack->usesLegacyOrder()) {
+    int order[modulith::constants::kNumEffects];
+    auto control = controls_.find("effect_chain_order");
+    float encoded = control == controls_.end() ? 0.0f : control->second->value();
+    modulith::utils::decodeFloatToOrder(order, encoded, modulith::constants::kNumEffects);
+    for (int i = 0; i < modulith::constants::kNumEffects; ++i)
+      ids.push_back(modulith::EffectRack::classicPrefix(static_cast<modulith::constants::Effect>(order[i])));
+    return ids;
+  }
+  for (int index : rack->order())
+    ids.push_back(rack->instances()[index].id);
+  return ids;
+}
+
 void SynthBase::effectLayoutToJson(json& data) {
   modulith::EffectRack* rack = engine_->getEffectRack();
   json modules = json::array();
   for (const modulith::EffectInstance& instance : rack->instances())
     modules.push_back({ { "id", instance.id }, { "type", instance.type } });
   json chain = json::array();
-  for (int index : rack->order())
-    chain.push_back(rack->instances()[index].id);
+  for (const std::string& id : effectOrderIds())
+    chain.push_back(id);
   data["modules"] = modules;
   data["lanes"] = json::array({ { { "id", "master" }, { "chain", chain } } });
 }
@@ -235,8 +252,8 @@ std::string SynthBase::hostParameterTarget(const std::string& classic_name) cons
     std::string suffix = classic_name.substr(prefix.size());
     // First remaining instance in rack order, so "first" matches what the user sees.
     modulith::EffectRack* rack = engine_->getEffectRack();
-    for (int index : rack->order()) {
-      const modulith::EffectInstance& instance = rack->instances()[index];
+    for (const std::string& id : effectOrderIds()) {
+      const modulith::EffectInstance& instance = rack->instances()[rack->findInstance(id)];
       if (modulith::EffectRack::classicPrefix(instance.kind) != prefix)
         continue;
       std::string name = instance.id + suffix;

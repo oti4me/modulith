@@ -119,6 +119,19 @@ Each phase ends shippable: old presets load and sound the same, the synth plays.
    from [D-006](decisions.md#d-006-backward-compatibility-guarantees)).
 5. **Full preset v2** with converter from v1 for all module kinds (even though only
    effects are dynamic yet — generators/modulators are serialized as fixed instances).
+   **As built (S9):**
+   - The engine keeps its `<id>_<param>` control names; `PatchModel` presents them as
+     `<id>.<param>`, where the owner is the instance whose id is the longest prefix and
+     everything else belongs to `synth`.
+   - Presets: `modules: [{id, type, name, params}]`, `globals`, `lanes`,
+     `automation_slots` (addresses), and `settings` for structured state (modulations,
+     wavetables, LFO shapes, sample).
+   - `PresetSerializer::nestControls` / `flattenControls` convert between the nested and
+     flat forms. Loading always flattens first, so the v1 converter is the existing
+     migration path.
+6. **As built (S9):** `ModulationManager` is keyed by control name, and S8 added runtime
+   add/remove of destinations. Runtime modulation sources (mod buttons) arrive with
+   dynamic modulators (M5).
 6. `ModulationManager` fully dynamic: slider/mod-button registry keyed by
    `<id>.<param>`.
 

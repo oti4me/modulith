@@ -224,7 +224,10 @@ TEST_CASE("Presets save the rack as format 2 modules and a lane", "[effects][pre
   customRack(synth);
   json state = PresetSerializer::stateToJson(&synth);
   CHECK(state["format"] == PresetMigrations::kPresetFormat);
-  REQUIRE(state["modules"].size() == 9);
+  int effects = 0;
+  for (const json& module : state["modules"])
+    effects += module["type"].get<std::string>().compare(0, 3, "fx.") == 0 ? 1 : 0;
+  REQUIRE(effects == 9);
   REQUIRE(state["lanes"].size() == 1);
   CHECK(state["lanes"][0]["id"] == "master");
   const json& chain = state["lanes"][0]["chain"];
@@ -237,7 +240,12 @@ TEST_CASE("Presets save the rack as format 2 modules and a lane", "[effects][pre
       CHECK(module["type"] == "fx.reverb");
   }
   CHECK_FALSE(has_flanger);
-  CHECK(state["settings"]["reverb_2_size"] == 0.9f);
+  // Full v2: values live with their module.
+  for (const json& module : state["modules"]) {
+    if (module["id"] == "reverb_2")
+      CHECK(module["params"]["size"] == 0.9f);
+  }
+  CHECK(state["settings"].count("reverb_2_size") == 0);
 }
 
 TEST_CASE("A format 2 preset restores the rack and renders identically", "[effects][preset]") {
@@ -261,6 +269,7 @@ TEST_CASE("Format 1 presets and Init give the classic rack", "[effects][preset]"
   SeededSynth classic;
   classic.getControls()["reverb_on"]->set(1.0f);
   json v1 = PresetSerializer::stateToJson(&classic);
+  PresetSerializer::flattenControls(v1);
   v1.erase("format");
   v1.erase("modules");
   v1.erase("lanes");
@@ -340,4 +349,21 @@ TEST_CASE("Host parameters follow the first instance of their effect type", "[ef
   // Init restores the classic rack and the classic targets.
   synth.loadInitPreset();
   CHECK(synth.hostParameterTarget("chorus_dry_wet") == "chorus_dry_wet");
+}
+
+TEST_CASE("A legacy effect order is saved before any audio runs", "[effects][preset]") {
+  HeadlessSynth synth;
+  int order[constants::kNumEffects] = { 8, 3, 0, 1, 2, 4, 5, 6, 7 }; // reverb, distortion, chorus, ...
+  synth.getControls()["effect_chain_order"]->set(utils::encodeOrderToFloat(order, constants::kNumEffects));
+  REQUIRE(synth.getEngine()->getEffectRack()->usesLegacyOrder());
+
+  std::vector<std::string> ids = synth.effectOrderIds();
+  REQUIRE(ids.size() == constants::kNumEffects);
+  CHECK(ids[0] == "reverb");
+  CHECK(ids[1] == "distortion");
+  CHECK(ids[2] == "chorus");
+
+  json state = PresetSerializer::stateToJson(&synth);
+  CHECK(state["lanes"][0]["chain"][0] == "reverb");
+  CHECK(state["lanes"][0]["chain"][1] == "distortion");
 }

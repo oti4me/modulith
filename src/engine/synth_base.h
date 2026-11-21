@@ -133,6 +133,10 @@ class SynthBase : public MidiManager::Listener {
     // applyEffectLayout() rebuilds the rack from a preset (classic nine when the preset has
     // no "modules", i.e. format 1) and refreshes controls; the caller pauses audio.
     void effectLayoutToJson(json& data);
+    // The rack's instance ids in processing order. In legacy-order mode the order comes from
+    // the effect_chain_order control directly: the rack decodes it on the audio thread, which
+    // may not have run since a preset load.
+    std::vector<std::string> effectOrderIds() const;
 
     // Host automation (S8 interim, until M2 automation slots): host parameters are the
     // classic parameter list. Returns the control a classic parameter currently drives: the

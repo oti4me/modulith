@@ -9,6 +9,7 @@ target_sources(modulith_engine INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/tuning.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/startup.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/preset_serializer.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patch_model.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/preset_migrations.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/user_config.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/user_paths.cpp"

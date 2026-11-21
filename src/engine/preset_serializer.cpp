@@ -18,6 +18,7 @@
 
 #include "midi_manager.h"
 #include "modulation_connection_processor.h"
+#include "patch_model.h"
 #include "preset_migrations.h"
 #include "sample_source.h"
 #include "sound_engine.h"
@@ -98,7 +99,81 @@ json PresetSerializer::stateToJson(SynthBase* synth) {
     data["macro" + std::to_string(i + 1)] = name;
   }
   data["settings"] = settings_data;
+  nestControls(synth, data);
   return data;
+}
+
+void PresetSerializer::nestControls(SynthBase* synth, json& data) {
+  PatchModel patch = PatchModel::fromSynth(synth);
+  modulith::control_map& controls = synth->getControls();
+  json& settings = data["settings"];
+
+  std::map<std::string, json> params;
+  json globals = json::object();
+  std::vector<std::string> moved;
+  for (auto& entry : settings.items()) {
+    const std::string& name = entry.key();
+    if (controls.count(name) == 0)
+      continue; // structured state (modulations, wavetables, ...) stays in settings
+    std::string owner = patch.ownerOf(name);
+    if (owner == PatchModel::kGlobalId)
+      globals[name] = entry.value();
+    else
+      params[owner][name.substr(owner.size() + 1)] = entry.value();
+    moved.push_back(name);
+  }
+  for (const std::string& name : moved)
+    settings.erase(name);
+
+  json modules = json::array();
+  for (const PatchModel::Instance& instance : patch.instances()) {
+    bool has_params = params.count(instance.id) > 0;
+    // Connections only when they carry values; every other instance is part of the patch.
+    if (instance.type && instance.type->id == "mod.connection" && !has_params)
+      continue;
+    json module;
+    module["id"] = instance.id;
+    module["type"] = instance.type ? instance.type->id : std::string();
+    module["name"] = instance.name;
+    if (has_params)
+      module["params"] = params[instance.id];
+    modules.push_back(module);
+  }
+  data["modules"] = modules;
+  data["globals"] = globals;
+
+  if (data.count("automation_slots")) {
+    for (auto& slot : data["automation_slots"].items())
+      slot.value() = patch.addressOf(slot.value().get<std::string>());
+  }
+}
+
+void PresetSerializer::flattenControls(json& data) {
+  if (data.count("automation_slots") && data["automation_slots"].is_object()) {
+    for (auto& slot : data["automation_slots"].items()) {
+      if (slot.value().is_string())
+        slot.value() = PatchModel::controlFor(slot.value().get<std::string>());
+    }
+  }
+  if (!data.count("modules") || !data["modules"].is_array())
+    return;
+
+  if (!data.count("settings") || !data["settings"].is_object())
+    data["settings"] = json::object();
+  json& settings = data["settings"];
+  for (json& module : data["modules"]) {
+    if (!module.count("params") || !module["params"].is_object())
+      continue;
+    std::string id = module.value("id", std::string());
+    for (auto& param : module["params"].items())
+      settings[id + "_" + param.key()] = param.value();
+    module.erase("params");
+  }
+  if (data.count("globals") && data["globals"].is_object()) {
+    for (auto& global : data["globals"].items())
+      settings[global.key()] = global.value();
+    data.erase("globals");
+  }
 }
 
 void PresetSerializer::loadControls(SynthBase* synth, const json& data) {
@@ -222,6 +297,7 @@ void PresetSerializer::initSaveInfo(std::map<std::string, String>& save_info) {
 
 bool PresetSerializer::jsonToState(SynthBase* synth, std::map<std::string, String>& save_info, json data) {
   std::string version = data["synth_version"];
+  flattenControls(data);
 
   if (data.value("format", 1) > PresetMigrations::kPresetFormat)
     return false; // saved by a newer Modulith

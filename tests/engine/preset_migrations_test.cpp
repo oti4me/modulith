@@ -136,7 +136,13 @@ namespace {
   json initState() {
     static json state = [] {
       HeadlessSynth synth;
-      return PresetSerializer::stateToJson(&synth);
+      json flat = PresetSerializer::stateToJson(&synth);
+      PresetSerializer::flattenControls(flat); // old presets are flat
+      flat.erase("modules");
+      flat.erase("lanes");
+      flat.erase("format");
+      flat.erase("automation_slots");
+      return flat;
     }();
     return state;
   }

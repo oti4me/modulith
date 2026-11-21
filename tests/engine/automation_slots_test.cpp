@@ -72,8 +72,8 @@ TEST_CASE("Automation slots are saved in presets and restored", "[automation][pr
   REQUIRE(original.assignAutomationSlot(3, reverb + "_dry_wet"));
   REQUIRE(original.assignAutomationSlot(10, "osc_1_level"));
   json state = PresetSerializer::stateToJson(&original);
-  CHECK(state["automation_slots"]["3"] == reverb + "_dry_wet");
-  CHECK(state["automation_slots"]["10"] == "osc_1_level");
+  CHECK(state["automation_slots"]["3"] == reverb + ".dry_wet"); // addresses in presets
+  CHECK(state["automation_slots"]["10"] == "osc_1.level");
 
   CountingSynth loaded;
   REQUIRE(loadJson(loaded, state));

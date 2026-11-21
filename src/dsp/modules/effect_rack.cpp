@@ -22,66 +22,26 @@
 #include "distortion_module.h"
 #include "equalizer_module.h"
 #include "flanger_module.h"
+#include "filter_fx_module.h"
 #include "filter_module.h"
+#include "module_registry.h"
 #include "phaser_module.h"
 #include "reverb_module.h"
 #include "synth_strings.h"
 
 namespace modulith {
 
-  class FilterFxModule : public SynthModule {
-    public:
-      enum {
-        kAudio,
-        kKeytrack,
-        kNumInputs
-      };
-
-      FilterFxModule(const Output* keytrack, const std::string& prefix = "filter_fx") : SynthModule(kNumInputs, 1) {
-        filter_ = new FilterModule(prefix);
-        filter_->setCreateOnValue(false);
-        filter_->setMono(true);
-        addSubmodule(filter_);
-        addProcessor(filter_);
-        filter_->useOutput(output());
-        filter_->plug(&input_, FilterModule::kAudio);
-        filter_->plug(keytrack, FilterModule::kKeytrack);
-      }
-
-      void processWithInput(const poly_float* audio_in, int num_samples) override {
-        utils::copyBuffer(input_.buffer, audio_in, num_samples);
-        filter_->process(num_samples);
-      }
-
-      void setOversampleAmount(int oversampling) override {
-        input_.ensureBufferSize(kMaxBufferSize * oversampling);
-        SynthModule::setOversampleAmount(oversampling);
-      }
-
-    private:
-      FilterModule* filter_;
-      Output input_;
-  };
-
-  namespace {
-    const char* const kTypeNames[constants::kNumEffects] = {
-      "fx.chorus", "fx.compressor", "fx.delay",  "fx.distortion", "fx.eq",
-      "fx.filter", "fx.flanger",    "fx.phaser", "fx.reverb",
-    };
-  } // namespace
 
   std::string EffectRack::typeName(constants::Effect kind) {
-    return kTypeNames[kind];
+    return ModuleRegistry::instance().effectType(kind)->id;
   }
 
   bool EffectRack::kindFromTypeName(const std::string& type, constants::Effect& kind) {
-    for (int i = 0; i < constants::kNumEffects; ++i) {
-      if (type == kTypeNames[i]) {
-        kind = static_cast<constants::Effect>(i);
-        return true;
-      }
-    }
-    return false;
+    const ModuleType* module_type = ModuleRegistry::instance().find(type);
+    if (module_type == nullptr || module_type->effect_kind < 0)
+      return false;
+    kind = static_cast<constants::Effect>(module_type->effect_kind);
+    return true;
   }
 
   EffectRack::EffectRack(const Output* beats_per_second, const Output* keytrack) :
@@ -118,23 +78,13 @@ namespace modulith {
   }
 
   SynthModule* EffectRack::createEffectModule(constants::Effect kind, const std::string& prefix) {
-    switch (kind) {
-      case constants::kChorus: return new ChorusModule(beats_per_second_, prefix);
-      case constants::kCompressor: return new CompressorModule(prefix);
-      case constants::kDelay: return new DelayModule(beats_per_second_, prefix);
-      case constants::kDistortion: return new DistortionModule(prefix);
-      case constants::kEq: {
-        EqualizerModule* eq = new EqualizerModule(prefix);
-        if (equalizer_memory_ == nullptr) // the EQ display shows the first EQ
-          equalizer_memory_ = eq->getAudioMemory();
-        return eq;
-      }
-      case constants::kFlanger: return new FlangerModule(beats_per_second_, prefix);
-      case constants::kFilterFx: return new FilterFxModule(keytrack_, prefix);
-      case constants::kPhaser: return new PhaserModule(beats_per_second_, prefix);
-      case constants::kReverb: return new ReverbModule(prefix);
-      default: return nullptr;
-    }
+    ModuleContext context;
+    context.beats_per_second = beats_per_second_;
+    context.keytrack = keytrack_;
+    SynthModule* module = ModuleRegistry::instance().effectType(kind)->create(context, prefix);
+    if (kind == constants::kEq && equalizer_memory_ == nullptr) // the EQ display shows the first EQ
+      equalizer_memory_ = static_cast<EqualizerModule*>(module)->getAudioMemory();
+    return module;
   }
 
   int EffectRack::findInstance(const std::string& id) const {

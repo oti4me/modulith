@@ -41,7 +41,7 @@ Release                                                          S15
 | S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ☑ Done (2026-11-21) |
 | S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☑ Done (2026-11-21) |
 | S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☑ Done (2026-11-21); Ableton hands-on check pending |
-| S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ◐ D-005 slots and 256-connection bank done |
+| S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☑ Done (2026-11-21) |
 | S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ☐ |
 | S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ☐ |
 | S12 | Modular M5: dynamic modulators | [05 §M5](05-modular-roadmap.md#m5--dynamic-modulators) | S9 | ☐ |
@@ -302,6 +302,25 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
     - Benchmark note: this Mac was in Low Power Mode (`pmset powermode 1`), so every
       number, unchanged DSP micro-benchmarks included, is about 50% above the S5
       baseline. All comparisons were made like-for-like on the same machine state.
+  - **Module registry, patch model, full preset v2 (2026-11-21):**
+    - `ModuleRegistry` (dsp) describes every module type: 9 effects, which carry their
+      factory functions (the effects rack builds through it), plus the classic generator,
+      filter, modulator, connection and global types.
+    - `PatchModel` (engine) lists a patch's instances and addresses every control as
+      `<id>.<param>` (`osc_1.level`, `chorus_2.dry_wet`, `synth.volume`).
+    - Presets now store values per module (`modules[].params`) plus `globals`, and
+      automation slots name addresses. Loading flattens first, so v1 files, hybrid files
+      and migrations are unchanged.
+    - Converter verified on every golden case and benchmark patch, and locally (files not
+      copied) on a 75-preset legacy library: every preset renders identically after
+      conversion to v2.
+    - Fixed: a classic rack with a custom `effect_chain_order` was saved in the default
+      order if no audio had run since loading, because the rack decodes that order on the
+      audio thread. Saving now decodes it directly (`SynthBase::effectOrderIds`).
+    - Finding: `--roundtrip` reports differences for presets that use random phases or
+      noise. Their random draws depend on what the synth loaded before. This is
+      pre-existing and expected for random features, not data loss: the same presets
+      match when loaded the same way.
     - Presets leave out Modulith-only parameters at their defaults.
     - Engine tests: slot assignment, presets, cleanup on effect removal, 100 connections
       saved and restored, host list order. `auval` passes and lists the slots. Golden

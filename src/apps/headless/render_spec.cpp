@@ -331,6 +331,7 @@ namespace modulith::headless {
     }
 
     json state = synth.saveState();
+    PresetSerializer::flattenControls(state); // overrides use engine control names
     json& settings = state["settings"];
 
     for (auto it = spec.settings.begin(); it != spec.settings.end(); ++it) {

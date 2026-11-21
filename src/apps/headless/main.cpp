@@ -386,6 +386,7 @@ namespace {
         start = now;
       };
       json data = json::parse(text);
+      PresetSerializer::flattenControls(data);
       lap(0);
       data = PresetMigrations::migrate(data);
       lap(1);

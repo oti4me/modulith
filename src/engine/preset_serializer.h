@@ -46,6 +46,14 @@ class PresetSerializer {
     static const int kMaxCommentLength = 500;
 
     static json stateToJson(SynthBase* synth);
+
+    // Preset format v2 (S9): control values live with their module ("modules": [{ "id":
+    // "osc_1", "type": "gen.wavetable", "params": { "level": 0.7 } }]) or in "globals";
+    // automation slots name addresses ("osc_1.level"). nestControls() turns the flat
+    // "settings" form the engine writes into that; flattenControls() turns it back (and does
+    // nothing to v1 / hybrid files), so migrations and loading work on the flat form.
+    static void nestControls(SynthBase* synth, json& data);
+    static void flattenControls(json& data);
     static void loadControls(SynthBase* synth, const json& data);
     static void loadModulations(SynthBase* synth, const json& modulations);
     static void loadSample(SynthBase* synth, const json& sample);
