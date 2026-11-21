@@ -1,0 +1,11 @@
+{
+  "build": "Darwin-arm64 AppleClang-21.0.0.21000401 Release lto=ON fast-math=ON flags=acc598d5",
+  "channels": 2,
+  "hash": "af700d53c01c3889",
+  "peak": 0.588660717010498,
+  "rms_db": -12.953079319770415,
+  "sample_rate": 44100,
+  "samples": 88200,
+  "scale": 0.125,
+  "spec": "v3_glide_legato"
+}

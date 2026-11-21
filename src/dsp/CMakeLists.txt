@@ -82,6 +82,7 @@ set(MODULITH_DSP_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/program.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/graph_engine.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/kernel_node.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/midi_dispatcher.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/node_params.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/node_registry.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/generator_nodes.cpp"

@@ -104,6 +104,8 @@ namespace modulith::graph {
   // Gain, pan and mute, per voice (the end of a generator chain) or mono (a lane fader).
   // Audio input 0, audio output 0.
   const NodeType& gainType(Polyphony polyphony);
+  // Sums up to 8 per-voice inputs (a chain's sources). No parameters.
+  const NodeType& sumType();
 
   // ---- Per-instance state ----
   Wavetable* nodeWavetable(Node& node); // wavetable oscillators

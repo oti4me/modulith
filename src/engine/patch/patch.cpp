@@ -1,0 +1,615 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "patch.h"
+
+#include "node_library.h"
+
+#include <functional>
+#include <set>
+#include <utility>
+
+namespace modulith::patch {
+  namespace {
+    const char* const kVoiceSources[] = { "velocity",  "note",        "lift",   "aftertouch",    "slide",
+                                          "mod_wheel", "pitch_wheel", "random", "note_in_octave" };
+
+    bool isVoiceSource(const std::string& source) {
+      if (source.rfind(kVoiceSourcePrefix, 0) != 0)
+        return false;
+      std::string name = source.substr(std::string(kVoiceSourcePrefix).size());
+      for (const char* known : kVoiceSources) {
+        if (name == known)
+          return true;
+      }
+      return false;
+    }
+
+    std::string defaultName(const std::string& type) {
+      static const std::map<std::string, std::string> names = {
+        { "gen.wavetable", "Oscillator" },
+        { "gen.sampler", "Sampler" },
+        { "voice.pitch", "Voice" },
+        { "mod.envelope", "Envelope" },
+        { "mod.lfo", "LFO" },
+        { "mod.lfo.global", "Global LFO" },
+        { "mod.random", "Random" },
+        { "mod.random.global", "Global Random" },
+        { "mod.macro", "Macro" },
+        { "fx.chorus", "Chorus" },
+        { "fx.compressor", "Compressor" },
+        { "fx.delay", "Delay" },
+        { "fx.distortion", "Distortion" },
+        { "fx.eq", "EQ" },
+        { "fx.flanger", "Flanger" },
+        { "fx.phaser", "Phaser" },
+        { "fx.reverb", "Reverb" },
+        { "insert.distortion", "Distortion" },
+        { "insert.eq", "EQ" },
+        { "mix.gain", "Output" },
+        { "fx.gain", "Fader" },
+      };
+      auto found = names.find(type);
+      if (found != names.end())
+        return found->second;
+      if (type.rfind("filter.", 0) == 0 || type.rfind("fx.filter.", 0) == 0)
+        return "Filter";
+      return type;
+    }
+
+    json moduleToJson(const Module& module) {
+      json data;
+      data["id"] = module.id;
+      data["type"] = module.type;
+      data["name"] = module.name;
+      if (!module.enabled)
+        data["enabled"] = false;
+      if (!module.params.empty()) {
+        json params = json::object();
+        for (const auto& [name, value] : module.params)
+          params[name] = value;
+        data["params"] = params;
+      }
+      if (!module.state.is_null())
+        data["state"] = module.state;
+      if (!module.fm_a.empty())
+        data["fm_a"] = module.fm_a;
+      if (!module.fm_b.empty())
+        data["fm_b"] = module.fm_b;
+      if (!module.fm_sample.empty())
+        data["fm_sample"] = module.fm_sample;
+      return data;
+    }
+
+    bool moduleFromJson(const json& data, Module& module, std::string* error) {
+      if (!data.is_object() || !(data.count("id") > 0) || !(data.count("type") > 0)) {
+        if (error)
+          *error = "module needs an id and a type";
+        return false;
+      }
+      module.id = data["id"].get<std::string>();
+      module.type = data["type"].get<std::string>();
+      module.name = data.value("name", defaultName(module.type));
+      module.enabled = data.value("enabled", true);
+      module.params.clear();
+      if ((data.count("params") > 0)) {
+        const json& params = data["params"];
+        for (auto it = params.begin(); it != params.end(); ++it) {
+          if (it.value().is_number())
+            module.params[it.key()] = it.value().get<float>();
+        }
+      }
+      module.state = (data.count("state") > 0) ? data["state"] : json();
+      module.fm_a = data.value("fm_a", "");
+      module.fm_b = data.value("fm_b", "");
+      module.fm_sample = data.value("fm_sample", "");
+      return true;
+    }
+
+    bool modulesFromJson(const json& data, const char* key, std::vector<Module>& modules, std::string* error) {
+      modules.clear();
+      if (data.count(key) == 0)
+        return true;
+      for (const json& item : data[key]) {
+        Module module;
+        if (!moduleFromJson(item, module, error))
+          return false;
+        modules.push_back(std::move(module));
+      }
+      return true;
+    }
+
+    json modulesToJson(const std::vector<Module>& modules) {
+      json list = json::array();
+      for (const Module& module : modules)
+        list.push_back(moduleToJson(module));
+      return list;
+    }
+
+    bool fail(std::string* error, std::string message) {
+      if (error)
+        *error = std::move(message);
+      return false;
+    }
+  } // namespace
+
+  // ---------------------------------------------------------------- lookup
+
+  Module* Patch::findModule(const std::string& id) {
+    return const_cast<Module*>(std::as_const(*this).findModule(id));
+  }
+
+  const Module* Patch::findModule(const std::string& id) const {
+    for (const Module* module : allModules()) {
+      if (module->id == id)
+        return module;
+    }
+    return nullptr;
+  }
+
+  const Chain* Patch::findChain(const std::string& id) const {
+    for (const Chain& chain : chains) {
+      if (chain.id == id)
+        return &chain;
+    }
+    return nullptr;
+  }
+
+  Chain* Patch::findChain(const std::string& id) {
+    return const_cast<Chain*>(std::as_const(*this).findChain(id));
+  }
+
+  const Lane* Patch::findLane(const std::string& id) const {
+    for (const Lane& lane : lanes) {
+      if (lane.id == id)
+        return &lane;
+    }
+    return nullptr;
+  }
+
+  Lane* Patch::findLane(const std::string& id) {
+    return const_cast<Lane*>(std::as_const(*this).findLane(id));
+  }
+
+  const Routing* Patch::findRouting(const std::string& id) const {
+    for (const Routing& routing : routings) {
+      if (routing.id == id)
+        return &routing;
+    }
+    return nullptr;
+  }
+
+  Routing* Patch::findRouting(const std::string& id) {
+    return const_cast<Routing*>(std::as_const(*this).findRouting(id));
+  }
+
+  std::vector<const Module*> Patch::allModules() const {
+    std::vector<const Module*> modules;
+    modules.push_back(&voice.pitch);
+    for (const Module& macro : macros)
+      modules.push_back(&macro);
+    for (const Module& modulator : modulators)
+      modules.push_back(&modulator);
+    for (const Chain& chain : chains) {
+      for (const Module& source : chain.sources)
+        modules.push_back(&source);
+      for (const Module& insert : chain.inserts)
+        modules.push_back(&insert);
+      modules.push_back(&chain.output);
+    }
+    for (const Lane& lane : lanes) {
+      for (const Module& effect : lane.effects)
+        modules.push_back(&effect);
+      modules.push_back(&lane.fader);
+    }
+    for (const Module& effect : master.effects)
+      modules.push_back(&effect);
+    modules.push_back(&master.fader);
+    return modules;
+  }
+
+  std::string Patch::newId(const std::string& prefix) {
+    return prefix + std::to_string(next_id++);
+  }
+
+  std::string idPrefixFor(const std::string& type) {
+    if (type == "gen.wavetable")
+      return "osc";
+    if (type == "gen.sampler")
+      return "smp";
+    if (type.rfind("filter.", 0) == 0)
+      return "flt";
+    if (type.rfind("insert.", 0) == 0)
+      return "ins";
+    if (type.rfind("fx.", 0) == 0)
+      return "fx";
+    if (type == "mod.envelope")
+      return "env";
+    if (type.rfind("mod.lfo", 0) == 0)
+      return "lfo";
+    if (type.rfind("mod.random", 0) == 0)
+      return "rnd";
+    if (type == "mod.macro")
+      return "macro";
+    return "mod";
+  }
+
+  Module makeModule(Patch& patch, const std::string& type, const std::string& name) {
+    Module module;
+    module.type = type;
+    module.id = patch.newId(idPrefixFor(type));
+    module.name = name.empty() ? defaultName(type) : name;
+    return module;
+  }
+
+  // ---------------------------------------------------------------- init patch
+
+  Patch initPatch() {
+    Patch patch;
+    patch.voice.pitch.id = kVoiceId;
+    patch.voice.pitch.type = "voice.pitch";
+    patch.voice.pitch.name = "Voice";
+    for (int i = 0; i < kNumMacros; ++i) {
+      Module& macro = patch.macros[i];
+      macro.id = "macro" + std::to_string(i + 1);
+      macro.type = "mod.macro";
+      macro.name = "Macro " + std::to_string(i + 1);
+    }
+
+    Module envelope = makeModule(patch, "mod.envelope", "Envelope 1");
+    patch.modulators.push_back(envelope);
+
+    Lane lane;
+    lane.id = patch.newId("lane");
+    lane.name = "Lane A";
+    lane.fader.id = lane.id;
+    lane.fader.type = "fx.gain";
+    lane.fader.name = "Lane A";
+    lane.output = kMasterId;
+
+    Chain chain;
+    chain.id = patch.newId("chain");
+    chain.name = "Generator 1";
+    chain.sources.push_back(makeModule(patch, "gen.wavetable", "Oscillator 1"));
+    chain.output.id = chain.id;
+    chain.output.type = "mix.gain";
+    chain.output.name = "Generator 1";
+    // The level comes from the envelope: gain 0 + envelope × 0.5 × range 2.
+    chain.output.params["gain"] = 0.0f;
+    chain.lanes = { lane.id };
+
+    patch.master.fader.id = kMasterId;
+    patch.master.fader.type = "fx.gain";
+    patch.master.fader.name = "Master";
+
+    Routing amp;
+    amp.id = patch.newId("r");
+    amp.source = envelope.id;
+    amp.target = chain.id + ".gain";
+    amp.amount = 0.5f;
+    patch.routings.push_back(amp);
+
+    patch.chains.push_back(std::move(chain));
+    patch.lanes.push_back(std::move(lane));
+    return patch;
+  }
+
+  // ---------------------------------------------------------------- JSON
+
+  json toJson(const Patch& patch) {
+    json data;
+    data["format"] = kFormatVersion;
+    data["name"] = patch.name;
+    if (!patch.author.empty())
+      data["author"] = patch.author;
+    if (!patch.comments.empty())
+      data["comments"] = patch.comments;
+    data["next_id"] = patch.next_id;
+
+    json voice;
+    voice["polyphony"] = patch.voice.polyphony;
+    voice["legato"] = patch.voice.legato;
+    voice["priority"] = patch.voice.priority;
+    voice["override"] = patch.voice.override_mode;
+    voice["oversampling"] = patch.voice.oversampling;
+    voice["pitch"] = moduleToJson(patch.voice.pitch);
+    data["voice"] = voice;
+
+    json chains = json::array();
+    for (const Chain& chain : patch.chains) {
+      json item;
+      item["id"] = chain.id;
+      item["name"] = chain.name;
+      item["sources"] = modulesToJson(chain.sources);
+      item["inserts"] = modulesToJson(chain.inserts);
+      item["output"] = moduleToJson(chain.output);
+      item["lanes"] = chain.lanes;
+      chains.push_back(item);
+    }
+    data["chains"] = chains;
+
+    json lanes = json::array();
+    for (const Lane& lane : patch.lanes) {
+      json item;
+      item["id"] = lane.id;
+      item["name"] = lane.name;
+      item["effects"] = modulesToJson(lane.effects);
+      item["fader"] = moduleToJson(lane.fader);
+      item["output"] = lane.output;
+      lanes.push_back(item);
+    }
+    data["lanes"] = lanes;
+
+    json master;
+    master["effects"] = modulesToJson(patch.master.effects);
+    master["fader"] = moduleToJson(patch.master.fader);
+    data["master"] = master;
+
+    data["modulators"] = modulesToJson(patch.modulators);
+    json macros = json::array();
+    for (const Module& macro : patch.macros)
+      macros.push_back(moduleToJson(macro));
+    data["macros"] = macros;
+
+    json routings = json::array();
+    for (const Routing& routing : patch.routings) {
+      json item;
+      item["id"] = routing.id;
+      item["source"] = routing.source;
+      item["target"] = routing.target;
+      item["amount"] = routing.amount;
+      if (routing.power != 0.0f)
+        item["power"] = routing.power;
+      if (routing.bipolar)
+        item["bipolar"] = true;
+      if (routing.stereo)
+        item["stereo"] = true;
+      if (routing.bypass)
+        item["bypass"] = true;
+      if (!routing.map.is_null())
+        item["map"] = routing.map;
+      routings.push_back(item);
+    }
+    data["routings"] = routings;
+
+    json slots = json::object();
+    for (int i = 0; i < kNumAutomationSlots; ++i) {
+      if (!patch.automation_slots[i].empty())
+        slots[std::to_string(i)] = patch.automation_slots[i];
+    }
+    data["automation_slots"] = slots;
+    return data;
+  }
+
+  bool fromJson(const json& data, Patch& patch, std::string* error) {
+    try {
+      if (!data.is_object() || data.value("format", 0) != kFormatVersion)
+        return fail(error, "not a format 3 patch");
+
+      Patch result;
+      result.name = data.value("name", "Init");
+      result.author = data.value("author", "");
+      result.comments = data.value("comments", "");
+      result.next_id = data.value("next_id", 1);
+
+      const json& voice = data.at("voice");
+      result.voice.polyphony = voice.value("polyphony", 8);
+      result.voice.legato = voice.value("legato", false);
+      result.voice.priority = voice.value("priority", 4);
+      result.voice.override_mode = voice.value("override", 0);
+      result.voice.oversampling = voice.value("oversampling", 2);
+      if (!moduleFromJson(voice.at("pitch"), result.voice.pitch, error))
+        return false;
+
+      for (const json& item : data.at("chains")) {
+        Chain chain;
+        chain.id = item.at("id").get<std::string>();
+        chain.name = item.value("name", chain.id);
+        if (!modulesFromJson(item, "sources", chain.sources, error) ||
+            !modulesFromJson(item, "inserts", chain.inserts, error) ||
+            !moduleFromJson(item.at("output"), chain.output, error))
+          return false;
+        chain.lanes = item.value("lanes", std::vector<std::string>());
+        result.chains.push_back(std::move(chain));
+      }
+
+      for (const json& item : data.at("lanes")) {
+        Lane lane;
+        lane.id = item.at("id").get<std::string>();
+        lane.name = item.value("name", lane.id);
+        if (!modulesFromJson(item, "effects", lane.effects, error) ||
+            !moduleFromJson(item.at("fader"), lane.fader, error))
+          return false;
+        lane.output = item.value("output", std::string(kMasterId));
+        result.lanes.push_back(std::move(lane));
+      }
+
+      const json& master = data.at("master");
+      if (!modulesFromJson(master, "effects", result.master.effects, error) ||
+          !moduleFromJson(master.at("fader"), result.master.fader, error))
+        return false;
+
+      if (!modulesFromJson(data, "modulators", result.modulators, error))
+        return false;
+
+      const json& macros = data.at("macros");
+      if (!macros.is_array() || macros.size() != kNumMacros)
+        return fail(error, "a patch has 16 macros");
+      for (int i = 0; i < kNumMacros; ++i) {
+        if (!moduleFromJson(macros[i], result.macros[i], error))
+          return false;
+      }
+
+      for (const json& item : data.value("routings", json::array())) {
+        Routing routing;
+        routing.id = item.at("id").get<std::string>();
+        routing.source = item.at("source").get<std::string>();
+        routing.target = item.at("target").get<std::string>();
+        routing.amount = item.value("amount", 0.0f);
+        routing.power = item.value("power", 0.0f);
+        routing.bipolar = item.value("bipolar", false);
+        routing.stereo = item.value("stereo", false);
+        routing.bypass = item.value("bypass", false);
+        routing.map = (item.count("map") > 0) ? item["map"] : json();
+        result.routings.push_back(std::move(routing));
+      }
+
+      if ((data.count("automation_slots") > 0)) {
+        const json& slots = data["automation_slots"];
+        for (auto it = slots.begin(); it != slots.end(); ++it) {
+          int slot = std::stoi(it.key());
+          if (slot >= 0 && slot < kNumAutomationSlots && it.value().is_string())
+            result.automation_slots[slot] = it.value().get<std::string>();
+        }
+      }
+
+      if (!validate(result, error))
+        return false;
+      patch = std::move(result);
+      return true;
+    }
+    catch (const std::exception& e) {
+      return fail(error, std::string("malformed patch: ") + e.what());
+    }
+  }
+
+  // ---------------------------------------------------------------- validation
+
+  bool validate(const Patch& patch, std::string* error) {
+    std::set<std::string> ids;
+    std::map<std::string, const Module*> modules;
+    for (const Module* module : patch.allModules()) {
+      if (module->id.empty())
+        return fail(error, "module without an id");
+      if (!ids.insert(module->id).second)
+        return fail(error, "duplicate id " + module->id);
+      if (graph::findNodeType(module->type) == nullptr)
+        return fail(error, "unknown module type " + module->type);
+      modules[module->id] = module;
+    }
+    for (const Routing& routing : patch.routings) {
+      if (!ids.insert(routing.id).second)
+        return fail(error, "duplicate id " + routing.id);
+    }
+
+    auto typeOf = [&](const std::string& id) -> const graph::NodeType* {
+      auto found = modules.find(id);
+      return found == modules.end() ? nullptr : graph::findNodeType(found->second->type);
+    };
+
+    // Containers hold the right kinds of module.
+    if (patch.voice.pitch.id != kVoiceId || patch.voice.pitch.type != "voice.pitch")
+      return fail(error, "the voice module must be voice.pitch with id \"voice\"");
+    if (patch.master.fader.id != kMasterId || patch.master.fader.type != "fx.gain")
+      return fail(error, "the master fader must be fx.gain with id \"master\"");
+    std::set<std::string> lane_ids;
+    for (const Lane& lane : patch.lanes) {
+      if (lane.fader.id != lane.id || lane.fader.type != "fx.gain")
+        return fail(error, "lane " + lane.id + " needs an fx.gain fader with the lane's id");
+      lane_ids.insert(lane.id);
+      for (const Module& effect : lane.effects) {
+        const graph::NodeType* type = typeOf(effect.id);
+        if (type->polyphony != graph::Polyphony::kMono || type->num_audio_inputs == 0)
+          return fail(error, effect.id + " cannot be a lane effect");
+      }
+    }
+    for (const Module& effect : patch.master.effects) {
+      const graph::NodeType* type = typeOf(effect.id);
+      if (type->polyphony != graph::Polyphony::kMono || type->num_audio_inputs == 0)
+        return fail(error, effect.id + " cannot be a master effect");
+    }
+    for (const Chain& chain : patch.chains) {
+      if (chain.output.id != chain.id || chain.output.type != "mix.gain")
+        return fail(error, "chain " + chain.id + " needs a mix.gain output with the chain's id");
+      if (chain.sources.size() > kMaxChainSources)
+        return fail(error, "chain " + chain.id + " has more than 8 sources");
+      for (const Module& source : chain.sources) {
+        if (source.type != "gen.wavetable" && source.type != "gen.sampler")
+          return fail(error, source.id + " is not a generator");
+        for (const std::string* fm : { &source.fm_a, &source.fm_b, &source.fm_sample }) {
+          if (fm->empty())
+            continue;
+          const Module* fm_source = patch.findModule(*fm);
+          if (!fm_source || (fm_source->type != "gen.wavetable" && fm_source->type != "gen.sampler"))
+            return fail(error, source.id + " has an FM source that is not a generator: " + *fm);
+        }
+      }
+      for (const Module& insert : chain.inserts) {
+        const graph::NodeType* type = typeOf(insert.id);
+        if (type->polyphony != graph::Polyphony::kPoly || type->num_audio_inputs == 0 || type->num_audio_outputs == 0)
+          return fail(error, insert.id + " cannot be a generator insert");
+      }
+      for (const std::string& lane : chain.lanes) {
+        if (lane != kMasterId && !lane_ids.count(lane))
+          return fail(error, "chain " + chain.id + " sends to unknown lane " + lane);
+      }
+    }
+    for (const Module& modulator : patch.modulators) {
+      const graph::NodeType* type = typeOf(modulator.id);
+      if (type->num_mod_outputs == 0)
+        return fail(error, modulator.id + " is not a modulator");
+    }
+
+    // Lane outputs form no cycle.
+    for (const Lane& lane : patch.lanes) {
+      std::set<std::string> seen = { lane.id };
+      std::string next = lane.output;
+      while (next != kMasterId) {
+        if (!lane_ids.count(next))
+          return fail(error, "lane " + lane.id + " outputs to unknown lane " + next);
+        if (!seen.insert(next).second)
+          return fail(error, "lane outputs loop through " + next);
+        for (const Lane& other : patch.lanes) {
+          if (other.id == next) {
+            next = other.output;
+            break;
+          }
+        }
+      }
+    }
+
+    // Routings point at things that exist.
+    std::set<std::string> routing_ids;
+    for (const Routing& routing : patch.routings)
+      routing_ids.insert(routing.id);
+    for (const Routing& routing : patch.routings) {
+      if (!isVoiceSource(routing.source)) {
+        const graph::NodeType* type = typeOf(routing.source);
+        if (!type || type->num_mod_outputs == 0)
+          return fail(error, "routing " + routing.id + " has an unknown source " + routing.source);
+      }
+      size_t dot = routing.target.rfind('.');
+      if (dot == std::string::npos)
+        return fail(error, "routing " + routing.id + " target needs <id>.<param>");
+      std::string target_id = routing.target.substr(0, dot);
+      std::string param = routing.target.substr(dot + 1);
+      if (routing_ids.count(target_id)) {
+        if (param != "amount" || target_id == routing.id)
+          return fail(error, "routing " + routing.id + " can only target another routing's amount");
+        continue;
+      }
+      const graph::NodeType* type = typeOf(target_id);
+      if (!type)
+        return fail(error, "routing " + routing.id + " targets unknown module " + target_id);
+      bool found = false;
+      for (const graph::ParamSpec& spec : type->params)
+        found = found || spec.name == param;
+      if (!found)
+        return fail(error, "routing " + routing.id + " targets unknown parameter " + routing.target);
+    }
+    return true;
+  }
+} // namespace modulith::patch

@@ -1,0 +1,96 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// Engine v2 host: what a plugin, the standalone app or the headless renderer drives. Owns
+// the engine, the patch builder and editor; takes host audio blocks and MIDI; exposes the
+// host parameters (master volume, 16 macros, 128 automation slots, D-005).
+
+#pragma once
+
+#include "juce_engine.h"
+#include "graph_engine.h"
+#include "midi_dispatcher.h"
+#include "patch_builder.h"
+#include "patch_editor.h"
+
+#include <array>
+#include <atomic>
+#include <memory>
+#include <vector>
+
+namespace modulith::patch {
+  class EngineHost {
+    public:
+      // Host parameter layout.
+      static constexpr int kMasterVolumeParameter = 0;
+      static constexpr int kFirstMacroParameter = 1;
+      static constexpr int kFirstSlotParameter = kFirstMacroParameter + kNumMacros;
+      static constexpr int kNumHostParameters = kFirstSlotParameter + kNumAutomationSlots;
+
+      EngineHost();
+      ~EngineHost();
+
+      // ---- Message thread, audio stopped ----
+      void prepare(double sample_rate);
+
+      // ---- Message thread ----
+      PatchEditor& editor() { return *editor_; }
+      PatchBuilder& builder() { return *builder_; }
+      graph::GraphEngine& engine() { return engine_; }
+      // Timer: engine housekeeping, and host-parameter bindings after patch edits.
+      void idle();
+      std::string hostParameterName(int index) const;
+      void setMpeEnabled(bool enabled) { midi_.setMpeEnabled(enabled); }
+
+      // ---- Any thread ----
+      float hostParameter(int index) const;
+      void setHostParameter(int index, float normalized);
+
+      // ---- Audio thread ----
+      void processBlock(AudioBuffer<float>& buffer, const MidiBuffer& midi) MODULITH_NONBLOCKING;
+      void setBpm(double bpm) { engine_.setBeatsPerSecond(static_cast<mono_float>(bpm / 60.0)); }
+
+    private:
+      // Where a host parameter writes: an immutable snapshot, swapped atomically.
+      struct Binding {
+          std::shared_ptr<graph::Node> node;
+          int param = -1;
+          mono_float min = 0.0f;
+          mono_float max = 1.0f;
+      };
+
+      void refreshBindings();
+      void publishBinding(int index, std::unique_ptr<Binding> binding);
+
+      graph::GraphEngine engine_;
+      graph::MidiDispatcher midi_;
+      std::unique_ptr<PatchBuilder> builder_;
+      std::unique_ptr<PatchEditor> editor_;
+      int bound_revision_ = -1;
+
+      std::array<std::atomic<const Binding*>, kNumHostParameters> bindings_;
+      std::array<std::unique_ptr<Binding>, kNumHostParameters> live_;
+      std::array<std::atomic<float>, kNumHostParameters> values_;
+      // Replaced bindings, freed a couple of seconds later so a host thread that just read
+      // one never sees it freed (setHostParameter holds the pointer for microseconds).
+      struct Retired {
+          std::unique_ptr<Binding> binding;
+          int tick = 0;
+      };
+      std::vector<Retired> retired_;
+      int tick_ = 0;
+  };
+} // namespace modulith::patch

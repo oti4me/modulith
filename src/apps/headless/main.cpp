@@ -18,6 +18,7 @@
 #include "preset_serializer.h"
 #include "preset_migrations.h"
 #include "preset_serializer.h"
+#include "patch.h"
 #include "render_spec.h"
 #include "sound_engine.h"
 #include "synth_base.h"
@@ -200,6 +201,11 @@ namespace {
   // so renders are reproducible within and across processes.
   AudioBuffer<float> renderFresh(const RenderSpec& spec, json* state_out = nullptr, BlockTiming* timing = nullptr) {
     resetRandomSeed(spec.seed);
+    if (!spec.patch.is_null()) {
+      if (state_out)
+        *state_out = spec.patch;
+      return renderPatch(spec, timing);
+    }
     auto synth = std::make_unique<OfflineSynth>();
     applySpec(*synth, spec);
     if (state_out)
@@ -257,6 +263,30 @@ namespace {
 
     if (ok)
       std::cout << "PASS " << spec.name << ": round trip is lossless (" << hashToString(direct_hash) << ")\n";
+    return ok ? kExitOk : kExitFailed;
+  }
+
+  // Engine v2: save -> load -> save is identical, and two renders in one process match.
+  int runPatchRoundtrip(const RenderSpec& spec) {
+    modulith::patch::Patch parsed;
+    std::string error;
+    if (!modulith::patch::fromJson(spec.patch, parsed, &error)) {
+      std::cout << "FAIL " << spec.name << ": " << error << "\n";
+      return kExitFailed;
+    }
+    json saved = modulith::patch::toJson(parsed);
+    modulith::patch::Patch reloaded;
+    if (!modulith::patch::fromJson(saved, reloaded, &error) || modulith::patch::toJson(reloaded) != saved) {
+      std::cout << "FAIL " << spec.name << ": format 3 save -> load -> save changed the patch\n";
+      return kExitFailed;
+    }
+    RenderSpec resaved = spec;
+    resaved.patch = saved;
+    uint64_t first = hashAudio(renderFresh(spec));
+    uint64_t second = hashAudio(renderFresh(resaved));
+    bool ok = first == second;
+    std::cout << (ok ? "PASS " : "FAIL ") << spec.name << ": patch round trip "
+              << (ok ? "renders identically" : "renders differently") << "\n";
     return ok ? kExitOk : kExitFailed;
   }
 
@@ -482,7 +512,18 @@ namespace {
     RenderSpec spec = loadSpec(getFileArgument(argc, argv, "--spec", "--spec"));
 
     if (hasFlag(argc, argv, "--roundtrip", "--roundtrip"))
-      return runRoundtrip(spec);
+      return spec.patch.is_null() ? runRoundtrip(spec) : runPatchRoundtrip(spec);
+
+    if (hasFlag(argc, argv, "--rt-check", "--rt-check") && !spec.patch.is_null()) {
+      resetRandomSeed(spec.seed);
+      int blocks = renderPatchThroughHost(spec);
+#ifdef MODULITH_RTSAN
+      std::cout << "PASS " << spec.name << ": " << blocks << " host blocks, no real-time violations\n";
+#else
+      std::cout << "PASS " << spec.name << ": " << blocks << " host blocks (not a RealtimeSanitizer build)\n";
+#endif
+      return kExitOk;
+    }
 
     if (hasFlag(argc, argv, "--rt-check", "--rt-check")) {
       resetRandomSeed(spec.seed);

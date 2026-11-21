@@ -1,0 +1,140 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "engine_host.h"
+
+#include "node_library.h"
+
+namespace modulith::patch {
+  EngineHost::EngineHost() : midi_(engine_.voices()) {
+    builder_ = std::make_unique<PatchBuilder>(engine_);
+    editor_ = std::make_unique<PatchEditor>(*builder_);
+    for (auto& binding : bindings_)
+      binding.store(nullptr);
+    for (auto& value : values_)
+      value.store(0.0f);
+  }
+
+  EngineHost::~EngineHost() = default;
+
+  void EngineHost::prepare(double sample_rate) {
+    engine_.setSampleRate(static_cast<int>(sample_rate));
+    builder_->reprepare(editor_->patch());
+    refreshBindings();
+  }
+
+  void EngineHost::idle() {
+    static constexpr int kRetireTicks = 60;
+    tick_++;
+    editor_->idle();
+    if (bound_revision_ != editor_->revision())
+      refreshBindings();
+    retired_.erase(std::remove_if(retired_.begin(), retired_.end(),
+                                  [this](const Retired& retired) { return tick_ - retired.tick > kRetireTicks; }),
+                   retired_.end());
+  }
+
+  void EngineHost::publishBinding(int index, std::unique_ptr<Binding> binding) {
+    bindings_[index].store(binding.get(), std::memory_order_release);
+    if (live_[index])
+      retired_.push_back({ std::move(live_[index]), tick_ });
+    live_[index] = std::move(binding);
+  }
+
+  void EngineHost::refreshBindings() {
+    const Patch& patch = editor_->patch();
+    auto publish = [&](int index, const std::string& module_id, const std::string& param_name) {
+      std::shared_ptr<graph::Node> node = builder_->nodeHandle(module_id);
+      std::unique_ptr<Binding> binding;
+      if (node) {
+        int param = node->findParam(param_name);
+        if (param >= 0) {
+          binding = std::make_unique<Binding>();
+          binding->node = node;
+          binding->param = param;
+          binding->min = node->type().params[param].min;
+          binding->max = node->type().params[param].max;
+          // Hosts read the value back; start from the patch's value.
+          float range = binding->max - binding->min;
+          values_[index].store(range > 0.0f ? (node->param(param).get() - binding->min) / range : 0.0f);
+        }
+      }
+      publishBinding(index, std::move(binding));
+    };
+
+    publish(kMasterVolumeParameter, kMasterId, "gain");
+    for (int i = 0; i < kNumMacros; ++i)
+      publish(kFirstMacroParameter + i, patch.macros[i].id, "value");
+    for (int i = 0; i < kNumAutomationSlots; ++i) {
+      const std::string& target = patch.automation_slots[i];
+      size_t dot = target.rfind('.');
+      if (target.empty() || dot == std::string::npos)
+        publishBinding(kFirstSlotParameter + i, nullptr);
+      else
+        publish(kFirstSlotParameter + i, target.substr(0, dot), target.substr(dot + 1));
+    }
+    bound_revision_ = editor_->revision();
+  }
+
+  std::string EngineHost::hostParameterName(int index) const {
+    const Patch& patch = editor_->patch();
+    if (index == kMasterVolumeParameter)
+      return "Master Volume";
+    if (index < kFirstSlotParameter)
+      return patch.macros[index - kFirstMacroParameter].name;
+    int slot = index - kFirstSlotParameter;
+    const std::string& target = patch.automation_slots[slot];
+    std::string name = "Slot " + std::to_string(slot + 1);
+    if (target.empty())
+      return name;
+    size_t dot = target.rfind('.');
+    const Module* module = patch.findModule(target.substr(0, dot));
+    return name + ": " + (module ? module->name : target.substr(0, dot)) + " " + target.substr(dot + 1);
+  }
+
+  float EngineHost::hostParameter(int index) const {
+    return values_[index].load(std::memory_order_relaxed);
+  }
+
+  void EngineHost::setHostParameter(int index, float normalized) {
+    normalized = std::clamp(normalized, 0.0f, 1.0f);
+    values_[index].store(normalized, std::memory_order_relaxed);
+    const Binding* binding = bindings_[index].load(std::memory_order_acquire);
+    if (binding && binding->node)
+      binding->node->param(binding->param).set(binding->min + normalized * (binding->max - binding->min));
+  }
+
+  void EngineHost::processBlock(AudioBuffer<float>& buffer, const MidiBuffer& midi) MODULITH_NONBLOCKING {
+    int total = buffer.getNumSamples();
+    int channels = buffer.getNumChannels();
+    auto event = midi.cbegin();
+    for (int start = 0; start < total; start += kMaxBufferSize) {
+      int samples = std::min(kMaxBufferSize, total - start);
+      for (; event != midi.cend() && (*event).samplePosition < start + samples; ++event) {
+        const MidiMessageMetadata message = *event;
+        midi_.process(message.data, message.numBytes, std::max(0, message.samplePosition - start));
+      }
+      engine_.process(samples);
+      const poly_float* out = engine_.output().buffer;
+      for (int channel = 0; channel < channels; ++channel) {
+        float* dest = buffer.getWritePointer(channel, start);
+        int lane = std::min(channel, 1);
+        for (int i = 0; i < samples; ++i)
+          dest[i] = out[i][lane];
+      }
+    }
+  }
+} // namespace modulith::patch

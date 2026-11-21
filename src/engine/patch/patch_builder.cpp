@@ -1,0 +1,391 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "patch_builder.h"
+
+#include "line_generator.h"
+#include "node_library.h"
+#include "sample_source.h"
+#include "wavetable_creator.h"
+
+#include <set>
+
+namespace modulith::patch {
+  namespace {
+    graph::VoiceSource voiceSourceFor(const std::string& name) {
+      static const std::unordered_map<std::string, graph::VoiceSource> sources = {
+        { "voice.velocity", graph::VoiceSource::kVelocity },
+        { "voice.note", graph::VoiceSource::kNote },
+        { "voice.note_in_octave", graph::VoiceSource::kNoteInOctave },
+        { "voice.lift", graph::VoiceSource::kLift },
+        { "voice.aftertouch", graph::VoiceSource::kAftertouch },
+        { "voice.slide", graph::VoiceSource::kSlide },
+        { "voice.mod_wheel", graph::VoiceSource::kModWheel },
+        { "voice.pitch_wheel", graph::VoiceSource::kPitchWheel },
+        { "voice.random", graph::VoiceSource::kRandom },
+      };
+      auto found = sources.find(name);
+      return found == sources.end() ? graph::VoiceSource::kNone : found->second;
+    }
+
+    std::string busOf(const std::string& target) {
+      return target + ".in";
+    }
+  } // namespace
+
+  PatchBuilder::PatchBuilder(graph::GraphEngine& engine) : engine_(engine) { }
+
+  PatchBuilder::~PatchBuilder() = default;
+
+  graph::Node* PatchBuilder::node(const std::string& module_id) const {
+    auto found = nodes_.find(module_id);
+    return found == nodes_.end() ? nullptr : found->second->node.get();
+  }
+
+  std::shared_ptr<graph::Node> PatchBuilder::nodeHandle(const std::string& module_id) const {
+    auto found = nodes_.find(module_id);
+    return found == nodes_.end() ? nullptr : found->second->node;
+  }
+
+  graph::Routing* PatchBuilder::routing(const std::string& routing_id) const {
+    auto found = routings_.find(routing_id);
+    return found == routings_.end() ? nullptr : found->second.get();
+  }
+
+  WavetableCreator* PatchBuilder::wavetableCreator(const std::string& oscillator_id) const {
+    auto found = nodes_.find(oscillator_id);
+    return found == nodes_.end() ? nullptr : found->second->wavetable.get();
+  }
+
+  PatchBuilder::Entry& PatchBuilder::ensureNode(const Module& module) {
+    auto found = nodes_.find(module.id);
+    bool sample_changed = found != nodes_.end() && module.type == "gen.sampler" && found->second->state_applied &&
+        found->second->applied_state != module.state;
+    if (found != nodes_.end() && found->second->type == module.type && !sample_changed)
+      return *found->second;
+
+    // New module, a changed type, or a new sample (a fresh node crossfades in, so the old one
+    // can keep reading its sample until it is gone).
+    const graph::NodeType* type = graph::findNodeType(module.type);
+    auto entry = std::make_unique<Entry>();
+    entry->type = module.type;
+    entry->node = graph::createNode(*type, module.id);
+    entry->node->prepare(engine_.prepareInfo());
+    if (module.type == "gen.wavetable")
+      entry->wavetable = std::make_unique<WavetableCreator>(graph::nodeWavetable(*entry->node));
+    Entry& result = *entry;
+    nodes_[module.id] = std::move(entry);
+    return result;
+  }
+
+  void PatchBuilder::applyState(const Module& module, Entry& entry) {
+    if (entry.state_applied && entry.applied_state == module.state)
+      return;
+    graph::Node& node = *entry.node;
+    if (module.type == "gen.wavetable") {
+      if (module.state.is_null())
+        entry.wavetable->init();
+      else
+        entry.wavetable->jsonToState(module.state);
+      entry.wavetable->render();
+    }
+    else if (::LineGenerator* shape = graph::nodeLfoShape(node)) {
+      if (module.state.is_null())
+        shape->initTriangle();
+      else
+        shape->jsonToState(module.state);
+      shape->render();
+    }
+    else if (Sample* sample = graph::nodeSample(node)) {
+      if (!module.state.is_null())
+        sample->jsonToState(module.state);
+    }
+    entry.applied_state = module.state;
+    entry.state_applied = true;
+  }
+
+  void PatchBuilder::applyParams(const Module& module, graph::Node& node) {
+    for (int i = 0; i < node.numParams(); ++i) {
+      const graph::ParamSpec& spec = node.type().params[i];
+      auto value = module.params.find(spec.name);
+      node.param(i).set(value == module.params.end() ? spec.default_value : value->second);
+    }
+  }
+
+  std::shared_ptr<graph::Routing> PatchBuilder::ensureRouting(const Routing& routing) {
+    std::shared_ptr<graph::Routing>& slot = routings_[routing.id];
+    if (!slot)
+      slot = std::make_shared<graph::Routing>(routing.id);
+    updateRouting(routing);
+    return slot;
+  }
+
+  bool PatchBuilder::updateRouting(const Routing& routing) {
+    graph::Routing* target = this->routing(routing.id);
+    if (!target)
+      return false;
+    target->amount().set(routing.amount);
+    target->power().set(routing.power);
+    target->setBipolar(routing.bipolar);
+    target->setStereo(routing.stereo);
+    target->setBypass(routing.bypass);
+    if (routing.map.is_null())
+      target->map()->initLinear();
+    else
+      target->map()->jsonToState(routing.map);
+    target->map()->render();
+    return true;
+  }
+
+  bool PatchBuilder::setParam(const std::string& module_id, const std::string& param, float value) {
+    graph::Node* target = node(module_id);
+    if (!target)
+      return false;
+    int index = target->findParam(param);
+    if (index < 0)
+      return false;
+    target->param(index).set(value);
+    return true;
+  }
+
+  void PatchBuilder::applyVoiceSettings(const VoiceSettings& voice) {
+    engine_.setPolyphony(voice.polyphony);
+    engine_.setLegato(voice.legato);
+    engine_.setVoicePriority(voice.priority);
+    engine_.setVoiceOverride(voice.override_mode);
+  }
+
+  bool PatchBuilder::needsReprepare(const Patch& patch) const {
+    return engine_.requestedOversample() != patch.voice.oversampling;
+  }
+
+  std::string PatchBuilder::build(const Patch& patch) {
+    std::string error;
+    if (!validate(patch, &error))
+      return error;
+
+    // ---- Nodes ----
+    std::set<std::string> live;
+    for (const Module* module : patch.allModules()) {
+      Entry& entry = ensureNode(*module);
+      applyState(*module, entry);
+      applyParams(*module, *entry.node);
+      live.insert(module->id);
+    }
+    for (auto it = nodes_.begin(); it != nodes_.end();) {
+      if (live.count(it->first))
+        ++it;
+      else
+        it = nodes_.erase(it);
+    }
+    auto enabled = [&](const std::string& id) {
+      const Module* module = patch.findModule(id);
+      return module && module->enabled;
+    };
+
+    graph::GraphSpec spec;
+    auto add = [&](const Module& module, std::vector<graph::GraphSpec::Source> inputs = {},
+                   std::vector<graph::GraphSpec::Send> sends = {}) {
+      graph::GraphSpec::NodeEntry entry;
+      entry.node = nodes_.at(module.id)->node;
+      entry.inputs = std::move(inputs);
+      entry.sends = std::move(sends);
+      spec.nodes.push_back(std::move(entry));
+    };
+
+    // ---- Buses ----
+    for (const Lane& lane : patch.lanes)
+      spec.buses.push_back(busOf(lane.id));
+    spec.buses.push_back(busOf(kMasterId));
+    spec.buses.push_back("out");
+    spec.output_bus = "out";
+
+    // ---- Voice, macros, modulators ----
+    add(patch.voice.pitch);
+    for (const Module& macro : patch.macros)
+      add(macro);
+    for (const Module& modulator : patch.modulators) {
+      if (!modulator.enabled)
+        continue;
+      const graph::NodeType& type = nodes_.at(modulator.id)->node->type();
+      if (type.num_audio_inputs > 0 && type.polyphony == graph::Polyphony::kPoly)
+        add(modulator, { { kVoiceId } });
+      else
+        add(modulator);
+    }
+
+    // ---- Generator chains ----
+    std::set<std::string> used_internal;
+    for (const Chain& chain : patch.chains) {
+      std::vector<std::string> sources;
+      for (const Module& source : chain.sources) {
+        if (!source.enabled)
+          continue;
+        auto fm = [&](const std::string& id) -> graph::GraphSpec::Source {
+          if (id.empty() || !enabled(id))
+            return {};
+          return { id, graph::kGeneratorRaw };
+        };
+        if (source.type == "gen.wavetable")
+          add(source, { { kVoiceId }, fm(source.fm_a), fm(source.fm_b), fm(source.fm_sample) });
+        else
+          add(source, { { kVoiceId } });
+        sources.push_back(source.id);
+      }
+      if (sources.empty())
+        continue;
+
+      std::string previous = sources[0];
+      if (sources.size() > 1) {
+        std::string sum_id = chain.id + ".sum";
+        std::shared_ptr<graph::Node>& sum = internal_[sum_id];
+        if (!sum) {
+          sum = graph::createNode(graph::sumType(), sum_id);
+          sum->prepare(engine_.prepareInfo());
+        }
+        used_internal.insert(sum_id);
+        graph::GraphSpec::NodeEntry entry;
+        entry.node = sum;
+        for (const std::string& source : sources)
+          entry.inputs.push_back({ source, graph::kGeneratorLevelled });
+        spec.nodes.push_back(std::move(entry));
+        previous = sum_id;
+      }
+
+      for (const Module& insert : chain.inserts) {
+        if (!insert.enabled)
+          continue;
+        const graph::NodeType& type = nodes_.at(insert.id)->node->type();
+        if (type.num_audio_inputs > 1)
+          add(insert, { { previous }, { kVoiceId } });
+        else
+          add(insert, { { previous } });
+        previous = insert.id;
+      }
+
+      std::vector<graph::GraphSpec::Send> sends;
+      for (const std::string& lane : chain.lanes)
+        sends.push_back({ 0, busOf(lane) });
+      add(chain.output, { { previous } }, sends);
+    }
+    for (auto it = internal_.begin(); it != internal_.end();) {
+      if (used_internal.count(it->first))
+        ++it;
+      else
+        it = internal_.erase(it);
+    }
+
+    // ---- Lanes and master ----
+    auto addEffects = [&](const std::vector<Module>& effects, const std::string& bus) {
+      graph::GraphSpec::Source previous = { "", 0, bus };
+      for (const Module& effect : effects) {
+        if (!effect.enabled)
+          continue;
+        add(effect, { previous });
+        previous = { effect.id };
+      }
+      return previous;
+    };
+    for (const Lane& lane : patch.lanes) {
+      graph::GraphSpec::Source last = addEffects(lane.effects, busOf(lane.id));
+      add(lane.fader, { last }, { { 0, busOf(lane.output) } });
+    }
+    graph::GraphSpec::Source master_last = addEffects(patch.master.effects, busOf(kMasterId));
+    add(patch.master.fader, { master_last }, { { 0, "out" } });
+
+    // ---- Routings ----
+    std::set<std::string> live_routings;
+    std::set<std::string> routing_ids;
+    for (const Routing& routing : patch.routings)
+      routing_ids.insert(routing.id);
+    std::set<std::string> in_graph;
+    for (const auto& entry : spec.nodes)
+      in_graph.insert(entry.node->id());
+
+    // A routing is kept when both its ends are in the graph (bypassed modules drop theirs).
+    std::function<bool(const Routing&, int)> resolvable = [&](const Routing& routing, int depth) -> bool {
+      if (depth > static_cast<int>(patch.routings.size()))
+        return false;
+      bool source_ok = voiceSourceFor(routing.source) != graph::VoiceSource::kNone || in_graph.count(routing.source);
+      std::string target_id = routing.target.substr(0, routing.target.rfind('.'));
+      if (routing_ids.count(target_id)) {
+        for (const Routing& other : patch.routings) {
+          if (other.id == target_id)
+            return source_ok && resolvable(other, depth + 1);
+        }
+        return false;
+      }
+      return source_ok && in_graph.count(target_id);
+    };
+
+    for (const Routing& routing : patch.routings) {
+      if (!resolvable(routing, 0))
+        continue;
+      graph::GraphSpec::RoutingEntry entry;
+      entry.routing = ensureRouting(routing);
+      graph::VoiceSource voice_source = voiceSourceFor(routing.source);
+      if (voice_source != graph::VoiceSource::kNone)
+        entry.voice_source = voice_source;
+      else
+        entry.source_node = routing.source;
+      size_t dot = routing.target.rfind('.');
+      std::string target_id = routing.target.substr(0, dot);
+      if (routing_ids.count(target_id))
+        entry.target_routing = target_id;
+      else {
+        entry.target_node = target_id;
+        entry.target_param = routing.target.substr(dot + 1);
+      }
+      spec.routings.push_back(std::move(entry));
+      live_routings.insert(routing.id);
+    }
+    for (auto it = routings_.begin(); it != routings_.end();) {
+      if (live_routings.count(it->first))
+        ++it;
+      else
+        it = routings_.erase(it);
+    }
+
+    // ---- Compile and publish ----
+    applyVoiceSettings(patch.voice);
+    graph::CompileResult result = graph::compileProgram(spec, engine_.latestProgram(), engine_.voiceSignals());
+    if (!result.program)
+      return result.error;
+    engine_.publish(std::move(result.program));
+    last_spec_ = std::move(spec);
+    has_spec_ = true;
+    return "";
+  }
+
+  void PatchBuilder::idle() {
+    if (has_spec_ && engine_.needsCleanup()) {
+      graph::CompileResult result = graph::compileProgram(last_spec_, engine_.latestProgram(), engine_.voiceSignals());
+      if (result.program)
+        engine_.publish(std::move(result.program));
+    }
+    engine_.collectGarbage();
+  }
+
+  std::string PatchBuilder::reprepare(const Patch& patch) {
+    engine_.setOversample(patch.voice.oversampling);
+    graph::PrepareInfo info = engine_.prepareInfo();
+    for (auto& [id, entry] : nodes_)
+      entry->node->prepare(info);
+    for (auto& [id, sum] : internal_)
+      sum->prepare(info);
+    return build(patch);
+  }
+} // namespace modulith::patch

@@ -1,0 +1,300 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// Engine v2 patch model (E4): format 3 JSON, validation, building into the engine, the
+// edit commands with undo, and live edits while notes play.
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include "graph_engine.h"
+#include "node_library.h"
+#include "patch.h"
+#include "patch_builder.h"
+#include "patch_editor.h"
+
+#include <cmath>
+#include <vector>
+
+using namespace modulith;
+using namespace modulith::patch;
+
+namespace {
+  constexpr int kSampleRate = 48000;
+  constexpr int kBlock = 128;
+
+  struct Host {
+      graph::GraphEngine engine;
+      std::unique_ptr<PatchBuilder> builder;
+      std::unique_ptr<PatchEditor> editor;
+
+      Host() {
+        engine.setSampleRate(kSampleRate);
+        engine.setOversample(1);
+        builder = std::make_unique<PatchBuilder>(engine);
+        editor = std::make_unique<PatchEditor>(*builder);
+        Patch init = initPatch();
+        init.voice.oversampling = 1;
+        REQUIRE(editor->load(init));
+      }
+
+      std::vector<float> render(int blocks) {
+        std::vector<float> left;
+        for (int b = 0; b < blocks; ++b) {
+          engine.process(kBlock);
+          for (int i = 0; i < kBlock; ++i)
+            left.push_back(engine.output().buffer[i][0]);
+        }
+        editor->idle();
+        return left;
+      }
+  };
+
+  float rms(const std::vector<float>& samples, size_t from = 0) {
+    double sum = 0.0;
+    for (size_t i = from; i < samples.size(); ++i)
+      sum += samples[i] * samples[i];
+    return static_cast<float>(std::sqrt(sum / std::max<size_t>(1, samples.size() - from)));
+  }
+
+  bool finite(const std::vector<float>& samples) {
+    for (float sample : samples) {
+      if (!std::isfinite(sample))
+        return false;
+    }
+    return true;
+  }
+
+  float maxStep(const std::vector<float>& samples) {
+    float largest = 0.0f;
+    for (size_t i = 1; i < samples.size(); ++i)
+      largest = std::max(largest, std::abs(samples[i] - samples[i - 1]));
+    return largest;
+  }
+} // namespace
+
+TEST_CASE("patch v3: the init patch is valid and plays", "[patch3]") {
+  Patch init = initPatch();
+  std::string error;
+  CHECK(validate(init, &error));
+  INFO(error);
+
+  Host host;
+  host.engine.voices().noteOn(60, 1.0f, 0, 0);
+  std::vector<float> held = host.render(60);
+  CHECK(finite(held));
+  CHECK(rms(held, 2000) > 0.05f);
+  host.engine.voices().noteOff(60, 0.5f, 0, 0);
+  host.render(200);
+  CHECK(host.engine.numActiveVoices() == 0);
+}
+
+TEST_CASE("patch v3: JSON round-trips exactly and rejects other formats", "[patch3]") {
+  Host host;
+  PatchEditor& editor = *host.editor;
+  std::string chain = editor.addChain("gen.wavetable");
+  REQUIRE(!chain.empty());
+  std::string filter = editor.addInsert(chain, "filter.ladder");
+  REQUIRE(editor.setParam(filter, "cutoff", 70.0f));
+  std::string lane = editor.addLane();
+  REQUIRE(editor.setChainLanes(chain, { lane }));
+  REQUIRE(!editor.addEffect(lane, "fx.reverb").empty());
+  std::string lfo = editor.addModulator("mod.lfo");
+  REQUIRE(!editor.addRouting(lfo, filter + ".cutoff", 0.3f).empty());
+  REQUIRE(editor.setAutomationSlot(3, filter + ".cutoff"));
+
+  json saved = editor.saveJson();
+  Patch loaded;
+  std::string error;
+  REQUIRE(fromJson(saved, loaded, &error));
+  CHECK(toJson(loaded) == saved);
+
+  json old = saved;
+  old["format"] = 2;
+  CHECK_FALSE(fromJson(old, loaded, &error));
+  CHECK_FALSE(fromJson(json::parse(R"({"osc_1_level": 0.5})"), loaded, &error));
+}
+
+TEST_CASE("patch v3: validation rejects broken structure", "[patch3]") {
+  Patch patch = initPatch();
+  std::string error;
+
+  Patch loop = patch;
+  Lane b = loop.lanes[0];
+  b.id = "lane99";
+  b.fader.id = "lane99";
+  b.output = loop.lanes[0].id;
+  loop.lanes[0].output = "lane99";
+  loop.lanes.push_back(b);
+  CHECK_FALSE(validate(loop, &error));
+
+  Patch bad_target = patch;
+  bad_target.routings[0].target = bad_target.chains[0].id + ".nonsense";
+  CHECK_FALSE(validate(bad_target, &error));
+
+  Patch reverb_insert = patch;
+  Module reverb = makeModule(reverb_insert, "fx.reverb");
+  reverb_insert.chains[0].inserts.push_back(reverb);
+  CHECK_FALSE(validate(reverb_insert, &error));
+
+  Patch filter_in_lane = patch;
+  Module filter = makeModule(filter_in_lane, "filter.analog");
+  filter_in_lane.lanes[0].effects.push_back(filter);
+  CHECK_FALSE(validate(filter_in_lane, &error));
+}
+
+TEST_CASE("patch v3: edits rebuild, undo and redo restore the exact patch", "[patch3]") {
+  Host host;
+  PatchEditor& editor = *host.editor;
+  json start = editor.saveJson();
+
+  std::string chain = editor.addChain();
+  std::string osc = editor.patch().findChain(chain)->sources[0].id;
+  std::string second = editor.addSource(chain, "gen.wavetable");
+  REQUIRE(editor.setFmSource(second, 0, osc));
+  std::string drive = editor.addInsert(chain, "insert.distortion");
+  std::string lane = editor.addLane();
+  REQUIRE(editor.setChainLanes(chain, { lane, kMasterId }));
+  std::string delay = editor.addEffect(lane, "fx.delay");
+  std::string env = editor.addModulator("mod.envelope");
+  std::string amp = editor.addRouting(env, chain + ".gain", 0.5f);
+  REQUIRE(editor.setParam(chain, "gain", 0.0f));
+  REQUIRE(!amp.empty());
+  json edited = editor.saveJson();
+
+  host.engine.voices().noteOn(57, 1.0f, 0, 0);
+  std::vector<float> out = host.render(80);
+  CHECK(finite(out));
+  CHECK(rms(out, 2000) > 0.05f);
+
+  int steps = 0;
+  while (editor.undo())
+    steps++;
+  CHECK(steps == 10);
+  CHECK(editor.saveJson() == start);
+  while (editor.redo())
+    ;
+  CHECK(editor.saveJson() == edited);
+  CHECK(finite(host.render(20)));
+}
+
+TEST_CASE("patch v3: removing a module removes what points at it", "[patch3]") {
+  Host host;
+  PatchEditor& editor = *host.editor;
+  std::string chain = editor.patch().chains[0].id;
+  std::string osc = editor.patch().chains[0].sources[0].id;
+  std::string second = editor.addSource(chain, "gen.wavetable");
+  REQUIRE(editor.setFmSource(second, 0, osc));
+  std::string filter = editor.addInsert(chain, "filter.analog");
+  std::string lfo = editor.addModulator("mod.lfo");
+  std::string to_filter = editor.addRouting(lfo, filter + ".cutoff", 0.4f);
+  std::string depth = editor.addRouting("macro1", to_filter + ".amount", 0.5f);
+  REQUIRE(editor.setAutomationSlot(0, filter + ".cutoff"));
+
+  REQUIRE(editor.removeModule(filter));
+  const Patch& patch = editor.patch();
+  CHECK(patch.findRouting(to_filter) == nullptr);
+  CHECK(patch.findRouting(depth) == nullptr);
+  CHECK(patch.automation_slots[0].empty());
+
+  REQUIRE(editor.removeModule(osc));
+  CHECK(patch.findChain(chain)->sources.size() == 1);
+  CHECK(patch.findChain(chain)->sources[0].fm_a.empty());
+}
+
+TEST_CASE("patch v3: value edits reach the engine without a rebuild", "[patch3]") {
+  Host host;
+  PatchEditor& editor = *host.editor;
+  std::string osc = editor.patch().chains[0].sources[0].id;
+  const graph::Program* before = host.engine.latestProgram();
+  REQUIRE(editor.setParam(osc, "transpose", 12.0f));
+  CHECK(host.engine.latestProgram() == before);
+  graph::Node* node = host.builder->node(osc);
+  REQUIRE(node);
+  CHECK(node->param(node->findParam("transpose")).get() == 12.0f);
+
+  editor.beginGesture();
+  for (int i = 0; i < 10; ++i)
+    editor.setParam(osc, "transpose", static_cast<float>(i));
+  editor.endGesture();
+  REQUIRE(editor.undo());
+  CHECK(editor.patch().findModule(osc)->params.at("transpose") == 12.0f);
+}
+
+TEST_CASE("patch v3: editing while a note plays crossfades instead of clicking", "[patch3]") {
+  Host host;
+  PatchEditor& editor = *host.editor;
+  std::string chain = editor.patch().chains[0].id;
+  host.engine.voices().noteOn(48, 1.0f, 0, 0);
+  std::vector<float> steady = host.render(40);
+  float normal_step = maxStep(std::vector<float>(steady.begin() + 2000, steady.end()));
+
+  std::string filter = editor.addInsert(chain, "filter.digital");
+  std::vector<float> after_add = host.render(10);
+  REQUIRE(editor.setEnabled(filter, false));
+  std::vector<float> after_bypass = host.render(10);
+  REQUIRE(editor.removeModule(filter));
+  std::vector<float> after_remove = host.render(10);
+
+  for (const auto* block : { &after_add, &after_bypass, &after_remove }) {
+    CHECK(finite(*block));
+    CHECK(maxStep(*block) <= normal_step * 1.5f + 1e-3f);
+  }
+  CHECK(host.engine.numActiveVoices() == 1);
+}
+
+#include "engine_host.h"
+
+TEST_CASE("patch v3: the engine host plays MIDI in any block size and maps host parameters", "[patch3]") {
+  EngineHost host;
+  Patch init = initPatch();
+  init.voice.oversampling = 1;
+  REQUIRE(host.editor().load(init));
+  host.prepare(kSampleRate);
+  host.idle();
+
+  AudioBuffer<float> buffer(2, 512);
+  MidiBuffer midi;
+  midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 100);
+  buffer.clear();
+  host.processBlock(buffer, midi);
+  midi.clear();
+  for (int i = 0; i < 20; ++i)
+    host.processBlock(buffer, midi);
+  CHECK(buffer.getRMSLevel(0, 0, 512) > 0.05f);
+  CHECK(buffer.getRMSLevel(1, 0, 512) > 0.05f);
+
+  // Master volume at 0 silences the output (after the gain's 5 Hz smoothing).
+  host.setHostParameter(EngineHost::kMasterVolumeParameter, 0.0f);
+  for (int i = 0; i < 40; ++i)
+    host.processBlock(buffer, midi);
+  CHECK(buffer.getRMSLevel(0, 0, 512) < 1e-3f);
+  host.setHostParameter(EngineHost::kMasterVolumeParameter, 0.5f);
+
+  // An automation slot drives the parameter it is assigned to.
+  std::string osc = host.editor().patch().chains[0].sources[0].id;
+  REQUIRE(host.editor().setAutomationSlot(5, osc + ".transpose"));
+  host.idle();
+  CHECK(host.hostParameterName(EngineHost::kFirstSlotParameter + 5).find("transpose") != std::string::npos);
+  host.setHostParameter(EngineHost::kFirstSlotParameter + 5, 1.0f);
+  graph::Node* node = host.builder().node(osc);
+  CHECK(node->param(node->findParam("transpose")).get() == node->type().params[node->findParam("transpose")].max);
+
+  // Macros.
+  host.setHostParameter(EngineHost::kFirstMacroParameter + 2, 0.75f);
+  CHECK(host.builder().node("macro3")->param(0).get() == 0.75f);
+  CHECK(host.hostParameterName(EngineHost::kFirstMacroParameter) == "Macro 1");
+}

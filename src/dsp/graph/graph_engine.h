@@ -42,6 +42,7 @@ namespace modulith::graph {
       // above 44.1 kHz, as upstream did. Every node must be prepared again afterwards.
       void setOversample(int oversample);
       int oversample() const { return oversample_; }
+      int requestedOversample() const { return requested_oversample_; }
       // What new nodes must be prepared with.
       PrepareInfo prepareInfo() const;
       const VoiceSignals& voiceSignals() const { return voices_.signals(); }
@@ -65,6 +66,12 @@ namespace modulith::graph {
       const Output& output() const { return output_; }
       int numActiveVoices() const { return voices_.numActiveVoices(); }
       void setBeatsPerSecond(mono_float beats_per_second) { beats_per_second_.buffer[0] = beats_per_second; }
+
+      // ---- Any thread: voice settings, applied at the next block ----
+      void setPolyphony(int polyphony) { polyphony_.store(polyphony, std::memory_order_relaxed); }
+      void setLegato(bool legato) { legato_.store(legato, std::memory_order_relaxed); }
+      void setVoicePriority(int priority) { priority_.store(priority, std::memory_order_relaxed); }
+      void setVoiceOverride(int override_mode) { override_.store(override_mode, std::memory_order_relaxed); }
 
     private:
       void acquireProgram();
@@ -95,6 +102,10 @@ namespace modulith::graph {
       Output output_;
       cr::Output beats_per_second_;
       int requested_oversample_ = 1;
+      std::atomic<int> polyphony_{ -1 };
+      std::atomic<bool> legato_{ false };
+      std::atomic<int> priority_{ VoiceAllocator::kRoundRobin };
+      std::atomic<int> override_{ VoiceAllocator::kKill };
       // Half-band stages from the voice rate down to the host rate (up to 8x).
       static constexpr int kMaxDecimatorStages = 3;
       std::array<std::unique_ptr<Processor>, kMaxDecimatorStages> decimators_;

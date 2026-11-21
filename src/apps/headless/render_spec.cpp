@@ -17,6 +17,8 @@
 #include "render_spec.h"
 
 #include "effect_rack.h"
+#include "engine_host.h"
+#include "patch.h"
 #include "sound_engine.h"
 #include "synth_oscillator.h"
 #include "tuning.h"
@@ -252,6 +254,24 @@ namespace modulith::headless {
       if (data.count("preset"))
         spec.preset = file.getParentDirectory().getChildFile(String(data["preset"].get<std::string>()));
       spec.seed = data.value("seed", 0);
+      if (data.count("patch")) {
+        if (data.count("preset") || data.count("settings") || data.count("modulations") || data.count("effects"))
+          fail("a spec with a \"patch\" cannot also have preset, settings, modulations or effects");
+        const json& patch = data["patch"];
+        if (patch.is_string()) {
+          File patch_file = file.getParentDirectory().getChildFile(String(patch.get<std::string>()));
+          if (!patch_file.existsAsFile())
+            fail("patch not found: " + patch_file.getFullPathName().toStdString());
+          spec.patch = json::parse(patch_file.loadFileAsString().toStdString());
+        }
+        else
+          spec.patch = patch;
+        spec.mpe_enabled = data.value("mpe_enabled", 0) != 0;
+        modulith::patch::Patch parsed;
+        std::string error;
+        if (!modulith::patch::fromJson(spec.patch, parsed, &error))
+          fail("patch: " + error);
+      }
       if (data.count("settings"))
         spec.settings = data["settings"];
       if (data.count("modulations"))
@@ -666,4 +686,95 @@ namespace modulith::headless {
     return true;
   }
 
+  // ---------------------------------------------------------------- engine v2
+
+  namespace {
+    std::unique_ptr<modulith::patch::EngineHost> makeHost(const RenderSpec& spec) {
+      auto host = std::make_unique<modulith::patch::EngineHost>();
+      if (!host->editor().loadJson(spec.patch))
+        fail("patch rejected: " + host->editor().lastError());
+      host->prepare(spec.sample_rate);
+      host->setMpeEnabled(spec.mpe_enabled);
+      host->setBpm(spec.bpm);
+      host->idle();
+      return host;
+    }
+
+    // Fills `midi` with the events in [start, end) and applies parameter events.
+    void collectEvents(modulith::patch::EngineHost& host, const RenderSpec& spec, size_t& next_event, int start,
+                       int end, MidiBuffer& midi) {
+      midi.clear();
+      while (next_event < spec.events.size()) {
+        const RenderEvent& event = spec.events[next_event];
+        int sample = static_cast<int>(std::lround(event.time * spec.sample_rate));
+        if (sample >= end)
+          break;
+        if (event.type == RenderEvent::Type::Param) {
+          size_t dot = event.name.rfind('.');
+          if (dot == std::string::npos ||
+              !host.editor().setParam(event.name.substr(0, dot), event.name.substr(dot + 1), event.value))
+            fail("unknown parameter in param event: " + event.name);
+        }
+        else
+          midi.addEvent(toMidi(event), std::max(0, sample - start));
+        next_event++;
+      }
+    }
+  } // namespace
+
+  AudioBuffer<float> renderPatch(const RenderSpec& spec, BlockTiming* timing) {
+    using Clock = std::chrono::steady_clock;
+    auto host = makeHost(spec);
+    MidiBuffer midi;
+
+    AudioBuffer<float> pre_roll(2, spec.block_size);
+    for (int done = 0; done < spec.sample_rate; done += spec.block_size)
+      host->processBlock(pre_roll, midi);
+
+    const int total = static_cast<int>(std::lround(spec.length * spec.sample_rate));
+    AudioBuffer<float> output(2, total);
+    output.clear();
+    AudioBuffer<float> block(2, spec.block_size);
+    if (timing) {
+      timing->block_seconds.clear();
+      timing->block_seconds.reserve(static_cast<size_t>(total / spec.block_size + 1));
+    }
+
+    size_t next_event = 0;
+    for (int start = 0; start < total; start += spec.block_size) {
+      int samples = std::min(spec.block_size, total - start);
+      collectEvents(*host, spec, next_event, start, start + samples, midi);
+      block.setSize(2, samples, false, false, true);
+      Clock::time_point begin = Clock::now();
+      host->processBlock(block, midi);
+      if (timing)
+        timing->block_seconds.push_back(std::chrono::duration<double>(Clock::now() - begin).count());
+      for (int channel = 0; channel < 2; ++channel)
+        output.copyFrom(channel, start, block, channel, 0, samples);
+      host->idle();
+    }
+    return output;
+  }
+
+  int renderPatchThroughHost(const RenderSpec& spec) {
+    auto host = makeHost(spec);
+    AudioBuffer<float> buffer(2, spec.block_size);
+    MidiBuffer midi;
+    {
+#ifdef MODULITH_RTSAN
+      __rtsan::ScopedDisabler settling;
+#endif
+      for (int done = 0; done < spec.sample_rate; done += spec.block_size)
+        host->processBlock(buffer, midi);
+    }
+    const int total = static_cast<int>(std::lround(spec.length * spec.sample_rate));
+    size_t next_event = 0;
+    int blocks = 0;
+    for (int start = 0; start < total; start += spec.block_size) {
+      collectEvents(*host, spec, next_event, start, start + spec.block_size, midi);
+      host->processBlock(buffer, midi);
+      blocks++;
+    }
+    return blocks;
+  }
 } // namespace modulith::headless

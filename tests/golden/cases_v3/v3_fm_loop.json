@@ -1,0 +1,200 @@
+{
+  "description": "Two oscillators FMing each other (one feedback input).",
+  "seed": 0,
+  "patch": {
+    "format": 3,
+    "name": "Init",
+    "next_id": 100,
+    "voice": {
+      "polyphony": 8,
+      "legato": false,
+      "priority": 4,
+      "override": 0,
+      "oversampling": 1,
+      "pitch": {
+        "id": "voice",
+        "type": "voice.pitch",
+        "name": "Voice"
+      }
+    },
+    "chains": [
+      {
+        "id": "chain3",
+        "name": "Generator 1",
+        "sources": [
+          {
+            "id": "osc4",
+            "type": "gen.wavetable",
+            "name": "Oscillator 1",
+            "fm_a": "osc6",
+            "params": {
+              "distortion_type": 7,
+              "distortion_amount": 0.5
+            }
+          },
+          {
+            "id": "osc6",
+            "type": "gen.wavetable",
+            "name": "Oscillator 2",
+            "params": {
+              "transpose": 7.0,
+              "distortion_type": 7,
+              "distortion_amount": 0.4
+            },
+            "fm_a": "osc4"
+          }
+        ],
+        "inserts": [],
+        "output": {
+          "id": "chain3",
+          "type": "mix.gain",
+          "name": "Generator 1",
+          "params": {
+            "gain": 0.0
+          }
+        },
+        "lanes": [
+          "lane2"
+        ]
+      }
+    ],
+    "lanes": [
+      {
+        "id": "lane2",
+        "name": "Lane A",
+        "effects": [],
+        "fader": {
+          "id": "lane2",
+          "type": "fx.gain",
+          "name": "Lane A"
+        },
+        "output": "master"
+      }
+    ],
+    "master": {
+      "effects": [],
+      "fader": {
+        "id": "master",
+        "type": "fx.gain",
+        "name": "Master"
+      }
+    },
+    "modulators": [
+      {
+        "id": "env1",
+        "type": "mod.envelope",
+        "name": "Envelope 1"
+      }
+    ],
+    "macros": [
+      {
+        "id": "macro1",
+        "type": "mod.macro",
+        "name": "Macro 1"
+      },
+      {
+        "id": "macro2",
+        "type": "mod.macro",
+        "name": "Macro 2"
+      },
+      {
+        "id": "macro3",
+        "type": "mod.macro",
+        "name": "Macro 3"
+      },
+      {
+        "id": "macro4",
+        "type": "mod.macro",
+        "name": "Macro 4"
+      },
+      {
+        "id": "macro5",
+        "type": "mod.macro",
+        "name": "Macro 5"
+      },
+      {
+        "id": "macro6",
+        "type": "mod.macro",
+        "name": "Macro 6"
+      },
+      {
+        "id": "macro7",
+        "type": "mod.macro",
+        "name": "Macro 7"
+      },
+      {
+        "id": "macro8",
+        "type": "mod.macro",
+        "name": "Macro 8"
+      },
+      {
+        "id": "macro9",
+        "type": "mod.macro",
+        "name": "Macro 9"
+      },
+      {
+        "id": "macro10",
+        "type": "mod.macro",
+        "name": "Macro 10"
+      },
+      {
+        "id": "macro11",
+        "type": "mod.macro",
+        "name": "Macro 11"
+      },
+      {
+        "id": "macro12",
+        "type": "mod.macro",
+        "name": "Macro 12"
+      },
+      {
+        "id": "macro13",
+        "type": "mod.macro",
+        "name": "Macro 13"
+      },
+      {
+        "id": "macro14",
+        "type": "mod.macro",
+        "name": "Macro 14"
+      },
+      {
+        "id": "macro15",
+        "type": "mod.macro",
+        "name": "Macro 15"
+      },
+      {
+        "id": "macro16",
+        "type": "mod.macro",
+        "name": "Macro 16"
+      }
+    ],
+    "routings": [
+      {
+        "id": "r5",
+        "source": "env1",
+        "target": "chain3.gain",
+        "amount": 0.5
+      }
+    ],
+    "automation_slots": {}
+  },
+  "render": {
+    "sample_rate": 44100,
+    "block_size": 128,
+    "bpm": 120,
+    "length": 2.0,
+    "events": [
+      {
+        "time": 0.0,
+        "type": "note_on",
+        "note": 48,
+        "velocity": 0.8
+      },
+      {
+        "time": 1.4,
+        "type": "note_off",
+        "note": 48
+      }
+    ]
+  }
+}

@@ -10,6 +10,10 @@ target_sources(modulith_engine INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/startup.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/preset_serializer.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch_model.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patch/patch.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patch/patch_builder.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patch/patch_editor.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patch/engine_host.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/preset_migrations.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/user_config.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/user_paths.cpp"
@@ -33,6 +37,7 @@ target_sources(modulith_engine INTERFACE
 target_include_directories(modulith_engine INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}"
   "${CMAKE_CURRENT_SOURCE_DIR}/wavetable"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patch"
 )
 target_link_libraries(modulith_engine INTERFACE
   modulith_dsp

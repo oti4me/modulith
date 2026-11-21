@@ -199,8 +199,13 @@ namespace modulith::graph {
 
     runPhase(*program, Phase::kGlobal, kMonoSlot, voice_samples, 0, false);
 
-    // Kills voices beyond the polyphony (they fade out), as upstream did every block.
-    voices_.setPolyphony(voices_.polyphony());
+    // Voice settings from other threads. setPolyphony every block also kills voices beyond
+    // the polyphony (they fade out), as upstream did.
+    int polyphony = polyphony_.load(std::memory_order_relaxed);
+    voices_.setPolyphony(polyphony > 0 ? polyphony : voices_.polyphony());
+    voices_.setLegato(legato_.load(std::memory_order_relaxed));
+    voices_.setVoicePriority(static_cast<VoiceAllocator::VoicePriority>(priority_.load(std::memory_order_relaxed)));
+    voices_.setVoiceOverride(static_cast<VoiceAllocator::VoiceOverride>(override_.load(std::memory_order_relaxed)));
     voices_.beginBlock();
     VoicePair* newest = voices_.newestPair();
     for (int i = 0; i < voices_.numActivePairs(); ++i) {

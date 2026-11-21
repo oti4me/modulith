@@ -91,7 +91,45 @@ namespace modulith::graph {
       auto node = std::make_unique<GainNode>(type, std::move(id));
       return node;
     }
+    // Sums up to kSumInputs per-voice signals (a chain's sources).
+    constexpr int kSumInputs = 8;
+
+    class SumNode : public Node {
+      public:
+        using Node::Node;
+
+        void process(const ProcessContext& context) override {
+          int n = context.num_samples;
+          poly_float* out = audioOutput(0)->buffer;
+          bool first = true;
+          for (int input = 0; input < kSumInputs; ++input) {
+            const Output* source = audioInput(input);
+            if (source == Node::silence())
+              continue;
+            const poly_float* in = source->buffer;
+            if (first) {
+              utils::copyBuffer(out, in, n);
+              first = false;
+            }
+            else {
+              for (int i = 0; i < n; ++i)
+                out[i] += in[i];
+            }
+          }
+          if (first)
+            utils::zeroBuffer(out, n);
+        }
+    };
+
+    std::unique_ptr<Node> createSum(const NodeType& type, std::string id) {
+      return std::make_unique<SumNode>(type, std::move(id));
+    }
   } // namespace
+
+  const NodeType& sumType() {
+    static const NodeType type = { "mix.sum", Polyphony::kPoly, {}, kSumInputs, 1, 0, kNoFlags, &createSum };
+    return type;
+  }
 
   const NodeType& gainType(Polyphony polyphony) {
     static const NodeType poly = { "mix.gain", Polyphony::kPoly, gainParams(), 1, 1, 0, kNoFlags, &createGain };

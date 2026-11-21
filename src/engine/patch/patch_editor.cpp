@@ -1,0 +1,537 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "patch_editor.h"
+
+#include "node_library.h"
+
+#include <algorithm>
+#include <set>
+
+namespace modulith::patch {
+  namespace {
+    template <typename T>
+    void insertAt(std::vector<T>& list, T item, int index) {
+      if (index < 0 || index > static_cast<int>(list.size()))
+        list.push_back(std::move(item));
+      else
+        list.insert(list.begin() + index, std::move(item));
+    }
+
+    // Finds the list holding a module (sources, inserts, effects or modulators).
+    std::vector<Module>* listOf(Patch& patch, const std::string& id, int* index) {
+      auto search = [&](std::vector<Module>& list) -> bool {
+        for (size_t i = 0; i < list.size(); ++i) {
+          if (list[i].id == id) {
+            *index = static_cast<int>(i);
+            return true;
+          }
+        }
+        return false;
+      };
+      for (Chain& chain : patch.chains) {
+        if (search(chain.sources))
+          return &chain.sources;
+        if (search(chain.inserts))
+          return &chain.inserts;
+      }
+      for (Lane& lane : patch.lanes) {
+        if (search(lane.effects))
+          return &lane.effects;
+      }
+      if (search(patch.master.effects))
+        return &patch.master.effects;
+      if (search(patch.modulators))
+        return &patch.modulators;
+      return nullptr;
+    }
+
+    bool isGenerator(const std::string& type) {
+      return type == "gen.wavetable" || type == "gen.sampler";
+    }
+  } // namespace
+
+  PatchEditor::PatchEditor(PatchBuilder& builder) : builder_(builder), patch_(initPatch()) { }
+
+  bool PatchEditor::fail(std::string message) {
+    error_ = std::move(message);
+    return false;
+  }
+
+  bool PatchEditor::load(const Patch& patch) {
+    std::string error = builder_.build(patch);
+    if (!error.empty())
+      return fail(error);
+    patch_ = patch;
+    undo_.clear();
+    redo_.clear();
+    error_.clear();
+    revision_++;
+    return true;
+  }
+
+  bool PatchEditor::loadJson(const json& data) {
+    Patch patch;
+    std::string error;
+    if (!fromJson(data, patch, &error))
+      return fail(error);
+    return load(patch);
+  }
+
+  bool PatchEditor::commit(Patch next) {
+    prune(next);
+    std::string error = builder_.build(next);
+    if (!error.empty()) {
+      // Put the engine back on the current patch's graph.
+      builder_.build(patch_);
+      return fail(error);
+    }
+    undo_.push_back(std::move(patch_));
+    if (static_cast<int>(undo_.size()) > kMaxUndoSteps)
+      undo_.pop_front();
+    redo_.clear();
+    patch_ = std::move(next);
+    error_.clear();
+    revision_++;
+    return true;
+  }
+
+  void PatchEditor::recordValueEdit() {
+    revision_++;
+    if (in_gesture_) {
+      if (gesture_recorded_)
+        return;
+      gesture_recorded_ = true;
+    }
+    undo_.push_back(patch_);
+    if (static_cast<int>(undo_.size()) > kMaxUndoSteps)
+      undo_.pop_front();
+    redo_.clear();
+  }
+
+  void PatchEditor::prune(Patch& patch) {
+    std::set<std::string> modules;
+    for (const Module* module : patch.allModules())
+      modules.insert(module->id);
+
+    for (Chain& chain : patch.chains) {
+      for (Module& source : chain.sources) {
+        for (std::string* fm : { &source.fm_a, &source.fm_b, &source.fm_sample }) {
+          if (!fm->empty() && !modules.count(*fm))
+            fm->clear();
+        }
+      }
+      std::vector<std::string> lanes;
+      for (const std::string& lane : chain.lanes) {
+        if (lane == kMasterId || patch.findLane(lane))
+          lanes.push_back(lane);
+      }
+      chain.lanes = lanes;
+    }
+    for (Lane& lane : patch.lanes) {
+      if (lane.output != kMasterId && !patch.findLane(lane.output))
+        lane.output = kMasterId;
+    }
+
+    // Routings whose ends are gone, repeated until routing-to-routing chains settle.
+    for (bool changed = true; changed;) {
+      changed = false;
+      std::set<std::string> routing_ids;
+      for (const Routing& routing : patch.routings)
+        routing_ids.insert(routing.id);
+      auto keep = [&](const Routing& routing) {
+        bool source_ok = routing.source.rfind(kVoiceSourcePrefix, 0) == 0 || modules.count(routing.source);
+        std::string target_id = routing.target.substr(0, routing.target.rfind('.'));
+        return source_ok && (modules.count(target_id) || routing_ids.count(target_id));
+      };
+      size_t before = patch.routings.size();
+      patch.routings.erase(std::remove_if(patch.routings.begin(), patch.routings.end(),
+                                          [&](const Routing& routing) { return !keep(routing); }),
+                           patch.routings.end());
+      changed = patch.routings.size() != before;
+    }
+
+    for (std::string& slot : patch.automation_slots) {
+      if (slot.empty())
+        continue;
+      std::string id = slot.substr(0, slot.rfind('.'));
+      if (!modules.count(id) && !patch.findRouting(id))
+        slot.clear();
+    }
+  }
+
+  // ---------------------------------------------------------------- additions
+
+  std::string PatchEditor::addChain(const std::string& source_type) {
+    if (!isGenerator(source_type))
+      return fail("not a generator: " + source_type), "";
+    Patch next = patch_;
+    Chain chain;
+    chain.id = next.newId("chain");
+    chain.name = "Generator " + std::to_string(next.chains.size() + 1);
+    chain.sources.push_back(makeModule(next, source_type));
+    chain.output.id = chain.id;
+    chain.output.type = "mix.gain";
+    chain.output.name = chain.name;
+    chain.lanes = { next.lanes.empty() ? std::string(kMasterId) : next.lanes.front().id };
+    std::string id = chain.id;
+    next.chains.push_back(std::move(chain));
+    return commit(std::move(next)) ? id : "";
+  }
+
+  std::string PatchEditor::addSource(const std::string& chain_id, const std::string& type) {
+    Patch next = patch_;
+    Chain* chain = next.findChain(chain_id);
+    if (!chain)
+      return fail("no chain " + chain_id), "";
+    if (!isGenerator(type))
+      return fail("not a generator: " + type), "";
+    Module module = makeModule(next, type);
+    std::string id = module.id;
+    chain->sources.push_back(std::move(module));
+    return commit(std::move(next)) ? id : "";
+  }
+
+  std::string PatchEditor::addInsert(const std::string& chain_id, const std::string& type, int index) {
+    Patch next = patch_;
+    Chain* chain = next.findChain(chain_id);
+    if (!chain)
+      return fail("no chain " + chain_id), "";
+    Module module = makeModule(next, type);
+    std::string id = module.id;
+    insertAt(chain->inserts, std::move(module), index);
+    return commit(std::move(next)) ? id : "";
+  }
+
+  std::string PatchEditor::addLane() {
+    Patch next = patch_;
+    Lane lane;
+    lane.id = next.newId("lane");
+    lane.name = "Lane " + std::string(1, static_cast<char>('A' + std::min<size_t>(25, next.lanes.size())));
+    lane.fader.id = lane.id;
+    lane.fader.type = "fx.gain";
+    lane.fader.name = lane.name;
+    std::string id = lane.id;
+    next.lanes.push_back(std::move(lane));
+    return commit(std::move(next)) ? id : "";
+  }
+
+  std::string PatchEditor::addEffect(const std::string& container, const std::string& type, int index) {
+    Patch next = patch_;
+    std::vector<Module>* effects = nullptr;
+    if (container == kMasterId)
+      effects = &next.master.effects;
+    else if (Lane* lane = next.findLane(container))
+      effects = &lane->effects;
+    if (!effects)
+      return fail("no lane " + container), "";
+    Module module = makeModule(next, type);
+    std::string id = module.id;
+    insertAt(*effects, std::move(module), index);
+    return commit(std::move(next)) ? id : "";
+  }
+
+  std::string PatchEditor::addModulator(const std::string& type) {
+    Patch next = patch_;
+    Module module = makeModule(next, type);
+    std::string id = module.id;
+    int count = 0;
+    for (const Module& modulator : next.modulators)
+      count += modulator.type == type;
+    module.name += " " + std::to_string(count + 1);
+    next.modulators.push_back(std::move(module));
+    return commit(std::move(next)) ? id : "";
+  }
+
+  std::string PatchEditor::addRouting(const std::string& source, const std::string& target, float amount) {
+    Patch next = patch_;
+    Routing routing;
+    routing.id = next.newId("r");
+    routing.source = source;
+    routing.target = target;
+    routing.amount = amount;
+    std::string id = routing.id;
+    next.routings.push_back(std::move(routing));
+    return commit(std::move(next)) ? id : "";
+  }
+
+  // ---------------------------------------------------------------- removals and moves
+
+  bool PatchEditor::removeChain(const std::string& chain_id) {
+    Patch next = patch_;
+    auto it = std::find_if(next.chains.begin(), next.chains.end(), [&](const Chain& c) { return c.id == chain_id; });
+    if (it == next.chains.end())
+      return fail("no chain " + chain_id);
+    next.chains.erase(it);
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::removeLane(const std::string& lane_id) {
+    Patch next = patch_;
+    auto it = std::find_if(next.lanes.begin(), next.lanes.end(), [&](const Lane& l) { return l.id == lane_id; });
+    if (it == next.lanes.end())
+      return fail("no lane " + lane_id);
+    std::string output = it->output;
+    next.lanes.erase(it);
+    // What fed the lane now feeds where the lane went.
+    for (Chain& chain : next.chains) {
+      for (std::string& lane : chain.lanes) {
+        if (lane == lane_id)
+          lane = output;
+      }
+      std::sort(chain.lanes.begin(), chain.lanes.end());
+      chain.lanes.erase(std::unique(chain.lanes.begin(), chain.lanes.end()), chain.lanes.end());
+    }
+    for (Lane& lane : next.lanes) {
+      if (lane.output == lane_id)
+        lane.output = output;
+    }
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::removeModule(const std::string& module_id) {
+    Patch next = patch_;
+    int index = -1;
+    std::vector<Module>* list = listOf(next, module_id, &index);
+    if (!list)
+      return fail(module_id + " cannot be removed");
+    list->erase(list->begin() + index);
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::removeRouting(const std::string& routing_id) {
+    Patch next = patch_;
+    auto it =
+        std::find_if(next.routings.begin(), next.routings.end(), [&](const Routing& r) { return r.id == routing_id; });
+    if (it == next.routings.end())
+      return fail("no routing " + routing_id);
+    next.routings.erase(it);
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::moveModule(const std::string& module_id, const std::string& container, int index) {
+    Patch next = patch_;
+    int from = -1;
+    std::vector<Module>* source = listOf(next, module_id, &from);
+    if (!source)
+      return fail(module_id + " cannot be moved");
+    Module module = (*source)[from];
+    bool generator = isGenerator(module.type);
+    const graph::NodeType* type = graph::findNodeType(module.type);
+
+    std::vector<Module>* target = nullptr;
+    if (Chain* chain = next.findChain(container))
+      target = generator ? &chain->sources : &chain->inserts;
+    else if (Lane* lane = next.findLane(container))
+      target = &lane->effects;
+    else if (container == kMasterId)
+      target = &next.master.effects;
+    if (!target || !type)
+      return fail("cannot move " + module_id + " to " + container);
+
+    source->erase(source->begin() + from);
+    if (source == target && index > from)
+      index--;
+    insertAt(*target, std::move(module), index);
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::duplicateModule(const std::string& module_id) {
+    Patch next = patch_;
+    int index = -1;
+    std::vector<Module>* list = listOf(next, module_id, &index);
+    if (!list)
+      return fail(module_id + " cannot be duplicated");
+    Module copy = (*list)[index];
+    copy.id = next.newId(idPrefixFor(copy.type));
+    copy.name += " copy";
+    insertAt(*list, std::move(copy), index + 1);
+    return commit(std::move(next));
+  }
+
+  // ---------------------------------------------------------------- settings
+
+  bool PatchEditor::setEnabled(const std::string& module_id, bool enabled) {
+    Patch next = patch_;
+    Module* module = next.findModule(module_id);
+    if (!module)
+      return fail("no module " + module_id);
+    module->enabled = enabled;
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::rename(const std::string& id, const std::string& name) {
+    Patch next = patch_;
+    if (Chain* chain = next.findChain(id)) {
+      chain->name = name;
+      chain->output.name = name;
+    }
+    else if (Lane* lane = next.findLane(id)) {
+      lane->name = name;
+      lane->fader.name = name;
+    }
+    else if (Module* module = next.findModule(id))
+      module->name = name;
+    else
+      return fail("nothing called " + id);
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::setChainLanes(const std::string& chain_id, const std::vector<std::string>& lanes) {
+    Patch next = patch_;
+    Chain* chain = next.findChain(chain_id);
+    if (!chain)
+      return fail("no chain " + chain_id);
+    chain->lanes = lanes;
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::setLaneOutput(const std::string& lane_id, const std::string& output) {
+    Patch next = patch_;
+    Lane* lane = next.findLane(lane_id);
+    if (!lane)
+      return fail("no lane " + lane_id);
+    lane->output = output;
+    // validate() rejects loops; prune() must not hide them.
+    std::string error;
+    if (!validate(next, &error))
+      return fail(error);
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::setFmSource(const std::string& oscillator_id, int slot, const std::string& source_id) {
+    Patch next = patch_;
+    Module* oscillator = next.findModule(oscillator_id);
+    if (!oscillator || oscillator->type != "gen.wavetable")
+      return fail(oscillator_id + " is not a wavetable oscillator");
+    std::string* field = slot == 0 ? &oscillator->fm_a : slot == 1 ? &oscillator->fm_b : &oscillator->fm_sample;
+    *field = source_id;
+    std::string error;
+    if (!validate(next, &error))
+      return fail(error);
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::setState(const std::string& module_id, const json& state) {
+    Patch next = patch_;
+    Module* module = next.findModule(module_id);
+    if (!module)
+      return fail("no module " + module_id);
+    module->state = state;
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::setVoice(const VoiceSettings& voice) {
+    Patch next = patch_;
+    Module pitch = next.voice.pitch;
+    next.voice = voice;
+    next.voice.pitch = pitch;
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::setAutomationSlot(int slot, const std::string& target) {
+    if (slot < 0 || slot >= kNumAutomationSlots)
+      return fail("no automation slot " + std::to_string(slot));
+    recordValueEdit();
+    patch_.automation_slots[slot] = target;
+    return true;
+  }
+
+  // ---------------------------------------------------------------- values
+
+  bool PatchEditor::setParam(const std::string& module_id, const std::string& param, float value) {
+    Module* module = patch_.findModule(module_id);
+    if (!module)
+      return fail("no module " + module_id);
+    const graph::NodeType* type = graph::findNodeType(module->type);
+    const graph::ParamSpec* spec = nullptr;
+    for (const graph::ParamSpec& candidate : type->params) {
+      if (candidate.name == param)
+        spec = &candidate;
+    }
+    if (!spec)
+      return fail("no parameter " + module_id + "." + param);
+    recordValueEdit();
+    value = std::clamp(value, spec->min, spec->max);
+    if (value == spec->default_value)
+      module->params.erase(param);
+    else
+      module->params[param] = value;
+    builder_.setParam(module_id, param, value);
+    return true;
+  }
+
+  bool PatchEditor::setRouting(const Routing& routing) {
+    Routing* current = patch_.findRouting(routing.id);
+    if (!current)
+      return fail("no routing " + routing.id);
+    if (current->source != routing.source || current->target != routing.target) {
+      Patch next = patch_;
+      *next.findRouting(routing.id) = routing;
+      return commit(std::move(next));
+    }
+    recordValueEdit();
+    *current = routing;
+    builder_.updateRouting(routing);
+    return true;
+  }
+
+  bool PatchEditor::setMacroName(int index, const std::string& name) {
+    if (index < 0 || index >= kNumMacros)
+      return fail("no macro " + std::to_string(index + 1));
+    recordValueEdit();
+    patch_.macros[index].name = name;
+    return true;
+  }
+
+  void PatchEditor::beginGesture() {
+    in_gesture_ = true;
+    gesture_recorded_ = false;
+  }
+
+  void PatchEditor::endGesture() {
+    in_gesture_ = false;
+    gesture_recorded_ = false;
+  }
+
+  bool PatchEditor::undo() {
+    if (undo_.empty())
+      return false;
+    Patch previous = std::move(undo_.back());
+    undo_.pop_back();
+    std::string error = builder_.build(previous);
+    if (!error.empty())
+      return fail(error);
+    redo_.push_back(std::move(patch_));
+    patch_ = std::move(previous);
+    revision_++;
+    return true;
+  }
+
+  bool PatchEditor::redo() {
+    if (redo_.empty())
+      return false;
+    Patch next = std::move(redo_.back());
+    redo_.pop_back();
+    std::string error = builder_.build(next);
+    if (!error.empty())
+      return fail(error);
+    undo_.push_back(std::move(patch_));
+    patch_ = std::move(next);
+    revision_++;
+    return true;
+  }
+} // namespace modulith::patch

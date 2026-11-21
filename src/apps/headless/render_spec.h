@@ -86,6 +86,10 @@ namespace modulith::headless {
       json settings = json::object();
       json modulations = json::array();
       std::vector<std::string> effects; // effect types in rack order; empty: keep the preset's rack
+      // Engine v2: a format 3 patch ("patch": inline object or a path). When set, the spec
+      // renders through the v2 engine host and settings/modulations/effects are not used.
+      json patch;
+      bool mpe_enabled = false; // v2 specs: "mpe_enabled": 1
 
       int sample_rate = 44100;
       int block_size = 128;
@@ -96,6 +100,7 @@ namespace modulith::headless {
 
   // Parses a spec file. Throws std::runtime_error with a readable message on bad input.
   RenderSpec loadSpec(const File& file);
+
 
   // SynthBase with the protected state accessors the renderer needs.
   class OfflineSynth : public HeadlessSynth {
@@ -128,6 +133,11 @@ namespace modulith::headless {
   // allocation, lock or blocking call on that path aborts with a report. Returns the number
   // of host blocks processed.
   int renderThroughHost(OfflineSynth& synth, const RenderSpec& spec);
+
+  // Engine v2 renders of a spec with a "patch" (same events and pre-roll as render()).
+  AudioBuffer<float> renderPatch(const RenderSpec& spec, BlockTiming* timing = nullptr);
+  // The same through the host audio path, for --rt-check. Returns the number of host blocks.
+  int renderPatchThroughHost(const RenderSpec& spec);
 
   // Resets the global RandomGenerator seed counter. Call before constructing a synth so
   // every synth built for a spec gets the same random streams.
