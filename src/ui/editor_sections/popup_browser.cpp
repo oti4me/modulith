@@ -301,8 +301,8 @@ void PopupList::renderOpenGlComponents(OpenGlWrapper& open_gl, bool animate) {
   Rectangle<int> view_bounds(getLocalBounds());
   OpenGlComponent::setViewPort(this, view_bounds, open_gl);
 
-  float image_width = modulith::utils::nextPowerOfTwo(getWidth());
-  float image_height = modulith::utils::nextPowerOfTwo(rows_.getImageHeight());
+  float image_width = OpenGlImage::textureDimension(getWidth());
+  float image_height = OpenGlImage::textureDimension(rows_.getImageHeight());
   float width_ratio = image_width / getWidth();
   float height_ratio = image_height / (getPixelMultiple() * getHeight());
   float y_offset = 2.0f * getViewPosition() / getHeight();
@@ -879,8 +879,8 @@ void SelectionList::renderOpenGlComponents(OpenGlWrapper& open_gl, bool animate)
   Rectangle<int> view_bounds(getLocalBounds());
   OpenGlComponent::setViewPort(this, view_bounds, open_gl);
 
-  float image_width = modulith::utils::nextPowerOfTwo(getWidth());
-  float image_height = modulith::utils::nextPowerOfTwo(row_height);
+  float image_width = OpenGlImage::textureDimension(getWidth());
+  float image_height = OpenGlImage::textureDimension(row_height);
   float width_ratio = image_width / getWidth();
   float height_ratio = image_height / row_height;
 

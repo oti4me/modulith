@@ -386,8 +386,8 @@ void ContentList::renderOpenGlComponents(OpenGlWrapper& open_gl, bool animate) {
   Rectangle<int> view_bounds(0, title_width, getWidth(), getHeight() - title_width);
   OpenGlComponent::setViewPort(this, view_bounds, open_gl);
 
-  float image_width = modulith::utils::nextPowerOfTwo(getWidth());
-  float image_height = modulith::utils::nextPowerOfTwo(row_height);
+  float image_width = OpenGlImage::textureDimension(getWidth());
+  float image_height = OpenGlImage::textureDimension(row_height);
   float width_ratio = image_width / getWidth();
   float height_ratio = image_height / row_height;
 

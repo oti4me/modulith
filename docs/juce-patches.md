@@ -32,6 +32,13 @@ patch went. Rationale and the trial-build results are in
 
 ## Other JUCE 9 adaptations (not from patches)
 
+- **Texture sizes:** JUCE 6 padded OpenGL textures to a power of two; JUCE 7+ allocates
+  the exact size. The quad maths in `OpenGlImageComponent`, the preset/popup browsers,
+  the bank exporter, the effects rack and the modulation matrix assumed padding, which
+  stretched and clipped every image-based widget. They now use
+  `OpenGlImage::textureDimension()` (= image size). Found after S2 shipped; see the S2
+  entry in the roadmap.
+
 - `Font::getGlyphPositions` / `getStringWidth` removed → `GlyphArrangement`
   (`fonts.cpp`, `popup_browser.cpp`).
 - `MidiInput::getDevices` and name-based MIDI device APIs → `getAvailableDevices()` and

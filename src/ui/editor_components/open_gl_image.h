@@ -24,6 +24,13 @@
 
 class OpenGlImage {
   public:
+    // Size of the GL texture an image dimension is uploaded into. JUCE 6 padded textures
+    // to a power of two, and the quad maths here assumed the image sat in a corner of the
+    // padded texture. JUCE 7+ allocates the exact size (always possible in the GL 3.2 core
+    // contexts we request), so texture and image dimensions are equal. Assuming padding
+    // stretched every image by up to 2x and clipped it (the S2 "UI is messed up" bug).
+    static constexpr float textureDimension(float image_dimension) { return image_dimension; }
+
     OpenGlImage();
     virtual ~OpenGlImage();
 

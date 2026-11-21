@@ -478,8 +478,12 @@ How S1 was actually done, where it differs from the plan above:
 - **Not done (follow-ups):**
   - The `modulation_manager.cpp` split, which is needed for the slider registry
     before M2 (S9).
-  - The `full_interface.cpp` split, to do with the Ableton UI investigation (S2 open
-    item), since the scaling code lives there.
+  - ~~The `full_interface.cpp` split~~ **done (2026-11-21):** one class, four files:
+    - `full_interface.cpp`: construction, skin, values, tabs, files;
+    - `_layout.cpp`: HiDPI scaling and placement;
+    - `_open_gl.cpp`: context lifecycle, rendering, snapshot hook;
+    - `_popups.cpp`: popups and overlays.
+    The rendered frame is pixel-identical before and after.
 
 ### F4. Header hygiene
 - Replace `#include "JuceHeader.h"` (137 files) with per-module includes

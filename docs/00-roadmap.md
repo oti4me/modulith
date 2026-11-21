@@ -93,9 +93,14 @@ history carried over):
     entry, knob fine-adjust.
   - ~~Plugin opens in a DAW (AU and VST3).~~ Loads and plays in Ableton Live (AU and
     VST3, 2026-11-21); `auval` passes.
-  - **UI renders incorrectly in Ableton** (reported 2026-11-21, deferred). Likely cause:
-    the S2 HiDPI scaling redesign in `FullInterface` (physical-pixel layout plus 1/scale
-    transform, GL viewport). Investigate before S2 is marked ☑.
+  - ~~UI renders incorrectly in Ableton~~ **Fixed (2026-11-21).**
+    - Cause: not the scaling redesign. JUCE 6 padded OpenGL textures to a power of two
+      and the image-quad maths assumed it. JUCE 7+ allocates exact-size textures, so
+      every text/label image was stretched by up to 2× and clipped.
+    - Fix: `OpenGlImage::textureDimension()` at all six sites.
+    - Checked with the new `MODULITH_UI_SNAPSHOT` frame dump: all four tabs in the
+      plugin standalone and the custom app, at 2× display scale. Still to confirm in
+      Ableton.
   - Windows/Linux builds (S4 CI).
 
 ### S3 — Remove dead weight

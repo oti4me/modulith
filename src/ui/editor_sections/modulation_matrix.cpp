@@ -1116,8 +1116,8 @@ void ModulationMatrix::renderOpenGlComponents(OpenGlWrapper& open_gl, bool anima
   OpenGlComponent::setViewPort(&viewport_, open_gl);
   ScopedLock open_gl_lock(open_gl_critical_section_);
 
-  float image_width = modulith::utils::nextPowerOfTwo(background_.getImageWidth());
-  float image_height = modulith::utils::nextPowerOfTwo(background_.getImageHeight());
+  float image_width = OpenGlImage::textureDimension(background_.getImageWidth());
+  float image_height = OpenGlImage::textureDimension(background_.getImageHeight());
   int mult = getPixelMultiple();
   float width_ratio = image_width / (mult * viewport_.getWidth());
   float height_ratio = image_height / (mult * viewport_.getHeight());

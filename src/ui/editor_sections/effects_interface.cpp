@@ -217,8 +217,8 @@ void EffectsInterface::renderOpenGlComponents(OpenGlWrapper& open_gl, bool anima
 
   OpenGlComponent::setViewPort(&viewport_, open_gl);
 
-  float image_width = modulith::utils::nextPowerOfTwo(background_.getImageWidth());
-  float image_height = modulith::utils::nextPowerOfTwo(background_.getImageHeight());
+  float image_width = OpenGlImage::textureDimension(background_.getImageWidth());
+  float image_height = OpenGlImage::textureDimension(background_.getImageHeight());
   int mult = getPixelMultiple();
   float width_ratio = image_width / (container_->getWidth() * mult);
   float height_ratio = image_height / (viewport_.getHeight() * mult);

@@ -14,6 +14,10 @@
  * along with vital.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+// FullInterface, part 1 of 4: construction, skin, values, tabs, wavetable and LFO files,
+// and modulation callbacks. Layout, OpenGL and popups are in
+// full_interface_{layout,open_gl,popups}.cpp.
+
 #include "full_interface.h"
 
 #include "about_section.h"
@@ -219,30 +223,6 @@ FullInterface::~FullInterface() {
   open_gl_context_.setRenderer(nullptr);
 }
 
-void FullInterface::paintBackground(Graphics& g) {
-  g.fillAll(findColour(Skin::kBackground, true));
-  paintChildrenShadows(g);
-
-  if (effects_interface_ == nullptr)
-    return;
-
-  int padding = getPadding();
-  int bar_width = 6 * padding;
-  g.setColour(header_->findColour(Skin::kBody, true));
-  int y = header_->getBottom();
-  int height = keyboard_interface_->getY() - y;
-  int x1 = extra_mod_section_->getRight() + padding;
-  g.fillRect(x1, y, bar_width, height);
-
-  if (synthesis_interface_) {
-    int x2 = synthesis_interface_->getRight() + padding;
-    g.fillRect(x2, y, bar_width, height);
-  }
-
-  paintKnobShadows(g);
-  paintChildrenBackgrounds(g);
-}
-
 void FullInterface::copySkinValues(const Skin& skin) {
   ScopedLock open_gl_lock(open_gl_critical_section_);
   skin.copyValuesToLookAndFeel(DefaultLookAndFeel::instance());
@@ -254,263 +234,6 @@ void FullInterface::reloadSkin(const Skin& skin) {
   Rectangle<int> bounds = logical_bounds_;
   setLogicalBounds(Rectangle<int>(0, 0, bounds.getWidth() / 4, bounds.getHeight() / 4));
   setLogicalBounds(bounds);
-}
-
-void FullInterface::repaintChildBackground(SynthSection* child) {
-  if (!background_image_.isValid() || setting_all_values_)
-    return;
-
-  if (child->getParentComponent() == synthesis_interface_.get()) {
-    repaintSynthesisSection();
-    return;
-  }
-
-  if (effects_interface_ != nullptr && effects_interface_->isParentOf(child))
-    child = effects_interface_.get();
-
-  background_.lock();
-  Graphics g(background_image_);
-  paintChildBackground(g, child);
-  background_.updateBackgroundImage(background_image_);
-  background_.unlock();
-}
-
-void FullInterface::repaintSynthesisSection() {
-  if (synthesis_interface_ == nullptr || !synthesis_interface_->isVisible() || !background_image_.isValid())
-    return;
-
-  background_.lock();
-  Graphics g(background_image_);
-  int padding = findValue(Skin::kPadding);
-  g.setColour(findColour(Skin::kBackground, true));
-  g.fillRect(synthesis_interface_->getBounds().expanded(padding));
-  paintChildShadow(g, synthesis_interface_.get());
-  paintChildBackground(g, synthesis_interface_.get());
-
-  background_.updateBackgroundImage(background_image_);
-  background_.unlock();
-}
-
-void FullInterface::repaintOpenGlBackground(OpenGlComponent* component) {
-  if (!background_image_.isValid())
-    return;
-
-  background_.lock();
-  Graphics g(background_image_);
-  paintOpenGlBackground(g, component);
-  background_.updateBackgroundImage(background_image_);
-  background_.unlock();
-}
-
-void FullInterface::redoBackground() {
-  int width = getWidth();
-  int height = getHeight();
-  if (width < modulith::kMinWindowWidth || height < modulith::kMinWindowHeight)
-    return;
-
-  ScopedLock open_gl_lock(open_gl_critical_section_);
-
-  background_.lock();
-  background_image_ = Image(Image::RGB, width, height, true);
-  Graphics g(background_image_);
-  paintBackground(g);
-  background_.updateBackgroundImage(background_image_);
-  background_.unlock();
-}
-
-float FullInterface::computeDisplayScale() const {
-  // Scale of the screen we are on, times any scaling applied above us (e.g. a host
-  // scaling the plugin editor). Measured on the parent because this component carries
-  // its own 1 / scale transform.
-  Component* parent = getParentComponent();
-  if (parent == nullptr || parent->getWidth() <= 0)
-    return display_scale_;
-
-  Component* top_level = getTopLevelComponent();
-  Rectangle<int> global_bounds = top_level->getLocalArea(parent, parent->getLocalBounds());
-  const Displays::Display* display =
-      Desktop::getInstance().getDisplays().getDisplayForRect(top_level->getScreenBounds());
-  float desktop_scale = display ? (float)display->scale : 1.0f;
-  return desktop_scale * (1.0f * global_bounds.getWidth()) / parent->getWidth();
-}
-
-void FullInterface::setLogicalBounds(Rectangle<int> logical_bounds) {
-  logical_bounds_ = logical_bounds;
-  applyLogicalBounds();
-}
-
-void FullInterface::applyLogicalBounds() {
-  if (applying_logical_bounds_)
-    return;
-
-  applying_logical_bounds_ = true;
-  display_scale_ = computeDisplayScale();
-  pixel_multiple_ = std::max<int>(1, display_scale_);
-
-  float scale = display_scale_;
-  Rectangle<int> physical(std::round(logical_bounds_.getX() * scale), std::round(logical_bounds_.getY() * scale),
-                          std::ceil(logical_bounds_.getWidth() * scale),
-                          std::ceil(logical_bounds_.getHeight() * scale));
-  if (scale == 1.0f)
-    setTransform({});
-  else
-    setTransform(AffineTransform::scale(1.0f / scale));
-
-  if (getBounds() == physical)
-    resized();
-  else
-    setBounds(physical);
-  applying_logical_bounds_ = false;
-}
-
-void FullInterface::checkShouldReposition(bool resize) {
-  float old_scale = display_scale_;
-  int old_pixel_multiple = pixel_multiple_;
-  float new_scale = computeDisplayScale();
-
-  if (new_scale == old_scale && std::max<int>(1, new_scale) == old_pixel_multiple)
-    return;
-
-  if (resize && !logical_bounds_.isEmpty())
-    applyLogicalBounds();
-  else {
-    display_scale_ = new_scale;
-    pixel_multiple_ = std::max<int>(1, display_scale_);
-  }
-}
-
-void FullInterface::resized() {
-  if (!applying_logical_bounds_) {
-    // Sized directly with setBounds() (e.g. by a test harness): treat it as logical.
-    if (logical_bounds_.isEmpty() && !getBounds().isEmpty()) {
-      setLogicalBounds(getBounds());
-      return;
-    }
-    checkShouldReposition(true);
-    if (applying_logical_bounds_)
-      return;
-  }
-
-  width_ = getWidth();
-  if (!enable_redo_background_)
-    return;
-
-  resized_width_ = width_;
-
-  ScopedLock lock(open_gl_critical_section_);
-  static constexpr int kTopHeight = 48;
-
-  if (effects_interface_ == nullptr)
-    return;
-
-  int left = 0;
-  int top = 0;
-  // Children are laid out in physical pixels; getWidth()/getHeight() are physical.
-  int width = getWidth();
-  int height = getHeight();
-  Rectangle<int> bounds(0, 0, width, height);
-
-  float logical_width = getWidth() / display_scale_;
-  float logical_height = getHeight() / display_scale_;
-  float width_ratio = logical_width / modulith::kDefaultWindowWidth;
-  float ratio = width_ratio * display_scale_;
-  float height_ratio = logical_height / modulith::kDefaultWindowHeight;
-  // Letterboxing when the window aspect ratio doesn't match the default. Upstream mixed
-  // logical and physical units here (ratio without display scale, centering against the
-  // logical width); everything is in physical pixels now.
-  if (width_ratio > height_ratio + 1.0f / modulith::kDefaultWindowHeight) {
-    ratio = height_ratio * display_scale_;
-    width = height_ratio * modulith::kDefaultWindowWidth * display_scale_;
-    left = (getWidth() - width) / 2;
-  }
-  if (height_ratio > width_ratio + 1.0f / modulith::kDefaultWindowHeight) {
-    ratio = width_ratio * display_scale_;
-    height = width_ratio * modulith::kDefaultWindowHeight * display_scale_;
-    top = (getHeight() - height) / 2;
-  }
-
-  setSizeRatio(ratio);
-
-  popup_browser_->setBounds(bounds);
-
-  int padding = getPadding();
-  int voice_padding = findValue(Skin::kLargePadding);
-  int extra_mod_width = findValue(Skin::kModulationButtonWidth);
-  int main_x = left + extra_mod_width + 2 * voice_padding;
-  int top_height = kTopHeight * ratio;
-
-  int knob_section_height = getKnobSectionHeight();
-  int keyboard_section_height = knob_section_height * 0.7f;
-  int voice_height = height - top_height - keyboard_section_height;
-
-  int section_one_width = 350 * ratio;
-  int section_two_width = section_one_width;
-  int audio_width = section_one_width + section_two_width + padding;
-  int modulation_width = width - audio_width - extra_mod_width - 4 * voice_padding;
-
-  header_->setTabOffset(extra_mod_width + 2 * voice_padding);
-  header_->setBounds(left, top, width, top_height);
-  Rectangle<int> main_bounds(main_x, top + top_height, audio_width, voice_height);
-
-  if (synthesis_interface_)
-    synthesis_interface_->setBounds(main_bounds);
-  effects_interface_->setBounds(main_bounds.withRight(main_bounds.getRight() + voice_padding));
-  modulation_matrix_->setBounds(main_bounds);
-  int modulation_height = voice_height - knob_section_height - padding;
-  modulation_interface_->setBounds(main_bounds.getRight() + voice_padding, main_bounds.getY(), modulation_width,
-                                   modulation_height);
-
-  int voice_y = top + height - knob_section_height - keyboard_section_height;
-
-  int portamento_width = 4 * (int)findValue(Skin::kModulationButtonWidth);
-  int portamento_x = modulation_interface_->getRight() - portamento_width;
-  portamento_section_->setBounds(portamento_x, voice_y, portamento_width, knob_section_height);
-
-  int voice_width = modulation_interface_->getWidth() - portamento_width - padding;
-  voice_section_->setBounds(modulation_interface_->getX(), voice_y, voice_width, knob_section_height);
-
-  bend_section_->setBounds(left + voice_padding, top + height - knob_section_height - padding, extra_mod_width,
-                           knob_section_height);
-
-  int extra_mod_height = height - top_height - knob_section_height - padding - 1;
-  extra_mod_section_->setBounds(left + voice_padding, top + top_height, extra_mod_width, extra_mod_height);
-
-  int keyboard_height = keyboard_section_height - voice_padding - padding;
-  int keyboard_x = extra_mod_section_->getRight() + voice_padding;
-  int keyboard_width = modulation_interface_->getRight() - keyboard_x;
-  keyboard_interface_->setBounds(keyboard_x, top + height - keyboard_height - padding, keyboard_width, keyboard_height);
-
-  about_section_->setBounds(bounds);
-  save_section_->setBounds(bounds);
-  delete_section_->setBounds(bounds);
-
-  Rectangle<int> browse_bounds(main_bounds.getX(), main_bounds.getY(), width - main_bounds.getX(),
-                               main_bounds.getHeight());
-  preset_browser_->setBounds(browse_bounds);
-  bank_exporter_->setBounds(browse_bounds);
-  SynthSection::resized();
-
-  modulation_manager_->setBounds(bounds);
-
-  for (int i = 0; i < modulith::kNumOscillators; ++i) {
-    if (wavetable_edits_[i])
-      wavetable_edits_[i]->setBounds(left, 0, width, height);
-  }
-
-  if (synthesis_interface_) {
-    for (int i = 0; i < modulith::kNumOscillators; ++i)
-      master_controls_interface_->setOscillatorBounds(i, synthesis_interface_->getOscillatorBounds(i));
-  }
-  master_controls_interface_->setBounds(main_bounds);
-
-  if (full_screen_section_) {
-    Rectangle<float> relative = synthesis_interface_->getOscillatorSection(0)->getWavetableRelativeBounds();
-    int total_width = getWidth() / relative.getWidth();
-    full_screen_section_->setBounds(-total_width * relative.getX(), 0, total_width, getHeight());
-  }
-
-  if (getWidth() && getHeight())
-    redoBackground();
 }
 
 void FullInterface::setOscilloscopeMemory(const modulith::poly_float* memory) {
@@ -541,14 +264,6 @@ void FullInterface::createModulationSliders(const modulith::output_map& mono_mod
                                                             mono_modulations, poly_modulations);
   modulation_manager_->setOpaque(false);
   addSubSection(modulation_manager_.get());
-}
-
-void FullInterface::animate(bool animate) {
-  if (animate_ != animate)
-    open_gl_context_.setContinuousRepainting(animate);
-
-  animate_ = animate;
-  SynthSection::animate(animate);
 }
 
 void FullInterface::reset() {
@@ -582,64 +297,6 @@ void FullInterface::setWavetableNames() {
   }
 }
 
-void FullInterface::newOpenGLContextCreated() {
-  double version_supported = OpenGLShaderProgram::getLanguageVersion();
-  unsupported_ = version_supported < kMinOpenGlVersion;
-  if (unsupported_) {
-    NativeMessageBox::showMessageBoxAsync(AlertWindow::WarningIcon, "Unsupported OpenGl Version",
-                                          String("Modulith requires OpenGL version: ") + String(kMinOpenGlVersion) +
-                                              String("\nSupported version: ") + String(version_supported));
-    return;
-  }
-
-  shaders_ = std::make_unique<Shaders>(open_gl_context_);
-  open_gl_.shaders = shaders_.get();
-  open_gl_.display_scale = display_scale_;
-  last_render_scale_ = open_gl_context_.getRenderingScale();
-
-  background_.init(open_gl_);
-  initOpenGlComponents(open_gl_);
-}
-
-void FullInterface::renderOpenGL() {
-  if (unsupported_)
-    return;
-
-  float render_scale = open_gl_.context.getRenderingScale();
-  if (render_scale != last_render_scale_) {
-    last_render_scale_ = render_scale;
-    MessageManager::callAsync([=] { checkShouldReposition(true); });
-  }
-
-  ScopedLock lock(open_gl_critical_section_);
-  open_gl_.display_scale = display_scale_;
-  background_.render(open_gl_);
-  // The section-only constructor (used by interface tests) has no modulation manager.
-  if (modulation_manager_)
-    modulation_manager_->renderMeters(open_gl_, animate_);
-  renderOpenGlComponents(open_gl_, animate_);
-}
-
-void FullInterface::openGLContextClosing() {
-  if (unsupported_)
-    return;
-
-  background_.destroy(open_gl_);
-  destroyOpenGlComponents(open_gl_);
-  open_gl_.shaders = nullptr;
-  shaders_ = nullptr;
-}
-
-void FullInterface::showAboutSection() {
-  ScopedLock lock(open_gl_critical_section_);
-  about_section_->setVisible(true);
-}
-
-void FullInterface::deleteRequested(File preset) {
-  delete_section_->setFileToDelete(preset);
-  delete_section_->setVisible(true);
-}
-
 void FullInterface::tabSelected(int index) {
   ScopedLock lock(open_gl_critical_section_);
   bool make_visible = !preset_browser_->isVisible() && !bank_exporter_->isVisible();
@@ -665,47 +322,6 @@ void FullInterface::clearTemporaryTab(int current_tab) {
   portamento_section_->setVisible(true);
   voice_section_->setVisible(true);
   tabSelected(current_tab);
-}
-
-void FullInterface::setPresetBrowserVisibility(bool visible, int current_tab) {
-  ScopedLock lock(open_gl_critical_section_);
-  preset_browser_->setVisible(visible);
-  modulation_interface_->setVisible(!visible);
-  portamento_section_->setVisible(!visible);
-  voice_section_->setVisible(!visible);
-  synthesis_interface_->setVisible(!visible);
-
-  if (visible) {
-    tabSelected(-1);
-    bank_exporter_->setVisible(false);
-    preset_browser_->repaintBackground();
-    preset_browser_->grabKeyboardFocus();
-    header_->setTemporaryTab("PRESET BROWSER");
-  }
-  else {
-    tabSelected(current_tab);
-    header_->setTemporaryTab("");
-  }
-}
-
-void FullInterface::setBankExporterVisibility(bool visible, int current_tab) {
-  ScopedLock lock(open_gl_critical_section_);
-  bank_exporter_->setVisible(visible);
-  modulation_interface_->setVisible(!visible);
-  portamento_section_->setVisible(!visible);
-  voice_section_->setVisible(!visible);
-  synthesis_interface_->setVisible(!visible);
-
-  if (visible) {
-    tabSelected(-1);
-    preset_browser_->setVisible(false);
-    bank_exporter_->repaintBackground();
-    header_->setTemporaryTab("EXPORT BANK");
-  }
-  else {
-    tabSelected(current_tab);
-    header_->setTemporaryTab("");
-  }
 }
 
 void FullInterface::bankImported() {
@@ -740,62 +356,12 @@ void FullInterface::externalPresetLoaded(const File& preset) {
     preset_browser_->externalPresetLoaded(preset);
 }
 
-void FullInterface::showFullScreenSection(SynthSection* full_screen) {
-  ScopedLock lock(open_gl_critical_section_);
-  full_screen_section_ = full_screen;
-
-  if (full_screen_section_) {
-    addSubSection(full_screen_section_);
-    full_screen_section_->setBounds(getLocalBounds());
-  }
-
-  for (int i = 0; i < modulith::kNumOscillators; ++i)
-    wavetable_edits_[i]->setVisible(false);
-
-  bool show_rest = full_screen == nullptr;
-  header_->setVisible(show_rest);
-  synthesis_interface_->setVisible(show_rest);
-  modulation_interface_->setVisible(show_rest);
-  keyboard_interface_->setVisible(show_rest);
-  extra_mod_section_->setVisible(show_rest);
-  modulation_manager_->setVisible(show_rest);
-  voice_section_->setVisible(show_rest);
-  bend_section_->setVisible(show_rest);
-  portamento_section_->setVisible(show_rest);
-  redoBackground();
-}
-
-void FullInterface::showWavetableEditSection(int index) {
-  if (!wavetableEditorsInitialized())
-    return;
-
-  ScopedLock lock(open_gl_critical_section_);
-  for (int i = 0; i < modulith::kNumOscillators; ++i)
-    wavetable_edits_[i]->setVisible(i == index);
-
-  bool show_rest = index < 0;
-  header_->setVisible(show_rest);
-  synthesis_interface_->setVisible(show_rest);
-  modulation_interface_->setVisible(show_rest);
-  keyboard_interface_->setVisible(show_rest);
-  extra_mod_section_->setVisible(show_rest);
-  modulation_manager_->setVisible(show_rest);
-  voice_section_->setVisible(show_rest);
-  bend_section_->setVisible(show_rest);
-  portamento_section_->setVisible(show_rest);
-  redoBackground();
-}
-
 std::string FullInterface::getLastBrowsedWavetable(int index) {
   return wavetable_edits_[index]->getLastBrowsedWavetable();
 }
 
 std::string FullInterface::getWavetableName(int index) {
   return wavetable_edits_[index]->getName();
-}
-
-void FullInterface::hideWavetableEditSection() {
-  showWavetableEditSection(-1);
 }
 
 void FullInterface::loadWavetableFile(int index, const File& wavetable) {
@@ -853,53 +419,6 @@ bool FullInterface::loadAudioAsWavetable(int index, const String& name, InputStr
 
   delete audio_stream;
   return true;
-}
-
-void FullInterface::popupBrowser(SynthSection* owner, Rectangle<int> bounds, std::vector<File> directories,
-                                 String extensions, std::string passthrough_name, std::string additional_folders_name) {
-  popup_browser_->setIgnoreBounds(getLocalArea(owner, owner->getLocalBounds()));
-  popup_browser_->setBrowserBounds(getLocalArea(owner, bounds));
-  popup_browser_->setVisible(true);
-  popup_browser_->grabKeyboardFocus();
-  popup_browser_->setOwner(owner);
-  popup_browser_->loadPresets(directories, extensions, passthrough_name, additional_folders_name);
-}
-
-void FullInterface::popupBrowserUpdate(SynthSection* owner) {
-  if (popup_browser_)
-    popup_browser_->setOwner(owner);
-}
-
-void FullInterface::popupSelector(Component* source, Point<int> position, const PopupItems& options,
-                                  std::function<void(int)> callback, std::function<void()> cancel) {
-  popup_selector_->setCallback(callback);
-  popup_selector_->setCancelCallback(cancel);
-  popup_selector_->showSelections(options);
-  Rectangle<int> bounds = getLocalBounds();
-  popup_selector_->setPosition(getLocalPoint(source, position), bounds);
-  popup_selector_->setVisible(true);
-}
-
-void FullInterface::dualPopupSelector(Component* source, Point<int> position, int width, const PopupItems& options,
-                                      std::function<void(int)> callback) {
-  dual_popup_selector_->setCallback(callback);
-  dual_popup_selector_->showSelections(options);
-  Rectangle<int> bounds = getLocalBounds();
-  dual_popup_selector_->setPosition(getLocalPoint(source, position), width, bounds);
-  dual_popup_selector_->setVisible(true);
-}
-
-void FullInterface::popupDisplay(Component* source, const std::string& text, BubbleComponent::BubblePlacement placement,
-                                 bool primary) {
-  PopupDisplay* display = primary ? popup_display_1_.get() : popup_display_2_.get();
-  display->setContent(text, getLocalArea(source, source->getLocalBounds()), placement);
-  display->setVisible(true);
-}
-
-void FullInterface::hideDisplay(bool primary) {
-  PopupDisplay* display = primary ? popup_display_1_.get() : popup_display_2_.get();
-  if (display)
-    display->setVisible(false);
 }
 
 void FullInterface::modulationChanged() {

@@ -55,8 +55,8 @@ void OpenGlImageComponent::redrawImage(bool force) {
   paintToImage(g);
   image_.setImage(draw_image_.get());
 
-  float gl_width = modulith::utils::nextPowerOfTwo(width);
-  float gl_height = modulith::utils::nextPowerOfTwo(height);
+  float gl_width = OpenGlImage::textureDimension(width);
+  float gl_height = OpenGlImage::textureDimension(height);
   float width_ratio = gl_width / width;
   float height_ratio = gl_height / height;
 

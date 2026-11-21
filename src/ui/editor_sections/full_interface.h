@@ -197,6 +197,7 @@ class FullInterface : public SynthSection,
     SynthSection* full_screen_section_;
 
     float computeDisplayScale() const;
+    void captureSnapshotIfRequested();
     void applyLogicalBounds();
 
     Rectangle<int> logical_bounds_;
