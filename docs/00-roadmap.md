@@ -1,0 +1,116 @@
+# 00 — Roadmap
+
+The single ordered list of every stage of work. Plan docs describe the *how*; this doc
+tracks the *order* and *status*.
+
+**Guiding rules**
+
+1. **Always shippable.** Every stage ends with a build that compiles, passes tests and
+   plays sound. No long-lived "big bang" branches.
+2. **Safety net before surgery.** The golden-audio regression suite (S5) exists before
+   any refactor that can change sound.
+3. **Measure before optimizing.** Performance work starts from a recorded baseline (S5)
+   and every optimization lands with before/after numbers.
+4. **Engine before UI.** Within a stage, land the engine change (with tests) first, then
+   the UI that exposes it.
+5. **Back-compat by default.** Every existing Modulith preset must keep loading and sound
+   the same unless a decision in [decisions.md](decisions.md) says otherwise. Legacy
+   upstream presets: see [D-006](decisions.md#d-006-backward-compatibility-guarantees).
+
+## Overview
+
+```
+Foundation          S0 ─ S1 ─ S2 ─ S3
+                          └─ S4 (tooling, can start after S1)
+Safety net                     S5
+Refactor                         S6 ──────────────┐
+Perf pass 1                      S7 (parallel w/ S8+)
+Modular                               S8 ─ S9 ─ S10 ─ S11 ─ S12 ─ S13
+Perf pass 2                                                 S14
+Release                                                          S15
+```
+
+| Stage | Name | Plan | Depends on | Status |
+|-------|------|------|------------|--------|
+| S0 | Repo hygiene, clean initial commit, rename | [02 §A0](02-modernization-plan.md#a0-repo-hygiene) | — | ☑ Done (2026-11-21) |
+| S1 | CMake build alongside Projucer | [02 §A](02-modernization-plan.md#phase-a--cmake-build-alongside-projucer) | S0 | ☐ |
+| S2 | JUCE upgrade, C++20 | [02 §B](02-modernization-plan.md#phase-b--juce-upgrade-and-c20) | S1 | ☐ |
+| S3 | Remove dead weight | [02 §C](02-modernization-plan.md#phase-c--remove-dead-weight) | S2 | ◐ Partly done in S0 |
+| S4 | Tooling and CI | [02 §D](02-modernization-plan.md#phase-d--tooling-and-ci) | S1 (CI needs S2) | ☐ |
+| S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☐ |
+| S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ☐ |
+| S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☐ |
+| S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☐ |
+| S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☐ |
+| S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ☐ |
+| S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ☐ |
+| S12 | Modular M5: dynamic modulators | [05 §M5](05-modular-roadmap.md#m5--dynamic-modulators) | S9 | ☐ |
+| S13 | Modular M6: glitch-free edits, module presets, UI polish | [05 §M6](05-modular-roadmap.md#m6--glitch-free-graph-edits-module-presets-polish) | S11, S12 | ☐ |
+| S14 | Performance pass 2 (scaling to many modules) | [06 §P4–P7](06-performance-plan.md#p4--dsp-and-voice-optimization) | S13 (parts can start at S10) | ☐ |
+| S15 | Release readiness | [02 §G](02-modernization-plan.md#phase-g--release-readiness) | S14 | ☐ |
+
+Status legend: ☐ not started · ◐ in progress · ☑ done (exit criteria met).
+
+---
+
+## Stage details
+
+### S0 — Repo hygiene, clean initial commit, rename
+Done 2026-11-21 as the initial commit of the new repository (fresh history; no upstream
+history carried over):
+- Started from the unmodified upstream source (local experimental edits discarded).
+- Full rename to Modulith ([D-003](decisions.md#d-003-product-name-and-plugin-identifiers)):
+  product, plugin IDs, namespace, macros, file extensions, user folders.
+- Upstream logos replaced with original artwork; upstream copyright/GPL notice lines kept.
+- Removed: Firebase SDK, generated `JuceLibraryCode/` and `builds/`, signing team IDs.
+  Auth compiled out (`NO_AUTH=1`).
+- Added `NOTICE`, font licenses (`fonts/README.md`, OFL texts), new `README.md`, `docs/`.
+- Branch model: `main` always green; short-lived feature branches per stage.
+- **Exit (met):** clean tree, pushed to the new repository.
+
+### S1 — CMake build alongside Projucer
+- **Exit:** `cmake --preset release && cmake --build --preset release` produces the
+  headless renderer, Standalone, VST3 and AU on macOS arm64 with Command Line Tools only;
+  `.jucer` builds still work.
+
+### S2 — JUCE upgrade, C++20
+- **Exit:** builds against the pinned JUCE version ([D-001](decisions.md#d-001-juce-version)),
+  C++20, with the plugin identifiers fixed in S0
+  ([D-003](decisions.md#d-003-product-name-and-plugin-identifiers)); presets load and
+  render; plugin opens in at least one DAW.
+
+### S3 — Remove dead weight
+- Already done in S0: Firebase SDK, `JuceLibraryCode/`, `builds/` removed; auth compiled out.
+- **Exit:** no auth/download/store code, VST_SDK, `.jucer`, root Makefile, `debian/`
+  hand-rolled packaging; CMake is the only build.
+
+### S4 — Tooling and CI
+- **Exit:** `.clang-format` applied (commit listed in `.git-blame-ignore-revs`),
+  `.clang-tidy` checks run in CI, GitHub Actions builds macOS/Windows/Linux and runs tests
+  + pluginval on every PR.
+
+### S5 — Test safety net + perf baseline
+- **Exit:** existing JUCE unit tests run under CTest; golden-audio suite covers ≥ 30
+  presets and passes; benchmark baseline (CPU per preset, per module) committed to
+  `benchmarks/baseline/`.
+
+### S6 — Code structure refactors
+- **Exit:** `modulith_dsp` builds without JUCE; library dependency direction enforced;
+  `load_save.cpp` split; golden-audio suite unchanged.
+
+### S7 — Performance pass 1
+- **Exit:** no locks/allocations on the audio thread in steady state (verified by RT-safety
+  checks); denormal protection in place; UI frame rate capped/vsynced; numbers recorded vs
+  baseline.
+
+### S8–S13 — Modular migration
+See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit criteria.
+
+### S14 — Performance pass 2
+- **Exit:** a stress patch (e.g. 16 generators, 32 effects, 32 modulators, 32 voices)
+  runs within the CPU budget defined in [06 §Budgets](06-performance-plan.md#budgets-and-targets);
+  per-module CPU meters shipped.
+
+### S15 — Release readiness
+- **Exit:** signed/notarized macOS builds, Windows installer, Linux packages; preset
+  migration verified on the full factory/user preset corpus; user docs published.

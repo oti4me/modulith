@@ -1,0 +1,3 @@
+?package(modulith):needs="X11" section="Applications/Sound"\
+  title="modulith" command="/usr/bin/modulith"\
+  icon="/usr/share/pixmaps/modulith.xpm"

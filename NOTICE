@@ -1,0 +1,46 @@
+Modulith
+Copyright (C) 2026 Modulith contributors
+
+Modulith is free software, licensed under the GNU General Public License,
+version 3 or (at your option) any later version. See LICENSE.
+
+------------------------------------------------------------------------------
+Origin and modification notice (GPLv3 section 5a)
+------------------------------------------------------------------------------
+
+Modulith is a modified version of GPLv3 source code that is
+Copyright (C) 2013-2021 Matt Tytel. The original copyright and license notices
+at the top of each source file are kept intact as the GPL requires. The
+program name in those notices refers to the original program.
+
+Modulith is an independent project. It is not affiliated with, endorsed by or
+supported by the original author. It does not use the original product's name
+or logos, and it does not connect to any of the original author's web services.
+
+Changes made in the initial Modulith release (2026-11-21):
+  - Renamed the product, plugin identifiers, code namespace, macros, file
+    extensions and user data folders to "Modulith".
+  - Replaced all logos with original Modulith artwork (icons/modulith_*.svg).
+  - Removed the bundled Firebase SDK. Account authentication is compiled out
+    (NO_AUTH=1). Store, pack-download and text-to-wavetable service endpoints
+    are left empty.
+  - Removed generated Projucer output (JuceLibraryCode/, builds/), personal
+    signing identifiers, and the macOS insecure-HTTP exception for the original
+    author's server.
+  - Added font license texts (fonts/README.md) and project docs (docs/).
+
+Later changes are recorded in the git history.
+
+------------------------------------------------------------------------------
+Third-party components
+------------------------------------------------------------------------------
+
+  third_party/JUCE              JUCE 6.0.5, used under GPLv3
+  third_party/VST_SDK           Steinberg VST3 SDK, used under GPLv3
+  third_party/json              nlohmann/json, MIT License
+  third_party/concurrentqueue   moodycamel::ConcurrentQueue, Simplified BSD / Boost
+  third_party/kissfft           KISS FFT, BSD-3-Clause
+  fonts/                        see fonts/README.md (SIL OFL 1.1, Apache 2.0)
+  tunings/                      Scala tuning files
+
+Each component's own license file is in its directory.

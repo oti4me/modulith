@@ -1,0 +1,16 @@
+Source: modulith
+Section: sound
+Priority: optional
+Maintainer: Modulith contributors <oti4me@users.noreply.github.com>
+Build-Depends: debhelper (>= 9), mesa-common-dev, libasound2-dev, libfreetype6-dev, libx11-dev, libxrandr-dev, libxinerama-dev, libxcursor-dev, freeglut3-dev, libxcomposite-dev, libjack-dev, libcurl4-gnutls-dev, libfftw3-3, libsecret-1-0, libglib2.0-0
+Standards-Version: 3.9.6
+Homepage: https://github.com/oti4me/modulith
+Vcs-Git: https://github.com/oti4me/modulith.git
+Vcs-Browser: https://github.com/oti4me/modulith
+
+Package: modulith
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: powerful wavetable synthesizer with realtime modulation feedback
+ modulith is a MIDI enabled polyphonic music synthesizer with an easy to use
+ parameter modulation system with real-time graphical feedback.

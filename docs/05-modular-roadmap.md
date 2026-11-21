@@ -1,0 +1,169 @@
+# 05 — Modular roadmap
+
+Phased migration from fixed slots to the design in
+[04-modular-architecture.md](04-modular-architecture.md). Stages S8–S13 in the
+[roadmap](00-roadmap.md).
+
+**Preconditions (must be done first):**
+- S5: golden-audio suite + preset round-trip ([03](03-testing-strategy.md)).
+- S6: library split, `load_save` split, `ModulationManager` split, `ParameterRegistry`
+  object ([02 §F](02-modernization-plan.md#phase-f--code-structure-refactors)).
+
+Each phase ends shippable: old presets load and sound the same, the synth plays.
+
+---
+
+## M1 — Dynamic FX rack (Serum 2 parity)
+
+*Stage S8. Highest value, most self-contained.*
+
+### Engine
+1. Introduce `EffectInstance { id, type, SynthModule* module, Value* on }`.
+2. Replace the fixed arrays in [`ReorderableEffectChain`](../src/synthesis/modules/reorderable_effect_chain.h)
+   (`effects_[kNumEffects]`, `effects_on_[]`, `effect_order_[]`) with an ordered
+   `std::vector<EffectInstance>` → rename to `EffectRack`.
+3. `createEffectModule(int)` becomes a factory keyed by type string (`fx.chorus`, …),
+   including `FilterFxModule`.
+4. Effect parameters move from `chorus_mix` style names to `fx<N>.mix`. Each instance
+   registers its controls with the `ParameterRegistry` on creation, unregisters on removal.
+5. Effect order is a list of instance IDs (drop the permutation float
+   `effect_chain_order`).
+6. Structural edits use v1 strategy: pause → edit → resume.
+7. EQ memory / visualizer hooks (`getEqualizerMemory()`) become per-instance.
+8. Oscillator/sample destinations that targeted individual effects (destination range
+   includes `kNumEffects`) — audit and map to "lane input" semantics.
+
+### Presets
+- v2 `modules` + single `lanes[0]` for effects; everything else still v1-style keys
+  (hybrid file, `"format": 2`). Full v2 arrives with M2.
+- Converter: legacy 9 effects → 9 instances in saved order with their `_on` state.
+
+### DAW automation (interim)
+- Legacy effect parameters stay as host parameters mapped to the first instance of each
+  type, so existing sessions keep working until automation slots land in M2.
+
+### UI
+- `EffectsInterface`: replace the 9 fixed `std::unique_ptr<…Section>` members with a
+  vector of panels created from a section factory; "+ Add effect" menu; remove button;
+  drag to reorder (generalize `drag_drop_effect_order`); duplicate.
+- `ModulationManager`: register/unregister effect sliders at runtime.
+
+### Exit criteria
+- Can add 2+ instances of the same effect, reorder, remove; all modulatable.
+- All golden presets render identically after conversion.
+- No audio-thread allocation during playback of a fixed patch.
+
+---
+
+## M2 — Generalized module infrastructure
+
+*Stage S9.*
+
+1. **`ModuleRegistry` / `ModuleType`** (see [04 §Module type](04-modular-architecture.md#module-type)).
+   Migrate the M1 effect factory onto it.
+2. **Instance IDs everywhere**, namespaced parameters `<id>.<param>` in the
+   `ParameterRegistry`; patch model object in `modulith_engine` (structure source of truth).
+3. **Growable modulation bank** (chunks of 64, pre-allocated off the audio thread);
+   connection IDs instead of slot numbers; automatic cleanup when a module is removed.
+4. **Automation slots** ([D-005](decisions.md#d-005-automation-slots-and-macros)):
+   fixed pool of `ValueBridge`s; right-click assign; slot renaming via host display
+   update; saved in preset. Retire per-parameter host exposure (with the legacy mapping
+   from [D-006](decisions.md#d-006-backward-compatibility-guarantees)).
+5. **Full preset v2** with converter from v1 for all module kinds (even though only
+   effects are dynamic yet — generators/modulators are serialized as fixed instances).
+6. `ModulationManager` fully dynamic: slider/mod-button registry keyed by
+   `<id>.<param>`.
+
+### Exit criteria
+- Every parameter in the synth is addressed as `<id>.<param>`.
+- Mod connections > 64 work.
+- Host sees a stable parameter list; assigning a slot updates its name in the DAW.
+- Converter verified on full preset corpus.
+
+---
+
+## M3 — Dynamic generators
+
+*Stage S10.*
+
+1. [`ProducersModule`](../src/synthesis/modules/producers_module.cpp): `oscillators_[kNumOscillators]`
+   → vector of generator instances (wavetable osc, sampler; later noise, analog, granular).
+2. **Cross-modulation by ID:** FM/RM/PM/sync source is an input port naming a generator
+   ID; processing order = topological sort, recomputed on structural edit (the current
+   loop over `kNumOscillators²` already does a primitive version). Explicit feedback node
+   for cycles.
+3. **Per-instance state:** wavetable creator, sample buffer move into the instance
+   (remove slot-indexed `getWavetableCreator(int)` in `SynthBase`).
+4. **Voice cloning:** adding a generator clones it into all voices (`createAddedProcessors`).
+   Share read-only data (wavetable frames, lookup tables) across clones.
+5. **Output routing:** generator → lane ID (replaces `SourceDestination` for that
+   generator; filters still fixed until M4 — map "Filter 1/2" to the existing filter
+   stage).
+6. UI: generator column with add/remove/reorder; wavetable editor opens per instance.
+
+### Exit criteria
+- 1…N generators; duplicate of the same type; FM from any generator.
+- Classic presets still identical.
+- Memory per added generator measured and documented ([06](06-performance-plan.md)).
+
+---
+
+## M4 — Filters as modules and lanes
+
+*Stage S11.*
+
+1. Filters (`filter.analog`, `filter.ladder`, `filter.comb`, `filter.formant`, …) become
+   module types usable as **poly inserts** on a generator or as **mono effects** in a lane.
+2. Replace [`FiltersModule`](../src/synthesis/modules/filters_module.cpp) and the
+   `SourceDestination` enum / `toggleFilter1/2` helpers. The classic serial/parallel
+   filter routing is reproduced by the converter (e.g. shared "filter bus" insert stage).
+3. **N lanes:** lane list in the patch model; lane output → master or another lane
+   (acyclic); per-lane gain/mute/solo; optional sends from generators to multiple lanes.
+4. UI: insert chain per generator panel; lane racks side by side or tabbed; routing
+   selector per generator and per lane.
+
+### Exit criteria
+- Any number of filters per generator and per lane.
+- Classic filter routing (serial, parallel, per-osc destinations) converts and renders
+  identically.
+
+---
+
+## M5 — Dynamic modulators
+
+*Stage S12. Can run in parallel with M3/M4 once M2 is done.*
+
+1. LFOs, envelopes, random LFOs become instances (`mod.lfo`, `mod.env`, `mod.random`);
+   later new types (MIDI/note modulators, step sequencer, follower).
+2. LFO line sources per instance (remove slot-indexed `getLfoSource(int)`).
+3. The amplitude envelope (`env_1` today, `EnvelopeModule(prefix, i == 0)`) becomes an
+   explicit role: each generator (or the voice) has a designated amp envelope; voice
+   killing (`setVoiceKiller`) follows it.
+4. Macros stay fixed (count per [D-005](decisions.md#d-005-automation-slots-and-macros)).
+5. UI: modulator strip with "+", drag-to-modulate from any instance.
+
+### Exit criteria
+- N LFOs/envelopes/randoms; modulation by drag works for new instances.
+- Voice lifetime correct with custom amp-envelope assignment.
+
+---
+
+## M6 — Glitch-free graph edits, module presets, polish
+
+*Stage S13.*
+
+1. **v2 structural edits** ([04 §Engine](04-modular-architecture.md#engine-audio-thread)):
+   off-thread build, lock-free hand-over, garbage queue, short crossfade on affected path.
+   Verified with RTSan/TSan.
+2. **Module presets:** save/load a single module (effect, generator incl. wavetable,
+   modulator incl. shape) and a whole lane.
+3. **Copy/paste/duplicate** modules across patches.
+4. **Undo/redo** for structural edits (patch model commands).
+5. **Per-module CPU meters** in the UI (data from [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline)).
+6. Soft caps in preferences; graceful message when a cap is hit.
+7. UI polish: collapse/expand, search in add-module menu, keyboard shortcuts.
+
+### Exit criteria
+- Adding/removing modules during playback produces no clicks or dropouts.
+- Undo/redo covers every structural edit.
+- Module presets round-trip.

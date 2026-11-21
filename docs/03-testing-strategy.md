@@ -1,0 +1,88 @@
+# 03 — Testing strategy
+
+*Stage S5 in the [roadmap](00-roadmap.md). Prerequisite for every refactor and
+optimization after it.*
+
+The aim is to make it safe to change the engine without accidentally changing the sound,
+breaking presets, or getting slower.
+
+## Test layers
+
+| Layer | Tool | Runs | Catches |
+|-------|------|------|---------|
+| Unit (DSP) | Catch2, against `modulith_dsp` only | Every PR, seconds | Math/DSP regressions in processors, filters, oscillators, utils |
+| Unit (legacy) | Existing JUCE `UnitTest` suites in [`tests/`](../tests/), via CTest | Every PR | Whatever they covered before (synthesis, interface, stress) |
+| Golden audio | `modulith_headless` + compare tool | Every PR | Any audible change to preset output |
+| Preset round-trip | `modulith_headless --roundtrip` | Every PR | Serialization/migration bugs |
+| Plugin validation | [pluginval](https://github.com/Tracktion/pluginval) | Every PR (VST3/AU) | Host-compat bugs, threading misuse, state save/restore |
+| RT safety | RealtimeSanitizer (Clang `-fsanitize=realtime`) or custom alloc/lock hooks | Nightly | Allocations/locks/syscalls on the audio thread |
+| Sanitizers | ASan + UBSan, TSan | Nightly | Memory errors, UB, data races |
+| Benchmarks | Google Benchmark + headless CPU timing | Nightly + on demand | Performance regressions ([06](06-performance-plan.md)) |
+| Fuzzing (later) | libFuzzer on preset JSON / wavetable import | Nightly (optional) | Crashes on malformed files |
+
+## Golden-audio suite
+
+The central safety net.
+
+### Corpus
+- **≥ 30 presets** to start, chosen to cover every module: each oscillator mode
+  (wavetable, spectral morphs, distortion/FM/RM/sync types), sampler, each filter model,
+  each effect, all modulator types, macros, MPE, unison, portamento/legato, oversampling
+  settings.
+- Must use presets we are allowed to commit (our own; not the upstream factory presets).
+- Stored in `tests/golden/presets/*.modulith`.
+
+### Render spec
+Deterministic, defined in `tests/golden/spec.json` per preset:
+- sample rate (44.1k and 48k for a subset), block size (including odd sizes like 37 and
+  host-typical 512 split by `kMaxBufferSize` = 128),
+- MIDI script (notes, velocities, durations, mod wheel / pitch bend / aftertouch moves),
+- BPM, length (2–6 s), random seed (any randomness must be seedable — audit `TriggerRandom`,
+  `RandomLfo`, unison phase randomization).
+
+### Comparison
+- Baselines stored as 32-bit float WAV under `tests/golden/baseline/` (Git LFS if the set
+  gets large).
+- Compare tool reports, per preset: max abs diff, RMS diff (dBFS), and spectral diff
+  (per-band magnitude, catches phase-only changes vs real tonal changes).
+- Thresholds: **bit-exact expected** for pure refactors on the same platform/compiler;
+  tolerance (e.g. RMS diff < −100 dBFS) across platforms and for optimizations that
+  reorder float ops.
+- Intentional sound changes: regenerate baselines in a dedicated commit with a note in
+  the PR explaining why.
+
+### Headless additions needed
+[`src/headless/main.cpp`](../src/headless/main.cpp) already renders to file. Add:
+- `--spec <json>` (MIDI script, sample rate, block size, seed),
+- `--roundtrip` (load → save → load → render; must match direct render),
+- `--compare <baseline.wav>` returning a non-zero exit code on failure,
+- `--bench` (time N renders, report µs per block — feeds [06](06-performance-plan.md)).
+
+## Preset compatibility
+
+- Keep a **migration corpus**: presets saved by each historic upstream version that matters
+  (`synth_version` field). Every migration step in `preset_migrations` gets a unit test
+  (old JSON → expected new JSON).
+- From M1 onward ([05](05-modular-roadmap.md)) the v1 → v2 converter is tested on the
+  whole corpus: converted preset must render identically to the original.
+
+## Unit test priorities (new tests)
+
+1. `framework/`: `ProcessorRouter` add/remove/reorder, voice cloning, `poly_float` ops
+   (SSE2 and NEON paths both covered in CI).
+2. Parameter registry: names, ranges, skew/unskew round-trips, string lookups.
+3. Modulation: connect/disconnect, bipolar/stereo, power curves, line mapping.
+4. Serialization: every control round-trips; unknown keys are tolerated.
+5. Later (M2+): module add/remove at runtime, ID stability, automation-slot mapping.
+
+## CI gates
+
+| Gate | PR | Nightly |
+|------|----|---------|
+| Build (macOS/Win/Linux) | required | required |
+| Unit tests | required | required |
+| Golden audio + round-trip | required | required |
+| pluginval | required | required (higher strictness) |
+| clang-tidy | advisory → required for `modulith_dsp` | — |
+| ASan/UBSan, TSan, RTSan | — | required |
+| Benchmarks | optional (label-triggered) | required, fails on > 5% regression vs baseline |

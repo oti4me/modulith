@@ -1,0 +1,7 @@
+modulith (0.1.0-1) unstable; urgency=low
+
+  * Initial release of Modulith, derived from GPLv3 source code
+    (Copyright 2013-2021 Matt Tytel). Rebranded; account/auth, store and
+    download services removed. See NOTICE.
+
+ -- Modulith contributors <oti4me@users.noreply.github.com>  Sat, 21 Nov 2026 12:00:00 +0000
