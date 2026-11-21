@@ -99,6 +99,9 @@ class EffectsInterface : public SynthSection,
     void effectAddRequested(modulith::constants::Effect kind) override;
     void effectDuplicateRequested(const std::string& id) override;
     void effectRemoveRequested(const std::string& id) override;
+    void laneMenuRequested(Point<int> position) override;
+    const std::string& currentLane() const { return current_lane_; }
+    void selectLane(const std::string& lane);
 
     void setFocus() { grabKeyboardFocus(); }
     void setEffectPositions();
@@ -134,6 +137,7 @@ class EffectsInterface : public SynthSection,
     };
 
     std::vector<RackEntry> currentRack() const;
+    std::vector<RackEntry> allInstances() const; // master and every lane
     Panel* findPanel(const std::string& id);
     std::unique_ptr<SynthSection> createSection(modulith::constants::Effect kind, const std::string& id,
                                                 const modulith::output_map& mono_modulations);
@@ -149,6 +153,14 @@ class EffectsInterface : public SynthSection,
     CriticalSection open_gl_critical_section_;
     CriticalSection* render_lock_;
 
+    std::string current_lane_ = "master"; // S11: lane shown in the list and panels
+    struct LanePanel {
+        std::string id;
+        const modulith::SynthModule* rack;
+        std::unique_ptr<SynthSection> section;
+    };
+    std::vector<LanePanel> lane_panels_;
+    std::vector<LanePanel> retired_lane_panels_;
     std::vector<Panel> panels_; // live panels, one per rack instance
     std::vector<Panel> retired_panels_; // hidden, never shown again
     std::unique_ptr<DragDropEffectOrder> effect_order_;

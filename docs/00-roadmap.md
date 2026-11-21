@@ -43,7 +43,7 @@ Release                                                          S15
 | S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☑ Done (2026-11-21); Ableton hands-on check pending |
 | S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☑ Done (2026-11-21) |
 | S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ◐ Added oscillators done (engine, presets, OSC+ tab); gaps listed below |
-| S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ☐ |
+| S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ◐ Effect lanes done; per-generator filter inserts and lane routing open |
 | S12 | Modular M5: dynamic modulators | [05 §M5](05-modular-roadmap.md#m5--dynamic-modulators) | S9 | ◐ Added LFOs/envelopes/randoms done (engine, presets, MODULES tab); gaps listed below |
 | S13 | Modular M6: glitch-free edits, module presets, UI polish | [05 §M6](05-modular-roadmap.md#m6--glitch-free-graph-edits-module-presets-polish) | S11, S12 | ☐ |
 | S14 | Performance pass 2 (scaling to many modules) | [06 §P4–P7](06-performance-plan.md#p4--dsp-and-voice-optimization) | S13 (parts can start at S10) | ☐ |
@@ -358,6 +358,32 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
   - Tests: engine (parameters, sound, exact restore on removal, FM, presets, slot cap,
     memory) and interface (panels, registration, retirement, Init, random add/remove
     while rendering).
+
+- **S11 progress (2026-11-21):**
+  - Effect lanes: up to 7 parallel lanes (`lane_2` … `lane_8`) beside the master chain.
+    Each is fed the voice output scaled by `<lane>_send` (taken before the master chain),
+    runs its own effect chain and is mixed into the output scaled by `<lane>_gain`
+    unless `<lane>_mute`. Send and gain ramp per block, so changes do not click. With no
+    lanes, the signal path is unchanged (golden output is bit-exact).
+  - Lanes are effect racks owned by the master rack. Effect ids are unique across all
+    lanes, and add / duplicate / move / remove find the right lane by id. Removing a lane
+    removes its effects and the modulations into them.
+  - Presets: `lanes` lists every lane's chain, lane send / gain / mute live with the
+    lane's module (`mix.lane`), and lane effects are listed as `fx.*` modules. Classic
+    presets and Init have no lanes. The `filter` effect (`fx.filter`) is the mono filter
+    module usable in any lane.
+  - UI: the rack list has a lane header ("Lane: Master") whose menu selects a lane, adds
+    one or removes the current one. The list and panels show the selected lane's chain;
+    a lane shows a LANE panel with Send / Gain / Mute first. Panels of other lanes are
+    kept while hidden.
+  - **Not done yet (M4 items still open):**
+    - Filters as poly inserts per generator; the classic `FiltersModule` / destination
+      routing is unchanged.
+    - Routing a generator to a lane (lanes take a send of the whole voice output).
+    - Lane-to-lane routing and solo.
+  - Tests: engine (controls, cap, unique ids across lanes, parallel sound and exact
+    restore when muted, removal, presets) and interface (lane selection, lane controls,
+    lane effects kept while hidden, removal).
 
 - **S12 progress (2026-11-21):**
   - LFOs, envelopes and random LFOs can be added beyond the classic sets (`lfo_9` …

@@ -125,6 +125,7 @@ namespace modulith {
       static const ValueDetails filter_parameter_list[];
       static const ValueDetails osc_parameter_list[];
       static const ValueDetails mod_parameter_list[];
+      static const ValueDetails lane_parameter_list[];
 
     private:
       // Derived on first use and kept (stable addresses), guarded for concurrent lookups.

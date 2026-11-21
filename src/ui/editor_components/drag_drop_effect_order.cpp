@@ -206,7 +206,16 @@ void DragDropEffectOrder::paintBackground(Graphics& g) {
   int width = getWidth() * kConnectionWidth;
   int center = getWidth() / 2.0f + findValue(Skin::kWidgetRoundedCorner);
   int add_top = getAddSlotBounds().getY();
-  g.fillRect(center - width / 2, 0, width, add_top);
+  int header_bottom = getHeaderBounds().getBottom();
+  g.fillRect(center - width / 2, header_bottom, width, add_top - header_bottom);
+
+  // Lane header.
+  Rectangle<float> header = getHeaderBounds().toFloat().reduced(0.5f);
+  g.fillRoundedRectangle(header, findValue(Skin::kBodyRounding));
+  g.setColour(findColour(Skin::kBodyText, true));
+  g.setFont(Fonts::instance()->proportional_regular().withPointHeight(size_ratio_ * 12.0f));
+  g.drawText("Lane: " + String(lane_label_) + "  v", header, Justification::centred, false);
+  g.setColour(findColour(Skin::kLightenScreen, true));
 
   // "+" slot after the last effect.
   Rectangle<float> add_bounds = getAddSlotBounds().toFloat().reduced(0.5f);
@@ -231,8 +240,8 @@ void DragDropEffectOrder::destroyOpenGlComponents(OpenGlWrapper& open_gl) {
 }
 
 void DragDropEffectOrder::mouseMove(const MouseEvent& e) {
-  int row = getRowFromY(e.y);
-  DraggableEffect* hover = row < numEffects() ? order_[row] : nullptr;
+  int row = positionFromY(e.y);
+  DraggableEffect* hover = row >= 0 && row < numEffects() ? order_[row] : nullptr;
   if (hover != currently_hovered_) {
     if (currently_hovered_)
       currently_hovered_->hover(false);
@@ -268,7 +277,13 @@ void DragDropEffectOrder::handleMenu(int result, const std::string& id) {
 
 void DragDropEffectOrder::mouseDown(const MouseEvent& e) {
   currently_dragged_ = nullptr;
-  int row = getRowFromY(e.y);
+  int row = positionFromY(e.y);
+
+  if (row < 0) {
+    for (Listener* listener : listeners_)
+      listener->laneMenuRequested(e.getPosition());
+    return;
+  }
 
   if (row >= numEffects()) {
     if (getAddSlotBounds().contains(e.getPosition()))
@@ -305,7 +320,7 @@ void DragDropEffectOrder::mouseDrag(const MouseEvent& e) {
   int clamped_y = modulith::utils::iclamp(dragged_starting_y_ + delta_y, 0, max_y);
   currently_dragged_->setTopLeftPosition(currently_dragged_->getX(), clamped_y);
 
-  int next_position = std::min(getRowFromY(e.y), numEffects() - 1);
+  int next_position = modulith::utils::iclamp(positionFromY(e.y), 0, numEffects() - 1);
   if (next_position != last_dragged_position_) {
     moveEffect(last_dragged_position_, next_position);
     last_dragged_position_ = next_position;
@@ -362,16 +377,21 @@ void DragDropEffectOrder::setStationaryEffectPosition(int position) {
   if (position < 0 || position >= numEffects())
     return;
   float padding = size_ratio_ * kEffectPadding;
-  int from_y = getRowY(position);
-  int to_y = getRowY(position + 1);
+  int from_y = getRowY(position + 1);
+  int to_y = getRowY(position + 2);
   order_[position]->setBounds(0, from_y, getWidth(), to_y - from_y - padding);
 }
 
 Rectangle<int> DragDropEffectOrder::getAddSlotBounds() const {
   float padding = size_ratio_ * kEffectPadding;
-  int from_y = getRowY(numEffects());
-  int to_y = getRowY(numEffects() + 1);
+  int from_y = getRowY(numEffects() + 1);
+  int to_y = getRowY(numEffects() + 2);
   return Rectangle<int>(0, from_y, getWidth(), std::max(1, static_cast<int>(to_y - from_y - padding)));
+}
+
+Rectangle<int> DragDropEffectOrder::getHeaderBounds() const {
+  float padding = size_ratio_ * kEffectPadding;
+  return Rectangle<int>(0, 0, getWidth(), std::max(1, static_cast<int>(getRowY(1) - padding)));
 }
 
 int DragDropEffectOrder::getRowFromY(float y) const {

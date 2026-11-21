@@ -44,11 +44,14 @@ namespace modulith {
     return true;
   }
 
-  EffectRack::EffectRack(const Output* beats_per_second, const Output* keytrack) :
+  EffectRack::EffectRack(const Output* beats_per_second, const Output* keytrack, bool classic) :
       modulith::SynthModule(kNumInputs, 1), equalizer_memory_(nullptr), beats_per_second_(beats_per_second),
-      keytrack_(keytrack), legacy_order_(true), last_order_(0.0f) {
+      keytrack_(keytrack), legacy_order_(classic), last_order_(0.0f) {
     instances_.reserve(kMaxInstances);
     order_.reserve(kMaxInstances);
+    lanes_.reserve(kMaxLanes);
+    if (!classic)
+      return;
 
     int classic_order[constants::kNumEffects];
     for (int i = 0; i < constants::kNumEffects; ++i) {
@@ -124,7 +127,7 @@ namespace modulith {
 
     std::string classic = classicPrefix(kind);
     int number = 2;
-    while (findInstance(classic + "_" + std::to_string(number)) >= 0)
+    while (isIdInUse(classic + "_" + std::to_string(number)))
       number++;
     return insertInstance(kind, classic + "_" + std::to_string(number), static_cast<int>(order_.size())).id;
   }
@@ -212,6 +215,19 @@ namespace modulith {
   }
 
   void EffectRack::processWithInput(const poly_float* audio_in, int num_samples) {
+    // Lane sends take the dry input before the master chain (S11). No lanes: unchanged path.
+    for (Lane& lane : lanes_) {
+      mono_float send = lane.mute->value() != 0.0f ? 0.0f : lane.send->value();
+      mono_float delta = (send - lane.last_send) / num_samples;
+      poly_float* lane_in = lane.buffer->buffer;
+      mono_float level = lane.last_send;
+      for (int i = 0; i < num_samples; ++i) {
+        level += delta;
+        lane_in[i] = audio_in[i] * level;
+      }
+      lane.last_send = send;
+    }
+
     if (legacy_order_) {
       mono_float float_order = std::round(input(kOrder)->at(0)[0]);
       if (float_order != last_order_) {
@@ -240,6 +256,115 @@ namespace modulith {
 
     MODULITH_ASSERT(utils::isFinite(audio_in, num_samples));
     utils::copyBuffer(output()->buffer, audio_in, num_samples);
+
+    for (Lane& lane : lanes_) {
+      lane.rack->processWithInput(lane.buffer->buffer, num_samples);
+      const poly_float* lane_out = lane.rack->output()->buffer;
+      mono_float gain = lane.mute->value() != 0.0f ? 0.0f : lane.gain->value();
+      mono_float delta = (gain - lane.last_gain) / num_samples;
+      mono_float level = lane.last_gain;
+      poly_float* dest = output()->buffer;
+      for (int i = 0; i < num_samples; ++i) {
+        level += delta;
+        dest[i] += lane_out[i] * level;
+      }
+      lane.last_gain = gain;
+    }
+  }
+
+  void EffectRack::setOversampleAmount(int oversample) {
+    SynthModule::setOversampleAmount(oversample);
+    for (Lane& lane : lanes_)
+      lane.buffer->ensureBufferSize(kMaxBufferSize * oversample);
+  }
+
+  bool EffectRack::isIdInUse(const std::string& id) const {
+    const EffectRack* root = owner_ ? owner_ : this;
+    if (root->findInstance(id) >= 0)
+      return true;
+    for (const Lane& lane : root->lanes_) {
+      if (lane.rack->findInstance(id) >= 0)
+        return true;
+    }
+    return false;
+  }
+
+  std::string EffectRack::addEffectNamed(constants::Effect kind, const std::string& id) {
+    if (static_cast<int>(instances_.size()) >= kMaxInstances || isIdInUse(id))
+      return "";
+    useExplicitOrder();
+    return insertInstance(kind, id, static_cast<int>(order_.size())).id;
+  }
+
+  std::vector<std::string> EffectRack::laneIds() const {
+    std::vector<std::string> ids;
+    for (const Lane& lane : lanes_)
+      ids.push_back(lane.id);
+    return ids;
+  }
+
+  EffectRack* EffectRack::lane(const std::string& id) {
+    for (Lane& lane : lanes_) {
+      if (lane.id == id)
+        return lane.rack;
+    }
+    return nullptr;
+  }
+
+  EffectRack* EffectRack::rackOf(const std::string& effect_id) {
+    if (findInstance(effect_id) >= 0)
+      return this;
+    for (Lane& lane : lanes_) {
+      if (lane.rack->findInstance(effect_id) >= 0)
+        return lane.rack;
+    }
+    return nullptr;
+  }
+
+  std::string EffectRack::addLane() {
+    if (owner_ || static_cast<int>(lanes_.size()) >= kMaxLanes)
+      return "";
+    std::string id;
+    for (int number = 2; number <= kMaxLanes + 1 && id.empty(); ++number) {
+      std::string candidate = "lane_" + std::to_string(number);
+      if (lane(candidate) == nullptr)
+        id = candidate;
+    }
+
+    Lane lane;
+    lane.id = id;
+    lane.rack = new EffectRack(beats_per_second_, keytrack_, false);
+    lane.rack->owner_ = this;
+    addSubmodule(lane.rack);
+    addProcessor(lane.rack);
+    lane.rack->init();
+    lane.rack->setOversampleAmount(getOversampleAmount());
+    lane.rack->setSampleRate(getSampleRate());
+    lane.rack->enable(false); // processed by the master rack, not by the router
+    lane.send = createBaseControl(id + "_send");
+    lane.gain = createBaseControl(id + "_gain");
+    lane.mute = createBaseControl(id + "_mute");
+    lane.buffer = std::make_shared<Output>();
+    lane.buffer->ensureBufferSize(kMaxBufferSize * getOversampleAmount());
+    lane.last_send = 0.0f; // ramp in
+    lane.last_gain = 0.0f;
+    lanes_.push_back(lane);
+    return id;
+  }
+
+  bool EffectRack::removeLane(const std::string& id) {
+    auto found = std::find_if(lanes_.begin(), lanes_.end(), [&id](const Lane& lane) { return lane.id == id; });
+    if (found == lanes_.end())
+      return false;
+    EffectRack* rack = found->rack;
+    removeSubmodule(rack);
+    removeProcessor(rack); // releases ownership to us
+    removeBaseControl(id + "_send");
+    removeBaseControl(id + "_gain");
+    removeBaseControl(id + "_mute");
+    retired_.emplace_back(rack);
+    lanes_.erase(found);
+    return true;
   }
 
   void EffectRack::hardReset() {

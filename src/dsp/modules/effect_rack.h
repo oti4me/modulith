@@ -54,7 +54,9 @@ namespace modulith {
       // reordering never allocates on the audio thread.
       static constexpr int kMaxInstances = 64;
 
-      EffectRack(const Output* beats_per_second, const Output* keytrack);
+      // classic: the master chain with the nine classic instances; otherwise an empty lane
+      // chain (S11) owned by a master rack.
+      EffectRack(const Output* beats_per_second, const Output* keytrack, bool classic = true);
 
       virtual void process(int num_samples) override;
       virtual void hardReset() override;
@@ -107,6 +109,21 @@ namespace modulith {
 
       static std::string classicPrefix(constants::Effect kind);
 
+      // Lanes (S11): parallel effect chains owned by the master rack. Each is fed the
+      // master's input scaled by "<lane>_send" (before the master chain), runs its own chain
+      // and is mixed into the master's output scaled by "<lane>_gain", unless "<lane>_mute".
+      // Effect ids are unique across the master and its lanes. Message thread, audio paused.
+      static constexpr int kMaxLanes = 7; // besides the master chain
+      std::string addLane();
+      bool removeLane(const std::string& id);
+      EffectRack* lane(const std::string& id);
+      std::vector<std::string> laneIds() const;
+      EffectRack* rackOf(const std::string& effect_id); // this rack or one of its lanes
+      bool isIdInUse(const std::string& id) const;
+      // Inserts an instance with a given id (layouts); "" when the id is taken or full.
+      std::string addEffectNamed(constants::Effect kind, const std::string& id);
+      void setOversampleAmount(int oversample) override;
+
     protected:
       SynthModule* createEffectModule(constants::Effect kind, const std::string& prefix);
       EffectInstance& insertInstance(constants::Effect kind, const std::string& prefix, int position);
@@ -120,6 +137,19 @@ namespace modulith {
       std::vector<std::shared_ptr<SynthModule>> retired_; // shared: the rack is copyable (clone)
       bool legacy_order_;
       float last_order_;
+
+      struct Lane {
+          std::string id;
+          EffectRack* rack;
+          Value* send;
+          Value* gain;
+          Value* mute;
+          std::shared_ptr<Output> buffer;
+          mono_float last_send = 0.0f;
+          mono_float last_gain = 0.0f;
+      };
+      std::vector<Lane> lanes_;
+      EffectRack* owner_ = nullptr; // the master rack, for lane racks
 
       MODULITH_LEAK_DETECTOR(EffectRack)
   };

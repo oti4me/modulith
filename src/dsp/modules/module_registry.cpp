@@ -96,6 +96,9 @@ namespace modulith {
                            "modulation", kClassicModulationConnections, true));
     types_.push_back(
         fixed("synth.global", "Synth", ModuleCategory::kGlobal, ModulePolyphony::kMono, "synth", 1, false));
+    ModuleType lane = fixed("mix.lane", "Lane", ModuleCategory::kGlobal, ModulePolyphony::kMono, "lane", 0, true);
+    lane.dynamic = true; // S11: effect lanes beside the master chain
+    types_.push_back(lane);
   }
 
   const ModuleRegistry& ModuleRegistry::instance() {

@@ -30,7 +30,51 @@
 #include "sound_engine.h"
 #include "synth_base.h"
 #include "synth_gui_interface.h"
+#include "text_look_and_feel.h"
 #include "utils.h"
+
+// Send / gain / mute of an effect lane (S11), shown above the lane's effects.
+class LaneSection : public SynthSection {
+  public:
+    LaneSection(const std::string& id) : SynthSection(String("LANE ") + String(id.substr(5))) {
+      send_ = std::make_unique<SynthSlider>(id + "_send");
+      addSlider(send_.get());
+      send_->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
+      gain_ = std::make_unique<SynthSlider>(id + "_gain");
+      addSlider(gain_.get());
+      gain_->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
+      mute_ = std::make_unique<SynthButton>(id + "_mute");
+      addButton(mute_.get());
+      mute_->setButtonText("MUTE");
+      mute_->setLookAndFeel(TextLookAndFeel::instance());
+    }
+
+    void paintBackground(Graphics& g) override {
+      paintContainer(g);
+      paintHeadingText(g);
+      paintKnobShadows(g);
+      drawLabelForComponent(g, "SEND", send_.get());
+      drawLabelForComponent(g, "GAIN", gain_.get());
+      paintChildrenBackgrounds(g);
+    }
+
+    void resized() override {
+      int title_width = getTitleWidth();
+      int widget_margin = findValue(Skin::kWidgetMargin);
+      int knob_width = getHeight();
+      int x = title_width + widget_margin;
+      placeKnobsInArea(Rectangle<int>(x, 0, 2 * knob_width, getHeight()), { send_.get(), gain_.get() });
+      int button_height = getHeight() / 3;
+      mute_->setBounds(x + 2 * knob_width + widget_margin, (getHeight() - button_height) / 2, knob_width,
+                       button_height);
+      SynthSection::resized();
+    }
+
+  private:
+    std::unique_ptr<SynthSlider> send_;
+    std::unique_ptr<SynthSlider> gain_;
+    std::unique_ptr<SynthButton> mute_;
+};
 
 class EffectsContainer : public SynthSection {
   public:
@@ -81,6 +125,8 @@ EffectsInterface::EffectsInterface(SynthBase* synth, const modulith::output_map&
 }
 
 EffectsInterface::~EffectsInterface() {
+  lane_panels_.clear();
+  retired_lane_panels_.clear();
   panels_.clear();
   retired_panels_.clear();
   effect_order_ = nullptr;
@@ -97,6 +143,16 @@ std::vector<EffectsInterface::RackEntry> EffectsInterface::currentRack() const {
   }
 
   modulith::EffectRack* effects = synth_->getEngine()->getEffectRack();
+  if (current_lane_ != "master") {
+    modulith::EffectRack* lane = effects->lane(current_lane_);
+    if (lane) {
+      for (int index : lane->order()) {
+        const modulith::EffectInstance& instance = lane->instances()[index];
+        rack.push_back({ instance.id, instance.kind, instance.module });
+      }
+      return rack;
+    }
+  }
   const auto& instances = effects->instances();
   if (effects->usesLegacyOrder()) {
     // Classic nine, ordered by the legacy order parameter (the rack decodes it on the audio
@@ -120,6 +176,20 @@ std::vector<EffectsInterface::RackEntry> EffectsInterface::currentRack() const {
     rack.push_back({ instance.id, instance.kind, instance.module });
   }
   return rack;
+}
+
+std::vector<EffectsInterface::RackEntry> EffectsInterface::allInstances() const {
+  std::vector<RackEntry> all;
+  if (synth_ == nullptr)
+    return currentRack();
+  modulith::EffectRack* effects = synth_->getEngine()->getEffectRack();
+  for (const modulith::EffectInstance& instance : effects->instances())
+    all.push_back({ instance.id, instance.kind, instance.module });
+  for (const std::string& lane_id : effects->laneIds()) {
+    for (const modulith::EffectInstance& instance : effects->lane(lane_id)->instances())
+      all.push_back({ instance.id, instance.kind, instance.module });
+  }
+  return all;
 }
 
 EffectsInterface::Panel* EffectsInterface::findPanel(const std::string& id) {
@@ -166,14 +236,28 @@ void EffectsInterface::syncWithRack() {
     return;
 
   ScopedLock lock(renderLock());
+  modulith::EffectRack* effects = synth_->getEngine()->getEffectRack();
+  if (current_lane_ != "master" && effects->lane(current_lane_) == nullptr)
+    current_lane_ = "master";
   std::vector<RackEntry> rack = currentRack();
+  std::vector<RackEntry> everything = allInstances();
 
   // Retire panels whose instance left the rack or was rebuilt (new engine module): their
-  // viewers and meters point into the old module.
+  // viewers and meters point into the old module. Panels of other lanes stay.
   std::vector<SynthSection*> retired;
+  for (auto lane_panel = lane_panels_.begin(); lane_panel != lane_panels_.end();) {
+    if (effects->lane(lane_panel->id) == lane_panel->rack) {
+      ++lane_panel;
+      continue;
+    }
+    container_->retireDynamicSubSection(lane_panel->section.get());
+    retired.push_back(lane_panel->section.get());
+    retired_lane_panels_.push_back(std::move(*lane_panel));
+    lane_panel = lane_panels_.erase(lane_panel);
+  }
   for (auto panel = panels_.begin(); panel != panels_.end();) {
     bool keep = false;
-    for (const RackEntry& entry : rack)
+    for (const RackEntry& entry : everything)
       keep = keep || (entry.id == panel->id && entry.module == panel->module && entry.kind == panel->kind);
     if (keep) {
       ++panel;
@@ -193,8 +277,21 @@ void EffectsInterface::syncWithRack() {
   for (const RackEntry& entry : rack)
     entries.push_back({ entry.id, entry.kind });
   std::vector<SynthSection*> added = effect_order_->setEffects(entries);
+  effect_order_->setLaneLabel(current_lane_ == "master" ? "Master" : "Lane " + current_lane_.substr(5));
 
   modulith::output_map& mono_modulations = synth_->getEngine()->getMonoModulations();
+  if (current_lane_ != "master") {
+    bool exists = false;
+    for (const LanePanel& lane_panel : lane_panels_)
+      exists = exists || lane_panel.id == current_lane_;
+    if (!exists) {
+      LanePanel lane_panel{ current_lane_, effects->lane(current_lane_), std::make_unique<LaneSection>(current_lane_) };
+      container_->addDynamicSubSection(lane_panel.section.get());
+      lane_panel.section->setSizeRatio(size_ratio_);
+      added.push_back(lane_panel.section.get());
+      lane_panels_.push_back(std::move(lane_panel));
+    }
+  }
   for (const RackEntry& entry : rack) {
     if (findPanel(entry.id))
       continue;
@@ -234,7 +331,7 @@ void EffectsInterface::effectMoveRequested(const std::string& id, int position) 
 void EffectsInterface::effectAddRequested(modulith::constants::Effect kind) {
   if (synth_ == nullptr)
     return;
-  std::string id = synth_->addEffect(kind);
+  std::string id = synth_->addEffect(kind, current_lane_);
   if (id.empty())
     return;
   synth_->valueChangedInternal(id + "_on", 1.0f); // a new effect starts switched on
@@ -249,6 +346,48 @@ void EffectsInterface::effectDuplicateRequested(const std::string& id) {
 void EffectsInterface::effectRemoveRequested(const std::string& id) {
   if (synth_ && synth_->removeEffect(id))
     rackEdited();
+}
+
+void EffectsInterface::selectLane(const std::string& lane) {
+  current_lane_ = lane;
+  syncWithRack();
+}
+
+void EffectsInterface::laneMenuRequested(Point<int> position) {
+  if (synth_ == nullptr)
+    return;
+  static constexpr int kMaster = 1;
+  static constexpr int kLaneBase = 10;
+  static constexpr int kAddLane = 100;
+  static constexpr int kRemoveLane = 101;
+  std::vector<std::string> lanes = synth_->laneIds();
+  PopupItems options;
+  options.addItem(kMaster, "Master", current_lane_ == "master");
+  for (int i = 0; i < static_cast<int>(lanes.size()); ++i)
+    options.addItem(kLaneBase + i, "Lane " + lanes[i].substr(5), lanes[i] == current_lane_);
+  options.addItem(-1, "");
+  if (static_cast<int>(lanes.size()) < modulith::EffectRack::kMaxLanes)
+    options.addItem(kAddLane, "Add lane");
+  if (current_lane_ != "master")
+    options.addItem(kRemoveLane, "Remove Lane " + current_lane_.substr(5));
+
+  effect_order_->showPopupSelector(effect_order_.get(), position, options, [this, lanes](int result) {
+    if (result == kMaster)
+      selectLane("master");
+    else if (result >= kLaneBase && result < kLaneBase + static_cast<int>(lanes.size()))
+      selectLane(lanes[result - kLaneBase]);
+    else if (result == kAddLane) {
+      std::string lane = synth_->addLane();
+      if (!lane.empty())
+        selectLane(lane);
+    }
+    else if (result == kRemoveLane) {
+      std::string lane = current_lane_;
+      current_lane_ = "master";
+      synth_->removeLane(lane);
+      rackEdited();
+    }
+  });
 }
 
 void EffectsInterface::orderChanged(DragDropEffectOrder* order) {
@@ -287,6 +426,14 @@ void EffectsInterface::setEffectPositions() {
 
   for (Panel& panel : panels_)
     panel.section->setVisible(false);
+  for (LanePanel& lane_panel : lane_panels_) {
+    bool current = lane_panel.id == current_lane_;
+    lane_panel.section->setVisible(current);
+    if (current) {
+      lane_panel.section->setBounds(shadow_width, y, effect_width, knob_section_height);
+      y += knob_section_height + padding;
+    }
+  }
 
   for (int i = 0; i < effect_order_->numEffects(); ++i) {
     Panel* panel = findPanel(effect_order_->getEffectId(i));
@@ -386,6 +533,8 @@ void EffectsInterface::destroyOpenGlComponents(OpenGlWrapper& open_gl) {
   background_.destroy(open_gl);
   for (Panel& panel : retired_panels_) // no longer sub-sections, see retireDynamicSubSection()
     panel.section->destroyOpenGlComponents(open_gl);
+  for (LanePanel& lane_panel : retired_lane_panels_)
+    lane_panel.section->destroyOpenGlComponents(open_gl);
   SynthSection::destroyOpenGlComponents(open_gl);
 }
 

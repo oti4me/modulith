@@ -48,6 +48,20 @@ PatchModel PatchModel::fromSynth(SynthBase* synth) {
     model.add(instance.id, instance.type, name);
   }
 
+  for (const std::string& lane_id : rack->laneIds()) {
+    model.add(lane_id, "mix.lane", "Lane " + lane_id.substr(5));
+    modulith::EffectRack* lane = rack->lane(lane_id);
+    for (int index : lane->order()) {
+      const modulith::EffectInstance& instance = lane->instances()[index];
+      const modulith::ModuleType* type = modulith::ModuleRegistry::instance().find(instance.type);
+      std::string name = type ? type->display_name : instance.id;
+      std::string prefix = modulith::EffectRack::classicPrefix(instance.kind);
+      if (instance.id.size() > prefix.size() + 1)
+        name += " " + instance.id.substr(prefix.size() + 1);
+      model.add(instance.id, instance.type, name);
+    }
+  }
+
   for (int i = 1; i <= modulith::kNumLfos; ++i)
     model.add("lfo_" + std::to_string(i), "mod.lfo", "LFO " + std::to_string(i));
   for (int i = 1; i <= modulith::kNumEnvelopes; ++i)

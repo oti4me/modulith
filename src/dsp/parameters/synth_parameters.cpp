@@ -532,6 +532,16 @@ namespace modulith {
       ValueDetails::kIndexed, false, "", "Bypass", strings::kOffOnNames }
   };
 
+  // Effect lanes beyond the master chain (S11): lane_2 .. lane_8.
+  const ValueDetails ParameterRegistry::lane_parameter_list[] = {
+    { "send", 0x000000, 0.0, 1.0, 1.0, 0.0, 100.0,
+      ValueDetails::kLinear, false, "%", "Send", nullptr },
+    { "gain", 0x000000, 0.0, 1.0, 1.0, 0.0, 100.0,
+      ValueDetails::kLinear, false, "%", "Gain", nullptr },
+    { "mute", 0x000000, 0.0, 1.0f, 0.0, 0.0, 1.0,
+      ValueDetails::kIndexed, false, "", "Mute", strings::kOffOnNames },
+  };
+
   ParameterRegistry::ParameterRegistry() {
     static constexpr int kNumOscillatorsOld = 2;
     static constexpr int kNewOscillatorVersion = 0x000500;
@@ -582,6 +592,10 @@ namespace modulith {
       addParameterGroup(mod_parameter_list, num_mod_parameters, modulation,
         kModulationIdPrefix, kModulationNamePrefix, kNewModulationVersion);
     }
+    int num_lane_parameters = sizeof(lane_parameter_list) / sizeof(ValueDetails);
+    for (int lane = 1; lane < 8; ++lane)
+      addParameterGroup(lane_parameter_list, num_lane_parameters, lane, "lane", "Lane", kFirstModulithParameterVersion);
+
     // S9: larger bank. A Modulith version number sorts these after every classic parameter,
     // which keeps the host parameter list (classic, in sorted order) unchanged.
     for (int modulation = kClassicModulationConnections; modulation < kMaxModulationConnections; ++modulation) {

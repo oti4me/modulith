@@ -144,6 +144,25 @@ void EffectsRackInterfaceTest::runTest() {
   expectEquals(list->numEffects(), static_cast<int>(kNumEffects));
   expect(full_interface->getAllSliders().count("reverb_3_dry_wet") == 0);
 
+  beginTest("Lanes: own chain, send/gain controls, back to master");
+  std::string lane = synth->addLane();
+  expect(lane == "lane_2");
+  effects->selectLane(lane);
+  expectEquals(list->numEffects(), 0);
+  expect(full_interface->getAllSliders().count("lane_2_send") == 1);
+  effects->effectAddRequested(kDelay);
+  expectEquals(list->numEffects(), 1);
+  std::string lane_delay = list->getEffectId(0);
+  expect(synth->laneOfEffect(lane_delay) == lane);
+  expect(full_interface->getAllSliders().count(lane_delay + "_feedback") == 1);
+  effects->selectLane("master");
+  expectEquals(list->numEffects(), static_cast<int>(synth->laneEffectIds("master").size()));
+  expect(full_interface->getAllSliders().count(lane_delay + "_feedback") == 1); // kept while hidden
+  expect(synth->removeLane(lane));
+  effects->syncWithRack();
+  expect(full_interface->getAllSliders().count(lane_delay + "_feedback") == 0);
+  expect(full_interface->getAllSliders().count("lane_2_send") == 0);
+
   beginTest("Random rack edits keep the view consistent");
   RandomRackEdits edits(effects, list);
   for (int i = 0; i < 200; ++i)

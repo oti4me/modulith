@@ -17,6 +17,8 @@
 #include "synth_base.h"
 
 #include "producers_module.h"
+
+#include <set>
 #include "user_paths.h"
 
 #include "sample_source.h"
@@ -109,17 +111,24 @@ void SynthBase::controlsChanged() {
   dropStaleAutomationSlots();
 }
 
-std::string SynthBase::addEffect(modulith::constants::Effect kind) {
+std::string SynthBase::addEffect(modulith::constants::Effect kind, const std::string& lane) {
+  modulith::EffectRack* master = engine_->getEffectRack();
+  modulith::EffectRack* rack = lane.empty() || lane == "master" ? master : master->lane(lane);
+  if (rack == nullptr)
+    return "";
   pauseProcessing(true);
-  std::string id = engine_->getEffectRack()->addEffect(kind);
+  std::string id = rack->addEffect(kind);
   pauseProcessing(false);
   controlsChanged();
   return id;
 }
 
 std::string SynthBase::duplicateEffect(const std::string& id) {
+  modulith::EffectRack* rack = engine_->getEffectRack()->rackOf(id);
+  if (rack == nullptr)
+    return "";
   pauseProcessing(true);
-  std::string new_id = engine_->getEffectRack()->duplicateEffect(id);
+  std::string new_id = rack->duplicateEffect(id);
   pauseProcessing(false);
   controlsChanged();
   return new_id;
@@ -136,17 +145,23 @@ bool SynthBase::removeEffect(const std::string& id) {
   for (modulith::ModulationConnection* connection : to_disconnect)
     disconnectModulation(connection);
 
+  modulith::EffectRack* rack = engine_->getEffectRack()->rackOf(id);
+  if (rack == nullptr)
+    return false;
   pauseProcessing(true);
   processModulationChanges();
-  bool removed = engine_->getEffectRack()->removeEffect(id);
+  bool removed = rack->removeEffect(id);
   pauseProcessing(false);
   controlsChanged();
   return removed;
 }
 
 bool SynthBase::moveEffect(const std::string& id, int position) {
+  modulith::EffectRack* rack = engine_->getEffectRack()->rackOf(id);
+  if (rack == nullptr)
+    return false;
   pauseProcessing(true);
-  bool moved = engine_->getEffectRack()->moveEffect(id, position);
+  bool moved = rack->moveEffect(id, position);
   pauseProcessing(false);
   return moved;
 }
@@ -358,8 +373,85 @@ void SynthBase::effectLayoutToJson(json& data) {
   json chain = json::array();
   for (const std::string& id : effectOrderIds())
     chain.push_back(id);
+  json lanes = json::array({ { { "id", "master" }, { "chain", chain } } });
+  for (const std::string& lane_id : rack->laneIds()) {
+    modulith::EffectRack* lane = rack->lane(lane_id);
+    json lane_chain = json::array();
+    for (int index : lane->order()) {
+      const modulith::EffectInstance& instance = lane->instances()[index];
+      modules.push_back({ { "id", instance.id }, { "type", instance.type } });
+      lane_chain.push_back(instance.id);
+    }
+    lanes.push_back({ { "id", lane_id }, { "chain", lane_chain } });
+  }
   data["modules"] = modules;
-  data["lanes"] = json::array({ { { "id", "master" }, { "chain", chain } } });
+  data["lanes"] = lanes;
+}
+
+std::string SynthBase::addLane() {
+  pauseProcessing(true);
+  std::string id = engine_->getEffectRack()->addLane();
+  pauseProcessing(false);
+  if (!id.empty())
+    controlsChanged();
+  return id;
+}
+
+bool SynthBase::removeLane(const std::string& id) {
+  modulith::EffectRack* lane = engine_->getEffectRack()->lane(id);
+  if (lane == nullptr)
+    return false;
+  std::vector<std::string> prefixes = { id + "_" };
+  for (const modulith::EffectInstance& instance : lane->instances())
+    prefixes.push_back(instance.id + "_");
+  std::vector<modulith::ModulationConnection*> to_disconnect;
+  for (modulith::ModulationConnection* connection : mod_connections_) {
+    for (const std::string& prefix : prefixes) {
+      if (connection->destination_name.compare(0, prefix.size(), prefix) == 0) {
+        to_disconnect.push_back(connection);
+        break;
+      }
+    }
+  }
+  for (modulith::ModulationConnection* connection : to_disconnect)
+    disconnectModulation(connection);
+
+  pauseProcessing(true);
+  processModulationChanges();
+  bool removed = engine_->getEffectRack()->removeLane(id);
+  pauseProcessing(false);
+  controlsChanged();
+  return removed;
+}
+
+std::vector<std::string> SynthBase::laneIds() const {
+  return engine_->getEffectRack()->laneIds();
+}
+
+std::string SynthBase::laneOfEffect(const std::string& effect_id) const {
+  modulith::EffectRack* master = engine_->getEffectRack();
+  modulith::EffectRack* rack = master->rackOf(effect_id);
+  if (rack == nullptr)
+    return "";
+  if (rack == master)
+    return "master";
+  for (const std::string& id : master->laneIds()) {
+    if (master->lane(id) == rack)
+      return id;
+  }
+  return "";
+}
+
+std::vector<std::string> SynthBase::laneEffectIds(const std::string& lane) const {
+  if (lane.empty() || lane == "master")
+    return effectOrderIds();
+  std::vector<std::string> ids;
+  modulith::EffectRack* rack = engine_->getEffectRack()->lane(lane);
+  if (rack) {
+    for (int index : rack->order())
+      ids.push_back(rack->instances()[index].id);
+  }
+  return ids;
 }
 
 bool SynthBase::assignAutomationSlot(int slot, const std::string& control_name) {
@@ -452,25 +544,72 @@ std::string SynthBase::hostParameterTarget(const std::string& classic_name) cons
 
 void SynthBase::applyEffectLayout(const json& data) {
   modulith::EffectRack* rack = engine_->getEffectRack();
+  for (const std::string& lane_id : rack->laneIds())
+    rack->removeLane(lane_id);
+
   if (!data.count("modules") || !data.count("lanes")) {
     rack->resetToClassic();
   }
   else {
-    std::vector<modulith::EffectRack::LayoutEntry> instances;
+    const json& lanes = data["lanes"];
+    std::map<std::string, modulith::constants::Effect> kinds;
     for (const json& module : data["modules"]) {
       modulith::constants::Effect kind;
       std::string type = module.value("type", std::string());
       std::string id = module.value("id", std::string());
       if (!id.empty() && modulith::EffectRack::kindFromTypeName(type, kind))
-        instances.push_back({ id, kind });
+        kinds[id] = kind;
+    }
+    // Effects listed in another lane's chain belong to that lane, not the master.
+    std::set<std::string> in_lanes;
+    if (lanes.is_array()) {
+      for (size_t i = 1; i < lanes.size(); ++i) {
+        if (lanes[i].count("chain")) {
+          for (const json& id : lanes[i]["chain"])
+            in_lanes.insert(id.get<std::string>());
+        }
+      }
+    }
+    std::vector<modulith::EffectRack::LayoutEntry> instances;
+    for (const auto& entry : kinds) {
+      if (in_lanes.count(entry.first) == 0)
+        instances.push_back({ entry.first, entry.second });
     }
     std::vector<std::string> order;
-    const json& lanes = data["lanes"];
     if (lanes.is_array() && !lanes.empty() && lanes[0].count("chain")) {
       for (const json& id : lanes[0]["chain"])
         order.push_back(id.get<std::string>());
     }
     rack->setLayout(instances, order);
+
+    // Lanes: recreate each listed lane id, then its chain in order.
+    std::vector<std::string> wanted_lanes;
+    if (lanes.is_array()) {
+      for (size_t i = 1; i < lanes.size(); ++i)
+        wanted_lanes.push_back(lanes[i].value("id", std::string()));
+    }
+    for (size_t i = 0; i < wanted_lanes.size(); ++i) {
+      const std::string& lane_id = wanted_lanes[i];
+      std::vector<std::string> created;
+      while (rack->lane(lane_id) == nullptr) {
+        std::string id = rack->addLane();
+        if (id.empty())
+          break;
+        created.push_back(id);
+      }
+      for (const std::string& id : created) {
+        if (std::find(wanted_lanes.begin(), wanted_lanes.end(), id) == wanted_lanes.end())
+          rack->removeLane(id);
+      }
+      modulith::EffectRack* lane = rack->lane(lane_id);
+      if (lane == nullptr || !lanes[i + 1].count("chain"))
+        continue;
+      for (const json& id_json : lanes[i + 1]["chain"]) {
+        std::string id = id_json.get<std::string>();
+        if (kinds.count(id))
+          lane->addEffectNamed(kinds[id], id);
+      }
+    }
   }
   controlsChanged();
 }
@@ -750,6 +889,8 @@ void SynthBase::initEngine() {
   for (int i = 0; i < modulith::kNumLfos; ++i)
     getLfoSource(i)->initTriangle();
 
+  for (const std::string& lane : engine_->getEffectRack()->laneIds())
+    engine_->getEffectRack()->removeLane(lane);
   engine_->getEffectRack()->resetToClassic();
   controlsChanged();
   for (int i = 0; i < modulith::kNumAutomationSlots; ++i)
@@ -1207,8 +1348,9 @@ const modulith::StereoMemory* SynthBase::getEqualizerMemory() {
 }
 
 const modulith::StereoMemory* SynthBase::getEqualizerMemory(const std::string& id) {
-  if (engine_)
-    return engine_->getEffectRack()->getEqualizerMemory(id);
+  modulith::EffectRack* rack = engine_ ? engine_->getEffectRack()->rackOf(id) : nullptr;
+  if (rack)
+    return rack->getEqualizerMemory(id);
   return nullptr;
 }
 

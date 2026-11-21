@@ -75,7 +75,7 @@ class DragDropEffectOrder : public SynthSection, public DraggableEffect::Listene
     static constexpr int kEffectPadding = 6;
     // Rows the list is laid out for: the classic nine plus the "+" slot. More instances
     // shrink the rows.
-    static constexpr int kMinRows = modulith::constants::kNumEffects + 1;
+    static constexpr int kMinRows = modulith::constants::kNumEffects + 2; // + lane header + "+" slot
 
     struct Entry {
         std::string id;
@@ -91,6 +91,7 @@ class DragDropEffectOrder : public SynthSection, public DraggableEffect::Listene
         virtual void effectAddRequested(modulith::constants::Effect kind) = 0;
         virtual void effectDuplicateRequested(const std::string& id) = 0;
         virtual void effectRemoveRequested(const std::string& id) = 0;
+        virtual void laneMenuRequested(Point<int> position) { } // S11: header row clicked
     };
 
     DragDropEffectOrder(String name);
@@ -117,6 +118,9 @@ class DragDropEffectOrder : public SynthSection, public DraggableEffect::Listene
 
     void addListener(Listener* listener) { listeners_.push_back(listener); }
 
+    // Header row naming the lane shown (S11).
+    void setLaneLabel(const std::string& label) { lane_label_ = label; }
+
     int numEffects() const { return static_cast<int>(order_.size()); }
     const std::string& getEffectId(int position) const { return order_[position]->id(); }
     bool effectEnabled(int position) const { return order_[position]->enabled(); }
@@ -128,7 +132,10 @@ class DragDropEffectOrder : public SynthSection, public DraggableEffect::Listene
       kAddBase = 100
     };
 
-    int numRows() const { return std::max(kMinRows, numEffects() + 1); }
+    // Row 0 is the lane header, rows 1.. the effects, then the "+" slot.
+    int numRows() const { return std::max(kMinRows, numEffects() + 2); }
+    int positionFromY(float y) const { return getRowFromY(y) - 1; }
+    Rectangle<int> getHeaderBounds() const;
     int getRowY(int row) const;
     int getRowFromY(float y) const;
     Rectangle<int> getAddSlotBounds() const;
@@ -148,6 +155,7 @@ class DragDropEffectOrder : public SynthSection, public DraggableEffect::Listene
     std::map<std::string, std::unique_ptr<DraggableEffect>> rows_; // every row ever shown, by id
     std::vector<DraggableEffect*> order_; // rows shown, in rack order
     std::vector<std::unique_ptr<DraggableEffect>> retired_rows_;
+    std::string lane_label_ = "Master";
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DragDropEffectOrder)
 };

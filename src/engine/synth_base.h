@@ -124,7 +124,8 @@ class SynthBase : public MidiManager::Listener {
     // control map and the GUI. Removing an effect first disconnects modulations into it.
     // Return the new instance id / success ("" / false if the id is unknown or the rack
     // is full).
-    std::string addEffect(modulith::constants::Effect kind);
+    // lane: "" or "master" for the master chain, else a lane id (S11).
+    std::string addEffect(modulith::constants::Effect kind, const std::string& lane = "");
     std::string duplicateEffect(const std::string& id);
     bool removeEffect(const std::string& id);
     bool moveEffect(const std::string& id, int position);
@@ -137,6 +138,14 @@ class SynthBase : public MidiManager::Listener {
     // the effect_chain_order control directly: the rack decodes it on the audio thread, which
     // may not have run since a preset load.
     std::vector<std::string> effectOrderIds() const;
+
+    // Effect lanes (S11): parallel chains beside the master chain ("lane_2", ...), each with
+    // send / gain / mute. Removing a lane removes its effects (and modulations into them).
+    std::string addLane();
+    bool removeLane(const std::string& id);
+    std::vector<std::string> laneIds() const;
+    std::string laneOfEffect(const std::string& effect_id) const; // "master", a lane id, or ""
+    std::vector<std::string> laneEffectIds(const std::string& lane) const; // processing order
 
     // Dynamic generators (S10): wavetable oscillators beyond osc_1..3 ("osc_4", ...).
     // addOscillator() returns the new id ("" when all slots are used); removeOscillator()
