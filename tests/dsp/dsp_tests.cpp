@@ -84,6 +84,31 @@ TEST_CASE("FFT forward then inverse reproduces the signal", "[fft]") {
     REQUIRE_THAT(data[i], Catch::Matchers::WithinAbs(original[i], 1e-5));
 }
 
+TEST_CASE("FFT packing: DC at data[0], Nyquist at data[size], upper half zero", "[fft]") {
+  // The layout every backend must produce (vDSP's packed real transform, scaled to a plain
+  // DFT): the wavetable code depends on it.
+  constexpr int kBits = 8;
+  constexpr int kSize = 1 << kBits;
+  FourierTransform transform(kBits);
+
+  std::vector<float> data(2 * kSize, 0.0f);
+  for (int i = 0; i < kSize; ++i)
+    data[i] = 1.0f + ((i % 2) ? -0.5f : 0.5f); // DC 1 plus a Nyquist component of 0.5
+  std::vector<float> original(data.begin(), data.begin() + kSize);
+  transform.transformRealForward(data.data());
+
+  CHECK_THAT(data[0], Catch::Matchers::WithinAbs(kSize, 1e-3)); // DC
+  CHECK_THAT(data[1], Catch::Matchers::WithinAbs(0.0f, 1e-6)); // no DC imaginary
+  CHECK_THAT(data[kSize], Catch::Matchers::WithinAbs(0.5f * kSize, 1e-3)); // Nyquist
+  CHECK_THAT(data[kSize + 1], Catch::Matchers::WithinAbs(0.0f, 1e-6));
+  for (int i = 2; i < kSize; ++i)
+    REQUIRE_THAT(data[i], Catch::Matchers::WithinAbs(0.0f, 1e-3));
+
+  transform.transformRealInverse(data.data());
+  for (int i = 0; i < kSize; ++i)
+    REQUIRE_THAT(data[i], Catch::Matchers::WithinAbs(original[i], 1e-5));
+}
+
 TEST_CASE("FFT puts a cosine in its bin", "[fft]") {
   constexpr int kBits = 10;
   constexpr int kSize = 1 << kBits;

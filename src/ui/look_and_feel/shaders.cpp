@@ -18,6 +18,8 @@
 
 #include "JuceHeader.h"
 
+#include <iostream>
+
 #include "open_gl_component.h"
 #include "synth_constants.h"
 
@@ -254,7 +256,7 @@ namespace {
       "    " MEDIUMP " vec2 one_pole = stage0 * low_pass + stage1 * high_pass;\n"
       "    " MEDIUMP " vec2 high_pass2 = vec2(1.0, 0.0) - onePoleResponse(getCutoffRatio(position.x, stage3));\n"
       "    " MEDIUMP " vec2 filter_input = vec2(1.0 - 0.5 * abs(resonance), 0.0);\n"
-      "    " MEDIUMP " filter_input = complexMultiply(complexMultiply(filter_input, one_pole), high_pass2);\n"
+      "    filter_input = complexMultiply(complexMultiply(filter_input, one_pole), high_pass2);\n"
       "    " MEDIUMP " vec2 denominator = vec2(1.0, 0.0) - complexMultiply(complexMultiply(tick, one_pole), high_pass2);\n"
       "    " MEDIUMP " float round_value = complexMultiply(one_pole, high_pass2).x * abs(resonance);\n"
       "    " MEDIUMP " vec2 denominator_round = vec2(1.0 - round_value, 0.0);\n"
@@ -948,12 +950,30 @@ namespace {
       "    gl_Position.w = 1.0;\n"
       "}\n";
 
+  // GLSL ES has no default float precision in fragment shaders, and several of our shaders
+  // declare locals without a qualifier (fine on desktop GL). Declare highp, the desktop
+  // equivalent and mandatory in ES 3.0, so they compile on ES drivers (ARM Linux, Mesa).
+  inline String withDefaultPrecision(const String& translated) {
+    if (!translated.startsWith("#version 300 es"))
+      return translated;
+    int line_end = translated.indexOfChar('\n');
+    return translated.substring(0, line_end + 1) + "precision highp float;\nprecision highp int;\n" +
+           translated.substring(line_end + 1);
+  }
+
+  void reportShaderSource(const char* kind, int index, const String& code) {
+    std::cerr << "  (" << kind << " shader " << index << ", as compiled:)" << std::endl;
+    StringArray lines = StringArray::fromLines(code);
+    for (int i = 0; i < lines.size(); ++i)
+      std::cerr << "  " << String(i + 1).paddedLeft(' ', 4) << "  " << lines[i] << std::endl;
+  }
+
   inline String translateFragmentShader(const String& code) {
   #if OPENGL_ES
-    return String("#version 300 es\n") + "out mediump vec4 fragColor;\n" +
-      code.replace("varying", "in").replace("texture2D", "texture").replace("gl_FragColor", "fragColor");
+    return withDefaultPrecision(String("#version 300 es\n") + "out mediump vec4 fragColor;\n" +
+      code.replace("varying", "in").replace("texture2D", "texture").replace("gl_FragColor", "fragColor"));
   #else
-    return OpenGLHelpers::translateFragmentShaderToV3(code);
+    return withDefaultPrecision(OpenGLHelpers::translateFragmentShaderToV3(code));
   #endif
   }
 
@@ -980,7 +1000,10 @@ OpenGLShaderProgram* Shaders::getShaderProgram(VertexShader vertex_shader, Fragm
   if (varyings)
     glTransformFeedbackVaryings(program_id, 1, varyings, GL_INTERLEAVED_ATTRIBS);
 
-  result->link();
+  if (!result->link()) {
+    std::cerr << "Modulith: shader link failed (vertex " << static_cast<int>(vertex_shader) << ", fragment "
+              << static_cast<int>(fragment_shader) << "): " << result->getLastError() << std::endl;
+  }
   return result;
 }
 
@@ -1094,7 +1117,9 @@ bool Shaders::checkShaderCorrect(GLuint shader_id) const {
   GLchar info[16384];
   GLsizei info_length = 0;
   glGetShaderInfoLog(shader_id, sizeof(info), &info_length, info);
-  DBG(String(info, (size_t)info_length));
+  // Always reported (not just in debug builds): a driver that rejects a shader otherwise
+  // shows up only as a crash on the first draw.
+  std::cerr << "Modulith: shader compile failed: " << String(info, (size_t)info_length) << std::endl;
   return false;
 }
 
@@ -1105,7 +1130,8 @@ GLuint Shaders::createVertexShader(VertexShader shader) const {
   glShaderSource(shader_id, 1, &code, nullptr);
   glCompileShader(shader_id);
 
-  MODULITH_ASSERT(checkShaderCorrect(shader_id));
+  if (!checkShaderCorrect(shader_id))
+    reportShaderSource("vertex", static_cast<int>(shader), code_string);
   return shader_id;
 }
 
@@ -1116,7 +1142,8 @@ GLuint Shaders::createFragmentShader(FragmentShader shader) const {
   glShaderSource(shader_id, 1, &code, nullptr);
   glCompileShader(shader_id);
 
-  MODULITH_ASSERT(checkShaderCorrect(shader_id));
+  if (!checkShaderCorrect(shader_id))
+    reportShaderSource("fragment", static_cast<int>(shader), code_string);
   return shader_id;
 }
 

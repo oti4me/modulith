@@ -99,20 +99,20 @@ function(modulith_configure_target target)
 
   target_include_directories(${target} PRIVATE ${ARG_EXTRA_INCLUDE_DIRS})
 
+  # No networking: Modulith never makes web requests (S3 removed downloads and online
+  # services), so JUCE's curl and web-browser backends stay off on every platform.
   target_compile_definitions(${target} PRIVATE
     JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
 
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_definitions(${target} PRIVATE
-      JUCE_USE_CURL=1
       JUCE_USE_XRANDR=0
       JUCE_DSP_USE_SHARED_FFTW=1
       JUCE_JACK_CLIENT_NAME="Modulith"
       JUCE_ALSA_MIDI_INPUT_NAME="Modulith"
       JUCE_ALSA_MIDI_OUTPUT_NAME="Modulith")
-  else()
-    target_compile_definitions(${target} PRIVATE JUCE_USE_CURL=0)
   endif()
 
   if(WIN32)

@@ -101,7 +101,16 @@ history carried over):
     - Checked with the new `MODULITH_UI_SNAPSHOT` frame dump: all four tabs in the
       plugin standalone and the custom app, at 2× display scale. Still to confirm in
       Ableton.
-  - Windows/Linux builds (S4 CI).
+  - ~~Linux build~~ **Verified (2026-11-21)** in Ubuntu 24.04 / GCC 13 / arm64
+    (`scripts/linux-check.sh`): all 151 tests pass under Xvfb, and the TGZ and DEB packages
+    build. Fixes:
+    - a missing `<vector>` include;
+    - no curl (Modulith makes no web requests);
+    - kissfft packing (the Nyquist bin was dropped);
+    - GLSL ES default precision;
+    - an invalid `mediump` reassignment in the comb-filter shader;
+    - shader compile and link errors are now always reported.
+  - Windows build: still waits on CI (no local Windows machine).
 
 ### S3 — Remove dead weight
 - Already done in S0: Firebase SDK, `JuceLibraryCode/`, `builds/` removed; auth compiled out.
