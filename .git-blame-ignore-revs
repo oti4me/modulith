@@ -1,0 +1,5 @@
+# Bulk formatting commits, skipped by `git blame`.
+# Enable once: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Apply clang-format to src/ and tests/ (S4)
+e353f62350af849ac70fa6a8a65b8cdc97877797
