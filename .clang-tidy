@@ -1,0 +1,20 @@
+---
+# Focused check set (docs/02-modernization-plan.md, Phase D). Warnings only for now;
+# new libraries (modulith_dsp) will turn on WarningsAsErrors once they are clean.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  performance-*,
+  -performance-enum-size,
+  modernize-use-override,
+  modernize-use-nullptr,
+  cppcoreguidelines-pro-type-member-init,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.*
+WarningsAsErrors: ''
+HeaderFilterRegex: '.*/(src|tests)/.*'
+FormatStyle: file
+...

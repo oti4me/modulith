@@ -7,27 +7,79 @@
       "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+    },
+    {
+      "name": "dev-mode",
+      "hidden": true,
+      "cacheVariables": { "MODULITH_DEVELOPER_MODE": "ON" }
+    },
+    {
+      "name": "is-linux",
+      "hidden": true,
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    },
+    {
+      "name": "is-macos",
+      "hidden": true,
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
+    },
+    {
+      "name": "is-windows",
+      "hidden": true,
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "clang-tidy-flags",
+      "hidden": true,
       "cacheVariables": {
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+        "CMAKE_CXX_CLANG_TIDY": "clang-tidy;--header-filter=^${sourceDir}/(src|tests)/",
+        "MODULITH_PRECOMPILED_HEADERS": "OFF"
       }
     },
     {
+      "name": "cppcheck-flags",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_CXX_CPPCHECK": "cppcheck;--inline-suppr;--enable=warning,performance,portability;--suppress=*:*/third_party/*;--quiet",
+        "MODULITH_PRECOMPILED_HEADERS": "OFF"
+      }
+    },
+
+    {
       "name": "debug",
-      "displayName": "Debug",
-      "inherits": "base",
+      "displayName": "Debug (developer mode)",
+      "inherits": ["base", "dev-mode"],
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
+      "name": "dev",
+      "displayName": "Dev (alias of debug, used by scripts/)",
+      "inherits": "debug"
+    },
+    {
       "name": "release",
-      "displayName": "Release",
-      "inherits": "base",
+      "displayName": "Release (developer mode, with tests)",
+      "inherits": ["base", "dev-mode"],
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
       "name": "relwithdebinfo",
       "displayName": "Release with debug info (profiling)",
-      "inherits": "base",
+      "inherits": ["base", "dev-mode"],
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "package",
+      "displayName": "Package (release, product only)",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "MODULITH_DEVELOPER_MODE": "OFF" }
+    },
+    {
+      "name": "release-universal",
+      "displayName": "Package (macOS universal arm64 + x86_64)",
+      "inherits": ["package", "is-macos"],
+      "cacheVariables": { "CMAKE_OSX_ARCHITECTURES": "arm64;x86_64" }
     },
     {
       "name": "asan",
@@ -58,23 +110,78 @@
       }
     },
     {
-      "name": "release-universal",
-      "displayName": "Release (macOS universal arm64 + x86_64)",
-      "inherits": "release",
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
-      "cacheVariables": { "CMAKE_OSX_ARCHITECTURES": "arm64;x86_64" }
+      "name": "tidy",
+      "displayName": "Debug + clang-tidy (build a single target)",
+      "inherits": ["debug", "clang-tidy-flags"]
+    },
+    {
+      "name": "cppcheck",
+      "displayName": "Debug + cppcheck (build a single target)",
+      "inherits": ["debug", "cppcheck-flags"]
+    },
+
+    {
+      "name": "ci-base",
+      "hidden": true,
+      "inherits": ["base", "dev-mode"],
+      "binaryDir": "${sourceDir}/build/ci",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "MODULITH_LTO": "OFF" }
+    },
+    { "name": "ci-linux", "inherits": ["ci-base", "is-linux"] },
+    { "name": "ci-macos", "inherits": ["ci-base", "is-macos"] },
+    { "name": "ci-windows", "inherits": ["ci-base", "is-windows"] },
+    {
+      "name": "ci-sanitize",
+      "inherits": ["asan", "is-linux"],
+      "binaryDir": "${sourceDir}/build/ci-sanitize"
+    },
+    {
+      "name": "ci-tsan",
+      "inherits": ["tsan", "is-linux"],
+      "binaryDir": "${sourceDir}/build/ci-tsan"
+    },
+    {
+      "name": "ci-coverage",
+      "inherits": ["debug", "is-linux"],
+      "binaryDir": "${sourceDir}/build/ci-coverage",
+      "cacheVariables": { "MODULITH_COVERAGE": "ON", "MODULITH_PRECOMPILED_HEADERS": "OFF" }
     }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug" },
+    { "name": "dev", "configurePreset": "dev" },
     { "name": "release", "configurePreset": "release" },
     { "name": "relwithdebinfo", "configurePreset": "relwithdebinfo" },
+    { "name": "package", "configurePreset": "package" },
+    { "name": "release-universal", "configurePreset": "release-universal" },
     { "name": "asan", "configurePreset": "asan" },
     { "name": "tsan", "configurePreset": "tsan" },
-    { "name": "release-universal", "configurePreset": "release-universal" }
+    { "name": "tidy", "configurePreset": "tidy" },
+    { "name": "cppcheck", "configurePreset": "cppcheck" },
+    { "name": "ci-linux", "configurePreset": "ci-linux" },
+    { "name": "ci-macos", "configurePreset": "ci-macos" },
+    { "name": "ci-windows", "configurePreset": "ci-windows" },
+    { "name": "ci-sanitize", "configurePreset": "ci-sanitize" },
+    { "name": "ci-tsan", "configurePreset": "ci-tsan" },
+    { "name": "ci-coverage", "configurePreset": "ci-coverage" }
   ],
   "testPresets": [
-    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
-    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } }
+    {
+      "name": "test-base",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error", "timeout": 1800 }
+    },
+    { "name": "debug", "inherits": "test-base", "configurePreset": "debug" },
+    { "name": "dev", "inherits": "test-base", "configurePreset": "dev" },
+    { "name": "release", "inherits": "test-base", "configurePreset": "release" },
+    { "name": "asan", "inherits": "test-base", "configurePreset": "asan" },
+    { "name": "tsan", "inherits": "test-base", "configurePreset": "tsan" },
+    { "name": "ci-linux", "inherits": "test-base", "configurePreset": "ci-linux" },
+    { "name": "ci-macos", "inherits": "test-base", "configurePreset": "ci-macos" },
+    { "name": "ci-windows", "inherits": "test-base", "configurePreset": "ci-windows" },
+    { "name": "ci-sanitize", "inherits": "test-base", "configurePreset": "ci-sanitize" },
+    { "name": "ci-tsan", "inherits": "test-base", "configurePreset": "ci-tsan" },
+    { "name": "ci-coverage", "inherits": "test-base", "configurePreset": "ci-coverage" }
   ]
 }

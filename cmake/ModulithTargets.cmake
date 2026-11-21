@@ -4,6 +4,26 @@
 option(MODULITH_USE_INTEL_IPP "Use Intel IPP for FFTs on Windows (requires IPP)" OFF)
 option(MODULITH_FAST_MATH "Compile with fast-math (upstream default)" ON)
 option(MODULITH_LTO "Enable link-time optimization in release builds" ON)
+option(MODULITH_PRECOMPILED_HEADERS "Precompile the generated JuceHeader.h for project sources" ON)
+
+# Precompile JuceHeader.h for Modulith's own sources. JUCE's module translation units must
+# not see it (they would fail with "Incorrect use of JUCE cpp file"), so they are skipped.
+function(modulith_use_juce_pch target)
+  get_target_property(library_code ${target} JUCE_GENERATED_SOURCES_DIRECTORY)
+  if(NOT library_code)
+    return()
+  endif()
+  target_precompile_headers(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${library_code}/JuceHeader.h>")
+
+  # JUCE module compile units sit at the top level of each module directory and are added
+  # to the target later (through the module link), so mark them by path.
+  file(GLOB juce_module_units
+    "${PROJECT_SOURCE_DIR}/third_party/JUCE/modules/*/*.cpp"
+    "${PROJECT_SOURCE_DIR}/third_party/JUCE/modules/*/*.c"
+    "${PROJECT_SOURCE_DIR}/third_party/JUCE/modules/*/*.mm")
+  set_source_files_properties(${juce_module_units} TARGET_DIRECTORY ${target}
+                              PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endfunction()
 
 # modulith_configure_target(<target> [GUI] [HEADLESS] [EXTRA_INCLUDE_DIRS dirs...])
 function(modulith_configure_target target)
@@ -65,6 +85,15 @@ function(modulith_configure_target target)
       target_compile_options(${target} PRIVATE -march=armv8-a)
       target_compile_definitions(${target} PRIVATE JUCE_OPENGL_ES=1)
     endif()
+  endif()
+
+  modulith_enable_base_warnings(${target})
+  if(MODULITH_COVERAGE_FLAGS)
+    target_compile_options(${target} PRIVATE ${MODULITH_COVERAGE_FLAGS})
+    target_link_options(${target} PRIVATE --coverage)
+  endif()
+  if(MODULITH_PRECOMPILED_HEADERS)
+    modulith_use_juce_pch(${target})
   endif()
 
   target_link_libraries(${target} PRIVATE juce::juce_recommended_config_flags)

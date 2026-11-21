@@ -22,8 +22,24 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 option(MODULITH_BUILD_PLUGIN "Build the VST3/AU/Standalone plugin" ON)
 option(MODULITH_BUILD_STANDALONE_APP "Build the standalone application (src/standalone)" ON)
 option(MODULITH_BUILD_HEADLESS "Build the headless command-line renderer" ON)
-option(MODULITH_BUILD_TESTS "Build the unit test runner" ON)
+option(MODULITH_BUILD_TESTS "Build the unit tests (developer mode only)" ON)
+option(MODULITH_DEVELOPER_MODE "Enable developer targets: tests, format/spell checks, coverage" OFF)
+option(MODULITH_USE_CCACHE "Use ccache/sccache as compiler launcher when available" ON)
 
+if(MODULITH_USE_CCACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+  find_program(MODULITH_CCACHE NAMES ccache sccache)
+  if(MODULITH_CCACHE)
+    foreach(lang C CXX OBJC OBJCXX)
+      set(CMAKE_${lang}_COMPILER_LAUNCHER "${MODULITH_CCACHE}")
+    endforeach()
+    message(STATUS "Using compiler launcher: ${MODULITH_CCACHE}")
+  endif()
+endif()
+
+include(CompilerWarnings)
+if(MODULITH_DEVELOPER_MODE)
+  include(DevMode)
+endif()
 include(ModulithTargets)
 
 # JUCE 9.0.6, unmodified, as a git submodule (see docs/juce-upgrade.md).
@@ -35,13 +51,15 @@ add_subdirectory(third_party/JUCE EXCLUDE_FROM_ALL)
 
 include(ModulithSources)
 
-if(MODULITH_BUILD_TESTS)
+set(MODULITH_TESTS_ENABLED OFF)
+if(MODULITH_DEVELOPER_MODE AND MODULITH_BUILD_TESTS)
+  set(MODULITH_TESTS_ENABLED ON)
   enable_testing()
 endif()
 
 add_subdirectory(src)
 
-if(MODULITH_BUILD_TESTS)
+if(MODULITH_TESTS_ENABLED)
   add_subdirectory(tests)
 endif()
 

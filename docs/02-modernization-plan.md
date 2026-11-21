@@ -302,6 +302,37 @@ How S1 was actually done, where it differs from the plan above:
 12. **PR template** with checklist: tests, golden suite, perf numbers (if relevant), docs
     updated.
 
+### S4 as built (2026-11-21)
+
+- **Developer mode:** `MODULITH_DEVELOPER_MODE` (`cmake/DevMode.cmake`) gates tests,
+  `format-check`/`format-fix`, `spell-check`/`spell-fix` and `coverage`. The new
+  `package` preset leaves it off.
+- **Formatting:** `.clang-format` was calibrated against the inherited code
+  (indented namespaces and access modifiers, `else` on its own line, 120 columns, no
+  comment reflow so license headers stay intact). Four hand-laid-out files are excluded in
+  `.clang-format-ignore`: the SIMD wrapper, the parameter table, the shader strings and the
+  UI strings. The bulk reformat touched 432 files and is its own commit, listed in
+  `.git-blame-ignore-revs`. Audio stayed byte-identical and tests passed after it.
+- **Warnings:** `cmake/CompilerWarnings.cmake` provides `modulith_enable_strict_warnings()`
+  for new libraries. The legacy base set is **compiler defaults**: `-Wall` on the inherited
+  code produced ~7,900 warnings and would hide new problems. Tightening is planned for S6.
+- **Precompiled headers:** the generated `JuceHeader.h` is precompiled for project
+  sources (JUCE's own module units are excluded). A clean Release build went from 2:54 to
+  2:01 (CPU time −39%). The `tidy`/`cppcheck`/coverage presets turn it off, because
+  clang-tidy can't read Apple clang's PCH files.
+- **ccache/sccache** are picked up automatically (`MODULITH_USE_CCACHE`).
+- **Scripts:** `scripts/run-standalone.sh`, `run-quick.sh`, `install-plugins.sh`.
+- **CI:** `.github/workflows/ci.yml` runs on `main` pushes (docs-only changes skipped) and
+  PRs:
+  - lint (clang-format 18, codespell);
+  - Linux/macOS/Windows builds, each running tests (Linux under Xvfb), a headless
+    render smoke test, pluginval 1.0.4 at strictness 5 (VST3, plus AU on macOS) and
+    CPack, with packages uploaded as artifacts;
+  - an ASan+UBSan job.
+  `nightly.yml` runs TSan and coverage.
+- **Not done, on purpose:** a PR template. The project works directly on `main` without
+  PRs. codespell wasn't available locally, so its first real run is in CI.
+
 **Exit criteria:** see [roadmap S4](00-roadmap.md#s4--tooling-and-ci).
 
 ---

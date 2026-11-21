@@ -47,8 +47,15 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-Presets: `debug`, `release`, `relwithdebinfo`, `asan`, `tsan`, `release-universal`
-(macOS arm64 + x86_64). Outputs go to `build/<preset>/`:
+Presets (outputs go to `build/<preset>/`):
+
+| Preset | Use |
+|--------|-----|
+| `debug` / `dev`, `release`, `relwithdebinfo` | Day-to-day work. Developer mode is on: tests, format and spell targets |
+| `asan`, `tsan` | Debug builds with sanitizers |
+| `tidy`, `cppcheck` | Static analysis while building, best limited to one target (`--target modulith_headless`) |
+| `package`, `release-universal` | Product-only release builds for packaging (universal = macOS arm64 + x86_64) |
+| `ci-*` | Used by GitHub Actions |
 
 | Target | Output |
 |--------|--------|
@@ -71,8 +78,33 @@ cmake --install build/release --prefix ~/modulith-install
 ```
 
 ```bash
-cpack --config build/release/CPackConfig.cmake
+cmake --preset package && cmake --build --preset package && cpack --config build/package/CPackConfig.cmake
 ```
+
+### Development helpers
+
+- `scripts/run-standalone.sh` builds (dev preset) and launches the standalone app;
+  `scripts/run-quick.sh` launches without building.
+- `scripts/install-plugins.sh [preset]` copies the VST3/AU/LV2 into your user plugin
+  folders. Builds never install plugins on their own.
+- Formatting and spelling, as build targets or plain scripts (CI runs the same thing):
+
+```bash
+cmake --build --preset dev --target format-check
+```
+
+```bash
+cmake --build --preset dev --target format-fix
+```
+
+```bash
+cmake --build --preset dev --target spell-check
+```
+
+  `format-*` needs clang-format 18+, `spell-*` needs `pip install codespell`.
+  `.git-blame-ignore-revs` lists the bulk reformat; run
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so `git blame` skips it.
+- `ccache`/`sccache` are used automatically when installed.
 
 JUCE 9.0.6 is used unmodified (see [`docs/juce-patches.md`](docs/juce-patches.md) for
 how upstream's old JUCE patches were replaced). CMake is the only build system.

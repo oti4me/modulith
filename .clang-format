@@ -1,0 +1,55 @@
+# Modulith code style (calibrated against the inherited code in S4).
+# Requires clang-format 18+ (for .clang-format-ignore).
+BasedOnStyle: LLVM
+IndentWidth: 2
+ColumnLimit: 120
+NamespaceIndentation: All
+IndentAccessModifiers: true
+AccessModifierOffset: -2
+PointerAlignment: Left
+BreakConstructorInitializers: AfterColon
+ConstructorInitializerIndentWidth: 4
+ContinuationIndentWidth: 4
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: true
+AlignAfterOpenBracket: Align
+BinPackArguments: true
+BinPackParameters: true
+PackConstructorInitializers: BinPack
+SortIncludes: Never
+IncludeBlocks: Preserve
+ReflowComments: false
+SpaceBeforeParens: ControlStatements
+Cpp11BracedListStyle: false
+FixNamespaceComments: false
+MaxEmptyLinesToKeep: 2
+KeepEmptyLinesAtTheStartOfBlocks: true
+AlignTrailingComments: false
+AlignOperands: DontAlign
+AlignEscapedNewlines: DontAlign
+AlwaysBreakTemplateDeclarations: Yes
+IndentCaseLabels: true
+AllowShortEnumsOnASingleLine: false
+SpaceInEmptyBlock: true
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterCaseLabel: false
+  AfterClass: false
+  AfterControlStatement: Never
+  AfterEnum: false
+  AfterFunction: false
+  AfterNamespace: false
+  AfterStruct: false
+  AfterUnion: false
+  AfterExternBlock: false
+  BeforeCatch: true
+  BeforeElse: true
+  BeforeLambdaBody: false
+  BeforeWhile: false
+  IndentBraces: false
+  SplitEmptyFunction: false
+  SplitEmptyRecord: false
+  SplitEmptyNamespace: false

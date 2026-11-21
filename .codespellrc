@@ -1,0 +1,6 @@
+[codespell]
+# Paths are relative to the repository root (cmake/Spell.cmake runs codespell from there).
+skip = ./third_party,./build,./.git,./.cache,*.svg,*.ttf,*.otf,*.scl,*.wav,*.diff,./docs/juce-patches.diff,./fonts/OFL-*.txt,./default.modulithskin
+# Domain words and identifiers that are spelled on purpose.
+ignore-words-list = 
+check-hidden = no

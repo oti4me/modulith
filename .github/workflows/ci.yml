@@ -1,0 +1,187 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "LICENSE"
+      - "NOTICE"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PLUGINVAL_VERSION: v1.0.4
+  LINUX_DEPS: >-
+    libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev libfreetype-dev libfontconfig1-dev
+    libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev
+    libxrender-dev libxi-dev libegl-dev libglu1-mesa-dev mesa-common-dev libfftw3-dev
+    xvfb
+
+jobs:
+  lint:
+    name: Format and spelling
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang-format-18
+          pip install --user codespell
+      - name: clang-format
+        run: cmake -DFORMAT_COMMAND=clang-format-18 "-DPATTERNS=src;tests;cmake" -P cmake/Lint.cmake
+      - name: codespell
+        run: cmake -P cmake/Spell.cmake
+
+  build:
+    name: Build and test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-24.04
+            preset: ci-linux
+            pluginval: pluginval_Linux.zip
+          - name: macOS
+            os: macos-15
+            preset: ci-macos
+            pluginval: pluginval_macOS.zip
+          - name: Windows
+            os: windows-2022
+            preset: ci-windows
+            pluginval: pluginval_Windows.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 1
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q $LINUX_DEPS
+
+      - name: Set up MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Set up CMake and Ninja
+        uses: lukka/get-cmake@latest
+
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ matrix.preset }}
+          variant: ${{ runner.os == 'Windows' && 'sccache' || 'ccache' }}
+          max-size: 2G
+
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Test (Linux, virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a ctest --preset ${{ matrix.preset }}
+
+      - name: Test
+        if: runner.os != 'Linux'
+        run: ctest --preset ${{ matrix.preset }}
+
+      - name: Headless render smoke test
+        shell: bash
+        run: |
+          headless=$(find build/ci/src/modulith_headless_artefacts -type f \( -name modulith-headless -o -name modulith-headless.exe \) | head -1)
+          "$headless" -o "$PWD/smoke.wav" -l 2 -m C3,E3,G3
+          test -s smoke.wav
+
+      - name: pluginval
+        shell: bash
+        run: |
+          curl -fsSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_VERSION}/${{ matrix.pluginval }}"
+          unzip -q pluginval.zip -d pluginval
+          case "$RUNNER_OS" in
+            macOS)   pv=pluginval/pluginval.app/Contents/MacOS/pluginval ;;
+            Windows) pv=pluginval/pluginval.exe ;;
+            *)       pv=pluginval/pluginval; chmod +x "$pv" ;;
+          esac
+          artefacts=build/ci/src/modulith_plugin_artefacts/Release
+          run() {
+            if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "$pv" "$@"; else "$pv" "$@"; fi
+          }
+          run --strictness-level 5 --validate-in-process --skip-gui-tests --output-dir pluginval-logs \
+              --validate "$artefacts/VST3/Modulith.vst3"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            mkdir -p ~/Library/Audio/Plug-Ins/Components
+            cp -R "$artefacts/AU/Modulith.component" ~/Library/Audio/Plug-Ins/Components/
+            killall -9 AudioComponentRegistrar 2>/dev/null || true
+            run --strictness-level 5 --validate-in-process --skip-gui-tests --output-dir pluginval-logs \
+                --validate ~/Library/Audio/Plug-Ins/Components/Modulith.component
+          fi
+
+      - name: Package
+        shell: bash
+        run: |
+          cd build/ci
+          cpack
+          ls -la *.tar.gz *.zip *.deb 2>/dev/null || true
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: modulith-${{ matrix.name }}
+          path: |
+            build/ci/*.tar.gz
+            build/ci/*.zip
+            build/ci/*.deb
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload pluginval logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pluginval-logs-${{ matrix.name }}
+          path: pluginval-logs
+          if-no-files-found: ignore
+          retention-days: 14
+
+  sanitize:
+    name: Sanitizers (ASan + UBSan, Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 1
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q $LINUX_DEPS
+      - uses: lukka/get-cmake@latest
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ci-sanitize
+          max-size: 2G
+      - run: cmake --preset ci-sanitize
+      - run: cmake --build --preset ci-sanitize
+      - name: Test
+        env:
+          # Leak reports from X11/fontconfig/GL drivers drown the signal; enable later.
+          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: xvfb-run -a ctest --preset ci-sanitize
