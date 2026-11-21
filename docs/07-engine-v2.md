@@ -437,9 +437,14 @@ In [`src/engine/patch/`](../src/engine/patch):
   system clipboard, so they work between patches and plugin instances, for modules of the
   same type, with undo.
 - **Presets:** "<" and ">" in the top bar step through `~/Music/Modulith/Presets`.
+- **Reordering:** drag a source, insert or effect by its header onto another panel to move
+  it there, within or between chains, lanes and the master. Moves that don't fit (a reverb
+  into a generator chain) are refused with a message.
+- **Wavetable view:** the oscillator view stacks up to 16 frames in perspective, with the
+  frame the Frame knob selects in front. "Load Audio as Wavetable" offers the upstream
+  import modes: splice, vocode, vocode (TTWT) and pitch splice.
 - **Still to do for E6:**
-  - the full wavetable editor (frames, keyframes, modifiers; the old UI's editor is
+  - the full wavetable editor (keyframes, sources, modifiers; the old UI's editor is
     OpenGL-based and tied to the old engine);
-  - drag-and-drop reordering (menus do it for now);
   - a preset browser with folders, tags and search.
 

@@ -42,6 +42,33 @@ namespace modulith::ui2 {
     }
 
     const char* const kShapeNames[] = { "Sine", "Triangle", "Saw Up", "Saw Down", "Square" };
+
+    juce::String moduleDrag(const std::string& id) {
+      return "module:" + juce::String(id);
+    }
+
+    // The container (chain, lane or "master") holding a movable module, and its index.
+    bool locate(const patch::Patch& patch, const std::string& id, std::string& container, int& index) {
+      auto search = [&](const std::vector<patch::Module>& list, const std::string& owner) {
+        for (size_t i = 0; i < list.size(); ++i) {
+          if (list[i].id == id) {
+            container = owner;
+            index = static_cast<int>(i);
+            return true;
+          }
+        }
+        return false;
+      };
+      for (const patch::Chain& chain : patch.chains) {
+        if (search(chain.sources, chain.id) || search(chain.inserts, chain.id))
+          return true;
+      }
+      for (const patch::Lane& lane : patch.lanes) {
+        if (search(lane.effects, lane.id))
+          return true;
+      }
+      return search(patch.master.effects, patch::kMasterId);
+    }
   } // namespace
 
   // Drag this onto any control to modulate it.
@@ -82,16 +109,40 @@ namespace modulith::ui2 {
           return;
         juce::Path path;
         if (Wavetable* wavetable = graph::nodeWavetable(*node)) {
-          const mono_float* frame = wavetable->getBuffer(0);
+          // Up to 16 frames stacked in perspective; the one the Frame knob selects in front.
+          int num_frames = std::max(1, wavetable->getAllData()->num_frames);
+          const patch::Module* module = context_.patch().findModule(module_id_);
+          int frame_param = node->findParam("wave_frame");
+          float position = module && frame_param >= 0 ? paramValue(*module, node->type().params[frame_param]) /
+                  std::max(1.0f, node->type().params[frame_param].max)
+                                                      : 0.0f;
+          int current = juce::jlimit(0, num_frames - 1, juce::roundToInt(position * (num_frames - 1)));
+          int shown = std::min(16, num_frames);
           int size = Wavetable::kWaveformSize;
-          for (int i = 0; i <= size; i += 4) {
-            float x = bounds.getX() + bounds.getWidth() * i / size;
-            float y = bounds.getCentreY() - frame[i % size] * bounds.getHeight() * 0.42f;
-            if (i == 0)
-              path.startNewSubPath(x, y);
-            else
-              path.lineTo(x, y);
+          float depth = num_frames > 1 ? bounds.getHeight() * 0.35f : 0.0f;
+          float width = bounds.getWidth() - depth;
+          float amplitude = (bounds.getHeight() - depth) * 0.4f;
+          auto trace = [&](int frame_index, float offset) {
+            juce::Path frame_path;
+            const mono_float* frame = wavetable->getBuffer(frame_index);
+            for (int i = 0; i <= size; i += 8) {
+              float x = bounds.getX() + offset + width * i / size;
+              float y = bounds.getBottom() - offset - amplitude - frame[i % size] * amplitude;
+              if (i == 0)
+                frame_path.startNewSubPath(x, y);
+              else
+                frame_path.lineTo(x, y);
+            }
+            return frame_path;
+          };
+          for (int k = shown - 1; k >= 0; --k) {
+            int frame_index = shown > 1 ? k * (num_frames - 1) / (shown - 1) : 0;
+            float offset = shown > 1 ? depth * k / (shown - 1) : 0.0f;
+            g.setColour(colours::kAccent.withAlpha(0.18f));
+            g.strokePath(trace(frame_index, offset), juce::PathStrokeType(1.0f));
           }
+          float current_offset = num_frames > 1 ? depth * current / (num_frames - 1) : 0.0f;
+          path = trace(current, current_offset);
         }
         else if (node->type().id == std::string_view("mod.envelope")) {
           // Delay, attack, hold, decay, sustain (fixed width), release; times have a quartic curve.
@@ -285,6 +336,7 @@ namespace modulith::ui2 {
     name_.onTextChange = [this] {
       context_.check(context_.editor().rename(module_id_, name_.getText().toStdString()));
     };
+    name_.addMouseListener(this, false);
     addAndMakeVisible(name_);
     meter_.setFont(juce::Font(juce::FontOptions(10.0f)));
     meter_.setColour(juce::Label::textColourId, colours::kDimText);
@@ -459,6 +511,58 @@ namespace modulith::ui2 {
     g.drawRoundedRectangle(bounds, 6.0f, 1.0f);
   }
 
+  void ModulePanel::paintOverChildren(juce::Graphics& g) {
+    if (!drop_hover_)
+      return;
+    g.setColour(colours::kText.withAlpha(0.8f));
+    g.fillRoundedRectangle(getLocalBounds().toFloat().removeFromTop(4.0f), 2.0f);
+  }
+
+  void ModulePanel::mouseDrag(const juce::MouseEvent& event) {
+    bool movable = role_ == PanelRole::kSource || role_ == PanelRole::kInsert || role_ == PanelRole::kEffect;
+    if (!movable || event.getDistanceFromDragStart() < 8)
+      return;
+    auto position = event.getEventRelativeTo(this).getMouseDownPosition();
+    if (position.y > kHeaderHeight)
+      return;
+    if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this)) {
+      if (!container->isDragAndDropActive())
+        container->startDragging(moduleDrag(module_id_), this);
+    }
+  }
+
+  bool ModulePanel::isInterestedInDragSource(const SourceDetails& details) {
+    juce::String description = details.description.toString();
+    if (!description.startsWith("module:"))
+      return false;
+    std::string container;
+    int index = 0;
+    return description.fromFirstOccurrenceOf("module:", false, false).toStdString() != module_id_ &&
+        locate(context_.patch(), module_id_, container, index);
+  }
+
+  void ModulePanel::itemDragEnter(const SourceDetails&) {
+    drop_hover_ = true;
+    repaint();
+  }
+
+  void ModulePanel::itemDragExit(const SourceDetails&) {
+    drop_hover_ = false;
+    repaint();
+  }
+
+  void ModulePanel::itemDropped(const SourceDetails& details) {
+    drop_hover_ = false;
+    repaint();
+    std::string moving = details.description.toString().fromFirstOccurrenceOf("module:", false, false).toStdString();
+    std::string container;
+    int index = 0;
+    if (!locate(context_.patch(), module_id_, container, index))
+      return;
+    // Dropped on this panel: take its place (this one moves down).
+    context_.check(context_.editor().moveModule(moving, container, index));
+  }
+
   void ModulePanel::refresh() {
     for (auto& control : controls_)
       control->refresh();
@@ -552,15 +656,25 @@ namespace modulith::ui2 {
     for (int shape = 0; shape < 5; ++shape)
       menu.addItem(10 + shape, kShapeNames[shape]);
     menu.addSeparator();
-    menu.addItem(2, "Load Audio as Wavetable...");
+    juce::PopupMenu import;
+    import.addItem(2, "Splice into Frames...");
+    import.addItem(3, "Vocode...");
+    import.addItem(4, "Vocode (TTWT)...");
+    import.addItem(5, "Pitch Splice...");
+    menu.addSubMenu("Load Audio as Wavetable", import);
     juce::Component::SafePointer<ModulePanel> safe(this);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&extra_button_), [safe](int result) {
       if (!safe || result == 0)
         return;
       if (result == 1)
         safe->context_.check(safe->context_.editor().setState(safe->module_id_, json()));
-      else if (result == 2)
-        safe->loadWavetableAudio();
+      else if (result >= 2 && result <= 5) {
+        static constexpr WavetableCreator::AudioFileLoadStyle kStyles[] = { WavetableCreator::kWavetableSplice,
+                                                                            WavetableCreator::kVocoded,
+                                                                            WavetableCreator::kTtwt,
+                                                                            WavetableCreator::kPitched };
+        safe->loadWavetableAudio(kStyles[result - 2]);
+      }
       else {
         LineGenerator line;
         line.jsonToState(shapeState(result - 10));
@@ -599,13 +713,13 @@ namespace modulith::ui2 {
     });
   }
 
-  void ModulePanel::loadWavetableAudio() {
+  void ModulePanel::loadWavetableAudio(int style) {
     chooser_ =
         std::make_unique<juce::FileChooser>("Load audio as a wavetable", juce::File(), "*.wav;*.aif;*.aiff;*.flac");
     juce::Component::SafePointer<ModulePanel> safe(this);
     chooser_->launchAsync(
         juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-        [safe](const juce::FileChooser& chooser) {
+        [safe, style](const juce::FileChooser& chooser) {
           if (!safe || chooser.getResult() == juce::File())
             return;
           juce::AudioFormatManager formats;
@@ -619,7 +733,7 @@ namespace modulith::ui2 {
           Wavetable wavetable(kNumOscillatorWaveFrames);
           WavetableCreator creator(&wavetable);
           creator.initFromAudioFile(audio.getReadPointer(0), samples, static_cast<int>(reader->sampleRate),
-                                    WavetableCreator::kWavetableSplice, FileSource::kWaveBlend);
+                                    static_cast<WavetableCreator::AudioFileLoadStyle>(style), FileSource::kWaveBlend);
           creator.setName(chooser.getResult().getFileNameWithoutExtension().toStdString());
           safe->context_.check(safe->context_.editor().setState(safe->module_id_, creator.stateToJson()));
         });

@@ -36,7 +36,7 @@ namespace modulith::ui2 {
     kVoice
   };
 
-  class ModulePanel : public juce::Component {
+  class ModulePanel : public juce::Component, public juce::DragAndDropTarget {
     public:
       ModulePanel(UiContext& context, const patch::Module& module, PanelRole role);
       ~ModulePanel() override;
@@ -49,6 +49,14 @@ namespace modulith::ui2 {
 
       void resized() override;
       void paint(juce::Graphics& g) override;
+      void paintOverChildren(juce::Graphics& g) override;
+      void mouseDrag(const juce::MouseEvent& event) override;
+
+      // Dragging a panel by its header onto another moves it there.
+      bool isInterestedInDragSource(const SourceDetails& details) override;
+      void itemDragEnter(const SourceDetails& details) override;
+      void itemDragExit(const SourceDetails& details) override;
+      void itemDropped(const SourceDetails& details) override;
 
     private:
       class DragHandle;
@@ -60,7 +68,7 @@ namespace modulith::ui2 {
       void showWaveMenu();
       void showShapeMenu();
       void loadSample();
-      void loadWavetableAudio();
+      void loadWavetableAudio(int style);
       void setFm(int slot, juce::ComboBox& box);
 
       UiContext& context_;
@@ -79,5 +87,6 @@ namespace modulith::ui2 {
       std::vector<std::string> fm_choices_;
       std::vector<std::unique_ptr<ParamControl>> controls_;
       std::unique_ptr<juce::FileChooser> chooser_;
+      bool drop_hover_ = false;
   };
 } // namespace modulith::ui2
