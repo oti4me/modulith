@@ -70,8 +70,8 @@ SampleSection::SampleSection(String name) : SynthSection(std::move(name)), sampl
   preset_selector_->addListener(this);
   setPresetSelector(preset_selector_.get());
 
-  destination_selector_ = std::make_unique<ShapeButton>("Destination", Colour(0xff666666),
-                                                        Colour(0xffaaaaaa), Colour(0xff888888));
+  destination_selector_ =
+      std::make_unique<ShapeButton>("Destination", Colour(0xff666666), Colour(0xffaaaaaa), Colour(0xff888888));
 
   current_destination_ = 0;
   destination_control_name_ = "sample_destination";
@@ -167,8 +167,8 @@ void SampleSection::paintBackground(Graphics& g) {
   int text_component_height = destination_selector_->getY() - top_row_y - widget_margin;
   paintJointControl(g, pitch_x + widget_margin, top_row_y, component_width, text_component_height, "");
 
-  g.drawText("PITCH", pitch_x + widget_margin, widget_margin, component_width, label_height,
-             Justification::centred, false);
+  g.drawText("PITCH", pitch_x + widget_margin, widget_margin, component_width, label_height, Justification::centred,
+             false);
 
   float label_rounding = findValue(Skin::kLabelBackgroundRounding);
   g.setColour(findColour(Skin::kTextComponentBackground, true));
@@ -179,9 +179,8 @@ void SampleSection::paintBackground(Graphics& g) {
   g.fillRoundedRectangle(buttons_x, widget_margin, component_width, getHeight() - 2 * widget_margin, label_rounding);
 
   g.setColour(findColour(Skin::kWidgetBackground, true));
-  g.fillRoundedRectangle(sample_viewer_->getX(), widget_margin,
-                         sample_viewer_->getWidth(), getHeight() - 2 * widget_margin,
-                         findValue(Skin::kWidgetRoundedCorner));
+  g.fillRoundedRectangle(sample_viewer_->getX(), widget_margin, sample_viewer_->getWidth(),
+                         getHeight() - 2 * widget_margin, findValue(Skin::kWidgetRoundedCorner));
 
   paintChildrenBackgrounds(g);
   paintBorder(g);
@@ -221,8 +220,8 @@ void SampleSection::resized() {
   destination_text_->setTextSize(findValue(Skin::kLabelHeight));
 
   prev_destination_->setBounds(destination_x, destination_y, label_height, label_height);
-  next_destination_->setBounds(destination_selector_->getRight() - label_height, destination_y,
-                               label_height, label_height);
+  next_destination_->setBounds(destination_selector_->getRight() - label_height, destination_y, label_height,
+                               label_height);
 
   int text_component_height = destination_selector_->getY() - top_row_y - widget_margin;
   placeJointControls(pitch_x + widget_margin, top_row_y, pitch_width - 2 * widget_margin, text_component_height,
@@ -268,8 +267,8 @@ void SampleSection::loadFile(const File& file) {
     sample_buffer_.setSize(format_reader->numChannels, num_samples);
     format_reader->read(&sample_buffer_, 0, num_samples, 0, true, true);
     if (sample_buffer_.getNumChannels() > 1) {
-      sample_->loadSample(sample_buffer_.getReadPointer(0), sample_buffer_.getReadPointer(1),
-                          num_samples, format_reader->sampleRate);
+      sample_->loadSample(sample_buffer_.getReadPointer(0), sample_buffer_.getReadPointer(1), num_samples,
+                          format_reader->sampleRate);
     }
     else
       sample_->loadSample(sample_buffer_.getReadPointer(0), num_samples, format_reader->sampleRate);
@@ -296,7 +295,7 @@ void SampleSection::buttonClicked(Button* clicked_button) {
     for (int i = 0; i < num_source_destinations; ++i)
       options.addItem(i, strings::kDestinationMenuNames[i]);
 
-    showPopupSelector(this, Point<int>(clicked_button->getX(), clicked_button->getBottom()),options,
+    showPopupSelector(this, Point<int>(clicked_button->getX(), clicked_button->getBottom()), options,
                       [=](int selection) { setDestinationSelected(selection); });
   }
   else if (clicked_button == prev_destination_.get()) {
@@ -328,7 +327,8 @@ void SampleSection::setupDestination() {
 }
 
 void SampleSection::toggleFilterInput(int filter_index, bool on) {
-  modulith::constants::SourceDestination current_destination = (modulith::constants::SourceDestination)current_destination_;
+  modulith::constants::SourceDestination current_destination =
+      (modulith::constants::SourceDestination)current_destination_;
   if (filter_index == 0)
     setDestinationSelected(modulith::constants::toggleFilter1(current_destination, on));
   else
@@ -340,7 +340,7 @@ void SampleSection::prevClicked() {
                                               LoadSave::kAdditionalSampleFoldersName, getCurrentFile(), -1);
   if (sample_file.exists())
     loadFile(sample_file);
-  
+
   updatePopupBrowser(this);
 }
 
@@ -349,7 +349,7 @@ void SampleSection::nextClicked() {
                                               LoadSave::kAdditionalSampleFoldersName, getCurrentFile(), 1);
   if (sample_file.exists())
     loadFile(sample_file);
-  
+
   updatePopupBrowser(this);
 }
 
@@ -357,8 +357,8 @@ void SampleSection::textMouseDown(const MouseEvent& e) {
   static constexpr int kBrowserWidth = 450;
   static constexpr int kBrowserHeight = 300;
 
-  Rectangle<int> bounds(preset_selector_->getRight(), preset_selector_->getY(),
-                        kBrowserWidth * size_ratio_, kBrowserHeight * size_ratio_);
+  Rectangle<int> bounds(preset_selector_->getRight(), preset_selector_->getY(), kBrowserWidth * size_ratio_,
+                        kBrowserHeight * size_ratio_);
   bounds = getLocalArea(this, bounds);
   showPopupBrowser(this, bounds, LoadSave::getSampleDirectories(), modulith::kSampleExtensionsList,
                    LoadSave::kSampleFolderName, LoadSave::kAdditionalSampleFoldersName);

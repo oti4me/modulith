@@ -23,4 +23,3 @@ class PolyUtilsTest : public UnitTest {
     PolyUtilsTest() : UnitTest("Poly Utils", "Utils") { }
     void runTest() override;
 };
-

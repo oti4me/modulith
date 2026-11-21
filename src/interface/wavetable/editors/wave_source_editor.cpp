@@ -37,8 +37,7 @@ namespace {
 }
 
 WaveSourceEditor::WaveSourceEditor(int size) :
-    OpenGlLineRenderer(size, true),
-    grid_lines_(2 * WavetableComponentOverlay::kMaxGrid, Shaders::kColorFragment),
+    OpenGlLineRenderer(size, true), grid_lines_(2 * WavetableComponentOverlay::kMaxGrid, Shaders::kColorFragment),
     grid_circles_(kNumCircles, Shaders::kCircleFragment), hover_circle_(Shaders::kCircleFragment), editing_line_(2) {
   grid_lines_.setTargetComponent(this);
   grid_circles_.setTargetComponent(this);
@@ -59,8 +58,7 @@ WaveSourceEditor::WaveSourceEditor(int size) :
   current_mouse_position_ = Point<int>(INT_MAX / 2, INT_MAX / 2);
 }
 
-WaveSourceEditor::~WaveSourceEditor() {
-}
+WaveSourceEditor::~WaveSourceEditor() { }
 
 void WaveSourceEditor::paintBackground(Graphics& g) {
   g.fillAll(findColour(Skin::kWidgetBackground, true));
@@ -237,7 +235,7 @@ void WaveSourceEditor::setEditable(bool editable) {
 
 void WaveSourceEditor::setGrid(int horizontal, int vertical) {
   horizontal_grid_ = horizontal;
-  vertical_grid_ =  vertical;
+  vertical_grid_ = vertical;
   setGridPositions();
 }
 
@@ -265,8 +263,8 @@ void WaveSourceEditor::setGridPositions() {
       float x = h * 2.0f / horizontal_grid_ - 1.0f;
       float y = v * 2.0f / vertical_grid_ - 1.0f;
 
-      grid_circles_.setQuad(circle_index, x - circle_radius_x, y - circle_radius_y,
-                            circle_radius_x * 2.0f, circle_radius_y * 2.0f);
+      grid_circles_.setQuad(circle_index, x - circle_radius_x, y - circle_radius_y, circle_radius_x * 2.0f,
+                            circle_radius_y * 2.0f);
       circle_index++;
     }
   }
@@ -285,8 +283,8 @@ void WaveSourceEditor::setHoverPosition() {
   else
     position = getSnappedPoint(current_mouse_position_);
   hover_circle_.setQuad(0, position.x * 2.0f / getWidth() - 1.0f - circle_radius_x,
-                           1.0f - position.y * 2.0f / getHeight() - circle_radius_y,
-                           2.0f * circle_radius_x, 2.0f * circle_radius_y);
+                        1.0f - position.y * 2.0f / getHeight() - circle_radius_y, 2.0f * circle_radius_x,
+                        2.0f * circle_radius_y);
 }
 
 void WaveSourceEditor::audioFileLoaded(const File& file) {

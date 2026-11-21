@@ -18,8 +18,7 @@
 
 namespace modulith {
   ProducersModule::ProducersModule() :
-      SynthModule(kNumInputs, kNumOutputs), sample_destination_(nullptr),
-      filter1_on_(nullptr), filter2_on_(nullptr) {
+      SynthModule(kNumInputs, kNumOutputs), sample_destination_(nullptr), filter1_on_(nullptr), filter2_on_(nullptr) {
     for (int i = 0; i < kNumOscillators; ++i) {
       std::string number = std::to_string(i + 1);
       oscillators_[i] = new OscillatorModule("osc_" + number);
@@ -72,7 +71,7 @@ namespace modulith {
       distortion_types[i] = oscillators_[i]->getDistortionType();
       processed[i] = false;
     }
-   
+
     int num_processed = 0;
     int index = 0;
     for (int i = 0; i < kNumOscillators * kNumOscillators && num_processed < kNumOscillators; ++i) {
@@ -109,9 +108,8 @@ namespace modulith {
       bool filter1 = destination == constants::kFilter1 || destination == constants::kDualFilters;
       bool filter2 = destination == constants::kFilter2 || destination == constants::kDualFilters;
       bool direct_out = destination == constants::kDirectOut;
-      if (raw || (!filter2 && filter1 && !filter1_on) ||
-                 (!filter1 && filter2 && !filter2_on) ||
-                 (filter1 && filter2 && !filter1_on && !filter2_on)) {
+      if (raw || (!filter2 && filter1 && !filter1_on) || (!filter1 && filter2 && !filter2_on) ||
+          (filter1 && filter2 && !filter1_on && !filter2_on)) {
         utils::addBuffers(raw_output, raw_output, buffer, num_samples);
       }
       if (filter1)
@@ -130,8 +128,8 @@ namespace modulith {
     bool filter2_sample = sample_destination == constants::kFilter2 || sample_destination == constants::kDualFilters;
     bool sample_direct_out = sample_destination == constants::kDirectOut;
     if (sample_raw || (!filter2_sample && filter1_sample && !filter1_on) ||
-                      (!filter1_sample && filter2_sample && !filter2_on) ||
-                      (filter1_sample && filter2_sample && !filter1_on && !filter2_on)) {
+        (!filter1_sample && filter2_sample && !filter2_on) ||
+        (filter1_sample && filter2_sample && !filter1_on && !filter2_on)) {
       utils::addBuffers(raw_output, raw_output, sample, num_samples);
     }
     if (filter1_sample)

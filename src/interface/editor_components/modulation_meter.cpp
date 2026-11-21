@@ -25,8 +25,8 @@
 
 ModulationMeter::ModulationMeter(const modulith::Output* mono_total, const modulith::Output* poly_total,
                                  const SynthSlider* slider, OpenGlMultiQuad* quads, int index) :
-        mono_total_(mono_total), poly_total_(poly_total), destination_(slider),
-        quads_(quads), index_(index), current_value_(0.0), mod_percent_(0.0) {
+    mono_total_(mono_total), poly_total_(poly_total), destination_(slider), quads_(quads), index_(index),
+    current_value_(0.0), mod_percent_(0.0) {
 
   rotary_ = destination_->isRotary() && !destination_->isTextOrCurve();
 
@@ -88,8 +88,8 @@ Rectangle<float> ModulationMeter::getMeterBounds() {
 
     float center_x = getWidth() * 0.5f;
     float center_y = getHeight() * 0.5f;
-    return Rectangle<float>(center_x - meter_width * 0.5f, center_y - meter_width * 0.5f + offset,
-                            meter_width, meter_width);
+    return Rectangle<float>(center_x - meter_width * 0.5f, center_y - meter_width * 0.5f + offset, meter_width,
+                            meter_width);
   }
 
   return getLocalBounds().toFloat();
@@ -112,7 +112,7 @@ void ModulationMeter::setVertices() {
 }
 
 void ModulationMeter::collapseVertices() {
-  left_ = right_ = top_ = bottom_= 0.0f;
+  left_ = right_ = top_ = bottom_ = 0.0f;
 
   quads_->setQuad(index_, left_, bottom_, right_ - left_, top_ - bottom_);
   mod_percent_ = 0.0f;

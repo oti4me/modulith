@@ -43,9 +43,7 @@ class OpenGlMultiQuad : public OpenGlComponent {
       dirty_ = true;
     }
 
-    void markDirty() {
-      dirty_ = true;
-    }
+    void markDirty() { dirty_ = true; }
 
     void setFragmentShader(Shaders::FragmentShader shader) { fragment_shader_ = shader; }
 
@@ -55,41 +53,23 @@ class OpenGlMultiQuad : public OpenGlComponent {
       dirty_ = true;
     }
 
-    force_inline void setColor(Colour color) {
-      color_ = color;
-    }
+    force_inline void setColor(Colour color) { color_ = color; }
 
-    force_inline Colour getColor() {
-      return color_;
-    }
+    force_inline Colour getColor() { return color_; }
 
-    force_inline void setAltColor(Colour color) {
-      alt_color_ = color;
-    }
+    force_inline void setAltColor(Colour color) { alt_color_ = color; }
 
-    force_inline void setModColor(Colour color) {
-      mod_color_ = color;
-    }
+    force_inline void setModColor(Colour color) { mod_color_ = color; }
 
-    force_inline void setThumbColor(Colour color) {
-      thumb_color_ = color;
-    }
+    force_inline void setThumbColor(Colour color) { thumb_color_ = color; }
 
-    force_inline void setThumbAmount(float amount) {
-      thumb_amount_ = amount;
-    }
+    force_inline void setThumbAmount(float amount) { thumb_amount_ = amount; }
 
-    force_inline void setStartPos(float pos) {
-      start_pos_ = pos;
-    }
+    force_inline void setStartPos(float pos) { start_pos_ = pos; }
 
-    force_inline void setMaxArc(float max_arc) {
-      max_arc_ = max_arc;
-    }
+    force_inline void setMaxArc(float max_arc) { max_arc_ = max_arc; }
 
-    force_inline float getMaxArc() {
-      return max_arc_;
-    }
+    force_inline float getMaxArc() { return max_arc_; }
 
     force_inline float getQuadX(int i) const {
       int index = kNumFloatsPerQuad * i;
@@ -206,9 +186,7 @@ class OpenGlMultiQuad : public OpenGlComponent {
       dirty_ = true;
     }
 
-    void setActive(bool active) {
-      active_ = active;
-    }
+    void setActive(bool active) { active_ = active; }
 
     void setThickness(float thickness, bool reset = false) {
       thickness_ = thickness;
@@ -224,13 +202,9 @@ class OpenGlMultiQuad : public OpenGlComponent {
       }
     }
 
-    void setTargetComponent(Component* target_component) {
-      target_component_ = target_component;
-    }
+    void setTargetComponent(Component* target_component) { target_component_ = target_component; }
 
-    void setScissorComponent(Component* scissor_component) {
-      scissor_component_ = scissor_component;
-    }
+    void setScissorComponent(Component* scissor_component) { scissor_component_ = scissor_component; }
 
     OpenGLShaderProgram* shader() { return shader_; }
 
@@ -295,15 +269,14 @@ class OpenGlMultiQuad : public OpenGlComponent {
 
 class OpenGlQuad : public OpenGlMultiQuad {
   public:
-    OpenGlQuad(Shaders::FragmentShader shader) : OpenGlMultiQuad(1, shader) {
-      setQuad(0, -1.0f, -1.0f, 2.0f, 2.0f);
-    }
+    OpenGlQuad(Shaders::FragmentShader shader) : OpenGlMultiQuad(1, shader) { setQuad(0, -1.0f, -1.0f, 2.0f, 2.0f); }
 };
 
 class OpenGlScrollQuad : public OpenGlQuad {
   public:
-    OpenGlScrollQuad() : OpenGlQuad(Shaders::kRoundedRectangleFragment), scroll_bar_(nullptr),
-                         hover_(false), shrink_left_(false), hover_amount_(-1.0f) { }
+    OpenGlScrollQuad() :
+        OpenGlQuad(Shaders::kRoundedRectangleFragment), scroll_bar_(nullptr), hover_(false), shrink_left_(false),
+        hover_amount_(-1.0f) { }
 
     virtual void render(OpenGlWrapper& open_gl, bool animate) override {
       static constexpr float kHoverChange = 0.2f;
@@ -376,7 +349,10 @@ class OpenGlScrollBar : public ScrollBar {
       bar_.setColor(color_);
     }
 
-    void setColor(Colour color) { color_ = color; bar_.setColor(color); }
+    void setColor(Colour color) {
+      color_ = color;
+      bar_.setColor(color);
+    }
     void setShrinkLeft(bool shrink_left) { bar_.setShrinkLeft(shrink_left); }
 
   private:

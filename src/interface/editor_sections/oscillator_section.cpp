@@ -36,34 +36,13 @@
 
 namespace {
   const std::string kSpectralMorphTypes[modulith::SynthOscillator::kNumSpectralMorphTypes] = {
-    "---",
-    "VOCODE",
-    "FORM SCALE",
-    "HARM STRETCH",
-    "INHARMONIC",
-    "SMEAR",
-    "RAND AMP",
-    "LOW PASS",
-    "HIGH PASS",
-    "PHASE DISP",
-    "SHEPARD TONE",
-    "TIME SKEW",
+    "---",      "VOCODE",   "FORM SCALE", "HARM STRETCH", "INHARMONIC",   "SMEAR",
+    "RAND AMP", "LOW PASS", "HIGH PASS",  "PHASE DISP",   "SHEPARD TONE", "TIME SKEW",
   };
 
   const std::string kDistortionTypes[modulith::SynthOscillator::kNumDistortionTypes] = {
-    "---",
-    "SYNC",
-    "FORMANT",
-    "QUANTIZE",
-    "BEND",
-    "SQUEEZE",
-    "PULSE",
-    "FM <- OSC",
-    "FM <- OSC",
-    "FM <- SAMPLE",
-    "RM <- OSC",
-    "RM <- OSC",
-    "RM <- SAMPLE"
+    "---",       "SYNC",      "FORMANT",      "QUANTIZE",  "BEND",      "SQUEEZE",     "PULSE",
+    "FM <- OSC", "FM <- OSC", "FM <- SAMPLE", "RM <- OSC", "RM <- OSC", "RM <- SAMPLE"
   };
 
   constexpr int kAddCustomFolderId = INT_MAX - 1;
@@ -95,26 +74,23 @@ namespace {
 
   bool isBipolarDistortionType(int distortion_type) {
     return distortion_type == modulith::SynthOscillator::kNone ||
-           distortion_type == modulith::SynthOscillator::kSqueeze ||
-           distortion_type == modulith::SynthOscillator::kSync ||
-           distortion_type == modulith::SynthOscillator::kFormant ||
-           distortion_type == modulith::SynthOscillator::kBend;
+        distortion_type == modulith::SynthOscillator::kSqueeze || distortion_type == modulith::SynthOscillator::kSync ||
+        distortion_type == modulith::SynthOscillator::kFormant || distortion_type == modulith::SynthOscillator::kBend;
   }
 
   bool isBipolarSpectralMorphType(int morph_type) {
     return morph_type == modulith::SynthOscillator::kNoSpectralMorph ||
-           morph_type == modulith::SynthOscillator::kVocode ||
-           morph_type == modulith::SynthOscillator::kFormScale ||
-           morph_type == modulith::SynthOscillator::kHarmonicScale ||
-           morph_type == modulith::SynthOscillator::kInharmonicScale ||
-           morph_type == modulith::SynthOscillator::kPhaseDisperse;
+        morph_type == modulith::SynthOscillator::kVocode || morph_type == modulith::SynthOscillator::kFormScale ||
+        morph_type == modulith::SynthOscillator::kHarmonicScale ||
+        morph_type == modulith::SynthOscillator::kInharmonicScale ||
+        morph_type == modulith::SynthOscillator::kPhaseDisperse;
   }
 } // namespace
 
 class UnisonViewer : public BarRenderer {
   public:
-    UnisonViewer(int index, const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations) :
-        BarRenderer(modulith::SynthOscillator::kMaxUnison) {
+    UnisonViewer(int index, const modulith::output_map& mono_modulations,
+                 const modulith::output_map& poly_modulations) : BarRenderer(modulith::SynthOscillator::kMaxUnison) {
       std::string prefix = std::string("osc_") + std::to_string(index + 1);
       voices_ = { mono_modulations.at(prefix + "_unison_voices"), poly_modulations.at(prefix + "_unison_voices") };
       detune_ = { mono_modulations.at(prefix + "_unison_detune"), poly_modulations.at(prefix + "_unison_detune") };
@@ -126,7 +102,7 @@ class UnisonViewer : public BarRenderer {
     }
 
     static inline modulith::poly_float getOutputsTotal(std::pair<modulith::Output*, modulith::Output*> outputs,
-                                                    modulith::poly_float default_value, bool animate) {
+                                                       modulith::poly_float default_value, bool animate) {
       if (!outputs.first->owner->enabled() || !animate)
         return default_value;
       return outputs.first->trigger_value + outputs.second->trigger_value;
@@ -153,7 +129,7 @@ class UnisonViewer : public BarRenderer {
         setBottom(i, -kHeightRatio);
         setY(i, kHeightRatio);
       }
-      
+
       float offset = -1.0f / getWidth();
       if (voices == 1)
         setX(0, offset);
@@ -191,8 +167,7 @@ class InvisibleSlider : public SynthSlider {
     void drawShadow(Graphics& g) override { }
 };
 
-OscillatorSection::OscillatorSection(int index,
-                                     const modulith::output_map& mono_modulations,
+OscillatorSection::OscillatorSection(int index, const modulith::output_map& mono_modulations,
                                      const modulith::output_map& poly_modulations) :
     SynthSection(String("OSC ") + String(index + 1)), index_(index) {
   std::string number = std::to_string(index + 1);
@@ -306,15 +281,15 @@ OscillatorSection::OscillatorSection(int index,
   spectral_morph_amount_->setKnobSizeScale(1.5f);
   spectral_morph_amount_->setPopupPrefix("Spectral Morph: ");
 
-  spectral_morph_type_selector_ = std::make_unique<ShapeButton>("Spectral Morph", Colour(0xff666666),
-                                                                 Colour(0xffaaaaaa), Colour(0xff888888));
+  spectral_morph_type_selector_ =
+      std::make_unique<ShapeButton>("Spectral Morph", Colour(0xff666666), Colour(0xffaaaaaa), Colour(0xff888888));
   addAndMakeVisible(spectral_morph_type_selector_.get());
   spectral_morph_type_selector_->addListener(this);
   spectral_morph_type_selector_->setTriggeredOnMouseDown(true);
   spectral_morph_type_selector_->setShape(Path(), true, true, true);
 
-  distortion_type_selector_ = std::make_unique<ShapeButton>("Distortion", Colour(0xff666666),
-                                                            Colour(0xffaaaaaa), Colour(0xff888888));
+  distortion_type_selector_ =
+      std::make_unique<ShapeButton>("Distortion", Colour(0xff666666), Colour(0xffaaaaaa), Colour(0xff888888));
   addAndMakeVisible(distortion_type_selector_.get());
   distortion_type_selector_->addListener(this);
   distortion_type_selector_->setTriggeredOnMouseDown(true);
@@ -329,14 +304,14 @@ OscillatorSection::OscillatorSection(int index,
   wave_frame_->setExtraModulationTarget(wavetable_.get());
   wave_frame_->setPopupPrefix("Frame: ");
 
-  destination_selector_ = std::make_unique<ShapeButton>("Destination", Colour(0xff666666),
-                                                        Colour(0xffaaaaaa), Colour(0xff888888));
+  destination_selector_ =
+      std::make_unique<ShapeButton>("Destination", Colour(0xff666666), Colour(0xffaaaaaa), Colour(0xff888888));
 
   destination_control_name_ = "osc_" + number + "_destination";
   current_destination_ = 0;
   destination_text_ = std::make_unique<PlainTextComponent>("Destination Text", "---");
   addOpenGlComponent(destination_text_.get());
-  
+
   addAndMakeVisible(destination_selector_.get());
   destination_selector_->addListener(this);
   destination_selector_->setTriggeredOnMouseDown(true);
@@ -460,11 +435,11 @@ void OscillatorSection::paintBackground(Graphics& g) {
   g.setColour(findColour(Skin::kTextComponentBackground, true));
   int label_rounding = findValue(Skin::kLabelBackgroundRounding);
   int morph_y = getHeight() - knob_section_height + widget_margin;
-  Rectangle<int> spectral_normal_bounds(spectral_morph_amount_->getX(), morph_y,
-                                        spectral_morph_amount_->getWidth(), knob_section_height - 2 * widget_margin);
+  Rectangle<int> spectral_normal_bounds(spectral_morph_amount_->getX(), morph_y, spectral_morph_amount_->getWidth(),
+                                        knob_section_height - 2 * widget_margin);
   g.fillRoundedRectangle(getLabelBackgroundBounds(spectral_normal_bounds, false).toFloat(), label_rounding);
-  Rectangle<int> distortion_normal_bounds(distortion_amount_->getX(), morph_y,
-                                          distortion_amount_->getWidth(), knob_section_height - 2 * widget_margin);
+  Rectangle<int> distortion_normal_bounds(distortion_amount_->getX(), morph_y, distortion_amount_->getWidth(),
+                                          knob_section_height - 2 * widget_margin);
   g.fillRoundedRectangle(getLabelBackgroundBounds(distortion_normal_bounds, false).toFloat(), label_rounding);
   g.fillRoundedRectangle(destination_selector_->getBounds().toFloat(), label_rounding);
 
@@ -526,8 +501,8 @@ void OscillatorSection::resized() {
 
   wavetable_->setBounds(wavetable_x, widget_margin, wavetable_width, wave_section_height);
   preset_selector_->setBounds(wavetable_x, widget_margin, wavetable_width, title_width - 2 * widget_margin);
-  dimension_button_->setBounds(wavetable_x, widget_margin + wave_section_height - text_height,
-                               text_height, text_height);
+  dimension_button_->setBounds(wavetable_x, widget_margin + wave_section_height - text_height, text_height,
+                               text_height);
 
   int wave_frame_height = wave_section_height + 2 * widget_margin;
   wave_frame_->setBounds(wave_frame_x, 0, slider_width, wave_frame_height);
@@ -541,30 +516,28 @@ void OscillatorSection::resized() {
 
   int section2_width = getWidth() - section2_x;
   int unison_x = section2_x;
-  placeJointControls(unison_x, top_row_y, top_row_width, text_section_height,
-                     unison_voices_.get(), unison_detune_.get(), unison_detune_power_.get());
+  placeJointControls(unison_x, top_row_y, top_row_width, text_section_height, unison_voices_.get(),
+                     unison_detune_.get(), unison_detune_power_.get());
   unison_viewer_->setBounds(unison_detune_power_->getBounds());
 
   int phase_x = unison_x + top_row_width + widget_margin;
-  placeJointControls(phase_x, top_row_y, top_row_width, text_section_height,
-                     phase_.get(), random_phase_.get(), nullptr);
+  placeJointControls(phase_x, top_row_y, top_row_width, text_section_height, phase_.get(), random_phase_.get(),
+                     nullptr);
 
   placeKnobsInArea(Rectangle<int>(section2_x - widget_margin, knob_y, section2_width + widget_margin, big_knob_height),
                    { spectral_morph_amount_.get(), distortion_amount_.get() });
 
   int morph_y = getHeight() - knob_section_height + widget_margin;
-  Rectangle<int> spectral_normal_bounds(spectral_morph_amount_->getX(), morph_y,
-                                        spectral_morph_amount_->getWidth(), knob_section_height - 2 * widget_margin);
+  Rectangle<int> spectral_normal_bounds(spectral_morph_amount_->getX(), morph_y, spectral_morph_amount_->getWidth(),
+                                        knob_section_height - 2 * widget_margin);
   Rectangle<int> spectral_label_bounds = getLabelBackgroundBounds(spectral_normal_bounds);
   int browse_width = spectral_label_bounds.getHeight();
   int browse_y = spectral_label_bounds.getY();
   prev_spectral_->setBounds(spectral_morph_amount_->getX(), browse_y, browse_width, browse_width);
-  next_spectral_->setBounds(spectral_morph_amount_->getRight() - browse_width, browse_y,
-                            browse_width, browse_width);
+  next_spectral_->setBounds(spectral_morph_amount_->getRight() - browse_width, browse_y, browse_width, browse_width);
 
   prev_distortion_->setBounds(distortion_amount_->getX(), browse_y, browse_width, browse_width);
-  next_distortion_->setBounds(distortion_amount_->getRight() - browse_width, browse_y,
-                              browse_width, browse_width);
+  next_distortion_->setBounds(distortion_amount_->getRight() - browse_width, browse_y, browse_width, browse_width);
 
   spectral_morph_type_text_->setBounds(spectral_label_bounds);
   spectral_morph_type_text_->setTextSize(label_text_height);
@@ -572,8 +545,8 @@ void OscillatorSection::resized() {
   spectral_morph_type_selector_->setBounds(spectral_menu_x, prev_spectral_->getY(),
                                            next_spectral_->getX() - spectral_menu_x, prev_spectral_->getHeight());
 
-  Rectangle<int> distortion_normal_bounds(distortion_amount_->getX(), morph_y,
-                                          distortion_amount_->getWidth(), knob_section_height - 2 * widget_margin);
+  Rectangle<int> distortion_normal_bounds(distortion_amount_->getX(), morph_y, distortion_amount_->getWidth(),
+                                          knob_section_height - 2 * widget_margin);
   distortion_type_text_->setBounds(getLabelBackgroundBounds(distortion_normal_bounds));
   distortion_type_text_->setTextSize(label_text_height);
   int distortion_menu_x = prev_distortion_->getRight();
@@ -591,8 +564,7 @@ void OscillatorSection::resized() {
   destination_text_->setTextSize(label_text_height);
 
   prev_destination_->setBounds(destination_x, destination_y, browse_width, browse_width);
-  next_destination_->setBounds(destination_x + top_row_width - browse_width, destination_y,
-                               browse_width, browse_width);
+  next_destination_->setBounds(destination_x + top_row_width - browse_width, destination_y, browse_width, browse_width);
 }
 
 void OscillatorSection::buttonClicked(Button* clicked_button) {
@@ -616,7 +588,7 @@ void OscillatorSection::buttonClicked(Button* clicked_button) {
   }
   else if (clicked_button == distortion_type_selector_.get()) {
     PopupItems options;
-    
+
     for (int i = 0; i < modulith::SynthOscillator::kNumDistortionTypes; ++i) {
       if (isDistortionMenuSeparator(i))
         options.addItem(-1, "");
@@ -694,7 +666,8 @@ void OscillatorSection::setAllValues(modulith::control_map& controls) {
 void OscillatorSection::setActive(bool active) {
   wavetable_->setActive(active);
   SynthSection::setActive(active);
-  spectral_morph_amount_->setActive(active && current_spectral_morph_type_ != modulith::SynthOscillator::kNoSpectralMorph);
+  spectral_morph_amount_->setActive(active &&
+                                    current_spectral_morph_type_ != modulith::SynthOscillator::kNoSpectralMorph);
   distortion_amount_->setActive(active && current_distortion_type_ != modulith::SynthOscillator::kNone);
 }
 
@@ -726,7 +699,8 @@ void OscillatorSection::setDestinationSelected(int selection) {
 }
 
 void OscillatorSection::toggleFilterInput(int filter_index, bool on) {
-  modulith::constants::SourceDestination current_destination = (modulith::constants::SourceDestination)current_destination_;
+  modulith::constants::SourceDestination current_destination =
+      (modulith::constants::SourceDestination)current_destination_;
   if (filter_index == 0)
     current_destination_ = modulith::constants::toggleFilter1(current_destination, on);
   else
@@ -751,7 +725,7 @@ void OscillatorSection::prevClicked() {
                                                  LoadSave::kAdditionalWavetableFoldersName, current_file_, -1);
   if (wavetable_file.exists())
     loadFile(wavetable_file);
-  
+
   updatePopupBrowser(this);
 }
 
@@ -760,15 +734,15 @@ void OscillatorSection::nextClicked() {
                                                  LoadSave::kAdditionalWavetableFoldersName, current_file_, 1);
   if (wavetable_file.exists())
     loadFile(wavetable_file);
-  
+
   updatePopupBrowser(this);
 }
 
 void OscillatorSection::textMouseDown(const MouseEvent& e) {
   static constexpr int kBrowserWidth = 600;
   static constexpr int kBrowserHeight = 400;
-  Rectangle<int> bounds(unison_voices_->getX(), preset_selector_->getY(),
-                        kBrowserWidth * size_ratio_, kBrowserHeight * size_ratio_);
+  Rectangle<int> bounds(unison_voices_->getX(), preset_selector_->getY(), kBrowserWidth * size_ratio_,
+                        kBrowserHeight * size_ratio_);
   bounds = getLocalArea(this, bounds);
   showPopupBrowser(this, bounds, LoadSave::getWavetableDirectories(), modulith::kWavetableExtensionsList,
                    LoadSave::kWavetableFolderName, LoadSave::kAdditionalWavetableFoldersName);
@@ -930,4 +904,3 @@ void OscillatorSection::notifyDestinationChange() {
   if (parent)
     parent->getSynth()->valueChangedInternal(destination_control_name_, current_destination_);
 }
-

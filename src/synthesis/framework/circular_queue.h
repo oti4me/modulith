@@ -22,10 +22,9 @@
 
 namespace modulith {
 
-  template<class T>
+  template <class T>
   class CircularQueue {
     public:
-
       class iterator {
         public:
           iterator(T* pointer, T* front, T* end) : pointer_(pointer), front_(front), end_(end) { }
@@ -68,25 +67,15 @@ namespace modulith {
             return iter;
           }
 
-          force_inline T& operator*() {
-            return *pointer_;
-          }
+          force_inline T& operator*() { return *pointer_; }
 
-          force_inline T* operator->() {
-            return pointer_;
-          }
+          force_inline T* operator->() { return pointer_; }
 
-          force_inline T* get() {
-            return pointer_;
-          }
+          force_inline T* get() { return pointer_; }
 
-          force_inline bool operator==(const iterator& rhs) {
-            return pointer_ == rhs.pointer_;
-          }
+          force_inline bool operator==(const iterator& rhs) { return pointer_ == rhs.pointer_; }
 
-          force_inline bool operator!=(const iterator& rhs) {
-            return pointer_ != rhs.pointer_;
-          }
+          force_inline bool operator!=(const iterator& rhs) { return pointer_ != rhs.pointer_; }
 
         protected:
           T* pointer_;
@@ -142,13 +131,9 @@ namespace modulith {
         return data_[(start_ + static_cast<int>(index)) % capacity_];
       }
 
-      force_inline T& operator[](std::size_t index) {
-        return at(index);
-      }
+      force_inline T& operator[](std::size_t index) { return at(index); }
 
-      force_inline const T& operator[](std::size_t index) const {
-        return at(index);
-      }
+      force_inline const T& operator[](std::size_t index) const { return at(index); }
 
       force_inline void push_back(T entry) {
         data_[end_] = std::move(entry);
@@ -204,7 +189,7 @@ namespace modulith {
         }
       }
 
-      template<int(*compare)(T, T)>
+      template <int (*compare)(T, T)>
       void sort() {
         int total = size();
         for (int i = 1; i < total; ++i) {
@@ -255,22 +240,16 @@ namespace modulith {
         end_ = 0;
       }
 
-      force_inline T front() const {
-        return data_[start_];
-      }
+      force_inline T front() const { return data_[start_]; }
 
-      force_inline T back() const {
-        return data_[(end_ - 1 + capacity_) % capacity_];
-      }
+      force_inline T back() const { return data_[(end_ - 1 + capacity_) % capacity_]; }
 
       force_inline int size() const {
         MODULITH_ASSERT(capacity_ > 0);
         return (end_ - start_ + capacity_) % capacity_;
       }
 
-      force_inline int capacity() const {
-        return capacity_ - 1;
-      }
+      force_inline int capacity() const { return capacity_ - 1; }
 
       force_inline iterator begin() const {
         return iterator(data_.get() + start_, data_.get(), data_.get() + (capacity_ - 1));
@@ -287,4 +266,3 @@ namespace modulith {
       int end_;
   };
 } // namespace modulith
-

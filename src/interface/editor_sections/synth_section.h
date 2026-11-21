@@ -36,26 +36,26 @@ class PresetSelector;
 class SynthSlider;
 
 struct PopupItems {
-  int id;
-  std::string name;
-  bool selected;
-  std::vector<PopupItems> items;
+    int id;
+    std::string name;
+    bool selected;
+    std::vector<PopupItems> items;
 
-  PopupItems() : id(0), selected(false) { }
-  PopupItems(std::string name) : id(0), name(std::move(name)), selected(false) { }
+    PopupItems() : id(0), selected(false) { }
+    PopupItems(std::string name) : id(0), name(std::move(name)), selected(false) { }
 
-  PopupItems(int id, std::string name, bool selected, std::vector<PopupItems> items) {
-    this->id = id;
-    this->selected = selected;
-    this->name = std::move(name);
-    this->items = std::move(items);
-  }
+    PopupItems(int id, std::string name, bool selected, std::vector<PopupItems> items) {
+      this->id = id;
+      this->selected = selected;
+      this->name = std::move(name);
+      this->items = std::move(items);
+    }
 
-  void addItem(int sub_id, const std::string& sub_name, bool sub_selected = false) {
-    items.emplace_back(sub_id, sub_name, sub_selected, std::vector<PopupItems>());
-  }
-  void addItem(const PopupItems& item) { items.push_back(item); }
-  int size() const { return static_cast<int>(items.size()); }
+    void addItem(int sub_id, const std::string& sub_name, bool sub_selected = false) {
+      items.emplace_back(sub_id, sub_name, sub_selected, std::vector<PopupItems>());
+    }
+    void addItem(const PopupItems& item) { items.push_back(item); }
+    int size() const { return static_cast<int>(items.size()); }
 };
 
 class LoadingWheel : public OpenGlQuad {
@@ -99,9 +99,7 @@ class LoadingWheel : public OpenGlQuad {
       OpenGlQuad::render(open_gl, animate);
     }
 
-    void completeRing() {
-      complete_ = true;
-    }
+    void completeRing() { complete_ = true; }
 
   private:
     int tick_;
@@ -145,8 +143,10 @@ class AppLogo : public OpenGlImageComponent {
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AppLogo)
 };
 
-class SynthSection : public Component, public Slider::Listener,
-                     public Button::Listener, public SynthButton::ButtonListener {
+class SynthSection : public Component,
+                     public Slider::Listener,
+                     public Button::Listener,
+                     public SynthButton::ButtonListener {
   public:
     static constexpr int kDefaultPowerButtonOffset = 0;
     static constexpr float kPowerButtonPaddingPercent = 0.29f;
@@ -205,16 +205,16 @@ class SynthSection : public Component, public Slider::Listener,
     virtual void setSkinValues(const Skin& skin, bool top_level);
     void setSkinOverride(Skin::SectionOverride skin_override) { skin_override_ = skin_override; }
     virtual void repaintBackground();
-    void showPopupBrowser(SynthSection* owner, Rectangle<int> bounds, std::vector<File> directories,
-                          String extensions, std::string passthrough_name, std::string additional_folders_name);
+    void showPopupBrowser(SynthSection* owner, Rectangle<int> bounds, std::vector<File> directories, String extensions,
+                          std::string passthrough_name, std::string additional_folders_name);
     void updatePopupBrowser(SynthSection* owner);
 
     void showPopupSelector(Component* source, Point<int> position, const PopupItems& options,
-                           std::function<void(int)> callback, std::function<void()> cancel = { });
-    void showDualPopupSelector(Component* source, Point<int> position, int width,
-                               const PopupItems& options, std::function<void(int)> callback);
-    void showPopupDisplay(Component* source, const std::string& text,
-                          BubbleComponent::BubblePlacement placement, bool primary);
+                           std::function<void(int)> callback, std::function<void()> cancel = {});
+    void showDualPopupSelector(Component* source, Point<int> position, int width, const PopupItems& options,
+                               std::function<void(int)> callback);
+    void showPopupDisplay(Component* source, const std::string& text, BubbleComponent::BubblePlacement placement,
+                          bool primary);
     void hidePopupDisplay(bool primary);
 
     virtual void loadFile(const File& file) { }
@@ -267,9 +267,7 @@ class SynthSection : public Component, public Slider::Listener,
 
     std::map<std::string, SynthSlider*> getAllSliders() { return all_sliders_; }
     std::map<std::string, ToggleButton*> getAllButtons() { return all_buttons_; }
-    std::map<std::string, ModulationButton*> getAllModulationButtons() {
-      return all_modulation_buttons_;
-    }
+    std::map<std::string, ModulationButton*> getAllModulationButtons() { return all_modulation_buttons_; }
 
     virtual void setActive(bool active);
     bool isActive() const { return active_; }
@@ -322,8 +320,8 @@ class SynthSection : public Component, public Slider::Listener,
     void paintJointControlSliderBackground(Graphics& g, int x, int y, int width, int height);
     void paintJointControlBackground(Graphics& g, int x, int y, int width, int height);
     void paintJointControl(Graphics& g, int x, int y, int width, int height, const std::string& name);
-    void placeJointControls(int x, int y, int width, int height,
-                            SynthSlider* left, SynthSlider* right, Component* widget = nullptr);
+    void placeJointControls(int x, int y, int width, int height, SynthSlider* left, SynthSlider* right,
+                            Component* widget = nullptr);
     void placeTempoControls(int x, int y, int width, int height, SynthSlider* tempo, SynthSlider* sync);
     void placeRotaryOption(Component* option, SynthSlider* rotary);
     void placeKnobsInArea(Rectangle<int> area, std::vector<Component*> knobs);
@@ -363,4 +361,3 @@ class SynthSection : public Component, public Slider::Listener,
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthSection)
 };
-

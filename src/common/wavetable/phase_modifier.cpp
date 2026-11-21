@@ -34,8 +34,7 @@ void PhaseModifier::PhaseModifierKeyframe::copy(const WavetableKeyframe* keyfram
 }
 
 void PhaseModifier::PhaseModifierKeyframe::interpolate(const WavetableKeyframe* from_keyframe,
-                                                       const WavetableKeyframe* to_keyframe,
-                                                       float t) {
+                                                       const WavetableKeyframe* to_keyframe, float t) {
   const PhaseModifierKeyframe* from = dynamic_cast<const PhaseModifierKeyframe*>(from_keyframe);
   const PhaseModifierKeyframe* to = dynamic_cast<const PhaseModifierKeyframe*>(to_keyframe);
 

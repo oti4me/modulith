@@ -23,4 +23,3 @@ class SynthOscillatorTest : public ProcessorTest {
     SynthOscillatorTest() : ProcessorTest("Synth Oscillator") { }
     void runTest() override;
 };
-

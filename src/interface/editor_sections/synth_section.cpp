@@ -24,10 +24,10 @@
 #include "synth_gui_interface.h"
 #include "synth_slider.h"
 
-SynthSection::SynthSection(const String& name) : Component(name), parent_(nullptr), activator_(nullptr),
-                                                 preset_selector_(nullptr), preset_selector_half_width_(false),
-                                                 skin_override_(Skin::kNone), size_ratio_(1.0f),
-                                                 active_(true), sideways_heading_(true) {
+SynthSection::SynthSection(const String& name) :
+    Component(name), parent_(nullptr), activator_(nullptr), preset_selector_(nullptr),
+    preset_selector_half_width_(false), skin_override_(Skin::kNone), size_ratio_(1.0f), active_(true),
+    sideways_heading_(true) {
   setWantsKeyboardFocus(true);
 }
 
@@ -139,8 +139,8 @@ void SynthSection::showPopupSelector(Component* source, Point<int> position, con
     parent->popupSelector(source, position, options, callback, cancel);
 }
 
-void SynthSection::showDualPopupSelector(Component* source, Point<int> position, int width,
-                                         const PopupItems& options, std::function<void(int)> callback) {
+void SynthSection::showDualPopupSelector(Component* source, Point<int> position, int width, const PopupItems& options,
+                                         std::function<void(int)> callback) {
   FullInterface* parent = findParentComponentOfClass<FullInterface>();
   if (parent)
     parent->dualPopupSelector(source, position, width, options, callback);
@@ -161,7 +161,7 @@ void SynthSection::hidePopupDisplay(bool primary) {
 
 void SynthSection::paintContainer(Graphics& g) {
   paintBody(g);
-  
+
   g.saveState();
   if (sideways_heading_) {
     int title_width = findValue(Skin::kTitleWidth);
@@ -174,7 +174,7 @@ void SynthSection::paintContainer(Graphics& g) {
     g.setColour(findColour(Skin::kBodyHeading, true));
     g.fillRoundedRectangle(0, 0, getWidth(), getHeight(), findValue(Skin::kBodyRounding));
   }
-  
+
   g.restoreState();
 }
 
@@ -234,26 +234,26 @@ void SynthSection::paintTabShadow(Graphics& g, Rectangle<int> bounds) {
   g.setGradientFill(ColourGradient(shadow_color, 0, bottom, transparent, 0, bottom + shadow_size, false));
   g.fillRect(left + corner_size, bottom, right - left - corner_size * 2, shadow_size);
 
-  ColourGradient top_left_corner(shadow_color, left + corner_size, top + corner_size,
-                                 transparent, left + corner_shadow_offset, top + corner_shadow_offset, true);
+  ColourGradient top_left_corner(shadow_color, left + corner_size, top + corner_size, transparent,
+                                 left + corner_shadow_offset, top + corner_shadow_offset, true);
   top_left_corner.addColour(corner_ratio, shadow_color);
   g.setGradientFill(top_left_corner);
   g.fillRect(left - shadow_size, top - shadow_size, corner_and_shadow, corner_and_shadow);
 
-  ColourGradient top_right_corner(shadow_color, right - corner_size, top + corner_size,
-                                  transparent, right - corner_shadow_offset, top + corner_shadow_offset, true);
+  ColourGradient top_right_corner(shadow_color, right - corner_size, top + corner_size, transparent,
+                                  right - corner_shadow_offset, top + corner_shadow_offset, true);
   top_right_corner.addColour(corner_ratio, shadow_color);
   g.setGradientFill(top_right_corner);
   g.fillRect(right - corner_size, top - shadow_size, corner_and_shadow, corner_and_shadow);
 
-  ColourGradient bottom_left_corner(shadow_color, left + corner_size, bottom - corner_size,
-                                    transparent, left + corner_shadow_offset, bottom - corner_shadow_offset, true);
+  ColourGradient bottom_left_corner(shadow_color, left + corner_size, bottom - corner_size, transparent,
+                                    left + corner_shadow_offset, bottom - corner_shadow_offset, true);
   bottom_left_corner.addColour(corner_ratio, shadow_color);
   g.setGradientFill(bottom_left_corner);
   g.fillRect(left - shadow_size, bottom - corner_size, corner_and_shadow, corner_and_shadow);
 
-  ColourGradient bottom_right_corner(shadow_color, right - corner_size, bottom - corner_size,
-                                     transparent, right - corner_shadow_offset, bottom - corner_shadow_offset, true);
+  ColourGradient bottom_right_corner(shadow_color, right - corner_size, bottom - corner_size, transparent,
+                                     right - corner_shadow_offset, bottom - corner_shadow_offset, true);
   bottom_right_corner.addColour(corner_ratio, shadow_color);
   g.setGradientFill(bottom_right_corner);
   g.fillRect(right - corner_size, bottom - corner_size, corner_and_shadow, corner_and_shadow);
@@ -323,7 +323,7 @@ void SynthSection::paintChildShadow(Graphics& g, SynthSection* child) {
   g.restoreState();
 }
 
-void SynthSection::paintOpenGlBackground(Graphics &g, OpenGlComponent* open_gl_component) {
+void SynthSection::paintOpenGlBackground(Graphics& g, OpenGlComponent* open_gl_component) {
   g.saveState();
   Rectangle<int> bounds = getLocalArea(open_gl_component, open_gl_component->getLocalBounds());
   g.reduceClipRegion(bounds);
@@ -411,7 +411,7 @@ void SynthSection::sliderValueChanged(Slider* moved_slider) {
     parent->getSynth()->valueChangedInternal(name, moved_slider->getValue());
 }
 
-void SynthSection::buttonClicked(juce::Button *clicked_button) {
+void SynthSection::buttonClicked(juce::Button* clicked_button) {
   std::string name = clicked_button->getName().toStdString();
   SynthGuiInterface* parent = findParentComponentOfClass<SynthGuiInterface>();
   if (parent)
@@ -505,9 +505,9 @@ void SynthSection::setScrollWheelEnabled(bool enabled) {
 void SynthSection::addOpenGlComponent(OpenGlComponent* open_gl_component, bool to_beginning) {
   if (open_gl_component == nullptr)
     return;
-  
-  MODULITH_ASSERT(std::find(open_gl_components_.begin(), open_gl_components_.end(),
-                         open_gl_component) == open_gl_components_.end());
+
+  MODULITH_ASSERT(std::find(open_gl_components_.begin(), open_gl_components_.end(), open_gl_component) ==
+                  open_gl_components_.end());
 
   open_gl_component->setParent(this);
   if (to_beginning)
@@ -585,8 +585,8 @@ void SynthSection::paintJointControl(Graphics& g, int x, int y, int width, int h
   g.drawText(name, x, y, width, findValue(Skin::kLabelBackgroundHeight), Justification::centred, false);
 }
 
-void SynthSection::placeJointControls(int x, int y, int width, int height,
-                                      SynthSlider* left, SynthSlider* right, Component* widget) {
+void SynthSection::placeJointControls(int x, int y, int width, int height, SynthSlider* left, SynthSlider* right,
+                                      Component* widget) {
   int width_control = height;
   left->setBounds(x, y, width_control, height);
 
@@ -735,7 +735,7 @@ Rectangle<int> SynthSection::getTitleBounds() {
 float SynthSection::getDisplayScale() const {
   if (getWidth() <= 0)
     return 1.0f;
-  
+
   Component* top_level = getTopLevelComponent();
   Rectangle<int> global_bounds = top_level->getLocalArea(this, getLocalBounds());
   float display_scale = Desktop::getInstance().getDisplays().getDisplayForRect(top_level->getScreenBounds())->scale;
@@ -781,16 +781,16 @@ void SynthSection::drawLabelBackgroundForComponent(Graphics& g, Component* compo
   drawLabelBackground(g, component->getBounds());
 }
 
-Rectangle<int> SynthSection::getDividedAreaUnbuffered(Rectangle<int> full_area, int num_sections,
-                                                      int section, int buffer) {
+Rectangle<int> SynthSection::getDividedAreaUnbuffered(Rectangle<int> full_area, int num_sections, int section,
+                                                      int buffer) {
   float component_width = (full_area.getWidth() - (num_sections + 1) * buffer) / (1.0f * num_sections);
   int x = full_area.getX() + std::round(section * (component_width + buffer) + buffer);
   int right = full_area.getX() + std::round((section + 1.0f) * (component_width + buffer));
   return Rectangle<int>(x, full_area.getY(), right - x, full_area.getHeight());
 }
 
-Rectangle<int> SynthSection::getDividedAreaBuffered(Rectangle<int> full_area, int num_sections,
-                                                    int section, int buffer) {
+Rectangle<int> SynthSection::getDividedAreaBuffered(Rectangle<int> full_area, int num_sections, int section,
+                                                    int buffer) {
   Rectangle<int> area = getDividedAreaUnbuffered(full_area, num_sections, section, buffer);
   return area.expanded(buffer, 0);
 }
@@ -809,14 +809,14 @@ void SynthSection::drawLabel(Graphics& g, String text, Rectangle<int> component_
   drawLabelBackground(g, component_bounds, text_component);
   g.setColour(findColour(Skin::kBodyText, true));
   Rectangle<int> background_bounds = getLabelBackgroundBounds(component_bounds, text_component);
-  g.drawText(text, component_bounds.getX(), background_bounds.getY(),
-                   component_bounds.getWidth(), background_bounds.getHeight(), Justification::centred, false);
+  g.drawText(text, component_bounds.getX(), background_bounds.getY(), component_bounds.getWidth(),
+             background_bounds.getHeight(), Justification::centred, false);
 }
 
 void SynthSection::drawTextBelowComponent(Graphics& g, String text, Component* component, int space, int padding) {
   int height = findValue(Skin::kLabelBackgroundHeight);
-  g.drawText(text, component->getX() - padding, component->getBottom() + space,
-             component->getWidth() + 2 * padding, height, Justification::centred, false);
+  g.drawText(text, component->getX() - padding, component->getBottom() + space, component->getWidth() + 2 * padding,
+             height, Justification::centred, false);
 }
 
 void SynthSection::setActive(bool active) {

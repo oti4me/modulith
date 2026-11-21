@@ -49,35 +49,31 @@ namespace modulith {
 
       void setupFilter(const FilterState& filter_state) override;
 
-      void process12(int num_samples, poly_float current_resonance,
-                     poly_float current_drive, poly_float current_drive_boost, poly_float current_drive_blend,
-                     poly_float current_low, poly_float current_band, poly_float current_high);
+      void process12(int num_samples, poly_float current_resonance, poly_float current_drive,
+                     poly_float current_drive_boost, poly_float current_drive_blend, poly_float current_low,
+                     poly_float current_band, poly_float current_high);
 
-      void process24(int num_samples, poly_float current_resonance,
-                     poly_float current_drive, poly_float current_drive_boost, poly_float current_drive_blend,
-                     poly_float current_low, poly_float current_band, poly_float current_high);
+      void process24(int num_samples, poly_float current_resonance, poly_float current_drive,
+                     poly_float current_drive_boost, poly_float current_drive_blend, poly_float current_low,
+                     poly_float current_band, poly_float current_high);
 
-      void processDual(int num_samples, poly_float current_resonance,
-                       poly_float current_drive, poly_float current_drive_boost,
-                       poly_float current_drive_blend, poly_float current_drive_mult,
+      void processDual(int num_samples, poly_float current_resonance, poly_float current_drive,
+                       poly_float current_drive_boost, poly_float current_drive_blend, poly_float current_drive_mult,
                        poly_float current_low, poly_float current_high);
 
-      force_inline poly_float tick24(poly_float audio_in,
-                                     poly_float coefficient, poly_float resonance,
+      force_inline poly_float tick24(poly_float audio_in, poly_float coefficient, poly_float resonance,
                                      poly_float drive, poly_float feed_mult, poly_float normalizer,
-                                     poly_float pre_feedback_mult, poly_float pre_normalizer,
-                                     poly_float low, poly_float band, poly_float high);
+                                     poly_float pre_feedback_mult, poly_float pre_normalizer, poly_float low,
+                                     poly_float band, poly_float high);
 
-      force_inline poly_float tickDual(poly_float audio_in,
-                                       poly_float coefficient, poly_float resonance,
+      force_inline poly_float tickDual(poly_float audio_in, poly_float coefficient, poly_float resonance,
                                        poly_float drive, poly_float feed_mult, poly_float normalizer,
-                                       poly_float pre_feedback_mult, poly_float pre_normalizer,
-                                       poly_float low, poly_float high);
+                                       poly_float pre_feedback_mult, poly_float pre_normalizer, poly_float low,
+                                       poly_float high);
 
-      force_inline poly_float tick(poly_float audio_in,
-                                   poly_float coefficient, poly_float resonance,
-                                   poly_float drive, poly_float feed_mult, poly_float normalizer,
-                                   poly_float low, poly_float band, poly_float high);
+      force_inline poly_float tick(poly_float audio_in, poly_float coefficient, poly_float resonance, poly_float drive,
+                                   poly_float feed_mult, poly_float normalizer, poly_float low, poly_float band,
+                                   poly_float high);
 
       void reset(poly_mask reset_mask) override;
       void hardReset() override;
@@ -123,4 +119,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(DirtyFilter)
   };
 } // namespace modulith
-

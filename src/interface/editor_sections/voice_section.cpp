@@ -55,8 +55,8 @@ VoiceSection::VoiceSection(String name) : SynthSection(name) {
   addOpenGlComponent(stereo_mode_text_.get());
   stereo_mode_text_->setText(strings::kStereoModeNames[0]);
 
-  stereo_mode_type_selector_ = std::make_unique<ShapeButton>("Stereo Mode", Colours::black,
-                                                             Colours::black, Colours::black);
+  stereo_mode_type_selector_ =
+      std::make_unique<ShapeButton>("Stereo Mode", Colours::black, Colours::black, Colours::black);
   addAndMakeVisible(stereo_mode_type_selector_.get());
   stereo_mode_type_selector_->addListener(this);
   stereo_mode_type_selector_->setTriggeredOnMouseDown(true);
@@ -83,7 +83,7 @@ void VoiceSection::paintBackground(Graphics& g) {
 }
 
 void VoiceSection::resized() {
-  stereo_mode_text_->setColor(findColour(Skin::kBodyText, true)); 
+  stereo_mode_text_->setColor(findColour(Skin::kBodyText, true));
   int widget_margin = findValue(Skin::kWidgetMargin);
   int text_width = findValue(Skin::kModulationButtonWidth) - widget_margin;
   int text_height = getHeight() - 2 * widget_margin;
@@ -115,7 +115,7 @@ void VoiceSection::buttonClicked(Button* clicked_button) {
 
     for (int i = 0; i < num_modes; ++i)
       options.addItem(i, strings::kStereoModeNames[i]);
-    
+
     showPopupSelector(this, Point<int>(clicked_button->getX(), clicked_button->getBottom()), options,
                       [=](int selection) { setStereoModeSelected(selection); });
   }

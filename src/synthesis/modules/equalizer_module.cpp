@@ -22,11 +22,8 @@
 namespace modulith {
 
   EqualizerModule::EqualizerModule() :
-      SynthModule(0, 1),
-      low_mode_(nullptr), band_mode_(nullptr), high_mode_(nullptr),
-      high_pass_(nullptr), low_shelf_(nullptr),
-      notch_(nullptr), band_shelf_(nullptr),
-      low_pass_(nullptr), high_shelf_(nullptr) {
+      SynthModule(0, 1), low_mode_(nullptr), band_mode_(nullptr), high_mode_(nullptr), high_pass_(nullptr),
+      low_shelf_(nullptr), notch_(nullptr), band_shelf_(nullptr), low_pass_(nullptr), high_shelf_(nullptr) {
     audio_memory_ = std::make_shared<modulith::StereoMemory>(modulith::kAudioMemorySamples);
   }
 
@@ -106,7 +103,7 @@ namespace modulith {
     high_shelf_->plug(high_cutoff_midi, DigitalSvf::kMidiCutoff);
     high_shelf_->plug(high_resonance, DigitalSvf::kResonance);
     high_shelf_->plug(high_decibels, DigitalSvf::kGain);
-    
+
     SynthModule::init();
   }
 

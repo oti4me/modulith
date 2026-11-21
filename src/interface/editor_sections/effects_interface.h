@@ -56,8 +56,10 @@ class EffectsViewport : public Viewport {
     std::vector<Listener*> listeners_;
 };
 
-class EffectsInterface : public SynthSection, public DragDropEffectOrder::Listener,
-                         public ScrollBar::Listener, EffectsViewport::Listener {
+class EffectsInterface : public SynthSection,
+                         public DragDropEffectOrder::Listener,
+                         public ScrollBar::Listener,
+                         EffectsViewport::Listener {
   public:
     class Listener {
       public:
@@ -78,7 +80,7 @@ class EffectsInterface : public SynthSection, public DragDropEffectOrder::Listen
 
     void setFocus() { grabKeyboardFocus(); }
     void setEffectPositions();
-    
+
     void initOpenGlComponents(OpenGlWrapper& open_gl) override;
     void renderOpenGlComponents(OpenGlWrapper& open_gl, bool animate) override;
     void destroyOpenGlComponents(OpenGlWrapper& open_gl) override;
@@ -118,4 +120,3 @@ class EffectsInterface : public SynthSection, public DragDropEffectOrder::Listen
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectsInterface)
 };
-

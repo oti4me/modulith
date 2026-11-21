@@ -30,9 +30,9 @@ void Startup::doStartupChecks(MidiManager* midi_manager, modulith::StringLayout*
 }
 
 bool Startup::isComputerCompatible() {
-  #if defined(__ARM_NEON__)
+#if defined(__ARM_NEON__)
   return true;
-  #else
+#else
   return SystemStats::hasSSE2() || SystemStats::hasAVX2();
-  #endif
+#endif
 }

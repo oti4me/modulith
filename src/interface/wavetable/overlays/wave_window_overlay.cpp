@@ -22,13 +22,8 @@
 #include "text_selector.h"
 
 namespace {
-  const std::string kWindowShapeLookup[WaveWindowModifier::kNumWindowShapes] = {
-    "Raised Cos",
-    "Half Sin",
-    "Linear",
-    "Square",
-    "Wiggle"
-  };
+  const std::string kWindowShapeLookup[WaveWindowModifier::kNumWindowShapes] = { "Raised Cos", "Half Sin", "Linear",
+                                                                                 "Square", "Wiggle" };
 } // namespace
 
 WaveWindowOverlay::WaveWindowOverlay() : WavetableComponentOverlay("WAVE WINDOW"), wave_window_modifier_(nullptr) {
@@ -154,7 +149,7 @@ void WaveWindowOverlay::windowChanged(bool left, bool mouse_up) {
 void WaveWindowOverlay::sliderValueChanged(Slider* moved_slider) {
   if (wave_window_modifier_ == nullptr || current_frame_ == nullptr)
     return;
-  
+
   if (moved_slider == window_shape_.get()) {
     int value = static_cast<int>(window_shape_->getValue());
     WaveWindowModifier::WindowShape window_shape = static_cast<WaveWindowModifier::WindowShape>(value);

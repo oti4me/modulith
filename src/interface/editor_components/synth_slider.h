@@ -47,8 +47,9 @@ class OpenGlSlider : public Slider {
   public:
     static constexpr float kRotaryAngle = 0.8f * modulith::kPi;
 
-    OpenGlSlider(String name) : Slider(name), parent_(nullptr), modulation_knob_(false), modulation_amount_(0.0f),
-                                paint_to_image_(false), active_(true), bipolar_(false), slider_quad_(this) {
+    OpenGlSlider(String name) :
+        Slider(name), parent_(nullptr), modulation_knob_(false), modulation_amount_(0.0f), paint_to_image_(false),
+        active_(true), bipolar_(false), slider_quad_(this) {
       slider_quad_.setTargetComponent(this);
       setMaxArc(kRotaryAngle);
 
@@ -65,7 +66,7 @@ class OpenGlSlider : public Slider {
       setColors();
       setSliderDisplayValues();
     }
-      
+
     virtual void valueChanged() override {
       Slider::valueChanged();
       redoImage();
@@ -76,48 +77,35 @@ class OpenGlSlider : public Slider {
       Slider::parentHierarchyChanged();
     }
 
-    void paintToImage(bool paint) {
-      paint_to_image_ = paint;
-    }
+    void paintToImage(bool paint) { paint_to_image_ = paint; }
 
-    bool isText() const {
-      return &getLookAndFeel() == TextLookAndFeel::instance();
-    }
+    bool isText() const { return &getLookAndFeel() == TextLookAndFeel::instance(); }
 
-    bool isTextOrCurve() const {
-      return isText() || &getLookAndFeel() == CurveLookAndFeel::instance();
-    }
+    bool isTextOrCurve() const { return isText() || &getLookAndFeel() == CurveLookAndFeel::instance(); }
 
-    bool isModulationKnob() const {
-      return modulation_knob_;
-    }
+    bool isModulationKnob() const { return modulation_knob_; }
 
     bool isRotaryQuad() const {
       return !paint_to_image_ && getSliderStyle() == RotaryHorizontalVerticalDrag && !isTextOrCurve();
     }
 
-    bool isHorizontalQuad() const {
-      return !paint_to_image_ && getSliderStyle() == LinearBar && !isTextOrCurve();
-    }
+    bool isHorizontalQuad() const { return !paint_to_image_ && getSliderStyle() == LinearBar && !isTextOrCurve(); }
 
     bool isVerticalQuad() const {
       return !paint_to_image_ && getSliderStyle() == LinearBarVertical && !isTextOrCurve();
     }
 
-    OpenGlComponent* getImageComponent() {
-      return &image_component_;
-    }
+    OpenGlComponent* getImageComponent() { return &image_component_; }
 
-    OpenGlComponent* getQuadComponent() {
-      return &slider_quad_;
-    }
+    OpenGlComponent* getQuadComponent() { return &slider_quad_; }
 
-    void setMaxArc(float arc) {
-      slider_quad_.setMaxArc(arc);
-    }
+    void setMaxArc(float arc) { slider_quad_.setMaxArc(arc); }
 
     void setModulationKnob() { modulation_knob_ = true; }
-    void setModulationAmount(float modulation) { modulation_amount_ = modulation; redoImage(); }
+    void setModulationAmount(float modulation) {
+      modulation_amount_ = modulation;
+      redoImage();
+    }
     float getModulationAmount() const { return modulation_amount_; }
 
     virtual float getKnobSizeScale() const { return 1.0f; }
@@ -127,7 +115,7 @@ class OpenGlSlider : public Slider {
     void setBipolar(bool bipolar = true) {
       if (bipolar_ == bipolar)
         return;
-      
+
       bipolar_ = bipolar;
       redoImage();
     }
@@ -141,13 +129,9 @@ class OpenGlSlider : public Slider {
       redoImage();
     }
 
-    virtual Colour getModColor() const {
-      return findColour(Skin::kModulationMeterControl, true);
-    }
+    virtual Colour getModColor() const { return findColour(Skin::kModulationMeterControl, true); }
 
-    virtual Colour getBackgroundColor() const {
-      return findColour(Skin::kWidgetBackground, true);
-    }
+    virtual Colour getBackgroundColor() const { return findColour(Skin::kWidgetBackground, true); }
 
     virtual Colour getUnselectedColor() const {
       if (isModulationKnob())
@@ -296,9 +280,7 @@ class SynthSlider : public OpenGlSlider, public TextEditor::Listener {
 
     virtual double snapValue(double attemptedValue, DragMode dragMode) override;
 
-    void textEditorTextChanged(TextEditor&) override {
-      text_entry_->redoImage();
-    }
+    void textEditorTextChanged(TextEditor&) override { text_entry_->redoImage(); }
     void textEditorReturnKeyPressed(TextEditor& editor) override;
     void textEditorFocusLost(TextEditor& editor) override;
     void setSliderPositionFromText();
@@ -313,15 +295,11 @@ class SynthSlider : public OpenGlSlider, public TextEditor::Listener {
       snap_value_ = value;
     }
 
-    void setScalingType(modulith::ValueDetails::ValueScale scaling_type) {
-      details_.value_scale = scaling_type;
-    }
+    void setScalingType(modulith::ValueDetails::ValueScale scaling_type) { details_.value_scale = scaling_type; }
 
     modulith::ValueDetails::ValueScale getScalingType() const { return details_.value_scale; }
 
-    void setStringLookup(const std::string* lookup) {
-      string_lookup_ = lookup;
-    }
+    void setStringLookup(const std::string* lookup) { string_lookup_ = lookup; }
     void setScrollEnabled(bool enabled) {
       scroll_enabled_ = enabled;
       setScrollWheelEnabled(enabled);
@@ -338,9 +316,7 @@ class SynthSlider : public OpenGlSlider, public TextEditor::Listener {
 
     void showPopup(bool primary);
     void hidePopup(bool primary);
-    void setPopupPlacement(BubbleComponent::BubblePlacement placement) {
-      popup_placement_ = placement;
-    }
+    void setPopupPlacement(BubbleComponent::BubblePlacement placement) { popup_placement_ = placement; }
     void setModulationPlacement(BubbleComponent::BubblePlacement placement) {
       modulation_control_placement_ = placement;
     }
@@ -354,9 +330,7 @@ class SynthSlider : public OpenGlSlider, public TextEditor::Listener {
     double getSensitivity() { return sensitivity_; }
 
     Rectangle<int> getModulationMeterBounds() const;
-    bool hasModulationArea() const {
-      return modulation_area_.getWidth();
-    }
+    bool hasModulationArea() const { return modulation_area_.getWidth(); }
     Rectangle<int> getModulationArea() const {
       if (modulation_area_.getWidth())
         return modulation_area_;
@@ -380,7 +354,10 @@ class SynthSlider : public OpenGlSlider, public TextEditor::Listener {
       text_entry_height_percent_ = height_percent;
       redoImage();
     }
-    void setTextEntryWidthPercent(float percent) { text_entry_height_percent_ = percent; redoImage(); }
+    void setTextEntryWidthPercent(float percent) {
+      text_entry_height_percent_ = percent;
+      redoImage();
+    }
     void setShiftIndexAmount(int shift_amount) { shift_index_amount_ = shift_amount; }
     void setShowPopupOnHover(bool show) { show_popup_on_hover_ = show; }
     void setPopupPrefix(String prefix) { popup_prefix_ = prefix; }
@@ -395,9 +372,7 @@ class SynthSlider : public OpenGlSlider, public TextEditor::Listener {
     void setDisplayMultiply(float multiply) { display_multiply_ = multiply; }
     void setDisplayExponentialBase(float base) { display_exponential_base_ = base; }
 
-    void overrideValue(Skin::ValueId value_id, float value) {
-      value_lookup_[value_id] = value;
-    }
+    void overrideValue(Skin::ValueId value_id, float value) { value_lookup_[value_id] = value; }
 
     float findValue(Skin::ValueId value_id) const override {
       if (value_lookup_.count(value_id))
@@ -478,4 +453,3 @@ class SynthSlider : public OpenGlSlider, public TextEditor::Listener {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthSlider)
 };
-

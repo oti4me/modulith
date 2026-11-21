@@ -31,17 +31,14 @@ class ValueBridge : public AudioProcessorParameter {
     ValueBridge() = delete;
 
     ValueBridge(std::string name, modulith::Value* value) :
-        AudioProcessorParameter(), name_(name), value_(value), listener_(nullptr),
-        source_changed_(false) {
+        AudioProcessorParameter(), name_(name), value_(value), listener_(nullptr), source_changed_(false) {
       details_ = modulith::Parameters::getDetails(name);
       span_ = details_.max - details_.min;
       if (details_.value_scale == modulith::ValueDetails::kIndexed)
         span_ = std::round(span_);
     }
 
-    float getValue() const override {
-      return convertToPluginValue(value_->value());
-    }
+    float getValue() const override { return convertToPluginValue(value_->value()); }
 
     void setValue(float value) override {
       if (listener_ && !source_changed_) {
@@ -52,21 +49,15 @@ class ValueBridge : public AudioProcessorParameter {
       }
     }
 
-    void setListener(Listener* listener) {
-      listener_ = listener;
-    }
+    void setListener(Listener* listener) { listener_ = listener; }
 
-    float getDefaultValue() const override {
-      return convertToPluginValue(details_.default_value);
-    }
+    float getDefaultValue() const override { return convertToPluginValue(details_.default_value); }
 
     String getName(int maximumStringLength) const override {
       return String(details_.display_name).substring(0, maximumStringLength);
     }
 
-    String getLabel() const override {
-      return "";
-    }
+    String getLabel() const override { return ""; }
 
     String getText(float value, int maximumStringLength) const override {
       float adjusted = convertToEngineValue(value);
@@ -80,13 +71,11 @@ class ValueBridge : public AudioProcessorParameter {
       return result.substring(0, maximumStringLength).trim();
     }
 
-    float getValueForText(const String &text) const override {
+    float getValueForText(const String& text) const override {
       return unskewValue(text.getFloatValue() / details_.display_multiply);
     }
 
-    bool isAutomatable() const override {
-      return true;
-    }
+    bool isAutomatable() const override { return true; }
 
     int getNumSteps() const override {
       if (isDiscrete())
@@ -99,14 +88,10 @@ class ValueBridge : public AudioProcessorParameter {
       return details_.value_scale == modulith::ValueDetails::kIndexed && span_ < kMaxIndexedSteps;
     }
 
-    bool isBoolean() const override {
-      return isDiscrete() && span_ == 1.0f;
-    }
+    bool isBoolean() const override { return isDiscrete() && span_ == 1.0f; }
 
     // Converts internal value to value from 0.0 to 1.0.
-    float convertToPluginValue(modulith::mono_float synth_value) const {
-      return (synth_value - details_.min) / span_;
-    }
+    float convertToPluginValue(modulith::mono_float synth_value) const { return (synth_value - details_.min) / span_; }
 
     // Converts from value from 0.0 to 1.0 to internal engine value.
     float convertToEngineValue(modulith::mono_float plugin_value) const {
@@ -127,44 +112,32 @@ class ValueBridge : public AudioProcessorParameter {
     }
 
   private:
-    float getSkewedValue() const {
-      return skewValue(value_->value());
-    }
+    float getSkewedValue() const { return skewValue(value_->value()); }
 
     float skewValue(float value) const {
       switch (details_.value_scale) {
-        case modulith::ValueDetails::kQuadratic:
-          return value * value;
-        case modulith::ValueDetails::kCubic:
-          return value * value * value;
-        case modulith::ValueDetails::kQuartic:
-          value *= value;
-          return value * value;
+        case modulith::ValueDetails::kQuadratic: return value * value;
+        case modulith::ValueDetails::kCubic: return value * value * value;
+        case modulith::ValueDetails::kQuartic: value *= value; return value * value;
         case modulith::ValueDetails::kExponential:
           if (details_.display_invert)
             return 1.0f / powf(2.0f, value);
           return powf(2.0f, value);
-        case modulith::ValueDetails::kSquareRoot:
-          return sqrtf(value);
-        default:
-          return value;
+        case modulith::ValueDetails::kSquareRoot: return sqrtf(value);
+        default: return value;
       }
     }
 
     float unskewValue(float value) const {
       switch (details_.value_scale) {
-        case modulith::ValueDetails::kQuadratic:
-          return sqrtf(value);
-        case modulith::ValueDetails::kCubic:
-          return powf(value, 1.0f / 3.0f);
-        case modulith::ValueDetails::kQuartic:
-          return powf(value, 1.0f / 4.0f);
+        case modulith::ValueDetails::kQuadratic: return sqrtf(value);
+        case modulith::ValueDetails::kCubic: return powf(value, 1.0f / 3.0f);
+        case modulith::ValueDetails::kQuartic: return powf(value, 1.0f / 4.0f);
         case modulith::ValueDetails::kExponential:
           if (details_.display_invert)
             return log2(1.0f / value);
           return log2(value);
-        default:
-          return value;
+        default: return value;
       }
     }
 
@@ -177,4 +150,3 @@ class ValueBridge : public AudioProcessorParameter {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ValueBridge)
 };
-

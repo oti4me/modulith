@@ -71,9 +71,7 @@ class IncrementerButtons : public Component, public Button::Listener {
       decrement_->setBounds(decrement_bounds);
     }
 
-    void paint(Graphics& g) override {
-      setColors();
-    }
+    void paint(Graphics& g) override { setColors(); }
 
     void buttonClicked(Button* clicked_button) override {
       double value = slider_->getValue();
@@ -100,4 +98,3 @@ class IncrementerButtons : public Component, public Button::Listener {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(IncrementerButtons)
 };
-

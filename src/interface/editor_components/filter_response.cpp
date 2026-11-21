@@ -26,8 +26,7 @@
 namespace {
   FilterResponse::FilterShader getShaderForModel(modulith::constants::FilterModel model, int style) {
     switch (model) {
-      case modulith::constants::kAnalog:
-        return FilterResponse::kAnalog;
+      case modulith::constants::kAnalog: return FilterResponse::kAnalog;
       case modulith::constants::kComb: {
         modulith::CombFilter::FeedbackStyle feedback_style = modulith::CombFilter::getFeedbackStyle(style);
         if (feedback_style == modulith::CombFilter::kComb)
@@ -36,67 +35,41 @@ namespace {
           return FilterResponse::kPositiveFlange;
         return FilterResponse::kNegativeFlange;
       }
-      case modulith::constants::kDiode:
-        return FilterResponse::kDiode;
-      case modulith::constants::kDirty:
-        return FilterResponse::kDirty;
-      case modulith::constants::kLadder:
-        return FilterResponse::kLadder;
-      case modulith::constants::kPhase:
-        return FilterResponse::kPhase;
-      case modulith::constants::kFormant:
-        return FilterResponse::kFormant;
-      case modulith::constants::kDigital:
-        return FilterResponse::kDigital;
-      default:
-        MODULITH_ASSERT(false);
-        return FilterResponse::kNumFilterShaders;
+      case modulith::constants::kDiode: return FilterResponse::kDiode;
+      case modulith::constants::kDirty: return FilterResponse::kDirty;
+      case modulith::constants::kLadder: return FilterResponse::kLadder;
+      case modulith::constants::kPhase: return FilterResponse::kPhase;
+      case modulith::constants::kFormant: return FilterResponse::kFormant;
+      case modulith::constants::kDigital: return FilterResponse::kDigital;
+      default: MODULITH_ASSERT(false); return FilterResponse::kNumFilterShaders;
     }
   }
 
   Shaders::VertexShader getVertexShader(FilterResponse::FilterShader shader) {
     switch (shader) {
-      case FilterResponse::kAnalog:
-        return Shaders::kAnalogFilterResponseVertex;
-      case FilterResponse::kComb:
-        return Shaders::kCombFilterResponseVertex;
-      case FilterResponse::kPositiveFlange:
-        return Shaders::kPositiveFlangeFilterResponseVertex;
-      case FilterResponse::kNegativeFlange:
-        return Shaders::kNegativeFlangeFilterResponseVertex;
-      case FilterResponse::kDiode:
-        return Shaders::kDiodeFilterResponseVertex;
-      case FilterResponse::kDirty:
-        return Shaders::kDirtyFilterResponseVertex;
-      case FilterResponse::kLadder:
-        return Shaders::kLadderFilterResponseVertex;
-      case FilterResponse::kPhase:
-        return Shaders::kPhaserFilterResponseVertex;
-      case FilterResponse::kFormant:
-        return Shaders::kFormantFilterResponseVertex;
-      case FilterResponse::kDigital:
-        return Shaders::kDigitalFilterResponseVertex;
-      default:
-        MODULITH_ASSERT(false);
-        return Shaders::kNumVertexShaders;
+      case FilterResponse::kAnalog: return Shaders::kAnalogFilterResponseVertex;
+      case FilterResponse::kComb: return Shaders::kCombFilterResponseVertex;
+      case FilterResponse::kPositiveFlange: return Shaders::kPositiveFlangeFilterResponseVertex;
+      case FilterResponse::kNegativeFlange: return Shaders::kNegativeFlangeFilterResponseVertex;
+      case FilterResponse::kDiode: return Shaders::kDiodeFilterResponseVertex;
+      case FilterResponse::kDirty: return Shaders::kDirtyFilterResponseVertex;
+      case FilterResponse::kLadder: return Shaders::kLadderFilterResponseVertex;
+      case FilterResponse::kPhase: return Shaders::kPhaserFilterResponseVertex;
+      case FilterResponse::kFormant: return Shaders::kFormantFilterResponseVertex;
+      case FilterResponse::kDigital: return Shaders::kDigitalFilterResponseVertex;
+      default: MODULITH_ASSERT(false); return Shaders::kNumVertexShaders;
     }
   }
 
   std::pair<modulith::Output*, modulith::Output*> getOutputs(const modulith::output_map& mono_modulations,
-                                                       const std::string& name) {
-    return {
-      mono_modulations.at(name),
-      nullptr
-    };
+                                                             const std::string& name) {
+    return { mono_modulations.at(name), nullptr };
   }
 
   std::pair<modulith::Output*, modulith::Output*> getOutputs(const modulith::output_map& mono_modulations,
-                                                       const modulith::output_map& poly_modulations,
-                                                       const std::string& name) {
-    return {
-      mono_modulations.at(name),
-      poly_modulations.at(name)
-    };
+                                                             const modulith::output_map& poly_modulations,
+                                                             const std::string& name) {
+    return { mono_modulations.at(name), poly_modulations.at(name) };
   }
 } // namespace
 
@@ -147,7 +120,7 @@ FilterResponse::FilterResponse() : OpenGlLineRenderer(kResolution), phaser_filte
 }
 
 FilterResponse::FilterResponse(String suffix, const modulith::output_map& mono_modulations) : FilterResponse() {
-  std::string prefix = std::string("filter_") + suffix.toStdString() +"_";
+  std::string prefix = std::string("filter_") + suffix.toStdString() + "_";
 
   filter_mix_outputs_ = getOutputs(mono_modulations, prefix + "mix");
   midi_cutoff_outputs_ = getOutputs(mono_modulations, prefix + "cutoff");
@@ -343,8 +316,8 @@ void FilterResponse::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails
   }
 }
 
-inline modulith::poly_float FilterResponse::getOutputsTotal(
-    std::pair<modulith::Output*, modulith::Output*> outputs, modulith::poly_float default_value) {
+inline modulith::poly_float FilterResponse::getOutputsTotal(std::pair<modulith::Output*, modulith::Output*> outputs,
+                                                            modulith::poly_float default_value) {
   if (!active_ || !animate_ || !outputs.first->owner->enabled())
     return default_value;
   if (outputs.second == nullptr || num_voices_readout_ == nullptr || num_voices_readout_->value()[0] <= 0.0f)
@@ -396,19 +369,22 @@ bool FilterResponse::setupFilterState(modulith::constants::FilterModel model) {
 
 bool FilterResponse::isStereoState() {
   modulith::poly_mask equal = modulith::constants::kFullMask;
-  equal = equal & modulith::poly_float::equal(filter_state_.midi_cutoff,
-                                           modulith::utils::swapStereo(filter_state_.midi_cutoff));
+  equal = equal &
+      modulith::poly_float::equal(filter_state_.midi_cutoff, modulith::utils::swapStereo(filter_state_.midi_cutoff));
   equal = equal & modulith::poly_float::equal(mix_, modulith::utils::swapStereo(mix_));
-  equal = equal & modulith::poly_float::equal(filter_state_.resonance_percent,
-                                           modulith::utils::swapStereo(filter_state_.resonance_percent));
-  equal = equal & modulith::poly_float::equal(filter_state_.pass_blend,
-                                           modulith::utils::swapStereo(filter_state_.pass_blend));
-  equal = equal & modulith::poly_float::equal(filter_state_.transpose,
-                                           modulith::utils::swapStereo(filter_state_.transpose));
-  equal = equal & modulith::poly_float::equal(filter_state_.interpolate_x,
-                                           modulith::utils::swapStereo(filter_state_.interpolate_x));
-  equal = equal & modulith::poly_float::equal(filter_state_.interpolate_y,
-                                           modulith::utils::swapStereo(filter_state_.interpolate_y));
+  equal = equal &
+      modulith::poly_float::equal(filter_state_.resonance_percent,
+                                  modulith::utils::swapStereo(filter_state_.resonance_percent));
+  equal = equal &
+      modulith::poly_float::equal(filter_state_.pass_blend, modulith::utils::swapStereo(filter_state_.pass_blend));
+  equal = equal &
+      modulith::poly_float::equal(filter_state_.transpose, modulith::utils::swapStereo(filter_state_.transpose));
+  equal = equal &
+      modulith::poly_float::equal(filter_state_.interpolate_x,
+                                  modulith::utils::swapStereo(filter_state_.interpolate_x));
+  equal = equal &
+      modulith::poly_float::equal(filter_state_.interpolate_y,
+                                  modulith::utils::swapStereo(filter_state_.interpolate_y));
 
   return (~equal).anyMask();
 }
@@ -536,7 +512,7 @@ void FilterResponse::loadShader(FilterShader shader, modulith::constants::Filter
     shaders_[shader].stages[1]->set(phaser_filter_.getPeak3Amount()[index]);
     shaders_[shader].stages[2]->set(phaser_filter_.getPeak5Amount()[index]);
   }
-  
+
   shaders_[shader].mix->set(mix_[index]);
 }
 
@@ -545,8 +521,7 @@ void FilterResponse::bind(FilterShader shader, OpenGLContext& open_gl_context) {
   glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
 
   OpenGLShaderProgram::Attribute* position = shaders_[shader].position.get();
-  glVertexAttribPointer(position->attributeID, 2, GL_FLOAT,
-                                                  GL_FALSE, 2 * sizeof(float), nullptr);
+  glVertexAttribPointer(position->attributeID, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
   glEnableVertexAttribArray(position->attributeID);
 
   glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, response_buffer_);
@@ -619,8 +594,7 @@ void FilterResponse::renderLineResponse(OpenGlWrapper& open_gl) {
   glDrawArrays(GL_POINTS, 0, kResolution);
   glEndTransformFeedback();
 
-  void* buffer = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                             kResolution * sizeof(float), GL_MAP_READ_BIT);
+  void* buffer = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, kResolution * sizeof(float), GL_MAP_READ_BIT);
 
   float* response_data = (float*)buffer;
   float width = getWidth();

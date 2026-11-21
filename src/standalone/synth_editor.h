@@ -46,7 +46,7 @@ class SynthEditor : public AudioAppComponent, public SynthBase, public SynthGuiI
     AudioDeviceManager* getAudioDeviceManager() override { return &deviceManager; }
 
     void timerCallback() override;
-    
+
     void animate(bool animate);
 
   private:
@@ -57,4 +57,3 @@ class SynthEditor : public AudioAppComponent, public SynthBase, public SynthGuiI
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthEditor)
 };
-

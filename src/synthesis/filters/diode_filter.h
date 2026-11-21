@@ -39,9 +39,8 @@ namespace modulith {
 
       void setupFilter(const FilterState& filter_state) override;
 
-      force_inline void tick(poly_float audio_in, poly_float coefficient,
-                             poly_float high_pass_ratio, poly_float high_pass_amount,
-                             poly_float high_pass_feedback_coefficient,
+      force_inline void tick(poly_float audio_in, poly_float coefficient, poly_float high_pass_ratio,
+                             poly_float high_pass_amount, poly_float high_pass_feedback_coefficient,
                              poly_float resonance, poly_float drive);
 
       void reset(poly_mask reset_mask) override;
@@ -60,13 +59,9 @@ namespace modulith {
       poly_float high_pass_amount_;
       poly_float feedback_high_pass_coefficient_;
 
-      static force_inline poly_float saturate(poly_float value) {
-        return futils::tanh(value);
-      }
+      static force_inline poly_float saturate(poly_float value) { return futils::tanh(value); }
 
-      static force_inline poly_float saturate2(poly_float value) {
-        return utils::clamp(value, -1.0f, 1.0f);
-      }
+      static force_inline poly_float saturate2(poly_float value) { return utils::clamp(value, -1.0f, 1.0f); }
 
       OnePoleFilter<> high_pass_1_;
       OnePoleFilter<> high_pass_2_;
@@ -80,4 +75,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(DiodeFilter)
   };
 } // namespace modulith
-

@@ -44,7 +44,7 @@ int WavetableCreator::getGroupIndex(WavetableGroup* group) {
 void WavetableCreator::moveUp(int index) {
   if (index <= 0)
     return;
-  
+
   groups_[index].swap(groups_[index - 1]);
 }
 
@@ -98,7 +98,7 @@ void WavetableCreator::render() {
     last_waveframe = std::max(last_waveframe, group->getLastKeyframePosition());
     shepard = shepard && group->isShepardTone();
   }
-  
+
   wavetable_->setNumFrames(last_waveframe + 1);
   wavetable_->setShepardTable(shepard);
   float max_span = 0.0f;
@@ -238,8 +238,8 @@ void WavetableCreator::initFromSplicedAudioFile(const float* audio_buffer, int n
   render();
 }
 
-void WavetableCreator::initFromVocodedAudioFile(const float* audio_buffer, int num_samples,
-                                                int sample_rate, bool ttwt) {
+void WavetableCreator::initFromVocodedAudioFile(const float* audio_buffer, int num_samples, int sample_rate,
+                                                bool ttwt) {
   static constexpr float kMaxTTWTPeriod = .02f;
   clear();
 
@@ -320,10 +320,9 @@ json WavetableCreator::updateJson(json data) {
   }
 
   if (LoadSave::compareVersionStrings(version, "0.3.3") < 0) {
-    const std::string kOldOrder[] = {
-      "Wave Source", "Line Source", "Audio File Source", "Phase Shift", "Wave Window",
-      "Frequency Filter", "Slew Limiter", "Wave Folder", "Wave Warp"
-    };
+    const std::string kOldOrder[] = { "Wave Source",  "Line Source", "Audio File Source",
+                                      "Phase Shift",  "Wave Window", "Frequency Filter",
+                                      "Slew Limiter", "Wave Folder", "Wave Warp" };
     json json_groups = data["groups"];
     json new_groups;
     for (json json_group : json_groups) {

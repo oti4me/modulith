@@ -139,4 +139,3 @@ void SynthesisInterface::sampleDestinationChanged(SampleSection* section, int de
   filter_section_1_->setSampleInput(filter1_on);
   filter_section_2_->setSampleInput(filter2_on);
 }
-

@@ -35,9 +35,7 @@ namespace modulith {
       void reset(poly_mask reset_mask) override;
       void hardReset() override;
 
-      virtual Processor* clone() const override {
-        return new FormantManager(*this);
-      }
+      virtual Processor* clone() const override { return new FormantManager(*this); }
 
       DigitalSvf* getFormant(int index = 0) { return formants_[index]; }
       int numFormants() { return static_cast<int>(formants_.size()); }
@@ -48,4 +46,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(FormantManager)
   };
 } // namespace modulith
-

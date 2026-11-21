@@ -99,7 +99,7 @@ namespace modulith {
 
     private:
       void setOversamplingAmount(int oversampling_amount, int sample_rate);
-    
+
       SynthVoiceHandler* voice_handler_;
       ReorderableEffectChain* effect_chain_;
       Add* output_total_;
@@ -117,4 +117,3 @@ namespace modulith {
       JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundEngine)
   };
 } // namespace modulith
-

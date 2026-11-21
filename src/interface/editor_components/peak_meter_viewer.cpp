@@ -32,17 +32,11 @@ PeakMeterViewer::PeakMeterViewer(bool left) : shader_(nullptr), clamped_(0.0f), 
   peak_output_ = nullptr;
   peak_memory_output_ = nullptr;
   float position_vertices[kNumPositions] = {
-    -1.0f, 1.0f,
-    -1.0f, -1.0f,
-    1.0f, -1.0f,
-    1.0f, 1.0f,
+    -1.0f, 1.0f, -1.0f, -1.0f, 1.0f, -1.0f, 1.0f, 1.0f,
   };
   memcpy(position_vertices_, position_vertices, kNumPositions * sizeof(float));
 
-  int position_triangles[6] = {
-    0, 1, 2,
-    2, 3, 0
-  };
+  int position_triangles[6] = { 0, 1, 2, 2, 3, 0 };
   memcpy(position_triangles_, position_triangles, kNumTriangleIndices * sizeof(int));
 
   vertex_buffer_ = 0;
@@ -68,15 +62,13 @@ void PeakMeterViewer::init(OpenGlWrapper& open_gl) {
   glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
 
   GLsizeiptr vert_size = static_cast<GLsizeiptr>(static_cast<size_t>(kNumPositions * sizeof(float)));
-  glBufferData(GL_ARRAY_BUFFER, vert_size,
-                                         position_vertices_, GL_STATIC_DRAW);
+  glBufferData(GL_ARRAY_BUFFER, vert_size, position_vertices_, GL_STATIC_DRAW);
 
   glGenBuffers(1, &triangle_buffer_);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, triangle_buffer_);
 
   GLsizeiptr tri_size = static_cast<GLsizeiptr>(static_cast<size_t>(kNumTriangleIndices * sizeof(float)));
-  glBufferData(GL_ELEMENT_ARRAY_BUFFER, tri_size,
-                                         position_triangles_, GL_STATIC_DRAW);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, tri_size, position_triangles_, GL_STATIC_DRAW);
 
   shader_ = open_gl.shaders->getShaderProgram(Shaders::kGainMeterVertex, Shaders::kGainMeterFragment);
   shader_->use();
@@ -128,7 +120,7 @@ void PeakMeterViewer::render(OpenGlWrapper& open_gl, bool animate) {
 
   glEnable(GL_BLEND);
   glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-  
+
   setViewPort(open_gl);
   shader_->use();
 
@@ -142,10 +134,9 @@ void PeakMeterViewer::render(OpenGlWrapper& open_gl, bool animate) {
     color_to = findColour(Skin::kWidgetSecondary2, true);
   }
 
-  color_from_->set(color_from.getFloatRed(), color_from.getFloatGreen(),
-                   color_from.getFloatBlue(), color_from.getFloatAlpha());
-  color_to_->set(color_to.getFloatRed(), color_to.getFloatGreen(),
-                 color_to.getFloatBlue(), color_to.getFloatAlpha());
+  color_from_->set(color_from.getFloatRed(), color_from.getFloatGreen(), color_from.getFloatBlue(),
+                   color_from.getFloatAlpha());
+  color_to_->set(color_to.getFloatRed(), color_to.getFloatGreen(), color_to.getFloatBlue(), color_to.getFloatAlpha());
 
   updateVertices();
   draw(open_gl);
@@ -161,13 +152,11 @@ void PeakMeterViewer::render(OpenGlWrapper& open_gl, bool animate) {
 void PeakMeterViewer::draw(OpenGlWrapper& open_gl) {
   glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
   GLsizeiptr vert_size = static_cast<GLsizeiptr>(static_cast<size_t>(kNumPositions * sizeof(float)));
-  glBufferData(GL_ARRAY_BUFFER, vert_size,
-                                          position_vertices_, GL_STATIC_DRAW);
+  glBufferData(GL_ARRAY_BUFFER, vert_size, position_vertices_, GL_STATIC_DRAW);
 
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, triangle_buffer_);
 
-  glVertexAttribPointer(position_->attributeID, 2, GL_FLOAT,
-                                                   GL_FALSE, 2 * sizeof(float), nullptr);
+  glVertexAttribPointer(position_->attributeID, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
   glEnableVertexAttribArray(position_->attributeID);
 
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);

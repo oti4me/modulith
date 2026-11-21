@@ -28,7 +28,7 @@ namespace modulith {
         kTrigger,
         kNumInputs
       };
-    
+
       enum {
         kValue,
         kPhase,
@@ -41,7 +41,7 @@ namespace modulith {
       void init() override;
       virtual Processor* clone() const override { return new EnvelopeModule(*this); }
 
-      void setControlRate(bool control_rate) override { 
+      void setControlRate(bool control_rate) override {
         if (!force_audio_rate_)
           envelope_->setControlRate(control_rate);
       }
@@ -50,8 +50,7 @@ namespace modulith {
       std::string prefix_;
       Envelope* envelope_;
       bool force_audio_rate_;
-    
+
       JUCE_LEAK_DETECTOR(EnvelopeModule)
   };
 } // namespace modulith
-

@@ -22,8 +22,7 @@
 #include "wave_frame.h"
 #include "wavetable_component_factory.h"
 
-WaveLineSource::WaveLineSourceKeyframe::WaveLineSourceKeyframe() :
-    line_generator_(modulith::WaveFrame::kWaveformSize) {
+WaveLineSource::WaveLineSourceKeyframe::WaveLineSourceKeyframe() : line_generator_(modulith::WaveFrame::kWaveformSize) {
   pull_power_ = 0.0f;
 }
 
@@ -40,8 +39,7 @@ void WaveLineSource::WaveLineSourceKeyframe::copy(const WavetableKeyframe* keyfr
 }
 
 void WaveLineSource::WaveLineSourceKeyframe::interpolate(const WavetableKeyframe* from_keyframe,
-                                                         const WavetableKeyframe* to_keyframe,
-                                                         float t) {
+                                                         const WavetableKeyframe* to_keyframe, float t) {
   const WaveLineSourceKeyframe* from = dynamic_cast<const WaveLineSourceKeyframe*>(from_keyframe);
   const WaveLineSourceKeyframe* to = dynamic_cast<const WaveLineSourceKeyframe*>(to_keyframe);
   MODULITH_ASSERT(from->getNumPoints() == to->getNumPoints());
@@ -58,10 +56,11 @@ void WaveLineSource::WaveLineSourceKeyframe::interpolate(const WavetableKeyframe
   for (int i = 0; i < num_points; ++i) {
     std::pair<float, float> from_point = from_generator->getPoint(i);
     std::pair<float, float> to_point = to_generator->getPoint(i);
-    line_generator_.setPoint(i, {
-      linearTween(from_point.first, to_point.first, adjusted_t),
-      linearTween(from_point.second, to_point.second, adjusted_t),
-    });
+    line_generator_.setPoint(i,
+                             {
+                                 linearTween(from_point.first, to_point.first, adjusted_t),
+                                 linearTween(from_point.second, to_point.second, adjusted_t),
+                             });
     line_generator_.setPower(i, linearTween(from_generator->getPower(i), to_generator->getPower(i), adjusted_t));
   }
 }

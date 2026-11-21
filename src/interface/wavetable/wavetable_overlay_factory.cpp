@@ -26,32 +26,20 @@
 #include "wave_warp_overlay.h"
 #include "wave_window_overlay.h"
 
-WavetableComponentOverlay* WavetableOverlayFactory::createOverlay(
-    WavetableComponentFactory::ComponentType component_type) {
+WavetableComponentOverlay*
+WavetableOverlayFactory::createOverlay(WavetableComponentFactory::ComponentType component_type) {
   switch (component_type) {
-    case WavetableComponentFactory::kWaveSource:
-      return new WaveSourceOverlay();
-    case WavetableComponentFactory::kLineSource:
-      return new WaveLineSourceOverlay();
-    case WavetableComponentFactory::kFileSource:
-      return new FileSourceOverlay();
-    case WavetableComponentFactory::kShepardToneSource:
-      return new WaveSourceOverlay();
-    case WavetableComponentFactory::kPhaseModifier:
-      return new PhaseModifierOverlay();
-    case WavetableComponentFactory::kWaveWindow:
-      return new WaveWindowOverlay();
-    case WavetableComponentFactory::kFrequencyFilter:
-      return new FrequencyFilterOverlay();
-    case WavetableComponentFactory::kSlewLimiter:
-      return new SlewLimiterOverlay();
-    case WavetableComponentFactory::kWaveFolder:
-      return new WaveFoldOverlay();
-    case WavetableComponentFactory::kWaveWarp:
-      return new WaveWarpOverlay();
-    default:
-      MODULITH_ASSERT(false);
-      return nullptr;
+    case WavetableComponentFactory::kWaveSource: return new WaveSourceOverlay();
+    case WavetableComponentFactory::kLineSource: return new WaveLineSourceOverlay();
+    case WavetableComponentFactory::kFileSource: return new FileSourceOverlay();
+    case WavetableComponentFactory::kShepardToneSource: return new WaveSourceOverlay();
+    case WavetableComponentFactory::kPhaseModifier: return new PhaseModifierOverlay();
+    case WavetableComponentFactory::kWaveWindow: return new WaveWindowOverlay();
+    case WavetableComponentFactory::kFrequencyFilter: return new FrequencyFilterOverlay();
+    case WavetableComponentFactory::kSlewLimiter: return new SlewLimiterOverlay();
+    case WavetableComponentFactory::kWaveFolder: return new WaveFoldOverlay();
+    case WavetableComponentFactory::kWaveWarp: return new WaveWarpOverlay();
+    default: MODULITH_ASSERT(false); return nullptr;
   }
 }
 
@@ -115,7 +103,6 @@ void WavetableOverlayFactory::setOverlayOwner(WavetableComponentOverlay* overlay
       dynamic_cast<WaveWarpOverlay*>(overlay)->setWaveWarpModifier(wave_warp_modifier);
       break;
     }
-    default:
-      MODULITH_ASSERT(false);
+    default: MODULITH_ASSERT(false);
   }
 }

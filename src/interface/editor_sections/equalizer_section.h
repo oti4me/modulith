@@ -30,10 +30,13 @@ class EqualizerSection : public SynthSection, public EqualizerResponse::Listener
     virtual ~EqualizerSection();
 
     void paintBackground(Graphics& g) override;
-    void paintBackgroundShadow(Graphics& g) override { if (isActive()) paintTabShadow(g); }
+    void paintBackgroundShadow(Graphics& g) override {
+      if (isActive())
+        paintTabShadow(g);
+    }
     void resized() override;
     void setActive(bool active) override;
-    
+
     void lowBandSelected() override;
     void midBandSelected() override;
     void highBandSelected() override;
@@ -71,4 +74,3 @@ class EqualizerSection : public SynthSection, public EqualizerResponse::Listener
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EqualizerSection)
 };
-

@@ -50,9 +50,9 @@ namespace modulith {
     transformAndWrapBuffer(transform, (mono_float*)buffer);
   }
 
-  static void passthroughMorph(const Wavetable::WavetableData* wavetable_data,
-                               int wavetable_index, poly_float* dest, FourierTransform* transform,
-                               float shift, int last_harmonic, const poly_float* data_buffer) {
+  static void passthroughMorph(const Wavetable::WavetableData* wavetable_data, int wavetable_index, poly_float* dest,
+                               FourierTransform* transform, float shift, int last_harmonic,
+                               const poly_float* data_buffer) {
     const poly_float* frequency_amplitudes = wavetable_data->frequency_amplitudes[wavetable_index];
     const poly_float* normalized_frequencies = wavetable_data->normalized_frequencies[wavetable_index];
 
@@ -68,9 +68,8 @@ namespace modulith {
     transformAndWrapBuffer(transform, dest);
   }
 
-  static void shepardMorph(const Wavetable::WavetableData* wavetable_data,
-                           int wavetable_index, poly_float* dest, FourierTransform* transform,
-                           float shift, int last_harmonic, const poly_float* data_buffer) {
+  static void shepardMorph(const Wavetable::WavetableData* wavetable_data, int wavetable_index, poly_float* dest,
+                           FourierTransform* transform, float shift, int last_harmonic, const poly_float* data_buffer) {
     static constexpr float kMinAmplitudeRatio = 2.0f;
     static constexpr float kMinAmplitudeAdd = 0.001f;
     const poly_float* poly_amplitudes = wavetable_data->frequency_amplitudes[wavetable_index];
@@ -129,9 +128,9 @@ namespace modulith {
     transformAndWrapBuffer(transform, dest);
   }
 
-  static void wavetableSkewMorph(const Wavetable::WavetableData* wavetable_data,
-                                 int wavetable_index, poly_float* dest, FourierTransform* transform,
-                                 float shift, int last_harmonic, const poly_float* data_buffer) {
+  static void wavetableSkewMorph(const Wavetable::WavetableData* wavetable_data, int wavetable_index, poly_float* dest,
+                                 FourierTransform* transform, float shift, int last_harmonic,
+                                 const poly_float* data_buffer) {
     mono_float* wave_start = (mono_float*)(dest + 1);
 
     int num_frames = wavetable_data->num_frames;
@@ -177,9 +176,9 @@ namespace modulith {
     transformAndWrapBuffer(transform, dest);
   }
 
-  static void phaseMorph(const Wavetable::WavetableData* wavetable_data,
-                         int wavetable_index, poly_float* dest, FourierTransform* transform,
-                         float phase_shift, int last_harmonic, const poly_float* data_buffer) {
+  static void phaseMorph(const Wavetable::WavetableData* wavetable_data, int wavetable_index, poly_float* dest,
+                         FourierTransform* transform, float phase_shift, int last_harmonic,
+                         const poly_float* data_buffer) {
     static constexpr float kCenterMorph = 24.0f;
 
     const poly_float* frequency_amplitudes = wavetable_data->frequency_amplitudes[wavetable_index];
@@ -214,9 +213,8 @@ namespace modulith {
     transformAndWrapBuffer(transform, dest);
   }
 
-  static void smearMorph(const Wavetable::WavetableData* wavetable_data,
-                         int wavetable_index, poly_float* dest, FourierTransform* transform,
-                         float smear, int last_harmonic, const poly_float* data_buffer) {
+  static void smearMorph(const Wavetable::WavetableData* wavetable_data, int wavetable_index, poly_float* dest,
+                         FourierTransform* transform, float smear, int last_harmonic, const poly_float* data_buffer) {
     const poly_float* frequency_amplitudes = wavetable_data->frequency_amplitudes[wavetable_index];
     const poly_float* normalized_frequencies = wavetable_data->normalized_frequencies[wavetable_index];
 
@@ -240,9 +238,9 @@ namespace modulith {
     transformAndWrapBuffer(transform, dest);
   }
 
-  static void lowPassMorph(const Wavetable::WavetableData* wavetable_data,
-                           int wavetable_index, poly_float* dest, FourierTransform* transform,
-                           float cutoff_t, int last_harmonic, const poly_float* data_buffer) {
+  static void lowPassMorph(const Wavetable::WavetableData* wavetable_data, int wavetable_index, poly_float* dest,
+                           FourierTransform* transform, float cutoff_t, int last_harmonic,
+                           const poly_float* data_buffer) {
     const poly_float* frequency_amplitudes = wavetable_data->frequency_amplitudes[wavetable_index];
     const poly_float* normalized_frequencies = wavetable_data->normalized_frequencies[wavetable_index];
 
@@ -270,9 +268,9 @@ namespace modulith {
     transformAndWrapBuffer(transform, dest);
   }
 
-  static void highPassMorph(const Wavetable::WavetableData* wavetable_data,
-                            int wavetable_index, poly_float* dest, FourierTransform* transform,
-                            float cutoff_t, int last_harmonic, const poly_float* data_buffer) {
+  static void highPassMorph(const Wavetable::WavetableData* wavetable_data, int wavetable_index, poly_float* dest,
+                            FourierTransform* transform, float cutoff_t, int last_harmonic,
+                            const poly_float* data_buffer) {
     const poly_float* frequency_amplitudes = wavetable_data->frequency_amplitudes[wavetable_index];
     const poly_float* normalized_frequencies = wavetable_data->normalized_frequencies[wavetable_index];
 
@@ -304,9 +302,9 @@ namespace modulith {
     transformAndWrapBuffer(transform, dest);
   }
 
-  static void evenOddVocodeMorph(const Wavetable::WavetableData* wavetable_data,
-                                 int wavetable_index, poly_float* dest, FourierTransform* transform,
-                                 float shift, int last_harmonic, const poly_float* data_buffer) {
+  static void evenOddVocodeMorph(const Wavetable::WavetableData* wavetable_data, int wavetable_index, poly_float* dest,
+                                 FourierTransform* transform, float shift, int last_harmonic,
+                                 const poly_float* data_buffer) {
     mono_float* wave_start = (mono_float*)(dest + 1);
     int last_index = std::min<int>(last_harmonic, WaveFrame::kWaveformSize / (2 * shift));
 
@@ -346,9 +344,9 @@ namespace modulith {
     transformAndWrapBuffer(transform, dest);
   }
 
-  static void harmonicScaleMorph(const Wavetable::WavetableData* wavetable_data,
-                                 int wavetable_index, poly_float* dest, FourierTransform* transform,
-                                 float shift, int last_harmonic, const poly_float* data_buffer) {
+  static void harmonicScaleMorph(const Wavetable::WavetableData* wavetable_data, int wavetable_index, poly_float* dest,
+                                 FourierTransform* transform, float shift, int last_harmonic,
+                                 const poly_float* data_buffer) {
     mono_float* wave_start = (mono_float*)(dest + 1);
     memset(wave_start, 0, 2 * WaveFrame::kWaveformSize * sizeof(mono_float));
     int harmonics = std::min<int>(kNumHarmonics, (last_harmonic - 1) / shift + 1);
@@ -386,9 +384,9 @@ namespace modulith {
     transformAndWrapBuffer(transform, dest);
   }
 
-  static void inharmonicScaleMorph(const Wavetable::WavetableData* wavetable_data,
-                                   int wavetable_index, poly_float* dest, FourierTransform* transform,
-                                   float mult, int last_harmonic, const poly_float* data_buffer) {
+  static void inharmonicScaleMorph(const Wavetable::WavetableData* wavetable_data, int wavetable_index,
+                                   poly_float* dest, FourierTransform* transform, float mult, int last_harmonic,
+                                   const poly_float* data_buffer) {
     poly_float* poly_data_start = dest + 2 + kMaxPolyIndex;
 
     poly_float offset(0.0f, 2.0f, 1.0f, 3.0f);
@@ -440,9 +438,9 @@ namespace modulith {
     transformAndWrapBuffer(transform, dest);
   }
 
-  static void randomAmplitudeMorph(const Wavetable::WavetableData* wavetable_data,
-                                   int wavetable_index, poly_float* dest, FourierTransform* transform,
-                                   float shift, int last_harmonic, const poly_float* data_buffer) {
+  static void randomAmplitudeMorph(const Wavetable::WavetableData* wavetable_data, int wavetable_index,
+                                   poly_float* dest, FourierTransform* transform, float shift, int last_harmonic,
+                                   const poly_float* data_buffer) {
     const poly_float* frequency_amplitudes = wavetable_data->frequency_amplitudes[wavetable_index];
     const poly_float* normalized_frequencies = wavetable_data->normalized_frequencies[wavetable_index];
 

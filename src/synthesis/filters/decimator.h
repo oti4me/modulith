@@ -36,7 +36,10 @@ namespace modulith {
       void init() override;
       void reset(poly_mask reset_mask) override;
 
-      virtual Processor* clone() const override { MODULITH_ASSERT(false); return nullptr; }
+      virtual Processor* clone() const override {
+        MODULITH_ASSERT(false);
+        return nullptr;
+      }
 
       virtual void process(int num_samples) override;
       virtual void setOversampleAmount(int) override { }
@@ -50,4 +53,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(Decimator)
   };
 } // namespace modulith
-

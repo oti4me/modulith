@@ -29,12 +29,10 @@
 namespace modulith {
 
   FilterModule::FilterModule(std::string prefix) :
-      SynthModule(kNumInputs, 1), last_model_(-1), was_on_(false), 
-      prefix_(std::move(prefix)), create_on_value_(true), mono_(false),
-      on_(nullptr), filter_model_(nullptr), mix_(0.0f), filter_mix_(nullptr),
-      comb_filter_(nullptr), digital_svf_(nullptr), dirty_filter_(nullptr),
-      formant_filter_(nullptr), ladder_filter_(nullptr), phaser_filter_(nullptr),
-      sallen_key_filter_(nullptr) {
+      SynthModule(kNumInputs, 1), last_model_(-1), was_on_(false), prefix_(std::move(prefix)), create_on_value_(true),
+      mono_(false), on_(nullptr), filter_model_(nullptr), mix_(0.0f), filter_mix_(nullptr), comb_filter_(nullptr),
+      digital_svf_(nullptr), dirty_filter_(nullptr), formant_filter_(nullptr), ladder_filter_(nullptr),
+      phaser_filter_(nullptr), sallen_key_filter_(nullptr) {
     comb_filter_ = new CombModule();
     digital_svf_ = new DigitalSvf();
     diode_filter_ = new DiodeFilter();

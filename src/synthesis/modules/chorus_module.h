@@ -34,7 +34,10 @@ namespace modulith {
 
       void processWithInput(const poly_float* audio_in, int num_samples) override;
       void correctToTime(double seconds) override;
-      Processor* clone() const override { MODULITH_ASSERT(false); return nullptr; }
+      Processor* clone() const override {
+        MODULITH_ASSERT(false);
+        return nullptr;
+      }
 
       int getNextNumVoicePairs();
 
@@ -43,7 +46,7 @@ namespace modulith {
       Value* voices_;
 
       int last_num_voices_;
-    
+
       cr::Output delay_status_outputs_[kMaxDelayPairs];
 
       Output* frequency_;
@@ -60,7 +63,6 @@ namespace modulith {
       cr::Value delay_frequencies_[kMaxDelayPairs];
       MultiDelay* delays_[kMaxDelayPairs];
 
-      JUCE_LEAK_DETECTOR(ChorusModule) 
+      JUCE_LEAK_DETECTOR(ChorusModule)
   };
 } // namespace modulith
-

@@ -23,4 +23,3 @@ class PortamentoSectionTest : public InterfaceTest {
     PortamentoSectionTest() : InterfaceTest("Portamento Section") { }
     void runTest() override;
 };
-

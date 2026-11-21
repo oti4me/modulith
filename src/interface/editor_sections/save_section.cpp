@@ -31,8 +31,8 @@ class FileNameInputFilter : public TextEditor::InputFilter {
     }
 };
 
-SaveSection::SaveSection(String name) : Overlay(name), overwrite_(false), saving_preset_(true),
-                                        body_(Shaders::kRoundedRectangleFragment) {
+SaveSection::SaveSection(String name) :
+    Overlay(name), overwrite_(false), saving_preset_(true), body_(Shaders::kRoundedRectangleFragment) {
   addOpenGlComponent(&body_);
 
 #if !defined(NO_TEXT_ENTRY)
@@ -164,10 +164,8 @@ void SaveSection::setSaveBounds() {
   overwrite_button_->setVisible(false);
   float button_width = (save_rect.getWidth() - 3 * padding_x) / 2.0f;
   save_button_->setBounds(save_rect.getX() + button_width + 2 * padding_x,
-                          save_rect.getBottom() - padding_y - button_height,
-                          button_width, button_height);
-  cancel_button_->setBounds(save_rect.getX() + padding_x,
-                            save_rect.getBottom() - padding_y - button_height,
+                          save_rect.getBottom() - padding_y - button_height, button_width, button_height);
+  cancel_button_->setBounds(save_rect.getX() + padding_x, save_rect.getBottom() - padding_y - button_height,
                             button_width, button_height);
 
   int text_x = save_rect.getX() + padding_x;
@@ -191,10 +189,9 @@ void SaveSection::setSaveBounds() {
   int editor_height = kTextEditorHeight * size_ratio_;
   int editor_x = save_rect.getX() + padding_x + division;
   int editor_width = save_rect.getWidth() - 2 * padding_x - division;
-  name_->setBounds(editor_x, save_rect.getY() + padding_y + extra_top_padding,
-                   editor_width, editor_height);
-  author_->setBounds(editor_x, save_rect.getY() + 2 * padding_y + editor_height + extra_top_padding,
-                     editor_width, editor_height);
+  name_->setBounds(editor_x, save_rect.getY() + padding_y + extra_top_padding, editor_width, editor_height);
+  author_->setBounds(editor_x, save_rect.getY() + 2 * padding_y + editor_height + extra_top_padding, editor_width,
+                     editor_height);
 
   int style_width = editor_width + style_padding_x;
   int style_y = save_rect.getY() + 3 * padding_y + 2 * editor_height + extra_top_padding;
@@ -211,17 +208,15 @@ void SaveSection::setSaveBounds() {
   int comments_y = style_y + 3 * style_button_height + 2 * style_padding_y + padding_y;
   int comments_height = save_button_->getY() - comments_y - padding_y;
   comments_->setBounds(editor_x, comments_y, editor_width, comments_height);
-  
+
   float text_width = division - 10 * size_ratio_;
   preset_text_->setBounds(text_x, text_y + padding_y, text_width, name_->getHeight());
-  author_text_->setBounds(text_x, text_y + 2 * padding_y + name_->getHeight(),
-                          text_width, name_->getHeight());
+  author_text_->setBounds(text_x, text_y + 2 * padding_y + name_->getHeight(), text_width, name_->getHeight());
 
   int style_height = 3 * style_button_height + 2 * style_padding_y;
-  style_text_->setBounds(text_x, text_y + 3 * padding_y + 2 * name_->getHeight(),
-                         text_width, style_height);
-  comments_text_->setBounds(text_x, text_y + 4 * padding_y + style_height + 2 * name_->getHeight(),
-                            text_width, author_->getHeight());
+  style_text_->setBounds(text_x, text_y + 3 * padding_y + 2 * name_->getHeight(), text_width, style_height);
+  comments_text_->setBounds(text_x, text_y + 4 * padding_y + style_height + 2 * name_->getHeight(), text_width,
+                            author_->getHeight());
 
   Font editor_font = Fonts::instance()->proportional_light().withPointHeight(editor_height * 0.6f);
   setTextColors(name_.get(), file_type_ + " " + TRANS("Name"));
@@ -261,12 +256,10 @@ void SaveSection::setOverwriteBounds() {
   overwrite_text_->redrawImage(true);
 
   float button_width = (overwrite_rect.getWidth() - 3 * padding_x) / 2.0f;
-  cancel_button_->setBounds(overwrite_rect.getX() + padding_x,
-                            overwrite_rect.getBottom() - padding_y - button_height,
+  cancel_button_->setBounds(overwrite_rect.getX() + padding_x, overwrite_rect.getBottom() - padding_y - button_height,
                             button_width, button_height);
   overwrite_button_->setBounds(overwrite_rect.getX() + button_width + 2 * padding_x,
-                               overwrite_rect.getBottom() - padding_y - button_height,
-                               button_width, button_height);
+                               overwrite_rect.getBottom() - padding_y - button_height, button_width, button_height);
 }
 
 void SaveSection::setTextColors(OpenGlTextEditor* editor, String empty_string) {
@@ -300,12 +293,12 @@ void SaveSection::setVisible(bool should_be_visible) {
   paintOpenGlChildrenBackgrounds(g);
 
   Overlay::setVisible(should_be_visible);
-  
+
   if (name_ && name_->isShowing())
     name_->grabKeyboardFocus();
 }
 
-void SaveSection::mouseUp(const MouseEvent &e) {
+void SaveSection::mouseUp(const MouseEvent& e) {
   if (!getSaveRect().contains(e.getPosition()))
     setVisible(false);
 }

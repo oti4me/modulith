@@ -89,8 +89,8 @@ namespace modulith {
       current_high_pass_ratio += delta_high_pass_ratio;
       current_high_pass_amount += delta_high_pass_amount;
 
-      tick(audio_in[i], coefficient, current_high_pass_ratio, current_high_pass_amount,
-           high_pass_feedback_coefficient, current_resonance, current_drive);
+      tick(audio_in[i], coefficient, current_high_pass_ratio, current_high_pass_amount, high_pass_feedback_coefficient,
+           current_resonance, current_drive);
       audio_out[i] = stage4_.getCurrentState() * current_post_multiply;
     }
   }
@@ -105,7 +105,7 @@ namespace modulith {
     resonance_ = utils::interpolate(kMinResonance, kMaxResonance, resonance_percent);
     drive_ = (resonance_ * 0.5f + 1.0f) * filter_state.drive;
     post_multiply_ = poly_float(1.0f) / utils::sqrt(filter_state.drive);
-    
+
     poly_float blend_amount = filter_state.pass_blend * 0.5f;
 
     if (filter_state.style == k12Db) {
@@ -118,9 +118,8 @@ namespace modulith {
     }
   }
 
-  force_inline void DiodeFilter::tick(poly_float audio_in, poly_float coefficient,
-                                      poly_float high_pass_ratio, poly_float high_pass_amount,
-                                      poly_float high_pass_feedback_coefficient,
+  force_inline void DiodeFilter::tick(poly_float audio_in, poly_float coefficient, poly_float high_pass_ratio,
+                                      poly_float high_pass_amount, poly_float high_pass_feedback_coefficient,
                                       poly_float resonance, poly_float drive) {
     poly_float high_pass_coefficient = coefficient * high_pass_ratio;
     poly_float high_pass_coefficient2 = high_pass_coefficient * 2.0f;
@@ -130,8 +129,8 @@ namespace modulith {
     poly_float high_pass_normalizer = poly_float(1.0f) / (high_pass_coefficient_diff + 1.0f);
 
     poly_float high_pass_mult_stage2 = -high_pass_coefficient + 1.0f;
-    poly_float high_pass_feedback = high_pass_feedback_mult * high_pass_1_.getNextState() +
-                                    high_pass_mult_stage2 * high_pass_2_.getNextState();
+    poly_float high_pass_feedback =
+        high_pass_feedback_mult * high_pass_1_.getNextState() + high_pass_mult_stage2 * high_pass_2_.getNextState();
 
     poly_float high_pass_input = (audio_in - high_pass_feedback) * high_pass_normalizer;
 

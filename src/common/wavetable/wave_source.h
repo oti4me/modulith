@@ -47,7 +47,7 @@ class WaveSource : public WavetableComponent {
   protected:
     std::unique_ptr<WaveSourceKeyframe> compute_frame_;
     InterpolationMode interpolation_mode_;
- 
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WaveSource)
 };
 
@@ -64,24 +64,20 @@ class WaveSourceKeyframe : public WavetableKeyframe {
     void linearTimeInterpolate(const modulith::WaveFrame* from, const modulith::WaveFrame* to, float t);
 
     void cubicTimeInterpolate(const modulith::WaveFrame* prev, const modulith::WaveFrame* from,
-                              const modulith::WaveFrame* to, const modulith::WaveFrame* next,
-                              float range_prev, float range, float range_next, float t);
+                              const modulith::WaveFrame* to, const modulith::WaveFrame* next, float range_prev,
+                              float range, float range_next, float t);
     void linearFrequencyInterpolate(const modulith::WaveFrame* from, const modulith::WaveFrame* to, float t);
 
     void cubicFrequencyInterpolate(const modulith::WaveFrame* prev, const modulith::WaveFrame* from,
-                                   const modulith::WaveFrame* to, const modulith::WaveFrame* next,
-                                   float range_prev, float range, float range_next, float t);
-    
-    void interpolate(const WavetableKeyframe* from_keyframe,
-                     const WavetableKeyframe* to_keyframe, float t) override;
-    void smoothInterpolate(const WavetableKeyframe* prev_keyframe,
-                           const WavetableKeyframe* from_keyframe,
-                           const WavetableKeyframe* to_keyframe,
-                           const WavetableKeyframe* next_keyframe, float t) override;
-     
-    void render(modulith::WaveFrame* wave_frame) override {
-      wave_frame->copy(wave_frame_.get());
-    }
+                                   const modulith::WaveFrame* to, const modulith::WaveFrame* next, float range_prev,
+                                   float range, float range_next, float t);
+
+    void interpolate(const WavetableKeyframe* from_keyframe, const WavetableKeyframe* to_keyframe, float t) override;
+    void smoothInterpolate(const WavetableKeyframe* prev_keyframe, const WavetableKeyframe* from_keyframe,
+                           const WavetableKeyframe* to_keyframe, const WavetableKeyframe* next_keyframe,
+                           float t) override;
+
+    void render(modulith::WaveFrame* wave_frame) override { wave_frame->copy(wave_frame_.get()); }
 
     json stateToJson() override;
     void jsonToState(json data) override;

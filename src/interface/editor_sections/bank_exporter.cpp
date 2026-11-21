@@ -25,7 +25,7 @@
 #include "synth_section.h"
 
 namespace {
-  template<class Comparator>
+  template <class Comparator>
   void sortFiles(Array<File>& file_array) {
     Comparator comparator;
     file_array.sort(comparator, true);
@@ -44,8 +44,8 @@ namespace {
 }
 
 ContentList::ContentList(const std::string& name) :
-    SynthSection(name), num_contents_(0), last_selected_index_(-1), hover_index_(-1),
-    cache_position_(0), view_position_(0), sort_column_(kDate), sort_ascending_(true), selected_(),
+    SynthSection(name), num_contents_(0), last_selected_index_(-1), hover_index_(-1), cache_position_(0),
+    view_position_(0), sort_column_(kDate), sort_ascending_(true), selected_(),
     highlight_(kNumCachedRows, Shaders::kColorFragment), hover_(Shaders::kColorFragment) {
   addAndMakeVisible(browse_area_);
   browse_area_.setInterceptsMouseClicks(false, false);
@@ -90,8 +90,7 @@ void ContentList::paintBackground(Graphics& g) {
 
   String name = getName() + " Name";
   g.drawText(name, selected_width + text_padding, 0, name_width, title_width, Justification::centredLeft);
-  g.drawText("Date", getWidth() - date_width, 0,
-             date_width - text_padding, title_width, Justification::centredRight);
+  g.drawText("Date", getWidth() - date_width, 0, date_width - text_padding, title_width, Justification::centredRight);
 
   setWantsKeyboardFocus(true);
   setMouseClickGrabsKeyboardFocus(true);
@@ -650,7 +649,7 @@ void BankExporter::buttonClicked(Button* clicked_button) {
     exportBank();
 }
 
-bool BankExporter::keyPressed(const KeyPress &key, Component *origin) {
+bool BankExporter::keyPressed(const KeyPress& key, Component* origin) {
   if (key.getKeyCode() == KeyPress::escapeKey && isVisible()) {
     setVisible(false);
     return true;
@@ -658,7 +657,7 @@ bool BankExporter::keyPressed(const KeyPress &key, Component *origin) {
   return bank_name_box_->hasKeyboardFocus(true);
 }
 
-bool BankExporter::keyStateChanged(bool is_key_down, Component *origin) {
+bool BankExporter::keyStateChanged(bool is_key_down, Component* origin) {
   if (is_key_down)
     return bank_name_box_->hasKeyboardFocus(true);
   return false;

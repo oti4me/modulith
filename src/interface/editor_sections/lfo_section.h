@@ -43,42 +43,22 @@ class LfoSection : public SynthSection, public PresetSelector::Listener, public 
 
     static std::vector<std::pair<float, float>> getPaintPattern(int pattern) {
       if (pattern == LfoSection::kHalf) {
-        return {
-            { 0.0f, 1.0f },
-            { 0.5f, 1.0f },
-            { 0.5f, 0.0f },
-            { 1.0f, 0.0f }
-        };
+        return { { 0.0f, 1.0f }, { 0.5f, 1.0f }, { 0.5f, 0.0f }, { 1.0f, 0.0f } };
       }
       if (pattern == LfoSection::kDown) {
-        return {
-            { 0.0f, 1.0f },
-            { 1.0f, 0.0f }
-        };
+        return { { 0.0f, 1.0f }, { 1.0f, 0.0f } };
       }
       if (pattern == LfoSection::kUp) {
-        return {
-            { 0.0f, 0.0f },
-            { 1.0f, 1.0f }
-        };
+        return { { 0.0f, 0.0f }, { 1.0f, 1.0f } };
       }
       if (pattern == LfoSection::kTri) {
-        return {
-            { 0.0f, 0.0f },
-            { 0.5f, 1.0f },
-            { 1.0f, 0.0f }
-        };
+        return { { 0.0f, 0.0f }, { 0.5f, 1.0f }, { 1.0f, 0.0f } };
       }
-      return {
-          { 0.0f, 1.0f },
-          { 1.0f, 1.0f }
-      };
+      return { { 0.0f, 1.0f }, { 1.0f, 1.0f } };
     }
 
-    LfoSection(String name, std::string value_prepend,
-               LineGenerator* lfo_source,
-               const modulith::output_map& mono_modulations,
-               const modulith::output_map& poly_modulations);
+    LfoSection(String name, std::string value_prepend, LineGenerator* lfo_source,
+               const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations);
     ~LfoSection();
 
     void paintBackground(Graphics& g) override;
@@ -139,4 +119,3 @@ class LfoSection : public SynthSection, public PresetSelector::Listener, public 
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LfoSection)
 };
-

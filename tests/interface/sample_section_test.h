@@ -23,4 +23,3 @@ class SampleSectionTest : public InterfaceTest {
     SampleSectionTest() : InterfaceTest("Sample Section") { }
     void runTest() override;
 };
-

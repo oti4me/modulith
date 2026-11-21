@@ -40,21 +40,19 @@ namespace modulith {
     }
 
     typedef union {
-      int i;
-      mono_float f;
+        int i;
+        mono_float f;
     } int_float;
 
     class RandomGenerator {
       public:
         static int next_seed_;
-          
+
         RandomGenerator(mono_float min, mono_float max) : engine_(next_seed_++), distribution_(min, max) { }
         RandomGenerator(const RandomGenerator& other) :
             engine_(next_seed_++), distribution_(other.distribution_.min(), other.distribution_.max()) { }
 
-        force_inline mono_float next() {
-          return distribution_(engine_);
-        }
+        force_inline mono_float next() { return distribution_(engine_); }
 
         force_inline poly_float polyNext() {
           poly_float result;
@@ -82,9 +80,7 @@ namespace modulith {
           return result;
         }
 
-        force_inline void seed(int new_seed) {
-          engine_.seed(new_seed);
-        }
+        force_inline void seed(int new_seed) { engine_.seed(new_seed); }
 
       private:
         std::mt19937 engine_;
@@ -117,7 +113,7 @@ namespace modulith {
       return fmin(max, fmax(value, min));
     }
 
-    template<class T>
+    template <class T>
     force_inline T pass(T input) {
       return input;
     }
@@ -137,7 +133,7 @@ namespace modulith {
     force_inline mono_float interpolate(mono_float from, mono_float to, mono_float t) {
       return from + t * (to - from);
     }
-    
+
     force_inline mono_float mod(double value, double* divisor) {
       return modf(value, divisor);
     }
@@ -151,19 +147,19 @@ namespace modulith {
     }
 
     force_inline int ilog2(int value) {
-    #if defined(__GNUC__) || defined(__clang__)
+#if defined(__GNUC__) || defined(__clang__)
       constexpr int kMaxBitIndex = sizeof(int) * 8 - 1;
       return kMaxBitIndex - __builtin_clz(std::max(value, 1));
-    #elif defined(_MSC_VER)
+#elif defined(_MSC_VER)
       unsigned long result = 0;
       _BitScanReverse(&result, value);
       return result;
-    #else
+#else
       int num = 0;
       while (value >>= 1)
         num++;
       return num;
-    #endif
+#endif
     }
 
     force_inline bool closeToZero(mono_float value) {
@@ -242,4 +238,3 @@ namespace modulith {
     void pcmToComplexData(std::complex<float>* complex_data, const int16_t* pcm_data, int size);
   } // namespace utils
 } // namespace modulith
-

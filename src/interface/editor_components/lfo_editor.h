@@ -39,8 +39,8 @@ class LfoEditor : public LineEditor {
       kExportLfo,
     };
 
-    LfoEditor(LineGenerator* lfo_source, String prefix,
-              const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations);
+    LfoEditor(LineGenerator* lfo_source, String prefix, const modulith::output_map& mono_modulations,
+              const modulith::output_map& poly_modulations);
     virtual ~LfoEditor();
 
     void parentHierarchyChanged() override;
@@ -63,4 +63,3 @@ class LfoEditor : public LineEditor {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LfoEditor)
 };
-

@@ -84,8 +84,8 @@ void PhaserResponse::init(OpenGlWrapper& open_gl) {
   glBindBuffer(GL_ARRAY_BUFFER, response_buffer_);
   glBufferData(GL_ARRAY_BUFFER, data_size, nullptr, GL_STATIC_READ);
 
-  OpenGLShaderProgram* shader = open_gl.shaders->getShaderProgram(Shaders::kPhaserFilterResponseVertex,
-                                                                  Shaders::kColorFragment, varyings);
+  OpenGLShaderProgram* shader =
+      open_gl.shaders->getShaderProgram(Shaders::kPhaserFilterResponseVertex, Shaders::kColorFragment, varyings);
   response_shader_.shader = shader;
 
   shader->use();
@@ -129,7 +129,8 @@ void PhaserResponse::destroy(OpenGlWrapper& open_gl) {
     response_shader_.stages[s] = nullptr;
 }
 
-modulith::poly_float PhaserResponse::getOutputTotal(const modulith::Output* output, modulith::poly_float default_value) {
+modulith::poly_float PhaserResponse::getOutputTotal(const modulith::Output* output,
+                                                    modulith::poly_float default_value) {
   if (output && output->owner->enabled())
     return output->trigger_value;
   return default_value;
@@ -160,8 +161,7 @@ void PhaserResponse::bind(OpenGLContext& open_gl_context) {
   glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
 
   OpenGLShaderProgram::Attribute* position = response_shader_.position.get();
-  glVertexAttribPointer(position->attributeID, 2, GL_FLOAT,
-                                                   GL_FALSE, 2 * sizeof(float), nullptr);
+  glVertexAttribPointer(position->attributeID, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
   glEnableVertexAttribArray(position->attributeID);
 
   glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, response_buffer_);
@@ -179,8 +179,7 @@ void PhaserResponse::renderLineResponse(OpenGlWrapper& open_gl) {
   glDrawArrays(GL_POINTS, 0, kResolution);
   glEndTransformFeedback();
 
-  void* buffer = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                             kResolution * sizeof(float), GL_MAP_READ_BIT);
+  void* buffer = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, kResolution * sizeof(float), GL_MAP_READ_BIT);
 
   float* response_data = (float*)buffer;
   float x_adjust = getWidth();
@@ -305,8 +304,8 @@ PhaserSection::~PhaserSection() { }
 void PhaserSection::paintBackground(Graphics& g) {
   SynthSection::paintBackground(g);
 
-  Rectangle<int> frequency_bounds(tempo_->getX(), tempo_->getY(),
-                                  sync_->getRight() - tempo_->getX(), tempo_->getHeight());
+  Rectangle<int> frequency_bounds(tempo_->getX(), tempo_->getY(), sync_->getRight() - tempo_->getX(),
+                                  tempo_->getHeight());
   drawTextComponentBackground(g, frequency_bounds, true);
   drawTempoDivider(g, sync_.get());
 
@@ -336,15 +335,15 @@ void PhaserSection::resized() {
   int widget_x = tempo_x + tempo_width + widget_margin;
   int widget_width = knobs_x - widget_x;
 
-  placeTempoControls(tempo_x, widget_margin, tempo_width, section_height - 2 * widget_margin,
-                     frequency_.get(), sync_.get());
+  placeTempoControls(tempo_x, widget_margin, tempo_width, section_height - 2 * widget_margin, frequency_.get(),
+                     sync_.get());
   tempo_->setBounds(frequency_->getBounds());
   tempo_->setModulationArea(frequency_->getModulationArea());
 
   phase_offset_->setBounds(title_width + widget_margin, knob_y2, tempo_width, section_height - widget_margin);
 
-  blend_->setBounds(widget_x - widget_margin, widget_margin - getSliderOverlap(),
-                    widget_width + 2 * widget_margin, getSliderWidth());
+  blend_->setBounds(widget_x - widget_margin, widget_margin - getSliderOverlap(), widget_width + 2 * widget_margin,
+                    getSliderWidth());
   int widget_y = blend_->getBottom() - getSliderOverlapWithSpace();
   phaser_response_->setBounds(widget_x, widget_y, widget_width, getHeight() - widget_y - widget_margin);
 

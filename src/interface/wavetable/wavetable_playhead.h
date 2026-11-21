@@ -28,7 +28,7 @@ class WavetablePlayhead : public SynthSection {
     class Listener {
       public:
         virtual ~Listener() { }
-      
+
         virtual void playheadMoved(int new_position) = 0;
     };
 
@@ -46,13 +46,16 @@ class WavetablePlayhead : public SynthSection {
     void resized() override;
 
     void addListener(Listener* listener) { listeners_.push_back(listener); }
-    void setPadding(float padding) { padding_ = padding; setPositionQuad(); }
+    void setPadding(float padding) {
+      padding_ = padding;
+      setPositionQuad();
+    }
 
   protected:
     OpenGlQuad position_quad_;
 
     std::vector<Listener*> listeners_;
-  
+
     float padding_;
     int num_positions_;
     int position_;
@@ -60,4 +63,3 @@ class WavetablePlayhead : public SynthSection {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavetablePlayhead)
 };
-

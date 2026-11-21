@@ -29,14 +29,14 @@ class AudioDeviceManager { };
 class FullInterface;
 
 struct SynthGuiData {
-  SynthGuiData(SynthBase* synth_base);
+    SynthGuiData(SynthBase* synth_base);
 
-  modulith::control_map controls;
-  modulith::output_map mono_modulations;
-  modulith::output_map poly_modulations;
-  modulith::output_map modulation_sources;
-  WavetableCreator* wavetable_creators[modulith::kNumOscillators];
-  SynthBase* synth;
+    modulith::control_map controls;
+    modulith::output_map mono_modulations;
+    modulith::output_map poly_modulations;
+    modulith::output_map modulation_sources;
+    WavetableCreator* wavetable_creators[modulith::kNumOscillators];
+    SynthBase* synth;
 };
 
 class SynthGuiInterface {
@@ -54,8 +54,8 @@ class SynthGuiInterface {
     void notifyModulationValueChanged(int index);
     void connectModulation(std::string source, std::string destination);
     void connectModulation(modulith::ModulationConnection* connection);
-    void setModulationValues(const std::string& source, const std::string& destination,
-                             modulith::mono_float amount, bool bipolar, bool stereo, bool bypass);
+    void setModulationValues(const std::string& source, const std::string& destination, modulith::mono_float amount,
+                             bool bipolar, bool stereo, bool bypass);
     void initModulationValues(const std::string& source, const std::string& destination);
     void disconnectModulation(std::string source, std::string destination);
     void disconnectModulation(modulith::ModulationConnection* connection);
@@ -72,7 +72,6 @@ class SynthGuiInterface {
     SynthBase* synth_;
 
     std::unique_ptr<FullInterface> gui_;
-  
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthGuiInterface)
 };
-

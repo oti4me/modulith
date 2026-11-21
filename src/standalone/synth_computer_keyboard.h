@@ -36,8 +36,8 @@ class SynthComputerKeyboard : public modulith::StringLayout, public KeyListener 
     void changeKeyboardOffset(int new_offset);
 
     // KeyListener
-    bool keyPressed(const KeyPress &key, Component *origin) override;
-    bool keyStateChanged(bool isKeyDown, Component *origin) override;
+    bool keyPressed(const KeyPress& key, Component* origin) override;
+    bool keyStateChanged(bool isKeyDown, Component* origin) override;
 
   private:
     modulith::SoundEngine* synth_;
@@ -47,4 +47,3 @@ class SynthComputerKeyboard : public modulith::StringLayout, public KeyListener 
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthComputerKeyboard)
 };
-

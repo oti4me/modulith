@@ -31,26 +31,24 @@ namespace modulith {
 class WavetableKeyframe {
   public:
     static float linearTween(float point_from, float point_to, float t);
-    static float cubicTween(float point_prev, float point_from, float point_to, float point_next,
-                            float range_prev, float range, float range_next, float t);
+    static float cubicTween(float point_prev, float point_from, float point_to, float point_next, float range_prev,
+                            float range, float range_next, float t);
 
     WavetableKeyframe() : position_(0), owner_(nullptr) { }
     virtual ~WavetableKeyframe() { }
 
     int index();
     int position() const { return position_; }
-    void setPosition(int position) { 
+    void setPosition(int position) {
       MODULITH_ASSERT(position >= 0 && position < modulith::kNumOscillatorWaveFrames);
       position_ = position;
     }
 
     virtual void copy(const WavetableKeyframe* keyframe) = 0;
-    virtual void interpolate(const WavetableKeyframe* from_keyframe,
-                             const WavetableKeyframe* to_keyframe, float t) = 0;
-    virtual void smoothInterpolate(const WavetableKeyframe* prev_keyframe,
-                                   const WavetableKeyframe* from_keyframe,
-                                   const WavetableKeyframe* to_keyframe,
-                                   const WavetableKeyframe* next_keyframe, float t) { }
+    virtual void interpolate(const WavetableKeyframe* from_keyframe, const WavetableKeyframe* to_keyframe, float t) = 0;
+    virtual void smoothInterpolate(const WavetableKeyframe* prev_keyframe, const WavetableKeyframe* from_keyframe,
+                                   const WavetableKeyframe* to_keyframe, const WavetableKeyframe* next_keyframe,
+                                   float t) { }
 
     virtual void render(modulith::WaveFrame* wave_frame) = 0;
     virtual json stateToJson();
@@ -65,4 +63,3 @@ class WavetableKeyframe {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavetableKeyframe)
 };
-

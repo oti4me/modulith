@@ -22,12 +22,7 @@
 namespace modulith {
   namespace {
     const std::string kModulationSourceDelimiter = "_";
-    const std::set<std::string> kBipolarModulationSourcePrefixes = {
-      "lfo",
-      "stereo",
-      "random",
-      "pitch"
-    };
+    const std::set<std::string> kBipolarModulationSourcePrefixes = { "lfo", "stereo", "random", "pitch" };
 
     force_inline bool isConnectionAvailable(ModulationConnection* connection) {
       return connection->source_name.empty() && connection->destination_name.empty();

@@ -23,4 +23,3 @@ class DiodeFilterTest : public ProcessorTest {
     DiodeFilterTest() : ProcessorTest("Diode Filter") { }
     void runTest() override;
 };
-

@@ -19,9 +19,7 @@
 
 class SynthTestRunner : public UnitTestRunner {
   protected:
-    void logMessage(const String& message) override {
-      std::cout << message.toStdString() << std::endl;
-    }
+    void logMessage(const String& message) override { std::cout << message.toStdString() << std::endl; }
 };
 
 force_inline int chunkNameToData(const char* chunk_name) {
@@ -89,8 +87,8 @@ void rebrandAllWavs() {
     WavAudioFormat wav_format;
     StringPairArray meta_data;
     meta_data.set("clm ", clm_data);
-    std::unique_ptr<AudioFormatWriter> writer(wav_format.createWriterFor(file_stream.get(), kWavetableSampleRate,
-                                              1, 16, meta_data, 0));
+    std::unique_ptr<AudioFormatWriter> writer(
+        wav_format.createWriterFor(file_stream.get(), kWavetableSampleRate, 1, 16, meta_data, 0));
 
     const float* channel = sample_buffer.getReadPointer(0);
     writer->writeFromFloatArrays(&channel, 1, num_samples);

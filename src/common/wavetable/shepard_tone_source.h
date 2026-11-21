@@ -28,7 +28,7 @@ class ShepardToneSource : public WaveSource {
     virtual WavetableComponentFactory::ComponentType getType() override;
     virtual bool hasKeyframes() override { return false; }
 
-  protected: 
+  protected:
     std::unique_ptr<WaveSourceKeyframe> loop_frame_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ShepardToneSource)

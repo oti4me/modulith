@@ -23,19 +23,18 @@ class TextLookAndFeel : public DefaultLookAndFeel {
   public:
     virtual ~TextLookAndFeel() { }
 
-    void drawRotarySlider(Graphics& g, int x, int y, int width, int height,
-                          float slider_t, float start_angle, float end_angle,
-                          Slider& slider) override;
+    void drawRotarySlider(Graphics& g, int x, int y, int width, int height, float slider_t, float start_angle,
+                          float end_angle, Slider& slider) override;
 
     void drawToggleButton(Graphics& g, ToggleButton& button, bool hover, bool is_down) override;
 
-    void drawTickBox(Graphics& g, Component& component, float x, float y, float w, float h, bool ticked,
-                     bool enabled, bool mouse_over, bool button_down) override;
+    void drawTickBox(Graphics& g, Component& component, float x, float y, float w, float h, bool ticked, bool enabled,
+                     bool mouse_over, bool button_down) override;
 
     void drawLabel(Graphics& g, Label& label) override;
 
-    void drawComboBox(Graphics& g, int width, int height, bool is_down,
-                      int button_x, int button_y, int button_w, int button_h, ComboBox& box) override;
+    void drawComboBox(Graphics& g, int width, int height, bool is_down, int button_x, int button_y, int button_w,
+                      int button_h, ComboBox& box) override;
 
     static TextLookAndFeel* instance() {
       static TextLookAndFeel instance;
@@ -47,4 +46,3 @@ class TextLookAndFeel : public DefaultLookAndFeel {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TextLookAndFeel)
 };
-

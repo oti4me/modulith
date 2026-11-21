@@ -90,7 +90,7 @@ namespace modulith {
 
     if (new_random_mask.anyMask()) {
       state->last_random_value = utils::maskLoad(state->last_random_value, state->next_random_value, new_random_mask);
-      poly_float next_random = 0.0f; 
+      poly_float next_random = 0.0f;
       if (mono)
         next_random = random_generator_.polyVoiceNext();
       else
@@ -150,8 +150,7 @@ namespace modulith {
       case kSinInterpolate:
         result = futils::sinInterpolate(state->last_random_value, state->next_random_value, state->offset);
         break;
-      default:
-        result = 0.0f;
+      default: result = 0.0f;
     }
 
     result = result * 0.5f + 0.5f;

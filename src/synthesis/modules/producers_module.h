@@ -40,9 +40,7 @@ namespace modulith {
         kNumOutputs
       };
 
-      static force_inline int getFirstModulationIndex(int index) {
-        return index == 0 ? 1 : 0;
-      }
+      static force_inline int getFirstModulationIndex(int index) { return index == 0 ? 1 : 0; }
 
       static force_inline int getSecondModulationIndex(int index) {
         return index == 1 ? 2 : (getFirstModulationIndex(index) + 1);
@@ -55,9 +53,7 @@ namespace modulith {
       void init() override;
       virtual Processor* clone() const override { return new ProducersModule(*this); }
 
-      Wavetable* getWavetable(int index) {
-        return oscillators_[index]->getWavetable();
-      }
+      Wavetable* getWavetable(int index) { return oscillators_[index]->getWavetable(); }
 
       Sample* getSample() { return sampler_->getSample(); }
       Output* samplePhaseOutput() { return sampler_->getPhaseOutput(); }
@@ -78,4 +74,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(ProducersModule)
   };
 } // namespace modulith
-

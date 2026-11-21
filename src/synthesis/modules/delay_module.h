@@ -26,7 +26,7 @@ namespace modulith {
   class DelayModule : public SynthModule {
     public:
       static constexpr mono_float kMaxDelayTime = 4.0f;
-    
+
       DelayModule(const Output* beats_per_second);
       virtual ~DelayModule();
 
@@ -42,7 +42,7 @@ namespace modulith {
       virtual void setOversampleAmount(int oversample) override;
       virtual void processWithInput(const poly_float* audio_in, int num_samples) override;
       virtual Processor* clone() const override { return new DelayModule(*this); }
-    
+
     protected:
       const Output* beats_per_second_;
       StereoDelay* delay_;
@@ -50,4 +50,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(DelayModule)
   };
 } // namespace modulith
-

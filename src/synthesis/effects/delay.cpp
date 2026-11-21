@@ -33,7 +33,7 @@ namespace modulith {
     }
   }
 
-  template<class MemoryType>
+  template <class MemoryType>
   void Delay<MemoryType>::hardReset() {
     memory_->clearAll();
 
@@ -41,20 +41,20 @@ namespace modulith {
     low_pass_.reset(constants::kFullMask);
     high_pass_.reset(constants::kFullMask);
   }
-  
-  template<class MemoryType>
+
+  template <class MemoryType>
   void Delay<MemoryType>::setMaxSamples(int max_samples) {
     memory_ = std::make_unique<MemoryType>(max_samples);
     period_ = utils::min(period_, max_samples - 1);
   }
-  
-  template<class MemoryType>
+
+  template <class MemoryType>
   void Delay<MemoryType>::process(int num_samples) {
     MODULITH_ASSERT(inputMatchesBufferSize(kAudio));
     processWithInput(input(kAudio)->source->buffer, num_samples);
   }
 
-  template<class MemoryType>
+  template <class MemoryType>
   void Delay<MemoryType>::processWithInput(const poly_float* audio_in, int num_samples) {
     MODULITH_ASSERT(checkInputAndOutputSize(num_samples));
 
@@ -111,8 +111,8 @@ namespace modulith {
     switch (style) {
       case kMono:
       case kStereo:
-        process(audio_in, num_samples, current_period, current_feedback, current_filter_gain,
-                current_low_coefficient, current_high_coefficient, current_wet, current_dry);
+        process(audio_in, num_samples, current_period, current_feedback, current_filter_gain, current_low_coefficient,
+                current_high_coefficient, current_wet, current_dry);
         break;
       case kPingPong:
         processMonoPingPong(audio_in, num_samples, current_period, current_feedback, current_filter_gain,
@@ -125,8 +125,8 @@ namespace modulith {
       case kClampedDampened:
         damping_frequency = utils::clamp(damping_frequency, 1.0f, min_nyquist);
         low_coefficient_ = OnePoleFilter<>::computeCoefficient(damping_frequency, getSampleRate());
-        processDamped(audio_in, num_samples, current_period, current_feedback,
-                      current_low_coefficient, current_wet, current_dry);
+        processDamped(audio_in, num_samples, current_period, current_feedback, current_low_coefficient, current_wet,
+                      current_dry);
         break;
       case kUnclampedUnfiltered:
         processCleanUnfiltered(audio_in, num_samples, current_period, current_feedback, current_wet, current_dry);
@@ -137,10 +137,10 @@ namespace modulith {
     }
   }
 
-  template<class MemoryType>
-  void Delay<MemoryType>::processCleanUnfiltered(const poly_float* audio_in, int num_samples,
-                                                 poly_float current_period, poly_float current_feedback,
-                                                 poly_float current_wet, poly_float current_dry) {
+  template <class MemoryType>
+  void Delay<MemoryType>::processCleanUnfiltered(const poly_float* audio_in, int num_samples, poly_float current_period,
+                                                 poly_float current_feedback, poly_float current_wet,
+                                                 poly_float current_dry) {
     mono_float tick_increment = 1.0f / num_samples;
     poly_float delta_wet = (wet_ - current_wet) * tick_increment;
     poly_float delta_dry = (dry_ - current_dry) * tick_increment;
@@ -159,10 +159,10 @@ namespace modulith {
     }
   }
 
-  template<class MemoryType>
-  void Delay<MemoryType>::processUnfiltered(const poly_float* audio_in, int num_samples,
-                                            poly_float current_period, poly_float current_feedback,
-                                            poly_float current_wet, poly_float current_dry) {
+  template <class MemoryType>
+  void Delay<MemoryType>::processUnfiltered(const poly_float* audio_in, int num_samples, poly_float current_period,
+                                            poly_float current_feedback, poly_float current_wet,
+                                            poly_float current_dry) {
     mono_float tick_increment = 1.0f / num_samples;
     poly_float delta_wet = (wet_ - current_wet) * tick_increment;
     poly_float delta_dry = (dry_ - current_dry) * tick_increment;
@@ -181,10 +181,9 @@ namespace modulith {
     }
   }
 
-  template<class MemoryType>
-  void Delay<MemoryType>::process(const poly_float* audio_in, int num_samples,
-                                  poly_float current_period, poly_float current_feedback,
-                                  poly_float current_filter_gain,
+  template <class MemoryType>
+  void Delay<MemoryType>::process(const poly_float* audio_in, int num_samples, poly_float current_period,
+                                  poly_float current_feedback, poly_float current_filter_gain,
                                   poly_float current_low_coefficient, poly_float current_high_coefficient,
                                   poly_float current_wet, poly_float current_dry) {
     mono_float tick_increment = 1.0f / num_samples;
@@ -206,17 +205,16 @@ namespace modulith {
       current_low_coefficient += delta_low_coefficient;
       current_high_coefficient += delta_high_coefficient;
 
-      dest[i] = tick(audio_in[i], current_period, current_feedback, current_filter_gain,
-                     current_low_coefficient, current_high_coefficient, current_wet, current_dry);
+      dest[i] = tick(audio_in[i], current_period, current_feedback, current_filter_gain, current_low_coefficient,
+                     current_high_coefficient, current_wet, current_dry);
 
       current_period += delta_period;
     }
   }
 
-  template<class MemoryType>
-  void Delay<MemoryType>::processDamped(const poly_float* audio_in, int num_samples,
-                                        poly_float current_period, poly_float current_feedback,
-                                        poly_float current_low_coefficient,
+  template <class MemoryType>
+  void Delay<MemoryType>::processDamped(const poly_float* audio_in, int num_samples, poly_float current_period,
+                                        poly_float current_feedback, poly_float current_low_coefficient,
                                         poly_float current_wet, poly_float current_dry) {
     mono_float tick_increment = 1.0f / num_samples;
     poly_float delta_wet = (wet_ - current_wet) * tick_increment;
@@ -233,17 +231,16 @@ namespace modulith {
       current_dry += delta_dry;
       current_low_coefficient += delta_low_coefficient;
 
-      dest[i] = tickDamped(audio_in[i], current_period, current_feedback,
-                           current_low_coefficient, current_wet, current_dry);
+      dest[i] =
+          tickDamped(audio_in[i], current_period, current_feedback, current_low_coefficient, current_wet, current_dry);
 
       current_period += delta_period;
     }
   }
 
-  template<class MemoryType>
-  void Delay<MemoryType>::processPingPong(const poly_float* audio_in, int num_samples,
-                                          poly_float current_period, poly_float current_feedback,
-                                          poly_float current_filter_gain,
+  template <class MemoryType>
+  void Delay<MemoryType>::processPingPong(const poly_float* audio_in, int num_samples, poly_float current_period,
+                                          poly_float current_feedback, poly_float current_filter_gain,
                                           poly_float current_low_coefficient, poly_float current_high_coefficient,
                                           poly_float current_wet, poly_float current_dry) {
     mono_float tick_increment = 1.0f / num_samples;
@@ -267,15 +264,14 @@ namespace modulith {
 
       dest[i] = tickPingPong(audio_in[i], current_period, current_feedback, current_filter_gain,
                              current_low_coefficient, current_high_coefficient, current_wet, current_dry);
-    
+
       current_period += delta_period;
     }
   }
 
-  template<class MemoryType>
-  void Delay<MemoryType>::processMonoPingPong(const poly_float* audio_in, int num_samples,
-                                              poly_float current_period, poly_float current_feedback,
-                                              poly_float current_filter_gain,
+  template <class MemoryType>
+  void Delay<MemoryType>::processMonoPingPong(const poly_float* audio_in, int num_samples, poly_float current_period,
+                                              poly_float current_feedback, poly_float current_filter_gain,
                                               poly_float current_low_coefficient, poly_float current_high_coefficient,
                                               poly_float current_wet, poly_float current_dry) {
     mono_float tick_increment = 1.0f / num_samples;
@@ -304,29 +300,26 @@ namespace modulith {
     }
   }
 
-  template<class MemoryType>
+  template <class MemoryType>
   force_inline poly_float Delay<MemoryType>::tickCleanUnfiltered(poly_float audio_in, poly_float period,
-                                                                 poly_float feedback,
-                                                                 poly_float wet, poly_float dry) {
+                                                                 poly_float feedback, poly_float wet, poly_float dry) {
     poly_float read = memory_->get(period);
     memory_->push(audio_in + read * feedback);
     return dry * audio_in + wet * read;
   }
 
-  template<class MemoryType>
-  force_inline poly_float Delay<MemoryType>::tickUnfiltered(poly_float audio_in, poly_float period,
-                                                            poly_float feedback,
+  template <class MemoryType>
+  force_inline poly_float Delay<MemoryType>::tickUnfiltered(poly_float audio_in, poly_float period, poly_float feedback,
                                                             poly_float wet, poly_float dry) {
     poly_float read = memory_->get(period);
     memory_->push(saturate(audio_in + read * feedback));
     return dry * audio_in + wet * read;
   }
 
-  template<class MemoryType>
+  template <class MemoryType>
   force_inline poly_float Delay<MemoryType>::tick(poly_float audio_in, poly_float period, poly_float feedback,
                                                   poly_float filter_gain, poly_float low_coefficient,
-                                                  poly_float high_coefficient,
-                                                  poly_float wet, poly_float dry) {
+                                                  poly_float high_coefficient, poly_float wet, poly_float dry) {
     poly_float read = memory_->get(period);
     poly_float write_raw_value = saturateLarge(audio_in + read * feedback);
     poly_float low_pass_result = low_pass_.tickBasic(write_raw_value * filter_gain, low_coefficient);
@@ -335,10 +328,9 @@ namespace modulith {
     return dry * audio_in + wet * read;
   }
 
-  template<class MemoryType>
-  force_inline poly_float Delay<MemoryType>::tickDamped(poly_float audio_in, poly_float period,
-                                                        poly_float feedback, poly_float low_coefficient,
-                                                        poly_float wet, poly_float dry) {
+  template <class MemoryType>
+  force_inline poly_float Delay<MemoryType>::tickDamped(poly_float audio_in, poly_float period, poly_float feedback,
+                                                        poly_float low_coefficient, poly_float wet, poly_float dry) {
     poly_float read = memory_->get(period);
     poly_float write_raw_value = saturateLarge(audio_in + read * feedback);
     poly_float low_pass_result = low_pass_.tickBasic(write_raw_value, low_coefficient);
@@ -346,11 +338,10 @@ namespace modulith {
     return dry * audio_in + wet * read;
   }
 
-  template<class MemoryType>
+  template <class MemoryType>
   force_inline poly_float Delay<MemoryType>::tickPingPong(poly_float audio_in, poly_float period, poly_float feedback,
                                                           poly_float filter_gain, poly_float low_coefficient,
-                                                          poly_float high_coefficient,
-                                                          poly_float wet, poly_float dry) {
+                                                          poly_float high_coefficient, poly_float wet, poly_float dry) {
     poly_float read = memory_->get(period);
     poly_float write_raw_value = utils::swapStereo(saturateLarge(audio_in + read * feedback));
     poly_float low_pass_result = low_pass_.tickBasic(write_raw_value * filter_gain, low_coefficient);
@@ -359,11 +350,10 @@ namespace modulith {
     return dry * audio_in + wet * read;
   }
 
-  template<class MemoryType>
+  template <class MemoryType>
   force_inline poly_float Delay<MemoryType>::tickMonoPingPong(poly_float audio_in, poly_float period,
-                                                              poly_float feedback,
-                                                              poly_float filter_gain, poly_float low_coefficient,
-                                                              poly_float high_coefficient,
+                                                              poly_float feedback, poly_float filter_gain,
+                                                              poly_float low_coefficient, poly_float high_coefficient,
                                                               poly_float wet, poly_float dry) {
     poly_float read = memory_->get(period);
     poly_float mono_in = (audio_in + utils::swapStereo(audio_in)) * (1.0f / kSqrt2) & constants::kLeftMask;

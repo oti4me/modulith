@@ -43,9 +43,7 @@ namespace modulith {
         return static_cast<FeedbackStyle>(style % kNumFeedbackStyles);
       }
 
-      static FilterStyle getFilterStyle(int style) {
-        return static_cast<FilterStyle>(style / kNumFeedbackStyles);
-      }
+      static FilterStyle getFilterStyle(int style) { return static_cast<FilterStyle>(style / kNumFeedbackStyles); }
 
       static constexpr int kNumFilterTypes = kNumFilterStyles * kNumFeedbackStyles;
       static constexpr mono_float kBandOctaveRange = 8.0f;
@@ -58,16 +56,14 @@ namespace modulith {
       CombFilter(const CombFilter& other);
       virtual ~CombFilter();
 
-      virtual Processor* clone() const override {
-        return new CombFilter(*this);
-      }
+      virtual Processor* clone() const override { return new CombFilter(*this); }
 
       void setupFilter(const FilterState& filter_state) override;
 
       virtual void process(int num_samples) override;
 
-      template<poly_float(*tick)(poly_float, Memory*, OnePoleFilter<>&, OnePoleFilter<>&,
-                                 poly_float, poly_float, poly_float, poly_float, poly_float, poly_float, poly_float)>
+      template <poly_float (*tick)(poly_float, Memory*, OnePoleFilter<>&, OnePoleFilter<>&, poly_float, poly_float,
+                                   poly_float, poly_float, poly_float, poly_float, poly_float)>
       void processFilter(int num_samples);
 
       void reset(poly_mask reset_mask) override;
@@ -100,4 +96,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(CombFilter)
   };
 } // namespace modulith
-

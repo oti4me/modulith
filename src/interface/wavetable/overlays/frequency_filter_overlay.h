@@ -24,7 +24,7 @@
 class TextSelector;
 
 class FrequencyFilterOverlay : public WavetableComponentOverlay {
-  public: 
+  public:
     FrequencyFilterOverlay();
 
     virtual void frameSelected(WavetableKeyframe* keyframe) override;
@@ -53,4 +53,3 @@ class FrequencyFilterOverlay : public WavetableComponentOverlay {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FrequencyFilterOverlay)
 };
-

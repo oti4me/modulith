@@ -20,9 +20,8 @@
 namespace modulith {
 
   Envelope::Envelope() :
-      Processor(kNumInputs, kNumOutputs), current_value_(0.0f),
-      position_(0.0f), value_(0.0f), poly_state_(0.0f), start_value_(0.0f),
-      attack_power_(0.0f), decay_power_(0.0f), release_power_(0.0f), sustain_(0.0f) { }
+      Processor(kNumInputs, kNumOutputs), current_value_(0.0f), position_(0.0f), value_(0.0f), poly_state_(0.0f),
+      start_value_(0.0f), attack_power_(0.0f), decay_power_(0.0f), release_power_(0.0f), sustain_(0.0f) { }
 
   void Envelope::process(int num_samples) {
     if (isControlRate())
@@ -38,7 +37,7 @@ namespace modulith {
     poly_mask has_delay_mask = poly_float::notEqual(delay_time, 0.0f);
     poly_mask note_on_mask = poly_float::equal(trigger_value, kVoiceOn);
     trigger_value = utils::maskLoad(trigger_value, kVoiceIdle, has_delay_mask & note_on_mask);
-    
+
     poly_state_ = utils::maskLoad(poly_state_, trigger_value, trigger_mask);
     position_ = utils::maskLoad(position_, 0.0f, trigger_mask);
 
@@ -79,9 +78,8 @@ namespace modulith {
     position_ += delta_kill & kill_mask;
     position_ = utils::clamp(position_, 0.0f, 1.0f);
 
-    poly_float power = (-input(kAttackPower)->at(0) & attack_mask) +
-                       (input(kDecayPower)->at(0) & decay_mask) +
-                       (input(kReleasePower)->at(0) & release_mask);
+    poly_float power = (-input(kAttackPower)->at(0) & attack_mask) + (input(kDecayPower)->at(0) & decay_mask) +
+        (input(kReleasePower)->at(0) & release_mask);
 
     poly_float attack_value = futils::powerScale(position_, power);
 
@@ -90,11 +88,8 @@ namespace modulith {
     poly_float release_value = start_value_ * (poly_float(1.0f) - attack_value);
     poly_float kill_value = start_value_ * (poly_float(1.0f) - attack_value);
 
-    value_ = (attack_value & attack_mask) +
-             (poly_float(1.0f) & hold_mask) +
-             (decay_value & decay_mask) +
-             (release_value & release_mask) +
-             (kill_value & kill_mask);
+    value_ = (attack_value & attack_mask) + (poly_float(1.0f) & hold_mask) + (decay_value & decay_mask) +
+        (release_value & release_mask) + (kill_value & kill_mask);
 
     value_ = utils::clamp(value_, 0.0f, 1.0f);
     output(kValue)->trigger_value = value_;
@@ -116,10 +111,9 @@ namespace modulith {
     poly_state_ = utils::maskLoad(poly_state_, kVoiceKill, dead_transition_mask);
   }
 
-  poly_float Envelope::processSection(poly_float* audio_out, int from, int to,
-                                      poly_float power, poly_float delta_power,
-                                      poly_float position, poly_float delta_position,
-                                      poly_float start, poly_float end, poly_float delta_end) {
+  poly_float Envelope::processSection(poly_float* audio_out, int from, int to, poly_float power, poly_float delta_power,
+                                      poly_float position, poly_float delta_position, poly_float start, poly_float end,
+                                      poly_float delta_end) {
     int num_samples = to - from;
     poly_float power_change = delta_power * num_samples;
     poly_float position_change = delta_position * num_samples;
@@ -144,10 +138,10 @@ namespace modulith {
     mono_float delta_sample = 1.0f / num_samples;
 
     poly_float sustain_end = utils::clamp(input(kSustain)->at(0), 0.0f, 1.0f);
-    
+
     poly_float delay_time = utils::max(input(kDelay)->at(0), 0.0f);
     poly_float delta_delay = delta_time / utils::max(delay_time, 0.0000001f);
-    
+
     poly_float attack_time = utils::max(input(kAttack)->at(0), 0.000000001f);
     poly_float delta_attack = delta_time / attack_time;
     poly_float attack_power_end = -input(kAttackPower)->at(0);
@@ -171,7 +165,7 @@ namespace modulith {
     poly_mask has_delay_mask = poly_float::notEqual(delay_time, 0.0f);
     poly_mask note_on_mask = poly_float::equal(trigger_value, kVoiceOn);
     trigger_value = utils::maskLoad(trigger_value, kVoiceIdle, has_delay_mask & note_on_mask);
-    
+
     poly_int triggered_position = input(kTrigger)->source->trigger_offset;
     triggered_position = utils::maskLoad(num_samples, triggered_position, trigger_mask);
 
@@ -198,16 +192,13 @@ namespace modulith {
       poly_mask release_mask = poly_float::equal(poly_state_, kVoiceOff);
       poly_mask kill_mask = poly_float::equal(poly_state_, kVoiceKill);
 
-      poly_float delta_position = (delta_delay & delay_mask) + (delta_attack & attack_mask) +
-                                  (delta_hold & hold_mask) + (delta_decay & decay_mask) +
-                                  (delta_release & release_mask) + (delta_kill & kill_mask);
+      poly_float delta_position = (delta_delay & delay_mask) + (delta_attack & attack_mask) + (delta_hold & hold_mask) +
+          (delta_decay & decay_mask) + (delta_release & release_mask) + (delta_kill & kill_mask);
 
-      poly_float from_power = (attack_power_ & attack_mask) +
-                              (decay_power_ & decay_mask) +
-                              (release_power_ & release_mask);
-      poly_float to_power = (attack_power_end & attack_mask) +
-                            (decay_power_end & decay_mask) +
-                            (release_power_end & release_mask);
+      poly_float from_power =
+          (attack_power_ & attack_mask) + (decay_power_ & decay_mask) + (release_power_ & release_mask);
+      poly_float to_power =
+          (attack_power_end & attack_mask) + (decay_power_end & decay_mask) + (release_power_end & release_mask);
 
       poly_float power = utils::interpolate(from_power, to_power, i / (1.0f * num_samples));
       poly_float delta_power = (to_power - from_power) * delta_sample;
@@ -222,13 +213,13 @@ namespace modulith {
       poly_float end = (poly_float(1.0f) & (attack_mask | hold_mask)) + (current_sustain & decay_mask);
       poly_float delta_end = ((sustain_end - sustain_) * delta_sample) & decay_mask;
 
-      current_position = processSection(audio_out, i, last_cycle, power, delta_power,
-                                        current_position, delta_position, start, end, delta_end);
+      current_position = processSection(audio_out, i, last_cycle, power, delta_power, current_position, delta_position,
+                                        start, end, delta_end);
       i = last_cycle;
 
       value_ = audio_out[i - 1];
-      
-      poly_mask attack_transition_mask = delay_mask & poly_float::equal(current_position, 1.0f);      
+
+      poly_mask attack_transition_mask = delay_mask & poly_float::equal(current_position, 1.0f);
       poly_mask hold_transition_mask = attack_mask & poly_float::equal(current_position, 1.0f) & has_hold_mask;
       poly_mask decay_turn_mask = (attack_mask & ~has_hold_mask) | hold_mask;
       poly_mask decay_transition_mask = decay_turn_mask & poly_float::equal(current_position, 1.0f);

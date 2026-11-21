@@ -34,15 +34,15 @@ namespace {
   bool showingInParents(Component* component) {
     if (component == nullptr || component->getParentComponent() == nullptr)
       return true;
-    
+
     return component->isVisible() && showingInParents(component->getParentComponent());
   }
 }
 
 class ExpandModulationButton : public OpenGlToggleButton {
   public:
-    ExpandModulationButton() : OpenGlToggleButton("expand modulation"),
-                               num_sliders_(0), amount_quad_(Shaders::kRingFragment) {
+    ExpandModulationButton() :
+        OpenGlToggleButton("expand modulation"), num_sliders_(0), amount_quad_(Shaders::kRingFragment) {
       setLightenButton();
       setTriggeredOnMouseDown(true);
       setMouseClickGrabsKeyboardFocus(false);
@@ -112,9 +112,9 @@ class ExpandModulationButton : public OpenGlToggleButton {
 
 class ModulationDestination : public Component {
   public:
-    ModulationDestination(SynthSlider* source) : destination_slider_(source), margin_(0), index_(0),
-                                                 size_multiple_(1.0f),
-                                                 active_(false), rectangle_(false), rotary_(true) {
+    ModulationDestination(SynthSlider* source) :
+        destination_slider_(source), margin_(0), index_(0), size_multiple_(1.0f), active_(false), rectangle_(false),
+        rotary_(true) {
       setName(source->getName());
     }
     ModulationDestination() = delete;
@@ -185,8 +185,8 @@ class ModulationDestination : public Component {
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationDestination)
 };
 
-ModulationAmountKnob::ModulationAmountKnob(String name, int index) : SynthSlider(name),
-                                                                     color_component_(nullptr), index_(index) {
+ModulationAmountKnob::ModulationAmountKnob(String name, int index) :
+    SynthSlider(name), color_component_(nullptr), index_(index) {
   setModulationKnob();
   bypass_ = false;
   stereo_ = false;
@@ -338,14 +338,14 @@ void ModulationAmountKnob::setCurrentModulator(bool current) {
 void ModulationAmountKnob::setDestinationComponent(Component* component, const std::string& name) {
   color_component_ = component;
   setPopupPrefix(modulith::Parameters::getDisplayName(name) + ": ");
-  
+
   if (color_component_)
     setColour(Skin::kRotaryArc, color_component_->findColour(Skin::kRotaryArc, true));
 }
 
 Colour ModulationAmountKnob::getInternalColor() {
   if (color_component_)
-     return color_component_->findColour(Skin::kRotaryArc, true);
+    return color_component_->findColour(Skin::kRotaryArc, true);
   return findColour(Skin::kModulationMeterControl, true);
 }
 
@@ -354,17 +354,14 @@ void ModulationAmountKnob::setSource(const std::string& name) {
   repaint();
 }
 
-ModulationManager::ModulationManager(
-    std::map<std::string, ModulationButton*> modulation_buttons,
-    std::map<std::string, SynthSlider*> sliders,
-    modulith::output_map mono_modulations,
-    modulith::output_map poly_modulations) : SynthSection("modulation_manager"),
-                                          drag_quad_(Shaders::kRingFragment),
-                                          current_modulator_quad_(Shaders::kRoundedRectangleBorderFragment),
-                                          editing_rotary_amount_quad_(Shaders::kRotaryModulationFragment),
-                                          editing_linear_amount_quad_(Shaders::kLinearModulationFragment),
-                                          modifying_(false), dragging_(false), changing_hover_modulation_(false),
-                                          current_modulator_(nullptr) {
+ModulationManager::ModulationManager(std::map<std::string, ModulationButton*> modulation_buttons,
+                                     std::map<std::string, SynthSlider*> sliders, modulith::output_map mono_modulations,
+                                     modulith::output_map poly_modulations) :
+    SynthSection("modulation_manager"), drag_quad_(Shaders::kRingFragment),
+    current_modulator_quad_(Shaders::kRoundedRectangleBorderFragment),
+    editing_rotary_amount_quad_(Shaders::kRotaryModulationFragment),
+    editing_linear_amount_quad_(Shaders::kLinearModulationFragment), modifying_(false), dragging_(false),
+    changing_hover_modulation_(false), current_modulator_(nullptr) {
   current_modulator_quad_.setQuad(0, -1.0f, -1.0f, 2.0f, 2.0f);
   drag_quad_.setTargetComponent(this);
   editing_rotary_amount_quad_.setTargetComponent(this);
@@ -425,26 +422,26 @@ ModulationManager::ModulationManager(
   }
 
   for (auto& rotary_meters : num_rotary_meters) {
-    rotary_destinations_[rotary_meters.first] = std::make_unique<OpenGlMultiQuad>(rotary_meters.second,
-                                                                                  Shaders::kCircleFragment);
+    rotary_destinations_[rotary_meters.first] =
+        std::make_unique<OpenGlMultiQuad>(rotary_meters.second, Shaders::kCircleFragment);
     rotary_destinations_[rotary_meters.first]->setTargetComponent(this);
     rotary_destinations_[rotary_meters.first]->setScissorComponent(rotary_meters.first);
     rotary_destinations_[rotary_meters.first]->setAlpha(0.0f, true);
 
-    rotary_meters_[rotary_meters.first] = std::make_unique<OpenGlMultiQuad>(rotary_meters.second,
-                                                                            Shaders::kRotaryModulationFragment);
+    rotary_meters_[rotary_meters.first] =
+        std::make_unique<OpenGlMultiQuad>(rotary_meters.second, Shaders::kRotaryModulationFragment);
     rotary_meters_[rotary_meters.first]->setTargetComponent(this);
     rotary_meters_[rotary_meters.first]->setScissorComponent(rotary_meters.first);
   }
   for (auto& linear_meters : num_linear_meters) {
-    linear_destinations_[linear_meters.first] = std::make_unique<OpenGlMultiQuad>(linear_meters.second,
-                                                                                  Shaders::kRoundedRectangleFragment);
+    linear_destinations_[linear_meters.first] =
+        std::make_unique<OpenGlMultiQuad>(linear_meters.second, Shaders::kRoundedRectangleFragment);
     linear_destinations_[linear_meters.first]->setTargetComponent(this);
     linear_destinations_[linear_meters.first]->setScissorComponent(linear_meters.first);
     linear_destinations_[linear_meters.first]->setAlpha(0.0f, true);
 
-    linear_meters_[linear_meters.first] = std::make_unique<OpenGlMultiQuad>(linear_meters.second,
-                                                                            Shaders::kLinearModulationFragment);
+    linear_meters_[linear_meters.first] =
+        std::make_unique<OpenGlMultiQuad>(linear_meters.second, Shaders::kLinearModulationFragment);
     linear_meters_[linear_meters.first]->setTargetComponent(this);
     linear_meters_[linear_meters.first]->setScissorComponent(linear_meters.first);
   }
@@ -478,7 +475,7 @@ ModulationManager::ModulationManager(
   addChildComponent(modulation_destinations_.get());
 
   for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
-    std::string name = "modulation_" + std::to_string(i + 1) + "_amount"; 
+    std::string name = "modulation_" + std::to_string(i + 1) + "_amount";
     modulation_amount_sliders_[i] = std::make_unique<ModulationAmountKnob>(name, i);
     modulation_amount_sliders_[i]->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
     addSlider(modulation_amount_sliders_[i].get());
@@ -504,12 +501,11 @@ ModulationManager::ModulationManager(
   }
 }
 
-void ModulationManager::createModulationMeter(const modulith::Output* mono_total,
-                                              const modulith::Output* poly_total,
+void ModulationManager::createModulationMeter(const modulith::Output* mono_total, const modulith::Output* poly_total,
                                               SynthSlider* slider, OpenGlMultiQuad* quads, int index) {
   std::string name = slider->getName().toStdString();
-  std::unique_ptr<ModulationMeter> meter = std::make_unique<ModulationMeter>(mono_total, poly_total,
-                                                                             slider, quads, index);
+  std::unique_ptr<ModulationMeter> meter =
+      std::make_unique<ModulationMeter>(mono_total, poly_total, slider, quads, index);
   addChildComponent(meter.get());
   meter->setName(name);
   meter->setBounds(getLocalArea(slider, slider->getLocalBounds()));
@@ -620,8 +616,7 @@ void ModulationManager::updateModulationMeterLocations() {
 void ModulationManager::modulationAmountChanged(SynthSlider* slider) {
   std::string slider_name = slider->getName().toStdString();
   std::string source_name = current_modulator_->getName().toStdString();
-  setModulationValues(source_name, slider_name,
-                      slider->getModulationAmount(), slider->isModulationBipolar(),
+  setModulationValues(source_name, slider_name, slider->getModulationAmount(), slider->isModulationBipolar(),
                       slider->isModulationStereo(), slider->isModulationBypassed());
   modulation_buttons_[source_name]->repaint();
 }
@@ -637,7 +632,7 @@ void ModulationManager::modulationRemoved(SynthSlider* slider) {
 void ModulationManager::modulationDisconnected(modulith::ModulationConnection* connection, bool last) {
   if (current_modulator_ == nullptr)
     return;
-  
+
   if (meter_lookup_.count(connection->destination_name)) {
     meter_lookup_[connection->destination_name]->setModulated(!last);
     meter_lookup_[connection->destination_name]->setVisible(!last);
@@ -679,7 +674,7 @@ bool ModulationManager::hasFreeConnection() {
 void ModulationManager::startModulationMap(ModulationButton* source, const MouseEvent& e) {
   if (!hasFreeConnection())
     return;
-  
+
   mouse_drag_position_ = getLocalPoint(source, e.getPosition());
   current_source_ = source;
   dragging_ = true;
@@ -707,7 +702,7 @@ void ModulationManager::startModulationMap(ModulationButton* source, const Mouse
   for (auto& destination : destination_lookup_) {
     SynthSlider* model = slider_model_lookup_[destination.first];
     bool should_show = model->isShowing() && model->getSectionParent()->isActive() &&
-                       current_source_->getName() != String(destination.first);
+        current_source_->getName() != String(destination.first);
     Viewport* viewport = model->findParentComponentOfClass<Viewport>();
     destination.second->setVisible(should_show);
     destination.second->setActive(active_destinations.count(destination.first));
@@ -882,7 +877,7 @@ void ModulationManager::clearTemporaryHoverModulation() {
 void ModulationManager::modulationDragged(const MouseEvent& e) {
   if (!dragging_)
     return;
-  
+
   mouse_drag_position_ = getLocalPoint(current_source_, e.getPosition());
   Component* component = getComponentAt(mouse_drag_position_.x, mouse_drag_position_.y);
   ModulationAmountKnob* hover_knob = nullptr;
@@ -917,9 +912,9 @@ void ModulationManager::modulationWheelMoved(const MouseEvent& e, const MouseWhe
   if (!dragging_ || current_modulator_ == nullptr || temporarily_set_destination_ == nullptr)
     return;
 
-  MouseEvent new_event(e.source, e.position, ModifierKeys(), e.pressure, e.orientation, e.rotation,
-                       e.tiltX, e.tiltY, e.eventComponent, e.originalComponent, e.eventTime, e.mouseDownPosition,
-                       e.mouseDownTime, e.getNumberOfClicks(), e.mouseWasDraggedSinceMouseDown());
+  MouseEvent new_event(e.source, e.position, ModifierKeys(), e.pressure, e.orientation, e.rotation, e.tiltX, e.tiltY,
+                       e.eventComponent, e.originalComponent, e.eventTime, e.mouseDownPosition, e.mouseDownTime,
+                       e.getNumberOfClicks(), e.mouseWasDraggedSinceMouseDown());
   std::string source_name = current_modulator_->getName().toStdString();
   std::string destination_name = temporarily_set_destination_->getName().toStdString();
   int index = getModulationIndex(source_name, destination_name);
@@ -1273,7 +1268,7 @@ void ModulationManager::modulationsChanged(const std::string& destination) {
 
   if (meter_lookup_.count(destination) == 0)
     return;
-  
+
   int num_modulations = parent->getSynth()->getNumModulations(destination);
   meter_lookup_[destination]->setModulated(num_modulations);
   meter_lookup_[destination]->setVisible(num_modulations);
@@ -1431,7 +1426,7 @@ void ModulationManager::removeModulation(std::string source, std::string destina
     positionModulationAmountSliders();
     return;
   }
-  
+
   int index = connection->modulation_processor->index();
   if (aux_connections_from_to_.count(index)) {
     float current_value = connection->modulation_processor->currentBaseValue();
@@ -1504,7 +1499,8 @@ void ModulationManager::setModulationSliderScale(int index) {
   modulith::ModulationConnection* connection = bank.atIndex(end_index);
   if (!connection->destination_name.empty()) {
     modulith::ValueDetails details = modulith::Parameters::getDetails(connection->destination_name);
-    if (details.value_scale == modulith::ValueDetails::kLinear || details.value_scale == modulith::ValueDetails::kIndexed) {
+    if (details.value_scale == modulith::ValueDetails::kLinear ||
+        details.value_scale == modulith::ValueDetails::kIndexed) {
       float display_multiply = scale * (details.max - details.min);
       modulation_amount_sliders_[index]->setDisplayMultiply(display_multiply);
       modulation_hover_sliders_[index]->setDisplayMultiply(display_multiply);
@@ -1517,8 +1513,8 @@ void ModulationManager::setModulationSliderScale(int index) {
   selected_modulation_sliders_[index]->setDisplayMultiply(1.0f);
 }
 
-void ModulationManager::setModulationValues(std::string source, std::string destination,
-                                            modulith::mono_float amount, bool bipolar, bool stereo, bool bypass) {
+void ModulationManager::setModulationValues(std::string source, std::string destination, modulith::mono_float amount,
+                                            bool bipolar, bool stereo, bool bypass) {
   SynthGuiInterface* parent = findParentComponentOfClass<SynthGuiInterface>();
   if (parent == nullptr || source.empty() || destination.empty())
     return;
@@ -1664,7 +1660,7 @@ void ModulationManager::makeCurrentModulatorAmountsVisible() {
     selected_slider->setBipolar(connection->modulation_processor->isBipolar());
     selected_slider->setStereo(connection->modulation_processor->isStereo());
     selected_slider->setBypass(connection->modulation_processor->isBypassed());
-    
+
     if (slider_model_lookup_.count(connection->destination_name) == 0)
       continue;
 
@@ -1785,8 +1781,8 @@ void ModulationManager::makeModulationsVisible(SynthSlider* destination, bool vi
   }
 }
 
-void ModulationManager::positionModulationAmountSlidersInside(const std::string& source,
-                                                              std::vector<modulith::ModulationConnection*> connections) {
+void ModulationManager::positionModulationAmountSlidersInside(
+    const std::string& source, std::vector<modulith::ModulationConnection*> connections) {
   static constexpr float kRightPopupPositionX = 150;
   int total_connections = static_cast<int>(connections.size());
   ModulationButton* modulation_button = modulation_buttons_[source];
@@ -1822,8 +1818,8 @@ void ModulationManager::positionModulationAmountSlidersInside(const std::string&
   }
 }
 
-void ModulationManager::positionModulationAmountSlidersCallout(const std::string& source,
-                                                               std::vector<modulith::ModulationConnection*> connections) {  
+void ModulationManager::positionModulationAmountSlidersCallout(
+    const std::string& source, std::vector<modulith::ModulationConnection*> connections) {
   ModulationButton* modulation_button = modulation_buttons_[source];
   ExpandModulationButton* expand_button = modulation_callout_buttons_[source].get();
   expand_button->setBounds(getLocalArea(modulation_button, modulation_button->getModulationAreaBounds()));
@@ -1840,7 +1836,7 @@ void ModulationManager::positionModulationAmountSlidersCallout(const std::string
       slider->setDestinationComponent(slider_model_lookup_[name], name);
     else
       slider->setDestinationComponent(nullptr, name);
-    
+
     slider->setVisible(false);
   }
 

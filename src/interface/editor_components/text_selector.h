@@ -41,9 +41,8 @@ class PaintPatternSelector : public TextSelector {
 
     void paint(Graphics& g) override;
 
-    void setPadding(int padding) { padding_ = padding;   }
+    void setPadding(int padding) { padding_ = padding; }
 
   private:
     int padding_;
 };
-

@@ -21,9 +21,9 @@
 namespace modulith {
   const DigitalSvf::SvfCoefficientLookup DigitalSvf::svf_coefficient_lookup_;
 
-  DigitalSvf::DigitalSvf() : Processor(DigitalSvf::kNumInputs, 1),
-                             min_resonance_(kDefaultMinResonance), max_resonance_(kDefaultMaxResonance),
-                             basic_(false), drive_compensation_(true) {
+  DigitalSvf::DigitalSvf() :
+      Processor(DigitalSvf::kNumInputs, 1), min_resonance_(kDefaultMinResonance), max_resonance_(kDefaultMaxResonance),
+      basic_(false), drive_compensation_(true) {
     hardReset();
   }
 
@@ -65,9 +65,8 @@ namespace modulith {
       process24(audio_in, num_samples, current_resonance, current_drive, current_post_multiply, blends1);
   }
 
-  void DigitalSvf::process12(const poly_float* audio_in, int num_samples,
-                             poly_float current_resonance, poly_float current_drive,
-                             poly_float current_post_multiply, FilterValues& blends) {
+  void DigitalSvf::process12(const poly_float* audio_in, int num_samples, poly_float current_resonance,
+                             poly_float current_drive, poly_float current_post_multiply, FilterValues& blends) {
     mono_float sample_inc = 1.0f / num_samples;
     FilterValues delta_blends = blends.getDelta(blends1_, sample_inc);
     poly_float delta_resonance = (resonance_ - current_resonance) * sample_inc;
@@ -95,9 +94,8 @@ namespace modulith {
     }
   }
 
-  void DigitalSvf::processBasic12(const poly_float* audio_in, int num_samples,
-                                  poly_float current_resonance, poly_float current_drive,
-                                  poly_float current_post_multiply, FilterValues& blends) {
+  void DigitalSvf::processBasic12(const poly_float* audio_in, int num_samples, poly_float current_resonance,
+                                  poly_float current_drive, poly_float current_post_multiply, FilterValues& blends) {
     mono_float sample_inc = 1.0f / num_samples;
     FilterValues delta_blends = blends.getDelta(blends1_, sample_inc);
     poly_float delta_resonance = (resonance_ - current_resonance) * sample_inc;
@@ -120,14 +118,14 @@ namespace modulith {
       current_drive += delta_drive;
       current_post_multiply += delta_post_multiply;
 
-      audio_out[i] = tickBasic(audio_in[i], coefficient, current_resonance, current_drive, blends) * current_post_multiply;
+      audio_out[i] =
+          tickBasic(audio_in[i], coefficient, current_resonance, current_drive, blends) * current_post_multiply;
       MODULITH_ASSERT(utils::isFinite(audio_out[i]));
     }
   }
 
-  void DigitalSvf::process24(const poly_float* audio_in, int num_samples,
-                             poly_float current_resonance, poly_float current_drive,
-                             poly_float current_post_multiply, FilterValues& blends) {
+  void DigitalSvf::process24(const poly_float* audio_in, int num_samples, poly_float current_resonance,
+                             poly_float current_drive, poly_float current_post_multiply, FilterValues& blends) {
     mono_float sample_inc = 1.0f / num_samples;
     FilterValues delta_blends = blends.getDelta(blends1_, sample_inc);
     poly_float delta_resonance = (resonance_ - current_resonance) * sample_inc;
@@ -149,16 +147,15 @@ namespace modulith {
       current_resonance += delta_resonance;
       current_drive += delta_drive;
       current_post_multiply += delta_post_multiply;
-      
+
       poly_float result = tick24(audio_in[i], coefficient, current_resonance, current_drive, blends);
       audio_out[i] = result * current_post_multiply;
       MODULITH_ASSERT(utils::isFinite(audio_out[i]));
     }
   }
 
-  void DigitalSvf::processBasic24(const poly_float* audio_in, int num_samples,
-                                  poly_float current_resonance, poly_float current_drive,
-                                  poly_float current_post_multiply, FilterValues& blends) {
+  void DigitalSvf::processBasic24(const poly_float* audio_in, int num_samples, poly_float current_resonance,
+                                  poly_float current_drive, poly_float current_post_multiply, FilterValues& blends) {
     mono_float sample_inc = 1.0f / num_samples;
     FilterValues delta_blends = blends.getDelta(blends1_, sample_inc);
     poly_float delta_resonance = (resonance_ - current_resonance) * sample_inc;
@@ -187,10 +184,9 @@ namespace modulith {
     }
   }
 
-  void DigitalSvf::processDual(const poly_float* audio_in, int num_samples,
-                               poly_float current_resonance, poly_float current_drive,
-                               poly_float current_post_multiply,
-                               FilterValues& blends1, FilterValues& blends2) {
+  void DigitalSvf::processDual(const poly_float* audio_in, int num_samples, poly_float current_resonance,
+                               poly_float current_drive, poly_float current_post_multiply, FilterValues& blends1,
+                               FilterValues& blends2) {
     mono_float sample_inc = 1.0f / num_samples;
     FilterValues delta_blends1 = blends1.getDelta(blends1_, sample_inc);
     FilterValues delta_blends2 = blends2.getDelta(blends2_, sample_inc);
@@ -203,7 +199,7 @@ namespace modulith {
     const poly_float* midi_cutoff_buffer = filter_state_.midi_cutoff_buffer;
     poly_float base_midi = midi_cutoff_buffer[num_samples - 1];
     poly_float base_frequency = utils::midiNoteToFrequency(base_midi) * (1.0f / getSampleRate());
-    
+
     for (int i = 0; i < num_samples; ++i) {
       poly_float midi_delta = midi_cutoff_buffer[i] - base_midi;
       poly_float frequency = utils::min(base_frequency * futils::midiOffsetToRatio(midi_delta), 1.0f);
@@ -317,13 +313,13 @@ namespace modulith {
     max_resonance_ = max;
   }
 
-  force_inline poly_float DigitalSvf::tick(poly_float audio_in, poly_float coefficient, 
-                                           poly_float resonance, poly_float drive, FilterValues& blends) {
+  force_inline poly_float DigitalSvf::tick(poly_float audio_in, poly_float coefficient, poly_float resonance,
+                                           poly_float drive, FilterValues& blends) {
     return futils::hardTanh(tickBasic(audio_in, coefficient, resonance, drive, blends));
   }
 
-  force_inline poly_float DigitalSvf::tickBasic(poly_float audio_in, poly_float coefficient,
-                                                poly_float resonance, poly_float drive, FilterValues& blends) {
+  force_inline poly_float DigitalSvf::tickBasic(poly_float audio_in, poly_float coefficient, poly_float resonance,
+                                                poly_float drive, FilterValues& blends) {
     poly_float coefficient_squared = coefficient * coefficient;
     poly_float coefficient_0 = poly_float(1.0f) / (coefficient_squared + coefficient * resonance + 1.0f);
     poly_float coefficient_1 = coefficient_0 * coefficient;
@@ -339,8 +335,8 @@ namespace modulith {
     return utils::mulAdd(utils::mulAdd(blends.v0 * in, blends.v1, v1), blends.v2, v2);
   }
 
-  force_inline poly_float DigitalSvf::tick24(poly_float audio_in, poly_float coefficient,
-                                             poly_float resonance, poly_float drive, FilterValues& blends) {
+  force_inline poly_float DigitalSvf::tick24(poly_float audio_in, poly_float coefficient, poly_float resonance,
+                                             poly_float drive, FilterValues& blends) {
     poly_float coefficient_squared = coefficient * coefficient;
     poly_float pre_coefficient_0 = poly_float(1.0f) / (coefficient_squared + coefficient + 1.0f);
     poly_float pre_coefficient_1 = pre_coefficient_0 * coefficient;
@@ -350,8 +346,8 @@ namespace modulith {
 
     poly_float v3_pre = in - ic2eq_pre_;
     poly_float v1_pre = utils::mulAdd(pre_coefficient_0 * ic1eq_pre_, pre_coefficient_1, v3_pre);
-    poly_float v2_pre = utils::mulAdd(utils::mulAdd(ic2eq_pre_, pre_coefficient_1, ic1eq_pre_),
-                                      pre_coefficient_2, v3_pre);
+    poly_float v2_pre =
+        utils::mulAdd(utils::mulAdd(ic2eq_pre_, pre_coefficient_1, ic1eq_pre_), pre_coefficient_2, v3_pre);
     ic1eq_pre_ = v1_pre * 2.0f - ic1eq_pre_;
     ic2eq_pre_ = v2_pre * 2.0f - ic2eq_pre_;
     poly_float out_pre = utils::mulAdd(utils::mulAdd(blends.v0 * in, blends.v1, v1_pre), blends.v2, v2_pre);
@@ -361,8 +357,8 @@ namespace modulith {
     return tick(distort, coefficient, resonance, 1.0f, blends);
   }
 
-  force_inline poly_float DigitalSvf::tickBasic24(poly_float audio_in, poly_float coefficient,
-                                                  poly_float resonance, poly_float drive, FilterValues& blends) {
+  force_inline poly_float DigitalSvf::tickBasic24(poly_float audio_in, poly_float coefficient, poly_float resonance,
+                                                  poly_float drive, FilterValues& blends) {
     poly_float coefficient_squared = coefficient * coefficient;
     poly_float pre_coefficient_0 = poly_float(1.0f) / (coefficient_squared + coefficient + 1.0f);
     poly_float pre_coefficient_1 = pre_coefficient_0 * coefficient;
@@ -370,8 +366,8 @@ namespace modulith {
 
     poly_float v3_pre = audio_in - ic2eq_pre_;
     poly_float v1_pre = utils::mulAdd(pre_coefficient_0 * ic1eq_pre_, pre_coefficient_1, v3_pre);
-    poly_float v2_pre = utils::mulAdd(utils::mulAdd(ic2eq_pre_, pre_coefficient_1, ic1eq_pre_),
-                                      pre_coefficient_2, v3_pre);
+    poly_float v2_pre =
+        utils::mulAdd(utils::mulAdd(ic2eq_pre_, pre_coefficient_1, ic1eq_pre_), pre_coefficient_2, v3_pre);
     ic1eq_pre_ = v1_pre * 2.0f - ic1eq_pre_;
     ic2eq_pre_ = v2_pre * 2.0f - ic2eq_pre_;
     poly_float out_pre = utils::mulAdd(utils::mulAdd(blends.v0 * audio_in, blends.v1, v1_pre), blends.v2, v2_pre);
@@ -379,9 +375,8 @@ namespace modulith {
     return tickBasic(out_pre, coefficient, resonance, drive, blends);
   }
 
-  force_inline poly_float DigitalSvf::tickDual(poly_float audio_in, poly_float coefficient,
-                                               poly_float resonance, poly_float drive,
-                                               FilterValues& blends1, FilterValues& blends2) {
+  force_inline poly_float DigitalSvf::tickDual(poly_float audio_in, poly_float coefficient, poly_float resonance,
+                                               poly_float drive, FilterValues& blends1, FilterValues& blends2) {
     poly_float coefficient_squared = coefficient * coefficient;
     poly_float pre_coefficient_0 = poly_float(1.0f) / (coefficient_squared + coefficient + 1.0f);
     poly_float pre_coefficient_1 = pre_coefficient_0 * coefficient;
@@ -394,8 +389,8 @@ namespace modulith {
 
     poly_float v3_pre = in - ic2eq_pre_;
     poly_float v1_pre = utils::mulAdd(pre_coefficient_0 * ic1eq_pre_, pre_coefficient_1, v3_pre);
-    poly_float v2_pre = utils::mulAdd(utils::mulAdd(ic2eq_pre_, pre_coefficient_1, ic1eq_pre_),
-                                      pre_coefficient_2, v3_pre);
+    poly_float v2_pre =
+        utils::mulAdd(utils::mulAdd(ic2eq_pre_, pre_coefficient_1, ic1eq_pre_), pre_coefficient_2, v3_pre);
     ic1eq_pre_ = v1_pre * 2.0f - ic1eq_pre_;
     ic2eq_pre_ = v2_pre * 2.0f - ic2eq_pre_;
     poly_float out_pre = utils::mulAdd(utils::mulAdd(blends1.v0 * in, blends1.v1, v1_pre), blends1.v2, v2_pre);

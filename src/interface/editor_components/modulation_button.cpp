@@ -22,10 +22,10 @@
 #include "fonts.h"
 #include "skin.h"
 
-ModulationButton::ModulationButton(String name) : PlainShapeComponent(std::move(name)), parent_(nullptr),
-                                                  mouse_state_(kNone), selected_(false), connect_right_(false),
-                                                  draw_border_(false), active_modulation_(false), font_size_(12.0f),
-                                                  show_drag_drop_(false), drag_drop_alpha_(0.0f) {
+ModulationButton::ModulationButton(String name) :
+    PlainShapeComponent(std::move(name)), parent_(nullptr), mouse_state_(kNone), selected_(false),
+    connect_right_(false), draw_border_(false), active_modulation_(false), font_size_(12.0f), show_drag_drop_(false),
+    drag_drop_alpha_(0.0f) {
   setWantsKeyboardFocus(true);
   Path shape = Paths::dragDropArrows();
   shape.addLineSegment(Line<float>(-50.0f, -50.0f, -50.0f, -50.0f), 0.2f);
@@ -138,8 +138,8 @@ void ModulationButton::paintBackground(Graphics& g) {
     text = ModulationMatrix::getUiSourceDisplayName(getName());
 
   int font_area_height = kFontAreaHeightRatio * width;
-  g.drawText(text, meter_bounds.getRight(), 0, width - meter_bounds.getRight(),
-             font_area_height, Justification::centred);
+  g.drawText(text, meter_bounds.getRight(), 0, width - meter_bounds.getRight(), font_area_height,
+             Justification::centred);
 
   if (connect_right_ && !selected_) {
     int shadow_width = width * kShadowArea;
@@ -169,8 +169,7 @@ void ModulationButton::resized() {
   int height = getHeight() - top;
 
   float size_mult = 1.0f - 2.0f * kBorder;
-  drag_drop_area_.setBounds(left + width * kBorder, top + height * kBorder,
-                            width * size_mult, height * size_mult);
+  drag_drop_area_.setBounds(left + width * kBorder, top + height * kBorder, width * size_mult, height * size_mult);
 }
 
 void ModulationButton::render(OpenGlWrapper& open_gl, bool animate) {
@@ -340,4 +339,3 @@ void ModulationButton::disconnectModulation(modulith::ModulationConnection* conn
       listener->modulationCleared();
   }
 }
-

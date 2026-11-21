@@ -27,7 +27,7 @@
 #include "skin.h"
 
 namespace {
-  template<class T>
+  template <class T>
   std::vector<T*> getAllComponentsOfType(Component* component) {
     std::vector<T*> results;
     Array<Component*> children = component->getChildren();
@@ -52,9 +52,7 @@ namespace {
         redoBackground();
       }
 
-      void paintBackground(Graphics& g) override {
-        paintChildrenBackgrounds(g);
-      }
+      void paintBackground(Graphics& g) override { paintChildrenBackgrounds(g); }
   };
 
   class TestTopComponent : public Component, public Timer {
@@ -77,13 +75,9 @@ namespace {
 
       TestTopComponent() : TestTopComponent(nullptr) { }
 
-      ~TestTopComponent() {
-        stopTimer();
-      }
+      ~TestTopComponent() { stopTimer(); }
 
-      FullInterface* full_interface() {
-        return full_interface_.get();
-      }
+      FullInterface* full_interface() { return full_interface_.get(); }
 
       void addTestSection(SynthSection* section) {
         test_section_ = section;
@@ -168,7 +162,7 @@ namespace {
   class TestAudioComponentBase : public AudioAppComponent {
     public:
       TestAudioComponentBase(TestSynthBase* synth_base, FullInterface* full_interface = nullptr) :
-        synth_base_(synth_base), top_component_(full_interface) {
+          synth_base_(synth_base), top_component_(full_interface) {
         addAndMakeVisible(&top_component_);
 
         setAudioChannels(0, modulith::kNumChannels);
@@ -189,13 +183,9 @@ namespace {
         }
       }
 
-      ~TestAudioComponentBase() {
-        shutdownAudio();
-      }
+      ~TestAudioComponentBase() { shutdownAudio(); }
 
-      void setSizes() {
-        top_component_.setSize(modulith::kDefaultWindowWidth, modulith::kDefaultWindowHeight);
-      }
+      void setSizes() { top_component_.setSize(modulith::kDefaultWindowWidth, modulith::kDefaultWindowHeight); }
 
       TestTopComponent* top_component() { return &top_component_; }
 
@@ -217,8 +207,7 @@ namespace {
         }
       }
 
-      void releaseResources() override {
-      }
+      void releaseResources() override { }
 
     private:
       TestSynthBase* synth_base_;
@@ -245,13 +234,9 @@ namespace {
 
       TestTopComponent* top_component() { return top_audio_component_->top_component(); }
 
-      void closeButtonPressed() override {
-        JUCEApplication::getInstance()->systemRequestedQuit();
-      }
+      void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
 
-      void timerCallback() override {
-        closeButtonPressed();
-      }
+      void timerCallback() override { closeButtonPressed(); }
 
     private:
       std::unique_ptr<TestAudioComponentBase> top_audio_component_;
@@ -269,17 +254,14 @@ namespace {
       const String getApplicationVersion() override { return ProjectInfo::versionString; }
       bool moreThanOneInstanceAllowed() override { return true; }
 
-      void initialise(const String& command_line) override {
-      }
+      void initialise(const String& command_line) override { }
 
       void systemRequestedQuit() override {
         MessageManager::getInstance()->stopDispatchLoop();
         main_window_ = nullptr;
       }
 
-      void shutdown() override {
-        main_window_ = nullptr;
-      }
+      void shutdown() override { main_window_ = nullptr; }
 
       TestWindow* window() { return main_window_.get(); }
 
@@ -289,7 +271,9 @@ namespace {
 }
 
 namespace {
-  JUCEApplicationBase* createNullApplication() { return nullptr; }
+  JUCEApplicationBase* createNullApplication() {
+    return nullptr;
+  }
 }
 
 void InterfaceTest::runStressRandomTest(SynthSection* component, FullInterface* full_interface) {

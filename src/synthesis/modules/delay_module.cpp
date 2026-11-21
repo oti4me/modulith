@@ -60,12 +60,12 @@ namespace modulith {
     delay_->setSampleRate(sample_rate);
     delay_->setMaxSamples(kMaxDelayTime * getSampleRate());
   }
-  
+
   void DelayModule::setOversampleAmount(int oversample) {
     SynthModule::setOversampleAmount(oversample);
     delay_->setMaxSamples(kMaxDelayTime * getSampleRate());
   }
-  
+
   void DelayModule::processWithInput(const poly_float* audio_in, int num_samples) {
     SynthModule::process(num_samples);
     delay_->processWithInput(audio_in, num_samples);

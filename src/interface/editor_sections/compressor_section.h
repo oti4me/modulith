@@ -30,7 +30,10 @@ class CompressorSection : public SynthSection {
     ~CompressorSection();
 
     void paintBackground(Graphics& g) override;
-    void paintBackgroundShadow(Graphics& g) override { if (isActive()) paintTabShadow(g); }
+    void paintBackgroundShadow(Graphics& g) override {
+      if (isActive())
+        paintTabShadow(g);
+    }
     void resized() override;
     void setAllValues(modulith::control_map& controls) override;
     void setActive(bool active) override;
@@ -51,4 +54,3 @@ class CompressorSection : public SynthSection {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CompressorSection)
 };
-

@@ -85,9 +85,7 @@ class ContentList : public SynthSection, ScrollBar::Listener {
         SelectedComparator(std::set<std::string> selected, bool ascending) :
             selected_(std::move(selected)), ascending_(ascending) { }
 
-        inline bool isSelected(const File& file) {
-          return selected_.count(file.getFullPathName().toStdString());
-        }
+        inline bool isSelected(const File& file) { return selected_.count(file.getFullPathName().toStdString()); }
 
         int compareElements(const File& first, const File& second) {
           int order_value = ascending_ ? 1 : -1;
@@ -129,9 +127,7 @@ class ContentList : public SynthSection, ScrollBar::Listener {
     void initOpenGlComponents(OpenGlWrapper& open_gl) override;
     void renderOpenGlComponents(OpenGlWrapper& open_gl, bool animate) override;
     void destroyOpenGlComponents(OpenGlWrapper& open_gl) override;
-    void addListener(Listener* listener) {
-      listeners_.push_back(listener);
-    }
+    void addListener(Listener* listener) { listeners_.push_back(listener); }
     std::set<std::string> selectedFiles() { return selected_files_; };
 
   private:
@@ -144,7 +140,7 @@ class ContentList : public SynthSection, ScrollBar::Listener {
     void moveQuadToRow(OpenGlMultiQuad* quad, int index, int row, float y_offset);
     void sort();
 
-    void selectHighlighted(int clicked_index); 
+    void selectHighlighted(int clicked_index);
     void highlightClick(const MouseEvent& e, int clicked_index);
     void selectRange(int clicked_index);
 
@@ -161,7 +157,7 @@ class ContentList : public SynthSection, ScrollBar::Listener {
     int cache_position_;
     float view_position_;
     Column sort_column_;
-    bool sort_ascending_; 
+    bool sort_ascending_;
     OpenGlImage rows_[kNumCachedRows];
     bool selected_[kNumCachedRows];
     OpenGlMultiQuad highlight_;
@@ -183,8 +179,8 @@ class BankExporter : public SynthSection, public TextEditor::Listener, public Ke
     void paintBackground(Graphics& g) override;
     void paintBackgroundShadow(Graphics& g) override;
     void resized() override;
-    bool keyPressed(const KeyPress &key, Component *origin) override;
-    bool keyStateChanged(bool is_key_down, Component *origin) override;
+    bool keyPressed(const KeyPress& key, Component* origin) override;
+    bool keyStateChanged(bool is_key_down, Component* origin) override;
     void visibilityChanged() override;
 
     void buttonClicked(Button* clicked_button) override;

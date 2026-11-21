@@ -23,4 +23,3 @@ class PortamentoSlopeTest : public ProcessorTest {
     PortamentoSlopeTest() : ProcessorTest("Portamento Slope") { }
     void runTest() override;
 };
-

@@ -33,12 +33,12 @@ namespace modulith {
 
   SynthVoiceHandler::SynthVoiceHandler(Output* beats_per_second) :
       VoiceHandler(0, kMaxPolyphony), producers_(nullptr), beats_per_second_(beats_per_second),
-      note_from_reference_(nullptr), midi_offset_output_(nullptr),
-      bent_midi_(nullptr), current_midi_note_(nullptr), amplitude_envelope_(nullptr), amplitude_(nullptr),
-      pitch_wheel_(nullptr), filters_module_(nullptr), lfos_(), envelopes_(), lfo_sources_(), random_(nullptr),
-      random_lfos_(), note_mapping_(nullptr), velocity_mapping_(nullptr), aftertouch_mapping_(nullptr),
-      slide_mapping_(nullptr), lift_mapping_(nullptr), mod_wheel_mapping_(nullptr),
-      pitch_wheel_mapping_(nullptr), stereo_(nullptr), note_percentage_(nullptr), last_active_voice_mask_(0) {
+      note_from_reference_(nullptr), midi_offset_output_(nullptr), bent_midi_(nullptr), current_midi_note_(nullptr),
+      amplitude_envelope_(nullptr), amplitude_(nullptr), pitch_wheel_(nullptr), filters_module_(nullptr), lfos_(),
+      envelopes_(), lfo_sources_(), random_(nullptr), random_lfos_(), note_mapping_(nullptr),
+      velocity_mapping_(nullptr), aftertouch_mapping_(nullptr), slide_mapping_(nullptr), lift_mapping_(nullptr),
+      mod_wheel_mapping_(nullptr), pitch_wheel_mapping_(nullptr), stereo_(nullptr), note_percentage_(nullptr),
+      last_active_voice_mask_(0) {
     output_ = new Multiply();
     registerOutput(output_->output());
 
@@ -209,7 +209,7 @@ namespace modulith {
 
     createStatusOutput("note", note_percentage_->output());
     createStatusOutput("note_in_octave", note_in_octave());
-    createStatusOutput("aftertouch" ,aftertouch());
+    createStatusOutput("aftertouch", aftertouch());
     createStatusOutput("velocity", velocity());
     createStatusOutput("slide", slide());
     createStatusOutput("lift", lift());

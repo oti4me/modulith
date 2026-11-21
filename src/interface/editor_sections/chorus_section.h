@@ -30,7 +30,10 @@ class ChorusSection : public SynthSection, DelayFilterViewer::Listener {
     ~ChorusSection();
 
     void paintBackground(Graphics& g) override;
-    void paintBackgroundShadow(Graphics& g) override { if (isActive()) paintTabShadow(g); }
+    void paintBackgroundShadow(Graphics& g) override {
+      if (isActive())
+        paintTabShadow(g);
+    }
     void resized() override;
     void setActive(bool active) override;
     void deltaMovement(float x, float y) override;
@@ -54,4 +57,3 @@ class ChorusSection : public SynthSection, DelayFilterViewer::Listener {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChorusSection)
 };
-

@@ -25,9 +25,8 @@
 
 CurveLookAndFeel::CurveLookAndFeel() { }
 
-void CurveLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int width, int height,
-                                        float slider_t, float start_angle, float end_angle,
-                                        Slider& slider) {
+void CurveLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int width, int height, float slider_t,
+                                        float start_angle, float end_angle, Slider& slider) {
   bool active = true;
   bool bipolar = false;
   SynthSlider* s_slider = dynamic_cast<SynthSlider*>(&slider);
@@ -49,8 +48,8 @@ void CurveLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int width, in
   drawCurve(g, slider, x + inset, y + inset, width - 2.0f * inset, height - 2.0f * inset, active, bipolar);
 }
 
-void CurveLookAndFeel::drawCurve(Graphics& g, Slider& slider, int x, int y, int width, int height,
-                                 bool active, bool bipolar) {
+void CurveLookAndFeel::drawCurve(Graphics& g, Slider& slider, int x, int y, int width, int height, bool active,
+                                 bool bipolar) {
   static constexpr int kResolution = 16;
   static constexpr float kLineWidth = 2.0f;
   PathStrokeType stroke(kLineWidth, PathStrokeType::beveled, PathStrokeType::rounded);
@@ -94,4 +93,3 @@ void CurveLookAndFeel::drawCurve(Graphics& g, Slider& slider, int x, int y, int 
   g.setColour(line);
   g.strokePath(path, stroke);
 }
-

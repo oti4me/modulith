@@ -115,8 +115,7 @@ void FrequencyFilterOverlay::setEditBounds(Rectangle<int> bounds) {
   cutoff_->setBounds(style_->getRight() + padding, y_title, section_width, height_title);
   shape_->setBounds(cutoff_->getRight() + padding, y_title, section_width, height_title);
   int normalize_padding = height / 6;
-  normalize_->setBounds(shape_->getRight(), y + normalize_padding,
-                        section_width, height - 2 * normalize_padding);
+  normalize_->setBounds(shape_->getRight(), y + normalize_padding, section_width, height - 2 * normalize_padding);
 
   controls_background_.clearLines();
   controls_background_.addLine(section_width);

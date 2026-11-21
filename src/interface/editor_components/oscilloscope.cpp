@@ -67,8 +67,8 @@ void Oscilloscope::render(OpenGlWrapper& open_gl, bool animate) {
   renderCorners(open_gl, animate);
 }
 
-Spectrogram::Spectrogram() : OpenGlLineRenderer(kResolution), transform_buffer_(),
-                             left_amps_(), right_amps_(), transform_(kBits) {
+Spectrogram::Spectrogram() :
+    OpenGlLineRenderer(kResolution), transform_buffer_(), left_amps_(), right_amps_(), transform_(kBits) {
   static constexpr float kDefaultAmp = 0.000001f;
 
   paint_background_lines_ = true;

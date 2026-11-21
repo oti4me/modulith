@@ -24,21 +24,21 @@ namespace modulith {
   class RandomLfo : public Processor {
     public:
       struct RandomState {
-        RandomState() {
-          offset = 0.0f;
-          last_random_value = 0.0f;
-          next_random_value = 0.0f;
+          RandomState() {
+            offset = 0.0f;
+            last_random_value = 0.0f;
+            next_random_value = 0.0f;
 
-          state1 = 0.1f;
-          state2 = 0.0f;
-          state3 = 0.0f;
-        }
+            state1 = 0.1f;
+            state2 = 0.0f;
+            state3 = 0.0f;
+          }
 
-        poly_float offset;
-        poly_float last_random_value;
-        poly_float next_random_value;
+          poly_float offset;
+          poly_float last_random_value;
+          poly_float next_random_value;
 
-        poly_float state1, state2, state3;
+          poly_float state1, state2, state3;
       };
 
       enum {
@@ -85,4 +85,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(RandomLfo)
   };
 } // namespace modulith
-

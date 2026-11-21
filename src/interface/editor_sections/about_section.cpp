@@ -24,9 +24,9 @@
 #include "text_look_and_feel.h"
 
 namespace {
-  void setColorRecursively(Component *component, int color_id, const Colour& color) {
+  void setColorRecursively(Component* component, int color_id, const Colour& color) {
     component->setColour(color_id, color);
-    for (Component *child : component->getChildren())
+    for (Component* child : component->getChildren())
       setColorRecursively(child, color_id, color);
   }
 }
@@ -103,8 +103,8 @@ void AboutSection::resized() {
   if (parent && device_selector_ == nullptr) {
     AudioDeviceManager* device_manager = parent->getAudioDeviceManager();
     if (device_manager) {
-      device_selector_ = std::make_unique<OpenGlDeviceSelector>(
-          *device_manager, 0, 0, modulith::kNumChannels, modulith::kNumChannels, true, false, false, false);
+      device_selector_ = std::make_unique<OpenGlDeviceSelector>(*device_manager, 0, 0, modulith::kNumChannels,
+                                                                modulith::kNumChannels, true, false, false, false);
       addAndMakeVisible(device_selector_.get());
       addOpenGlComponent(device_selector_->getImageComponent());
     }
@@ -135,13 +135,8 @@ void AboutSection::resized() {
   int size_start_x = info_rect.getX() + padding_x;
   int size_end_x = info_rect.getRight() - padding_x + size_padding;
   std::vector<OpenGlToggleButton*> size_buttons = {
-    size_button_extra_small_.get(),
-    size_button_small_.get(),
-    size_button_normal_.get(),
-    size_button_large_.get(),
-    size_button_double_.get(),
-    size_button_triple_.get(),
-    size_button_quadruple_.get(),
+    size_button_extra_small_.get(), size_button_small_.get(),  size_button_normal_.get(),    size_button_large_.get(),
+    size_button_double_.get(),      size_button_triple_.get(), size_button_quadruple_.get(),
   };
 
   float size_width = (size_end_x - size_start_x) * 1.0f / size_buttons.size() - size_padding;
@@ -160,12 +155,11 @@ void AboutSection::resized() {
 
   if (device_selector_) {
     int y = size_button_quadruple_->getBottom() + padding_y;
-    device_selector_->setBounds(info_rect.getX(), y,
-                                info_rect.getWidth(), info_rect.getBottom() - y);
+    device_selector_->setBounds(info_rect.getX(), y, info_rect.getWidth(), info_rect.getBottom() - y);
   }
 
   if (device_selector_) {
-    Colour background = findColour(Skin::kPopupBackground, true); 
+    Colour background = findColour(Skin::kPopupBackground, true);
     setColorRecursively(device_selector_.get(), ListBox::backgroundColourId, background);
     setColorRecursively(device_selector_.get(), ComboBox::backgroundColourId, background);
     setColorRecursively(device_selector_.get(), PopupMenu::backgroundColourId, background);
@@ -186,7 +180,7 @@ void AboutSection::resized() {
   Overlay::resized();
 }
 
-void AboutSection::mouseUp(const MouseEvent &e) {
+void AboutSection::mouseUp(const MouseEvent& e) {
   if (!getInfoRect().contains(e.getPosition()))
     setVisible(false);
 }
@@ -204,7 +198,7 @@ void AboutSection::setVisible(bool should_be_visible) {
 
 void AboutSection::buttonClicked(Button* clicked_button) {
   if (clicked_button == size_button_extra_small_.get())
-    setGuiSize(kMultExtraSmall); 
+    setGuiSize(kMultExtraSmall);
   else if (clicked_button == size_button_small_.get())
     setGuiSize(kMultSmall);
   else if (clicked_button == size_button_normal_.get())

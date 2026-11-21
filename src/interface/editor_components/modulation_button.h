@@ -62,7 +62,7 @@ class ModulationButton : public PlainShapeComponent {
         virtual void modulationClicked(ModulationButton* source) { }
         virtual void modulationCleared() { }
     };
-  
+
     ModulationButton(String name);
     virtual ~ModulationButton();
 
@@ -93,9 +93,18 @@ class ModulationButton : public PlainShapeComponent {
     Rectangle<int> getModulationAmountBounds(int index, int total);
     Rectangle<int> getModulationAreaBounds();
     Rectangle<int> getMeterBounds();
-    void setConnectRight(bool connect) { connect_right_ = connect; repaint(); }
-    void setDrawBorder(bool border) { draw_border_ = border; repaint(); }
-    void overrideText(String text) { text_override_ = std::move(text); repaint(); }
+    void setConnectRight(bool connect) {
+      connect_right_ = connect;
+      repaint();
+    }
+    void setDrawBorder(bool border) {
+      draw_border_ = border;
+      repaint();
+    }
+    void overrideText(String text) {
+      text_override_ = std::move(text);
+      repaint();
+    }
 
   private:
     void disconnectModulation(modulith::ModulationConnection* connection);
@@ -118,4 +127,3 @@ class ModulationButton : public PlainShapeComponent {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationButton)
 };
-

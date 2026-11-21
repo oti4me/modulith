@@ -23,4 +23,3 @@ class FirHalfbandDecimatorTest : public ProcessorTest {
     FirHalfbandDecimatorTest() : ProcessorTest("Fir Halfband Decimator") { }
     void runTest() override;
 };
-

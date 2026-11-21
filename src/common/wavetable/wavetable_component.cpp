@@ -58,11 +58,9 @@ json WavetableComponent::stateToJson() {
   for (int i = 0; i < keyframes_.size(); ++i)
     keyframes_data.emplace_back(keyframes_[i]->stateToJson());
 
-  return {
-    { "keyframes", keyframes_data },
-    { "type", WavetableComponentFactory::getComponentName(getType()) },
-    { "interpolation_style", interpolation_style_ }
-  };
+  return { { "keyframes", keyframes_data },
+           { "type", WavetableComponentFactory::getComponentName(getType()) },
+           { "interpolation_style", interpolation_style_ } };
 }
 
 void WavetableComponent::reset() {
@@ -94,11 +92,11 @@ void WavetableComponent::interpolate(WavetableKeyframe* dest, float position) {
       next_index = index;
     if (prev_index < 0)
       prev_index = index + 1;
-    
+
     WavetableKeyframe* to_frame = keyframes_[index + 1].get();
     WavetableKeyframe* next_frame = keyframes_[next_index].get();
     WavetableKeyframe* prev_frame = keyframes_[prev_index].get();
-    
+
     int from_position = keyframes_[index]->position();
     int to_position = keyframes_[index + 1]->position();
     float t = (1.0f * position - from_position) / (to_position - from_position);

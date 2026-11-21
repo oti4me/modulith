@@ -47,7 +47,10 @@ namespace modulith {
       Phaser();
       virtual ~Phaser() { }
 
-      virtual Processor* clone() const override { MODULITH_ASSERT(false); return nullptr; }
+      virtual Processor* clone() const override {
+        MODULITH_ASSERT(false);
+        return nullptr;
+      }
       void process(int num_samples) override;
       void processWithInput(const poly_float* audio_in, int num_samples) override;
       void init() override;
@@ -69,4 +72,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(Phaser)
   };
 } // namespace modulith
-

@@ -38,9 +38,9 @@ class WavetableCreator {
       kNumDragLoadStyles
     };
 
-    WavetableCreator(modulith::Wavetable* wavetable) : wavetable_(wavetable),
-                                                    full_normalize_(true), remove_all_dc_(true) { }
-  
+    WavetableCreator(modulith::Wavetable* wavetable) :
+        wavetable_(wavetable), full_normalize_(true), remove_all_dc_(true) { }
+
     int getGroupIndex(WavetableGroup* group);
     void addGroup(WavetableGroup* group) { groups_.push_back(std::unique_ptr<WavetableGroup>(group)); }
     void removeGroup(int index);
@@ -58,8 +58,8 @@ class WavetableCreator {
     void loadDefaultCreator();
 
     void initPredefinedWaves();
-    void initFromAudioFile(const float* audio_buffer, int num_samples, int sample_rate,
-                           AudioFileLoadStyle load_style, FileSource::FadeStyle fade_style);
+    void initFromAudioFile(const float* audio_buffer, int num_samples, int sample_rate, AudioFileLoadStyle load_style,
+                           FileSource::FadeStyle fade_style);
 
     void setName(const std::string& name) { wavetable_->setName(name); }
     void setAuthor(const std::string& author) { wavetable_->setAuthor(author); }
@@ -93,4 +93,3 @@ class WavetableCreator {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavetableCreator)
 };
-

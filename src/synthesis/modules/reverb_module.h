@@ -42,4 +42,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(ReverbModule)
   };
 } // namespace modulith
-

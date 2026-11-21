@@ -53,10 +53,9 @@ namespace modulith {
       void processControlRate(int num_samples);
       void processAudioRate(int num_samples);
 
-      poly_float processSection(poly_float* audio_out, int from, int to,
-                                poly_float power, poly_float delta_power,
-                                poly_float position, poly_float delta_position,
-                                poly_float start, poly_float end, poly_float delta_end);
+      poly_float processSection(poly_float* audio_out, int from, int to, poly_float power, poly_float delta_power,
+                                poly_float position, poly_float delta_position, poly_float start, poly_float end,
+                                poly_float delta_end);
 
       poly_float current_value_;
 
@@ -73,4 +72,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(Envelope)
   };
 } // namespace modulith
-

@@ -32,19 +32,19 @@ namespace modulith {
       static constexpr int kMinSize = 4;
 
       struct SampleData {
-        SampleData(int l, int sr, bool s) : length(l), sample_rate(sr), stereo(s) { }
-        
-        int length;
-        int sample_rate;
-        bool stereo;
-        std::vector<std::unique_ptr<mono_float[]>> left_buffers;
-        std::vector<std::unique_ptr<mono_float[]>> left_loop_buffers;
-        std::vector<std::unique_ptr<mono_float[]>> right_buffers;
-        std::vector<std::unique_ptr<mono_float[]>> right_loop_buffers;
+          SampleData(int l, int sr, bool s) : length(l), sample_rate(sr), stereo(s) { }
 
-        JUCE_LEAK_DETECTOR(SampleData)
+          int length;
+          int sample_rate;
+          bool stereo;
+          std::vector<std::unique_ptr<mono_float[]>> left_buffers;
+          std::vector<std::unique_ptr<mono_float[]>> left_loop_buffers;
+          std::vector<std::unique_ptr<mono_float[]>> right_buffers;
+          std::vector<std::unique_ptr<mono_float[]>> right_loop_buffers;
+
+          JUCE_LEAK_DETECTOR(SampleData)
       };
-    
+
       Sample();
 
       void loadSample(const mono_float* buffer, int size, int sample_rate);
@@ -169,4 +169,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(SampleSource)
   };
 } // namespace modulith
-

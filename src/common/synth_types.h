@@ -30,24 +30,25 @@ namespace modulith {
   class ModulationConnectionProcessor;
 
   struct ModulationConnection {
-    ModulationConnection(int index) : ModulationConnection(index, "", "") { }
+      ModulationConnection(int index) : ModulationConnection(index, "", "") { }
 
-    ModulationConnection(int index, std::string from, std::string to);
+      ModulationConnection(int index, std::string from, std::string to);
 
-    ~ModulationConnection();
+      ~ModulationConnection();
 
-    static bool isModulationSourceDefaultBipolar(const std::string& source);
+      static bool isModulationSourceDefaultBipolar(const std::string& source);
 
-    void resetConnection(const std::string& from, const std::string& to) {
-      source_name = from;
-      destination_name = to;
-    }
+      void resetConnection(const std::string& from, const std::string& to) {
+        source_name = from;
+        destination_name = to;
+      }
 
-    std::string source_name;
-    std::string destination_name;
-    std::unique_ptr<ModulationConnectionProcessor> modulation_processor;
+      std::string source_name;
+      std::string destination_name;
+      std::unique_ptr<ModulationConnectionProcessor> modulation_processor;
 
-    private: JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationConnection)
+    private:
+      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationConnection)
   };
 
   class ModulationConnectionBank {
@@ -86,15 +87,15 @@ namespace modulith {
   };
 
   typedef struct {
-    Output* source;
-    Processor* mono_destination;
-    Processor* poly_destination;
-    mono_float destination_scale;
-    ValueSwitch* mono_modulation_switch;
-    ValueSwitch* poly_modulation_switch;
-    ModulationConnectionProcessor* modulation_processor;
-    bool disconnecting;
-    int num_audio_rate;
+      Output* source;
+      Processor* mono_destination;
+      Processor* poly_destination;
+      mono_float destination_scale;
+      ValueSwitch* mono_modulation_switch;
+      ValueSwitch* poly_modulation_switch;
+      ModulationConnectionProcessor* modulation_processor;
+      bool disconnecting;
+      int num_audio_rate;
   } modulation_change;
 
   typedef std::map<std::string, Value*> control_map;
@@ -102,4 +103,3 @@ namespace modulith {
   typedef std::map<std::string, Processor*> input_map;
   typedef std::map<std::string, Output*> output_map;
 } // namespace modulith
-

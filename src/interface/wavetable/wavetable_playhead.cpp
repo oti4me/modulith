@@ -20,8 +20,8 @@
 #include "synth_section.h"
 
 WavetablePlayhead::WavetablePlayhead(int num_positions) :
-    SynthSection("Playhead"), position_quad_(Shaders::kColorFragment),
-    padding_(0), num_positions_(num_positions), position_(0), drag_start_x_(0) {
+    SynthSection("Playhead"), position_quad_(Shaders::kColorFragment), padding_(0), num_positions_(num_positions),
+    position_(0), drag_start_x_(0) {
   addOpenGlComponent(&position_quad_);
 }
 

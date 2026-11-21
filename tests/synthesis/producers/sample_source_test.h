@@ -23,4 +23,3 @@ class SampleSourceTest : public ProcessorTest {
     SampleSourceTest() : ProcessorTest("Sample Source") { }
     void runTest() override;
 };
-

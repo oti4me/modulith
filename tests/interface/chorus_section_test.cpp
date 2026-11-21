@@ -22,7 +22,7 @@ void ChorusSectionTest::runTest() {
   MessageManager::getInstance();
   std::unique_ptr<MessageManagerLock> lock = std::make_unique<MessageManagerLock>();
   ChorusSection chorus_section("Chorus", engine->getMonoModulations());
-  lock.reset(); 
+  lock.reset();
 
   runStressRandomTest(&chorus_section);
   deleteSynthEngine();

@@ -39,9 +39,7 @@ namespace modulith {
         value_ = masked_value + utils::swapVoices(masked_value);
       }
 
-      force_inline void update() {
-        value_ = source_->buffer[0];
-      }
+      force_inline void update() { value_ = source_->buffer[0]; }
 
       force_inline void clear() { value_ = kClearValue; }
       force_inline bool isClearValue(poly_float value) const { return poly_float::equal(value, kClearValue).anyMask(); }
@@ -55,20 +53,20 @@ namespace modulith {
   };
 
   struct ModuleData {
-    std::vector<Processor*> owned_mono_processors;
-    std::vector<SynthModule*> sub_modules;
+      std::vector<Processor*> owned_mono_processors;
+      std::vector<SynthModule*> sub_modules;
 
-    control_map controls;
-    output_map mod_sources;
-    std::map<std::string, std::unique_ptr<StatusOutput>> status_outputs;
-    input_map mono_mod_destinations;
-    input_map poly_mod_destinations;
-    output_map mono_modulation_readout;
-    output_map poly_modulation_readout;
-    std::map<std::string, ValueSwitch*> mono_modulation_switches;
-    std::map<std::string, ValueSwitch*> poly_modulation_switches;
+      control_map controls;
+      output_map mod_sources;
+      std::map<std::string, std::unique_ptr<StatusOutput>> status_outputs;
+      input_map mono_mod_destinations;
+      input_map poly_mod_destinations;
+      output_map mono_modulation_readout;
+      output_map poly_modulation_readout;
+      std::map<std::string, ValueSwitch*> mono_modulation_switches;
+      std::map<std::string, ValueSwitch*> poly_modulation_switches;
 
-    JUCE_LEAK_DETECTOR(ModuleData)
+      JUCE_LEAK_DETECTOR(ModuleData)
   };
 
   class SynthModule : public ProcessorRouter {
@@ -124,8 +122,8 @@ namespace modulith {
                                    Output* internal_modulation = nullptr, Input* reset = nullptr);
 
       // Creates a switch from free running frequencies to tempo synced frequencies.
-      Output* createTempoSyncSwitch(std::string name, Processor* frequency,
-                                    const Output* beats_per_second, bool poly, Input* midi = nullptr);
+      Output* createTempoSyncSwitch(std::string name, Processor* frequency, const Output* beats_per_second, bool poly,
+                                    Input* midi = nullptr);
 
       void createStatusOutput(std::string name, Output* source);
 
@@ -134,4 +132,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(SynthModule)
   };
 } // namespace modulith
-

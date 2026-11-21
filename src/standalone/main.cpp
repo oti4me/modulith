@@ -46,7 +46,7 @@ String getArgumentValue(const StringArray& args, const String& flag, const Strin
 int loadAudioFile(AudioSampleBuffer& destination, InputStream* audio_stream) {
   AudioFormatManager format_manager;
   format_manager.registerBasicFormats();
-  
+
   audio_stream->setPosition(0);
   std::unique_ptr<AudioFormatReader> format_reader(
       format_manager.createReaderFor(std::unique_ptr<InputStream>(audio_stream)));
@@ -95,14 +95,14 @@ class SynthApplication : public JUCEApplication {
         MainWindow(const String& name, bool visible) :
             DocumentWindow(name, Colours::lightgrey, DocumentWindow::allButtons, visible), editor_(nullptr) {
           if (!Startup::isComputerCompatible()) {
-            String error = String(ProjectInfo::projectName) +
-                           " requires SSE2, NEON or AVX2 compatible processor. Exiting.";
+            String error =
+                String(ProjectInfo::projectName) + " requires SSE2, NEON or AVX2 compatible processor. Exiting.";
             AlertWindow::showNativeDialogBox("Computer not supported", error, false);
             quit();
           }
 
           SystemStats::setApplicationCrashHandler(handleModulithCrash);
-              
+
           if (visible) {
             setUsingNativeTitleBar(true);
             setResizable(true, true);
@@ -129,22 +129,16 @@ class SynthApplication : public JUCEApplication {
             editor_->animate(false);
         }
 
-        void closeButtonPressed() override {
-          JUCEApplication::getInstance()->systemRequestedQuit();
-        }
+        void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
 
         void loadFile(const File& file) {
           file_to_load_ = file;
           triggerAsyncUpdate();
         }
 
-        void shutdownAudio() {
-          editor_->shutdownAudio();
-        }
+        void shutdownAudio() { editor_->shutdownAudio(); }
 
-        ApplicationCommandTarget* getNextCommandTarget() override {
-          return findFirstTargetParentComponent();
-        }
+        ApplicationCommandTarget* getNextCommandTarget() override { return findFirstTargetParentComponent(); }
 
         void getAllCommands(Array<CommandID>& commands) override {
           commands.add(kSave);
@@ -197,7 +191,7 @@ class SynthApplication : public JUCEApplication {
             FileChooser open_box("Open Preset", active_file, String("*.") + modulith::kPresetExtension);
             if (!open_box.browseForFileToOpen())
               return true;
-            
+
             File choice = open_box.getResult();
             if (!choice.exists())
               return true;
@@ -226,12 +220,12 @@ class SynthApplication : public JUCEApplication {
             command_manager_->registerAllCommandsForTarget(this);
             addKeyListener(command_manager_->getKeyMappings());
           }
-          
+
           if (file_to_load_.exists()) {
             loadFileAsyncUpdate();
             file_to_load_ = File();
           }
-          
+
           editor_->setFocus();
         }
 
@@ -242,12 +236,12 @@ class SynthApplication : public JUCEApplication {
           if (success)
             editor_->externalPresetLoaded(file_to_load_);
         }
-      
+
         File file_to_load_;
         SynthEditor* editor_;
         std::unique_ptr<ApplicationCommandManager> command_manager_;
         BorderBoundsConstrainer constrainer_;
-      
+
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainWindow)
     };
 
@@ -278,12 +272,13 @@ class SynthApplication : public JUCEApplication {
         std::cout << "  -m, --midi                          Note to play (with --render)." << newLine;
         std::cout << "  -l, --length                        Not length to play (with --render)." << newLine;
         std::cout << "  -b, --bpm                           BPM to play (with --render)." << newLine;
-        std::cout << "  --images                            Render oscilloscope images (with --render)." << newLine << newLine;
+        std::cout << "  --images                            Render oscilloscope images (with --render)." << newLine
+                  << newLine;
         quit();
       }
       else if (command.contains(" --tabletowav ")) {
         static constexpr int kSampleRate = 88200;
-        
+
         modulith::Wavetable wavetable(modulith::kNumOscillatorWaveFrames);
         WavetableCreator wavetable_creator(&wavetable);
         File output_file;
@@ -296,10 +291,11 @@ class SynthApplication : public JUCEApplication {
             file = File(arg);
           else
             file = File("./" + arg);
-          
+
           if (arg != "" && arg[0] != '-' && !last_arg_was_option && file.exists()) {
             if (file.getFileExtension() == String(".") + String(modulith::kWavetableExtension)) {
-              output_file = File::getCurrentWorkingDirectory().getChildFile(file.getFileNameWithoutExtension() + ".wav");
+              output_file =
+                  File::getCurrentWorkingDirectory().getChildFile(file.getFileNameWithoutExtension() + ".wav");
 
               try {
                 json parsed_json_state = json::parse(file.loadFileAsString().toStdString(), nullptr, false);
@@ -333,16 +329,17 @@ class SynthApplication : public JUCEApplication {
 
           last_arg_was_option = arg[0] == '-' && arg != "--headless" && arg != "--tabletowav";
         }
-        
+
         std::unique_ptr<FileOutputStream> file_stream = output_file.createOutputStream();
         WavAudioFormat wav_format;
         StringPairArray meta_data;
-        std::unique_ptr<AudioFormatWriter> writer(wav_format.createWriterFor(file_stream.get(), kSampleRate,
-                                                                             1, 16, meta_data, 0));
+        std::unique_ptr<AudioFormatWriter> writer(
+            wav_format.createWriterFor(file_stream.get(), kSampleRate, 1, 16, meta_data, 0));
 
         int total_samples = modulith::WaveFrame::kWaveformSize * modulith::kNumOscillatorWaveFrames;
         std::unique_ptr<float[]> buffer = std::make_unique<float[]>(total_samples);
-        wavetable_creator.renderToBuffer(buffer.get(), modulith::kNumOscillatorWaveFrames, modulith::WaveFrame::kWaveformSize);
+        wavetable_creator.renderToBuffer(buffer.get(), modulith::kNumOscillatorWaveFrames,
+                                         modulith::WaveFrame::kWaveformSize);
 
         float* channel = buffer.get();
         writer->writeFromFloatArrays(&channel, 1, total_samples);
@@ -355,7 +352,7 @@ class SynthApplication : public JUCEApplication {
         quit();
       }
       else if (command.contains(" --tableimages ")) {
-      #if JUCE_MODULE_AVAILABLE_juce_graphics
+#if JUCE_MODULE_AVAILABLE_juce_graphics
         static constexpr int kSampleRate = 88200;
         static constexpr int kFrameRate = 30;
         static constexpr int kSamplesPerFrame = kSampleRate / kFrameRate;
@@ -398,10 +395,10 @@ class SynthApplication : public JUCEApplication {
                                                   sample_rate, WavetableCreator::kWavetableSplice, fade_style);
             }
           }
-          
+
           last_arg_was_option = arg[0] == '-' && arg != "--headless" && arg != "--tableimages";
         }
-        
+
         static constexpr float kWaveHeightPercent = 0.1f;
         static constexpr float kWaveRangeX = 0.6993633f;
         static constexpr float kFrameRangeX = 0.1711459f;
@@ -411,7 +408,7 @@ class SynthApplication : public JUCEApplication {
         static constexpr float kStartY = 0.731519639f;
         static constexpr float kOffsetX = -0.248793f;
         static constexpr float kOffsetY = 0.147922352f;
-        
+
         static constexpr int kImageWidth = 500;
         static constexpr int kImageHeight = 250;
         static constexpr int kImageNumberPlaces = 3;
@@ -419,11 +416,11 @@ class SynthApplication : public JUCEApplication {
         Colour background(0xff4c4f52);
         Colour selected_color(0xffaa88ff);
         Colour color(0x19aa88ff);
-        
+
         File images_folder = File::getCurrentWorkingDirectory().getChildFile("images");
         if (!images_folder.exists())
           images_folder.createDirectory();
-        
+
         Image base_image(Image::RGB, kImageWidth, kImageHeight, true);
         Graphics base_g(base_image);
         base_g.fillAll(Colour(0xff1d2125));
@@ -433,13 +430,14 @@ class SynthApplication : public JUCEApplication {
         int total_samples = modulith::WaveFrame::kWaveformSize * modulith::kNumOscillatorWaveFrames;
         int frame = 0;
         for (int i = 0; i < total_samples; i += kSamplesPerFrame) {
-          int index = std::min((i * modulith::kNumOscillatorWaveFrames) / total_samples, modulith::kNumOscillatorWaveFrames - 1);
+          int index = std::min((i * modulith::kNumOscillatorWaveFrames) / total_samples,
+                               modulith::kNumOscillatorWaveFrames - 1);
           Image image = base_image.createCopy();
           Graphics g(image);
-          Wavetable3d::paint3dLine(g, &wavetable, index, selected_color, kImageWidth, kImageHeight,
-                                   kWaveHeightPercent, kWaveRangeX, kFrameRangeX, kWaveRangeY, kFrameRangeY,
-                                   kStartX, kStartY, kOffsetX, kOffsetY);
-          
+          Wavetable3d::paint3dLine(g, &wavetable, index, selected_color, kImageWidth, kImageHeight, kWaveHeightPercent,
+                                   kWaveRangeX, kFrameRangeX, kWaveRangeY, kFrameRangeY, kStartX, kStartY, kOffsetX,
+                                   kOffsetY);
+
           String number(frame);
           while (number.length() < kImageNumberPlaces)
             number = "0" + number;
@@ -450,9 +448,9 @@ class SynthApplication : public JUCEApplication {
           png.writeImageToStream(image, image_file_stream);
           frame++;
         }
-        
+
         quit();
-      #endif
+#endif
       }
       else if (command.contains(" --render ")) {
         bool images = command.contains(" --images ");
@@ -521,17 +519,11 @@ class SynthApplication : public JUCEApplication {
       return true;
     }
 
-    void shutdown() override {
-      main_window_ = nullptr;
-    }
+    void shutdown() override { main_window_ = nullptr; }
 
-    void systemRequestedQuit() override {
-      quit();
-    }
+    void systemRequestedQuit() override { quit(); }
 
-    void anotherInstanceStarted(const String& command_line) override {
-      loadFromCommandLine(command_line);
-    }
+    void anotherInstanceStarted(const String& command_line) override { loadFromCommandLine(command_line); }
 
   private:
     std::unique_ptr<MainWindow> main_window_;

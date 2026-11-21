@@ -23,7 +23,7 @@
 
 TextSelector::TextSelector(String name) : SynthSlider(name), long_lookup_(nullptr) { }
 
-void TextSelector::mouseDown(const juce::MouseEvent &e) {
+void TextSelector::mouseDown(const juce::MouseEvent& e) {
   if (e.mods.isPopupMenu()) {
     SynthSlider::mouseDown(e);
     return;

@@ -120,7 +120,7 @@ namespace modulith {
       return exp2(log2(base) * exponent);
     }
 
-    template<mono_float(*func)(mono_float)>
+    template <mono_float (*func)(mono_float)>
     force_inline poly_float map(poly_float value) {
       poly_float result;
       int size = poly_float::kSize;
@@ -148,7 +148,7 @@ namespace modulith {
     force_inline poly_float cheapPow(poly_float base, poly_float exponent) {
       return cheapExp2(cheapLog2(base) * exponent);
     }
-    
+
     force_inline poly_float midiOffsetToRatio(poly_float note_offset) {
       return exp2(note_offset * (1.0f / kNotesPerOctave));
     }
@@ -265,7 +265,7 @@ namespace modulith {
 
       poly_float part_num1 = abs_value * 0.821226666969744f + 0.893229853513558f;
       poly_float part_num2 = square * part_num1 + 2.45550750702956f;
-      poly_float num = value * (abs_value *  2.45550750702956f + part_num2);
+      poly_float num = value * (abs_value * 2.45550750702956f + part_num2);
 
       poly_float part_den = poly_float::abs(abs_value * 0.814642734961073f * value + value);
       poly_float den = part_den * (square + 2.44506634652299f) + 2.44506634652299f;
@@ -276,10 +276,11 @@ namespace modulith {
       mono_float abs_value = fabsf(value);
       mono_float square = value * value;
 
-      mono_float num = value * (2.45550750702956f + 2.45550750702956f * abs_value +
-                                square * (0.893229853513558f + 0.821226666969744f * abs_value));
-      mono_float den = 2.44506634652299f + (2.44506634652299f + square) *
-                       fabsf(value + 0.814642734961073f * value * abs_value);
+      mono_float num = value *
+          (2.45550750702956f + 2.45550750702956f * abs_value +
+           square * (0.893229853513558f + 0.821226666969744f * abs_value));
+      mono_float den =
+          2.44506634652299f + (2.44506634652299f + square) * fabsf(value + 0.814642734961073f * value * abs_value);
       return num / den;
     }
 
@@ -378,4 +379,3 @@ namespace modulith {
     }
   } // namespace futils
 } // namespace modulith
-

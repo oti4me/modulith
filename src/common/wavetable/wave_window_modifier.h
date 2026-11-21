@@ -38,8 +38,8 @@ class WaveWindowModifier : public WavetableComponent {
         virtual ~WaveWindowModifierKeyframe() { }
 
         void copy(const WavetableKeyframe* keyframe) override;
-        void interpolate(const WavetableKeyframe* from_keyframe,
-                         const WavetableKeyframe* to_keyframe, float t) override;
+        void interpolate(const WavetableKeyframe* from_keyframe, const WavetableKeyframe* to_keyframe,
+                         float t) override;
         void render(modulith::WaveFrame* wave_frame) override;
         json stateToJson() override;
         void jsonToState(json data) override;
@@ -81,4 +81,3 @@ class WaveWindowModifier : public WavetableComponent {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WaveWindowModifier)
 };
-

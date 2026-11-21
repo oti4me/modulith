@@ -45,7 +45,7 @@ class Tuning {
     void setReferenceFrequency(float frequency);
     void setReferenceNoteFrequency(int midi_note, float frequency);
     void setReferenceRatio(float ratio);
-    std::string getName() const { 
+    std::string getName() const {
       if (mapping_name_.size() == 0)
         return tuning_name_;
       if (tuning_name_.size() == 0)
@@ -79,4 +79,3 @@ class Tuning {
 
     JUCE_LEAK_DETECTOR(Tuning)
 };
-

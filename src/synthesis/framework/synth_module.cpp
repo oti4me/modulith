@@ -51,8 +51,8 @@ namespace modulith {
     return val;
   }
 
-  Output* SynthModule::createBaseModControl(std::string name, bool audio_rate,
-                                            bool smooth_value, Output* internal_modulation) {
+  Output* SynthModule::createBaseModControl(std::string name, bool audio_rate, bool smooth_value,
+                                            Output* internal_modulation) {
     Processor* base_val = createBaseControl(name, audio_rate, smooth_value);
 
     Processor* mono_total = nullptr;
@@ -85,8 +85,8 @@ namespace modulith {
     return control_switch->output(ValueSwitch::kSwitch);
   }
 
-  Output* SynthModule::createMonoModControl(std::string name, bool audio_rate,
-                                            bool smooth_value, Output* internal_modulation) {
+  Output* SynthModule::createMonoModControl(std::string name, bool audio_rate, bool smooth_value,
+                                            Output* internal_modulation) {
     ValueDetails details = Parameters::getDetails(name);
     Output* control_rate_total = createBaseModControl(name, audio_rate, smooth_value, internal_modulation);
     if (audio_rate)
@@ -143,8 +143,8 @@ namespace modulith {
     return control_rate_total;
   }
 
-  Output* SynthModule::createPolyModControl(std::string name, bool audio_rate,
-                                            bool smooth_value, Output* internal_modulation, Input* reset) {
+  Output* SynthModule::createPolyModControl(std::string name, bool audio_rate, bool smooth_value,
+                                            Output* internal_modulation, Input* reset) {
     ValueDetails details = Parameters::getDetails(name);
     Output* base_control = createBaseModControl(name, audio_rate, smooth_value);
 
@@ -226,13 +226,13 @@ namespace modulith {
       addProcessor(scale);
       control_rate_total = scale->output();
     }
-    else if (details.value_scale == ValueDetails::kExponential) {      
+    else if (details.value_scale == ValueDetails::kExponential) {
       Processor* exponential = new cr::ExponentialScale(details.min, details.max, 2.0f, details.post_offset);
       exponential->plug(control_rate_total);
       addProcessor(exponential);
       control_rate_total = exponential->output();
     }
-    else if (details.value_scale == ValueDetails::kSquareRoot) {      
+    else if (details.value_scale == ValueDetails::kSquareRoot) {
       cr::Root* root = new cr::Root(details.post_offset);
       root->plug(control_rate_total);
       addProcessor(root);
@@ -242,8 +242,8 @@ namespace modulith {
     return control_rate_total;
   }
 
-  Output* SynthModule::createTempoSyncSwitch(std::string name, Processor* frequency,
-                                             const Output* beats_per_second, bool poly, Input* midi) {
+  Output* SynthModule::createTempoSyncSwitch(std::string name, Processor* frequency, const Output* beats_per_second,
+                                             bool poly, Input* midi) {
     Output* tempo = nullptr;
     if (poly)
       tempo = createPolyModControl(name + "_tempo");
@@ -467,7 +467,7 @@ namespace modulith {
   void SynthModule::enable(bool enable) {
     if (enabled() == enable)
       return;
-      
+
     ProcessorRouter::enable(enable);
     enableOwnedProcessors(enable);
   }

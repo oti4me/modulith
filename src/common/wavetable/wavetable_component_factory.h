@@ -47,11 +47,8 @@ class WavetableComponentFactory {
     static WavetableComponent* createComponent(const std::string& type);
     static std::string getComponentName(ComponentType type);
     static ComponentType getSourceType(int type) { return static_cast<ComponentType>(type); }
-    static ComponentType getModifierType(int type) {
-      return (ComponentType)(type + kBeginModifierTypes);
-    }
+    static ComponentType getModifierType(int type) { return (ComponentType)(type + kBeginModifierTypes); }
 
   private:
     WavetableComponentFactory() { }
 };
-

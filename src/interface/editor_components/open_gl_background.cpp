@@ -29,19 +29,12 @@ OpenGlBackground::OpenGlBackground() : image_shader_(nullptr), vertices_() {
 OpenGlBackground::~OpenGlBackground() { }
 
 void OpenGlBackground::init(OpenGlWrapper& open_gl) {
-  static const float vertices[] = {
-    -1.0f, 1.0f, 0.0f, 1.0f,
-    -1.0f, -1.0f, 0.0f, 0.0f,
-    1.0f, -1.0f, 1.0f, 0.0f,
-    1.0f, 1.0f, 1.0f, 1.0f
-  };
+  static const float vertices[] = { -1.0f, 1.0f,  0.0f, 1.0f, -1.0f, -1.0f, 0.0f, 0.0f,
+                                    1.0f,  -1.0f, 1.0f, 0.0f, 1.0f,  1.0f,  1.0f, 1.0f };
 
   memcpy(vertices_, vertices, 16 * sizeof(float));
 
-  static const int triangles[] = {
-    0, 1, 2,
-    2, 3, 0
-  };
+  static const int triangles[] = { 0, 1, 2, 2, 3, 0 };
 
   glGenBuffers(1, &vertex_buffer_);
   glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
@@ -83,14 +76,12 @@ void OpenGlBackground::bind(OpenGLContext& open_gl_context) {
 
 void OpenGlBackground::enableAttributes(OpenGLContext& open_gl_context) {
   if (position_ != nullptr) {
-    glVertexAttribPointer(position_->attributeID, 2, GL_FLOAT,
-                                                    GL_FALSE, 4 * sizeof(float), nullptr);
+    glVertexAttribPointer(position_->attributeID, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
     glEnableVertexAttribArray(position_->attributeID);
   }
   if (texture_coordinates_ != nullptr) {
-    glVertexAttribPointer(texture_coordinates_->attributeID, 2, GL_FLOAT,
-                                                    GL_FALSE, 4 * sizeof(float),
-                                                    (GLvoid*)(2 * sizeof(float)));
+    glVertexAttribPointer(texture_coordinates_->attributeID, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
+                          (GLvoid*)(2 * sizeof(float)));
     glEnableVertexAttribArray(texture_coordinates_->attributeID);
   }
 }

@@ -41,13 +41,10 @@
 #include "text_look_and_feel.h"
 #include "voice_section.h"
 
-FullInterface::FullInterface(SynthGuiData* synth_data) : SynthSection("full_interface"),
-                                                         applying_logical_bounds_(false), width_(0), resized_width_(0),
-                                                         last_render_scale_(0.0f), display_scale_(1.0f),
-                                                         pixel_multiple_(1), setting_all_values_(false),
-                                                         unsupported_(false), animate_(true),
-                                                         enable_redo_background_(true),
-                                                         open_gl_(open_gl_context_) {
+FullInterface::FullInterface(SynthGuiData* synth_data) :
+    SynthSection("full_interface"), applying_logical_bounds_(false), width_(0), resized_width_(0),
+    last_render_scale_(0.0f), display_scale_(1.0f), pixel_multiple_(1), setting_all_values_(false), unsupported_(false),
+    animate_(true), enable_redo_background_(true), open_gl_(open_gl_context_) {
   full_screen_section_ = nullptr;
   Skin default_skin;
   setSkinValues(default_skin, true);
@@ -55,8 +52,8 @@ FullInterface::FullInterface(SynthGuiData* synth_data) : SynthSection("full_inte
 
   bool synth = synth_data->wavetable_creators[0];
   if (synth) {
-    synthesis_interface_ = std::make_unique<SynthesisInterface>(synth_data->mono_modulations,
-                                                                synth_data->poly_modulations);
+    synthesis_interface_ =
+        std::make_unique<SynthesisInterface>(synth_data->mono_modulations, synth_data->poly_modulations);
 
     for (int i = 0; i < modulith::kNumOscillators; ++i) {
       wavetable_edits_[i] = std::make_unique<WavetableEditSection>(i, synth_data->wavetable_creators[i]);
@@ -73,9 +70,8 @@ FullInterface::FullInterface(SynthGuiData* synth_data) : SynthSection("full_inte
   effects_interface_->setVisible(false);
   effects_interface_->addListener(this);
 
-  master_controls_interface_ = std::make_unique<MasterControlsInterface>(synth_data->mono_modulations,
-                                                                         synth_data->poly_modulations,
-                                                                         synth);
+  master_controls_interface_ =
+      std::make_unique<MasterControlsInterface>(synth_data->mono_modulations, synth_data->poly_modulations, synth);
   addSubSection(master_controls_interface_.get());
   master_controls_interface_->setVisible(false);
 
@@ -200,11 +196,10 @@ FullInterface::FullInterface(SynthGuiData* synth_data) : SynthSection("full_inte
   open_gl_context_.attachTo(*this);
 }
 
-FullInterface::FullInterface() : SynthSection("EMPTY"), applying_logical_bounds_(false), width_(0), resized_width_(0),
-                                 last_render_scale_(0.0f), display_scale_(1.0f), pixel_multiple_(1),
-                                 setting_all_values_(false), unsupported_(false), animate_(true),
-                                 enable_redo_background_(true),
-                                 full_screen_section_(nullptr), open_gl_(open_gl_context_) {
+FullInterface::FullInterface() :
+    SynthSection("EMPTY"), applying_logical_bounds_(false), width_(0), resized_width_(0), last_render_scale_(0.0f),
+    display_scale_(1.0f), pixel_multiple_(1), setting_all_values_(false), unsupported_(false), animate_(true),
+    enable_redo_background_(true), full_screen_section_(nullptr), open_gl_(open_gl_context_) {
   Skin default_skin;
   setSkinValues(default_skin, true);
 
@@ -263,7 +258,7 @@ void FullInterface::reloadSkin(const Skin& skin) {
 
 void FullInterface::repaintChildBackground(SynthSection* child) {
   if (!background_image_.isValid() || setting_all_values_)
-    return; 
+    return;
 
   if (child->getParentComponent() == synthesis_interface_.get()) {
     repaintSynthesisSection();
@@ -333,7 +328,8 @@ float FullInterface::computeDisplayScale() const {
 
   Component* top_level = getTopLevelComponent();
   Rectangle<int> global_bounds = top_level->getLocalArea(parent, parent->getLocalBounds());
-  const Displays::Display* display = Desktop::getInstance().getDisplays().getDisplayForRect(top_level->getScreenBounds());
+  const Displays::Display* display =
+      Desktop::getInstance().getDisplays().getDisplayForRect(top_level->getScreenBounds());
   float desktop_scale = display ? (float)display->scale : 1.0f;
   return desktop_scale * (1.0f * global_bounds.getWidth()) / parent->getWidth();
 }
@@ -353,7 +349,8 @@ void FullInterface::applyLogicalBounds() {
 
   float scale = display_scale_;
   Rectangle<int> physical(std::round(logical_bounds_.getX() * scale), std::round(logical_bounds_.getY() * scale),
-                          std::ceil(logical_bounds_.getWidth() * scale), std::ceil(logical_bounds_.getHeight() * scale));
+                          std::ceil(logical_bounds_.getWidth() * scale),
+                          std::ceil(logical_bounds_.getHeight() * scale));
   if (scale == 1.0f)
     setTransform({});
   else
@@ -460,8 +457,8 @@ void FullInterface::resized() {
   effects_interface_->setBounds(main_bounds.withRight(main_bounds.getRight() + voice_padding));
   modulation_matrix_->setBounds(main_bounds);
   int modulation_height = voice_height - knob_section_height - padding;
-  modulation_interface_->setBounds(main_bounds.getRight() + voice_padding,
-                                   main_bounds.getY(), modulation_width, modulation_height);
+  modulation_interface_->setBounds(main_bounds.getRight() + voice_padding, main_bounds.getY(), modulation_width,
+                                   modulation_height);
 
   int voice_y = top + height - knob_section_height - keyboard_section_height;
 
@@ -472,8 +469,8 @@ void FullInterface::resized() {
   int voice_width = modulation_interface_->getWidth() - portamento_width - padding;
   voice_section_->setBounds(modulation_interface_->getX(), voice_y, voice_width, knob_section_height);
 
-  bend_section_->setBounds(left + voice_padding, top + height - knob_section_height - padding,
-                           extra_mod_width, knob_section_height);
+  bend_section_->setBounds(left + voice_padding, top + height - knob_section_height - padding, extra_mod_width,
+                           knob_section_height);
 
   int extra_mod_height = height - top_height - knob_section_height - padding - 1;
   extra_mod_section_->setBounds(left + voice_padding, top + top_height, extra_mod_width, extra_mod_height);
@@ -487,14 +484,14 @@ void FullInterface::resized() {
   save_section_->setBounds(bounds);
   delete_section_->setBounds(bounds);
 
-  Rectangle<int> browse_bounds(main_bounds.getX(), main_bounds.getY(),
-                               width - main_bounds.getX(), main_bounds.getHeight());
+  Rectangle<int> browse_bounds(main_bounds.getX(), main_bounds.getY(), width - main_bounds.getX(),
+                               main_bounds.getHeight());
   preset_browser_->setBounds(browse_bounds);
   bank_exporter_->setBounds(browse_bounds);
   SynthSection::resized();
 
   modulation_manager_->setBounds(bounds);
-  
+
   for (int i = 0; i < modulith::kNumOscillators; ++i) {
     if (wavetable_edits_[i])
       wavetable_edits_[i]->setBounds(left, 0, width, height);
@@ -540,8 +537,8 @@ void FullInterface::createModulationSliders(const modulith::output_map& mono_mod
       modulatable_sliders[destination.first] = all_sliders[destination.first];
   }
 
-  modulation_manager_ = std::make_unique<ModulationManager>(getAllModulationButtons(),
-                                                            modulatable_sliders, mono_modulations, poly_modulations);
+  modulation_manager_ = std::make_unique<ModulationManager>(getAllModulationButtons(), modulatable_sliders,
+                                                            mono_modulations, poly_modulations);
   modulation_manager_->setOpaque(false);
   addSubSection(modulation_manager_.get());
 }
@@ -591,7 +588,7 @@ void FullInterface::newOpenGLContextCreated() {
   if (unsupported_) {
     NativeMessageBox::showMessageBoxAsync(AlertWindow::WarningIcon, "Unsupported OpenGl Version",
                                           String("Modulith requires OpenGL version: ") + String(kMinOpenGlVersion) +
-                                          String("\nSupported version: ") + String(version_supported));
+                                              String("\nSupported version: ") + String(version_supported));
     return;
   }
 
@@ -859,8 +856,7 @@ bool FullInterface::loadAudioAsWavetable(int index, const String& name, InputStr
 }
 
 void FullInterface::popupBrowser(SynthSection* owner, Rectangle<int> bounds, std::vector<File> directories,
-                                 String extensions, std::string passthrough_name,
-                                 std::string additional_folders_name) {
+                                 String extensions, std::string passthrough_name, std::string additional_folders_name) {
   popup_browser_->setIgnoreBounds(getLocalArea(owner, owner->getLocalBounds()));
   popup_browser_->setBrowserBounds(getLocalArea(owner, bounds));
   popup_browser_->setVisible(true);
@@ -884,8 +880,8 @@ void FullInterface::popupSelector(Component* source, Point<int> position, const 
   popup_selector_->setVisible(true);
 }
 
-void FullInterface::dualPopupSelector(Component* source, Point<int> position, int width,
-                                      const PopupItems& options, std::function<void(int)> callback) {
+void FullInterface::dualPopupSelector(Component* source, Point<int> position, int width, const PopupItems& options,
+                                      std::function<void(int)> callback) {
   dual_popup_selector_->setCallback(callback);
   dual_popup_selector_->showSelections(options);
   Rectangle<int> bounds = getLocalBounds();
@@ -893,8 +889,8 @@ void FullInterface::dualPopupSelector(Component* source, Point<int> position, in
   dual_popup_selector_->setVisible(true);
 }
 
-void FullInterface::popupDisplay(Component* source, const std::string& text,
-                                 BubbleComponent::BubblePlacement placement, bool primary) {
+void FullInterface::popupDisplay(Component* source, const std::string& text, BubbleComponent::BubblePlacement placement,
+                                 bool primary) {
   PopupDisplay* display = primary ? popup_display_1_.get() : popup_display_2_.get();
   display->setContent(text, getLocalArea(source, source->getLocalBounds()), placement);
   display->setVisible(true);

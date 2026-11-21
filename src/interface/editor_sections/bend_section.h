@@ -76,4 +76,3 @@ class BendSection : public SynthSection {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BendSection)
 };
-

@@ -41,8 +41,14 @@ class VolumeSlider : public SynthSlider {
       g.fillPath(arrow);
     }
 
-    void setPointY(int y) { point_y_ = y; repaint(); }
-    void setEndY(int y) { end_y_ = y; repaint(); }
+    void setPointY(int y) {
+      point_y_ = y;
+      repaint();
+    }
+    void setEndY(int y) {
+      end_y_ = y;
+      repaint();
+    }
     int getEndY() { return end_y_; }
 
   private:
@@ -96,7 +102,7 @@ void VolumeSection::paintBackground(Graphics& g) {
   int ticks_y = peak_meter_right_->getBottom() + getPadding();
   int tick_height = peak_meter_right_->getHeight() / 2;
   modulith::ValueDetails details = modulith::Parameters::getDetails("volume");
-  
+
   g.setColour(findColour(Skin::kLightenScreen, true));
   for (int decibel = -66; decibel <= 6; decibel += 6) {
     float offset = decibel - details.post_offset;

@@ -28,21 +28,21 @@
 namespace modulith {
 
   struct VoiceState {
-    VoiceState() : event(kInvalid), midi_note(0), tuned_note(0.0f), last_note(0.0f), velocity(0.0f),
-                   lift(0.0f), local_pitch_bend(0.0f), note_pressed(0), note_count(0),
-                   channel(0), sostenuto_pressed(false) { }
+      VoiceState() :
+          event(kInvalid), midi_note(0), tuned_note(0.0f), last_note(0.0f), velocity(0.0f), lift(0.0f),
+          local_pitch_bend(0.0f), note_pressed(0), note_count(0), channel(0), sostenuto_pressed(false) { }
 
-    VoiceEvent event;
-    int midi_note;
-    mono_float tuned_note;
-    poly_float last_note;
-    mono_float velocity;
-    mono_float lift;
-    mono_float local_pitch_bend;
-    int note_pressed;
-    int note_count;
-    int channel;
-    bool sostenuto_pressed;
+      VoiceEvent event;
+      int midi_note;
+      mono_float tuned_note;
+      poly_float last_note;
+      mono_float velocity;
+      mono_float lift;
+      mono_float local_pitch_bend;
+      int note_pressed;
+      int note_count;
+      int channel;
+      bool sostenuto_pressed;
   };
 
   struct AggregateVoice;
@@ -78,9 +78,8 @@ namespace modulith {
       force_inline mono_float slide() { return slide_; }
       force_inline mono_float slide_sample() { return slide_sample_; }
 
-      force_inline void activate(int midi_note, mono_float tuned_note, mono_float velocity,
-                                 poly_float last_note, int note_pressed, int note_count,
-                                 int sample, int channel) {
+      force_inline void activate(int midi_note, mono_float tuned_note, mono_float velocity, poly_float last_note,
+                                 int note_pressed, int note_count, int sample, int channel) {
         event_sample_ = sample;
         state_.event = kVoiceOn;
         state_.midi_note = midi_note;
@@ -110,33 +109,19 @@ namespace modulith {
         key_state_ = kSustained;
       }
 
-      force_inline bool sustained() {
-        return key_state_ == kSustained;
-      }
+      force_inline bool sustained() { return key_state_ == kSustained; }
 
-      force_inline bool held() {
-        return key_state_ == kHeld;
-      }
+      force_inline bool held() { return key_state_ == kHeld; }
 
-      force_inline bool released() {
-        return key_state_ == kReleased;
-      }
+      force_inline bool released() { return key_state_ == kReleased; }
 
-      force_inline bool sostenuto() {
-        return state_.sostenuto_pressed;
-      }
+      force_inline bool sostenuto() { return state_.sostenuto_pressed; }
 
-      force_inline void setSostenuto(bool sostenuto) {
-        state_.sostenuto_pressed = sostenuto;
-      }
+      force_inline void setSostenuto(bool sostenuto) { state_.sostenuto_pressed = sostenuto; }
 
-      force_inline void setLocalPitchBend(mono_float bend) {
-        state_.local_pitch_bend = bend;
-      }
+      force_inline void setLocalPitchBend(mono_float bend) { state_.local_pitch_bend = bend; }
 
-      force_inline void setLiftVelocity(mono_float lift) {
-        state_.lift = lift;
-      }
+      force_inline void setLiftVelocity(mono_float lift) { state_.lift = lift; }
 
       force_inline void deactivate(int sample = 0) {
         event_sample_ = sample;
@@ -149,13 +134,9 @@ namespace modulith {
         state_.event = kVoiceKill;
       }
 
-      force_inline void markDead() {
-        setKeyState(kDead);
-      }
+      force_inline void markDead() { setKeyState(kDead); }
 
-      force_inline bool hasNewEvent() {
-        return event_sample_ >= 0;
-      }
+      force_inline bool hasNewEvent() { return event_sample_ >= 0; }
 
       force_inline void setAftertouch(mono_float aftertouch, int sample = 0) {
         aftertouch_ = aftertouch;
@@ -167,13 +148,9 @@ namespace modulith {
         slide_sample_ = sample;
       }
 
-      force_inline bool hasNewAftertouch() {
-        return aftertouch_sample_ >= 0;
-      }
+      force_inline bool hasNewAftertouch() { return aftertouch_sample_ >= 0; }
 
-      force_inline bool hasNewSlide() {
-        return slide_sample_ >= 0;
-      }
+      force_inline bool hasNewSlide() { return slide_sample_ >= 0; }
 
       force_inline void completeVoiceEvent() {
         event_sample_ = -1;
@@ -196,13 +173,9 @@ namespace modulith {
         MODULITH_ASSERT(slide_sample_ >= 0);
       }
 
-      force_inline void clearAftertouchEvent() {
-        aftertouch_sample_ = -1;
-      }
+      force_inline void clearAftertouchEvent() { aftertouch_sample_ = -1; }
 
-      force_inline void clearSlideEvent() {
-        aftertouch_sample_ = -1;
-      }
+      force_inline void clearSlideEvent() { aftertouch_sample_ = -1; }
 
       force_inline void clearEvents() {
         event_sample_ = -1;
@@ -240,8 +213,8 @@ namespace modulith {
   };
 
   struct AggregateVoice {
-    CircularQueue<Voice*> voices;
-    std::unique_ptr<Processor> processor;
+      CircularQueue<Voice*> voices;
+      std::unique_ptr<Processor> processor;
   };
 
   class VoiceHandler : public SynthModule, public NoteHandler {
@@ -362,7 +335,7 @@ namespace modulith {
       force_inline Output* mod_wheel() { return &mod_wheel_; }
       force_inline Output* getAccumulatedOutput(Output* output) { return accumulated_outputs_[output].get(); }
       force_inline int polyphony() { return polyphony_; }
-    
+
       mono_float getLastActiveNote() const;
 
       virtual ProcessorRouter* getMonoRouter() override { return &global_router_; }
@@ -380,25 +353,15 @@ namespace modulith {
 
       void setPolyphony(int polyphony);
 
-      force_inline void setVoiceKiller(const Output* killer) {
-        voice_killer_ = killer;
-      }
+      force_inline void setVoiceKiller(const Output* killer) { voice_killer_ = killer; }
 
-      force_inline void setVoiceKiller(const Processor* killer) {
-        setVoiceKiller(killer->output());
-      }
+      force_inline void setVoiceKiller(const Processor* killer) { setVoiceKiller(killer->output()); }
 
-      force_inline void setVoiceMidi(const Output* midi) {
-        voice_midi_ = midi;
-      }
+      force_inline void setVoiceMidi(const Output* midi) { voice_midi_ = midi; }
 
-      force_inline void setLegato(bool legato) {
-        legato_ = legato;
-      }
+      force_inline void setLegato(bool legato) { legato_ = legato; }
 
-      force_inline bool legato() {
-        return legato_;
-      }
+      force_inline bool legato() { return legato_; }
 
       bool isPolyphonic(const Processor* processor) const override;
 
@@ -488,4 +451,3 @@ namespace modulith {
       JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VoiceHandler)
   };
 } // namespace modulith
-

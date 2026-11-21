@@ -29,8 +29,8 @@ namespace modulith {
 
 class ModulationMeter : public Component {
   public:
-    ModulationMeter(const modulith::Output* mono_total, const modulith::Output* poly_total,
-                    const SynthSlider* slider, OpenGlMultiQuad* quads, int index);
+    ModulationMeter(const modulith::Output* mono_total, const modulith::Output* poly_total, const SynthSlider* slider,
+                    OpenGlMultiQuad* quads, int index);
     virtual ~ModulationMeter();
 
     void resized() override;
@@ -71,4 +71,3 @@ class ModulationMeter : public Component {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationMeter)
 };
-

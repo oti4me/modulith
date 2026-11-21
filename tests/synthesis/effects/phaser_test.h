@@ -23,4 +23,3 @@ class PhaserTest : public ProcessorTest {
     PhaserTest() : ProcessorTest("Phaser") { }
     void runTest() override;
 };
-

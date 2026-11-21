@@ -25,4 +25,3 @@ class WaveFrameTest : public UnitTest {
 
     void testRandomTimeFrequencyConversion();
 };
-

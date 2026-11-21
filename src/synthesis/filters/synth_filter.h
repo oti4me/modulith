@@ -39,7 +39,7 @@ namespace modulith {
       enum {
         kAudio,
         kReset,
-        
+
         kMidiCutoff,
         kResonance,
         kDriveGain,
@@ -65,9 +65,9 @@ namespace modulith {
 
       class FilterState {
         public:
-          FilterState() : midi_cutoff(1.0f), midi_cutoff_buffer(nullptr),
-                          resonance_percent(0.0f), drive(1.0f), drive_percent(0.0f), gain(0.0f),
-                          style(0), pass_blend(0.0f), interpolate_x(0.5f), interpolate_y(0.5f), transpose(0.0f) { }
+          FilterState() :
+              midi_cutoff(1.0f), midi_cutoff_buffer(nullptr), resonance_percent(0.0f), drive(1.0f), drive_percent(0.0f),
+              gain(0.0f), style(0), pass_blend(0.0f), interpolate_x(0.5f), interpolate_y(0.5f), transpose(0.0f) { }
 
           poly_float midi_cutoff;
           const poly_float* midi_cutoff_buffer;
@@ -98,4 +98,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(SynthFilter)
   };
 } // namespace modulith
-

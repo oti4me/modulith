@@ -24,7 +24,7 @@ void WavetablePlayheadInfo::paint(Graphics& g) {
   g.setColour(findColour(Skin::kBodyText, true));
   Rectangle<int> bounds = getLocalBounds();
   bounds.setWidth(bounds.getWidth() - bounds.getHeight() * 0.5f);
-  g.drawText(position_text, bounds, Justification::centredRight );
+  g.drawText(position_text, bounds, Justification::centredRight);
 }
 
 void WavetablePlayheadInfo::resized() {

@@ -17,16 +17,14 @@
 #include "fonts.h"
 
 Fonts::Fonts() :
-    proportional_regular_(Typeface::createSystemTypefaceFor(
-        BinaryData::LatoRegular_ttf, BinaryData::LatoRegular_ttfSize)),
-    proportional_light_(Typeface::createSystemTypefaceFor(
-        BinaryData::LatoLight_ttf, BinaryData::LatoLight_ttfSize)),
-    proportional_title_(Typeface::createSystemTypefaceFor(
-        BinaryData::MontserratLight_otf, BinaryData::MontserratLight_otfSize)),
-    proportional_title_regular_(Typeface::createSystemTypefaceFor(
-        BinaryData::MontserratRegular_ttf, BinaryData::MontserratRegular_ttfSize)),
-    monospace_(Typeface::createSystemTypefaceFor(
-        BinaryData::DroidSansMono_ttf, BinaryData::DroidSansMono_ttfSize)) {
+    proportional_regular_(
+        Typeface::createSystemTypefaceFor(BinaryData::LatoRegular_ttf, BinaryData::LatoRegular_ttfSize)),
+    proportional_light_(Typeface::createSystemTypefaceFor(BinaryData::LatoLight_ttf, BinaryData::LatoLight_ttfSize)),
+    proportional_title_(
+        Typeface::createSystemTypefaceFor(BinaryData::MontserratLight_otf, BinaryData::MontserratLight_otfSize)),
+    proportional_title_regular_(
+        Typeface::createSystemTypefaceFor(BinaryData::MontserratRegular_ttf, BinaryData::MontserratRegular_ttfSize)),
+    monospace_(Typeface::createSystemTypefaceFor(BinaryData::DroidSansMono_ttf, BinaryData::DroidSansMono_ttfSize)) {
 
   // Warm up the glyph caches so the first UI paint doesn't stall on font loading.
   for (const Font* font : { &proportional_regular_, &proportional_light_, &proportional_title_, &monospace_ }) {

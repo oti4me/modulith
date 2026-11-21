@@ -20,8 +20,7 @@
 namespace modulith {
 
   FormantModule::FormantModule(std::string prefix) :
-    SynthModule(kNumInputs, 1), prefix_(std::move(prefix)),
-    formant_filters_(), last_style_(0), mono_(false) { }
+      SynthModule(kNumInputs, 1), prefix_(std::move(prefix)), formant_filters_(), last_style_(0), mono_(false) { }
 
   Output* FormantModule::createModControl(std::string name, bool audio_rate, bool smooth_value) {
     if (mono_)

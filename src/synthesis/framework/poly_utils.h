@@ -33,14 +33,14 @@ namespace modulith {
     static const poly_float kLagrangeThree(-2.0f, -2.0f, -2.0f, -1.0f);
     static const poly_float kLagrangeMult(-1.0f / 6.0f, 1.0f / 2.0f, -1.0f / 2.0f, 1.0f / 6.0f);
 
-    static const poly_float kOptimalOne(0.00224072707074864375f, 0.20184198969656244725f,
-                                        0.59244492420272312725f, 0.20345744715566445625f);
-    static const poly_float kOptimalTwo(-0.0059513775678254975f, -0.456633315206820491f,
-                                        -0.035736698832993691f, 0.4982319203618311775f);
-    static const poly_float kOptimalThree(0.093515484757265265f, 0.294278871937834749f,
-                                          -0.786648885977648931f, 0.398765058036740415f);
-    static const poly_float kOptimalFour(-0.10174985775982505f, 0.36030925263849456f,
-                                         -0.36030925263849456f, 0.10174985775982505f);
+    static const poly_float kOptimalOne(0.00224072707074864375f, 0.20184198969656244725f, 0.59244492420272312725f,
+                                        0.20345744715566445625f);
+    static const poly_float kOptimalTwo(-0.0059513775678254975f, -0.456633315206820491f, -0.035736698832993691f,
+                                        0.4982319203618311775f);
+    static const poly_float kOptimalThree(0.093515484757265265f, 0.294278871937834749f, -0.786648885977648931f,
+                                          0.398765058036740415f);
+    static const poly_float kOptimalFour(-0.10174985775982505f, 0.36030925263849456f, -0.36030925263849456f,
+                                         0.10174985775982505f);
 
     force_inline poly_float mulAdd(poly_float a, poly_float b, poly_float c) {
       return poly_float::mulAdd(a, b, c);
@@ -50,7 +50,7 @@ namespace modulith {
       return poly_float::mulSub(a, b, c);
     }
 
-    template<mono_float(*func)(mono_float)>
+    template <mono_float (*func)(mono_float)>
     force_inline poly_float map(poly_float value) {
       poly_float result;
       for (int i = 0; i < poly_float::kSize; ++i)
@@ -86,20 +86,30 @@ namespace modulith {
       return map<frequencyToMidiCents>(value);
     }
 
-    force_inline poly_float magnitudeToDb(poly_float value) { return map<magnitudeToDb>(value); }
-    force_inline poly_float dbToMagnitude(poly_float value) { return map<dbToMagnitude>(value); }
-    force_inline poly_float tan(poly_float value) { return map<tanf>(value); }
-    force_inline poly_float sin(poly_float value) { return map<sinf>(value); }
-    force_inline poly_float cos(poly_float value) { return map<cosf>(value); }
+    force_inline poly_float magnitudeToDb(poly_float value) {
+      return map<magnitudeToDb>(value);
+    }
+    force_inline poly_float dbToMagnitude(poly_float value) {
+      return map<dbToMagnitude>(value);
+    }
+    force_inline poly_float tan(poly_float value) {
+      return map<tanf>(value);
+    }
+    force_inline poly_float sin(poly_float value) {
+      return map<sinf>(value);
+    }
+    force_inline poly_float cos(poly_float value) {
+      return map<cosf>(value);
+    }
 
     force_inline poly_float sqrt(poly_float value) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_sqrt_ps(value.value);
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_sqrt_ps(value.value);
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return map<sqrtf>(value);
-    #endif
+#endif
     }
 
     force_inline poly_float interpolate(poly_float from, poly_float to, mono_float t) {
@@ -129,9 +139,7 @@ namespace modulith {
       poly_float t_prev_from = t_prev * t_from;
       poly_float t_to_next = t_to * t_next;
 
-      return matrix(t_from * t_to_next * kMultPrev,
-                    t_prev * t_to_next * kMultFrom,
-                    t_prev_from * t_next * kMultTo,
+      return matrix(t_from * t_to_next * kMultPrev, t_prev * t_to_next * kMultFrom, t_prev_from * t_next * kMultTo,
                     t_prev_from * t_to * kMultNext);
     }
 
@@ -141,10 +149,8 @@ namespace modulith {
       poly_float half_t3 = half_t2 * t;
       poly_float half_three_t3 = half_t3 * 3.0f;
 
-      return matrix(half_t2 * 2.0f - half_t3 - half_t,
-                    mulSub(half_three_t3, half_t2, 5.0f) + 1.0f,
-                    mulAdd(half_t, half_t2, 4.0f) - half_three_t3,
-                    half_t3 - half_t2);
+      return matrix(half_t2 * 2.0f - half_t3 - half_t, mulSub(half_three_t3, half_t2, 5.0f) + 1.0f,
+                    mulAdd(half_t, half_t2, 4.0f) - half_three_t3, half_t3 - half_t2);
     }
 
     force_inline matrix getLinearInterpolationMatrix(poly_float t) {
@@ -152,27 +158,24 @@ namespace modulith {
     }
 
     force_inline poly_float toPolyFloatFromUnaligned(const mono_float* unaligned) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_loadu_ps(unaligned);
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_loadu_ps(unaligned);
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vld1q_f32(unaligned);
-    #endif
+#endif
     }
 
     force_inline matrix getValueMatrix(const mono_float* buffer, poly_int indices) {
-      return matrix(toPolyFloatFromUnaligned(buffer + indices[0]),
-                    toPolyFloatFromUnaligned(buffer + indices[1]),
-                    toPolyFloatFromUnaligned(buffer + indices[2]),
-                    toPolyFloatFromUnaligned(buffer + indices[3]));
+      return matrix(toPolyFloatFromUnaligned(buffer + indices[0]), toPolyFloatFromUnaligned(buffer + indices[1]),
+                    toPolyFloatFromUnaligned(buffer + indices[2]), toPolyFloatFromUnaligned(buffer + indices[3]));
     }
 
     force_inline matrix getValueMatrix(const mono_float* const* buffers, poly_int indices) {
-      return matrix(toPolyFloatFromUnaligned(buffers[0] + indices[0]),
-                    toPolyFloatFromUnaligned(buffers[1] + indices[1]),
-                    toPolyFloatFromUnaligned(buffers[2] + indices[2]),
-                    toPolyFloatFromUnaligned(buffers[3] + indices[3]));
+      return matrix(
+          toPolyFloatFromUnaligned(buffers[0] + indices[0]), toPolyFloatFromUnaligned(buffers[1] + indices[1]),
+          toPolyFloatFromUnaligned(buffers[2] + indices[2]), toPolyFloatFromUnaligned(buffers[3] + indices[3]));
     }
 
     force_inline poly_float interpolate(poly_float from, poly_float to, poly_float t) {
@@ -256,85 +259,85 @@ namespace modulith {
     }
 
     force_inline poly_float swapStereo(poly_float value) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_shuffle_ps(value.value, value.value, _MM_SHUFFLE(2, 3, 0, 1));
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_shuffle_ps(value.value, value.value, _MM_SHUFFLE(2, 3, 0, 1));
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vrev64q_f32(value.value);
-    #endif
+#endif
     }
 
     force_inline poly_int swapStereo(poly_int value) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_shuffle_epi32(value.value, _MM_SHUFFLE(2, 3, 0, 1));
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_shuffle_epi32(value.value, _MM_SHUFFLE(2, 3, 0, 1));
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vrev64q_u32(value.value);
-    #endif
+#endif
     }
 
     force_inline poly_float swapVoices(poly_float value) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_shuffle_ps(value.value, value.value, _MM_SHUFFLE(1, 0, 3, 2));
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_shuffle_ps(value.value, value.value, _MM_SHUFFLE(1, 0, 3, 2));
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vextq_f32(value.value, value.value, 2);
-    #endif
+#endif
     }
 
     force_inline poly_int swapVoices(poly_int value) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_shuffle_epi32(value.value, value.value, _MM_SHUFFLE(1, 0, 3, 2));
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_shuffle_epi32(value.value, _MM_SHUFFLE(1, 0, 3, 2));
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vextq_u32(value.value, value.value, 2);
-    #endif
+#endif
     }
 
     force_inline poly_float swapInner(poly_float value) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_shuffle_ps(value.value, value.value, _MM_SHUFFLE(3, 1, 2, 0));
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_shuffle_ps(value.value, value.value, _MM_SHUFFLE(3, 1, 2, 0));
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       float32x4_t rotated = vextq_f32(value.value, value.value, 2);
       float32x4x2_t zipped = vzipq_f32(value.value, rotated);
       return zipped.val[0];
-    #endif
+#endif
     }
 
     force_inline poly_float reverse(poly_float value) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_shuffle_ps(value.value, value.value, _MM_SHUFFLE(0, 1, 2, 3));
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_shuffle_ps(value.value, value.value, _MM_SHUFFLE(0, 1, 2, 3));
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return swapVoices(swapStereo(value));
-    #endif
+#endif
     }
 
     force_inline poly_float consolidateAudio(poly_float one, poly_float two) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_unpacklo_ps(one.value, two.value);
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_unpacklo_ps(one.value, two.value);
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vzipq_f32(one.value, two.value).val[0];
-    #endif
+#endif
     }
 
     force_inline poly_float compactFirstVoices(poly_float one, poly_float two) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_shuffle_ps(one.value, two.value, _MM_SHUFFLE(1, 0, 1, 0));
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_shuffle_ps(one.value, two.value, _MM_SHUFFLE(1, 0, 1, 0));
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vcombine_f32(vget_low_f32(one.value), vget_low_f32(two.value));
-    #endif
+#endif
     }
 
     force_inline poly_float sumSplitAudio(poly_float sum) {
@@ -386,7 +389,7 @@ namespace modulith {
       for (int i = 0; i < size; ++i)
         dest[i] = source[i];
     }
-    
+
     force_inline void copyBuffer(poly_float* dest, const poly_float* source, int size) {
       for (int i = 0; i < size; ++i)
         dest[i] = source[i];
@@ -452,8 +455,8 @@ namespace modulith {
       return result;
     }
 
-    force_inline void adjacentGather(const mono_float* buffer, const poly_int& indices,
-                                     poly_float& value, poly_float& next) {
+    force_inline void adjacentGather(const mono_float* buffer, const poly_int& indices, poly_float& value,
+                                     poly_float& next) {
       for (int i = 0; i < poly_float::kSize; ++i) {
         int index = indices[i];
         value.set(i, buffer[index]);
@@ -470,8 +473,7 @@ namespace modulith {
       return result;
     }
 
-    force_inline void adjacentGatherSeparate(const mono_float* const* buffers,
-                                             const poly_int& indices,
+    force_inline void adjacentGatherSeparate(const mono_float* const* buffers, const poly_int& indices,
                                              poly_float& value, poly_float& next) {
       for (int i = 0; i < poly_float::kSize; ++i) {
         int index = indices[i];
@@ -487,25 +489,25 @@ namespace modulith {
     force_inline poly_float toFloat(poly_int integers) {
       MODULITH_ASSERT(poly_float::kSize == poly_int::kSize);
 
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_cvtepi32_ps(integers.value);
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_cvtepi32_ps(integers.value);
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vcvtq_f32_s32(vreinterpretq_s32_u32(integers.value));
-    #endif
+#endif
     }
 
     force_inline poly_int toInt(poly_float floats) {
       MODULITH_ASSERT(poly_float::kSize == poly_int::kSize);
 
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_cvtps_epi32(floats.value);
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_cvtps_epi32(floats.value);
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vreinterpretq_u32_s32(vcvtq_s32_f32(floats.value));
-    #endif
+#endif
     }
 
     force_inline poly_int truncToInt(poly_float value) {
@@ -543,45 +545,45 @@ namespace modulith {
     }
 
     force_inline poly_float reinterpretToFloat(poly_int value) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_castsi256_ps(value.value);
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_castsi128_ps(value.value);
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vreinterpretq_f32_u32(value.value);
-    #endif
+#endif
     }
 
     force_inline poly_int reinterpretToInt(poly_float value) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_castps_si256(value.value);
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_castps_si128(value.value);
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vreinterpretq_u32_f32(value.value);
-    #endif
+#endif
     }
 
-    template<size_t shift>
+    template <size_t shift>
     force_inline poly_int shiftRight(poly_int integer) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_srli_epi32(integers.value, shift);
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_srli_epi32(integer.value, shift);
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vshrq_n_u32(integer.value, shift);
-    #endif
+#endif
     }
 
-    template<size_t shift>
+    template <size_t shift>
     force_inline poly_int shiftLeft(poly_int integer) {
-    #if MODULITH_AVX2
+#if MODULITH_AVX2
       return _mm256_slli_epi32(integers.value, shift);
-    #elif MODULITH_SSE2
+#elif MODULITH_SSE2
       return _mm_slli_epi32(integer.value, shift);
-    #elif MODULITH_NEON
+#elif MODULITH_NEON
       return vshlq_n_u32(integer.value, shift);
-    #endif
+#endif
     }
 
     force_inline poly_float pow2ToFloat(poly_int value) {
@@ -605,8 +607,8 @@ namespace modulith {
       return offset;
     }
 
-    force_inline poly_float getCycleOffsetFromSamples(long long samples, poly_float frequency,
-                                                      int sample_rate, int oversample_amount) {
+    force_inline poly_float getCycleOffsetFromSamples(long long samples, poly_float frequency, int sample_rate,
+                                                      int oversample_amount) {
       double tick_time = (1.0 * oversample_amount) / sample_rate;
       double seconds_passed = tick_time * samples;
       return getCycleOffsetFromSeconds(seconds_passed, frequency);
@@ -684,4 +686,3 @@ namespace modulith {
     }
   } // namespace utils
 } // namespace modulith
-

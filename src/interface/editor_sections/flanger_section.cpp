@@ -77,8 +77,8 @@ void FlangerResponse::init(OpenGlWrapper& open_gl) {
   glBindBuffer(GL_ARRAY_BUFFER, response_buffer_);
   glBufferData(GL_ARRAY_BUFFER, data_size, nullptr, GL_STATIC_READ);
 
-  OpenGLShaderProgram* shader = open_gl.shaders->getShaderProgram(Shaders::kCombFilterResponseVertex,
-                                                                  Shaders::kColorFragment, varyings);
+  OpenGLShaderProgram* shader =
+      open_gl.shaders->getShaderProgram(Shaders::kCombFilterResponseVertex, Shaders::kColorFragment, varyings);
   response_shader_.shader = shader;
 
   shader->use();
@@ -155,8 +155,7 @@ void FlangerResponse::bind(OpenGLContext& open_gl_context) {
   glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
 
   OpenGLShaderProgram::Attribute* position = response_shader_.position.get();
-  glVertexAttribPointer(position->attributeID, 2, GL_FLOAT,
-                                                   GL_FALSE, 2 * sizeof(float), nullptr);
+  glVertexAttribPointer(position->attributeID, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
   glEnableVertexAttribArray(position->attributeID);
 
   glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, response_buffer_);
@@ -176,8 +175,7 @@ void FlangerResponse::renderLineResponse(OpenGlWrapper& open_gl, int index) {
   glDrawArrays(GL_POINTS, 0, kResolution);
   glEndTransformFeedback();
 
-  void* buffer = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                             kResolution * sizeof(float), GL_MAP_READ_BIT);
+  void* buffer = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, kResolution * sizeof(float), GL_MAP_READ_BIT);
   modulith::poly_float midi = modulith::utils::frequencyToMidiNote(flanger_frequency_->value());
   float offset = midi[index] * (getWidth() / kMaxMidi) - getWidth() * 1.5f;
   float* response_data = (float*)buffer;
@@ -297,8 +295,8 @@ FlangerSection::~FlangerSection() { }
 void FlangerSection::paintBackground(Graphics& g) {
   SynthSection::paintBackground(g);
 
-  Rectangle<int> frequency_bounds(tempo_->getX(), tempo_->getY(), 
-                                  sync_->getRight() - tempo_->getX(), tempo_->getHeight());
+  Rectangle<int> frequency_bounds(tempo_->getX(), tempo_->getY(), sync_->getRight() - tempo_->getX(),
+                                  tempo_->getHeight());
   drawTextComponentBackground(g, frequency_bounds, true);
   drawTempoDivider(g, sync_.get());
 
@@ -328,8 +326,8 @@ void FlangerSection::resized() {
   int widget_x = tempo_x + tempo_width + widget_margin;
   int widget_width = knobs_x - widget_x;
 
-  placeTempoControls(tempo_x, widget_margin, tempo_width, section_height - 2 * widget_margin,
-                     frequency_.get(), sync_.get());
+  placeTempoControls(tempo_x, widget_margin, tempo_width, section_height - 2 * widget_margin, frequency_.get(),
+                     sync_.get());
   tempo_->setBounds(frequency_->getBounds());
   tempo_->setModulationArea(frequency_->getModulationArea());
 

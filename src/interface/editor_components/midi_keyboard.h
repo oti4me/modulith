@@ -33,9 +33,7 @@ class MidiKeyboard : public OpenGlComponent {
     static constexpr float kBlackKeyHeightRatio = 0.7f;
     static constexpr float kBlackKeyWidthRatio = 0.8f;
 
-    force_inline static bool isWhiteKey(int midi) {
-      return kWhiteKeys[midi % modulith::kNotesPerOctave];
-    }
+    force_inline static bool isWhiteKey(int midi) { return kWhiteKeys[midi % modulith::kNotesPerOctave]; }
 
     MidiKeyboard(MidiKeyboardState& state);
 
@@ -51,7 +49,7 @@ class MidiKeyboard : public OpenGlComponent {
       white_pressed_notes_.init(open_gl);
       black_pressed_notes_.init(open_gl);
     }
-      
+
     void render(OpenGlWrapper& open_gl, bool animate) override;
     void setPressedKeyPositions();
 
@@ -71,13 +69,9 @@ class MidiKeyboard : public OpenGlComponent {
       hover_note_ = getNoteAtPosition(e.position);
     }
 
-    void mouseEnter(const MouseEvent& e) override {
-      hover_note_ = getNoteAtPosition(e.position);
-    }
+    void mouseEnter(const MouseEvent& e) override { hover_note_ = getNoteAtPosition(e.position); }
 
-    void mouseExit(const MouseEvent& e) override {
-      hover_note_ = -1;
-    }
+    void mouseExit(const MouseEvent& e) override { hover_note_ = -1; }
 
     void mouseDrag(const MouseEvent& e) override {
       int note = getNoteAtPosition(e.position);
@@ -89,9 +83,7 @@ class MidiKeyboard : public OpenGlComponent {
       hover_note_ = note;
     }
 
-    void mouseMove(const MouseEvent& e) override {
-      hover_note_ = getNoteAtPosition(e.position);
-    }
+    void mouseMove(const MouseEvent& e) override { hover_note_ = getNoteAtPosition(e.position); }
 
     void setMidiChannel(int channel) { midi_channel_ = channel; }
     void setColors();
@@ -117,4 +109,3 @@ class MidiKeyboard : public OpenGlComponent {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MidiKeyboard)
 };
-

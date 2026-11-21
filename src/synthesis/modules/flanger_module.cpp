@@ -23,9 +23,8 @@
 namespace modulith {
 
   FlangerModule::FlangerModule(const Output* beats_per_second) :
-      SynthModule(0, kNumOutputs), beats_per_second_(beats_per_second),
-      frequency_(nullptr), phase_offset_(nullptr), mod_depth_(nullptr),
-      phase_(0.0f), delay_(nullptr) { }
+      SynthModule(0, kNumOutputs), beats_per_second_(beats_per_second), frequency_(nullptr), phase_offset_(nullptr),
+      mod_depth_(nullptr), phase_(0.0f), delay_(nullptr) { }
 
   FlangerModule::~FlangerModule() { }
 

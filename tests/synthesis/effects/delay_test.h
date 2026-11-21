@@ -23,4 +23,3 @@ class DelayTest : public ProcessorTest {
     DelayTest() : ProcessorTest("Delay") { }
     void runTest() override;
 };
-

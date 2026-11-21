@@ -33,9 +33,7 @@ namespace modulith {
       virtual void process(int num_samples) override;
       virtual void refreshOutput(int num_samples);
 
-      force_inline void tick(int i) {
-        buffer_[i] = input(0)->source->buffer[i];
-      }
+      force_inline void tick(int i) { buffer_[i] = input(0)->source->buffer[i]; }
 
     protected:
       poly_float buffer_[kMaxBufferSize];
@@ -49,15 +47,11 @@ namespace modulith {
       public:
         Feedback() : ::modulith::Feedback(true), last_value_(0.0f) { }
 
-        void process(int num_samples) override {
-          last_value_ = input()->at(0);
-        }
+        void process(int num_samples) override { last_value_ = input()->at(0); }
 
         virtual Processor* clone() const override { return new cr::Feedback(*this); }
 
-        void refreshOutput(int num_samples) override {
-          output()->buffer[0] = last_value_;
-        }
+        void refreshOutput(int num_samples) override { output()->buffer[0] = last_value_; }
 
         void reset(poly_mask reset_mask) override {
           last_value_ = 0.0f;
@@ -69,4 +63,3 @@ namespace modulith {
     };
   } // namespace cr
 } // namespace modulith
-

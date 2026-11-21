@@ -27,8 +27,14 @@ class MacroLabel : public OpenGlImageComponent {
       setInterceptsMouseClicks(false, false);
     }
 
-    void setText(String text) { text_ = text; redrawImage(true); }
-    void setTextSize(float size) { text_size_ = size; redrawImage(true); }
+    void setText(String text) {
+      text_ = text;
+      redrawImage(true);
+    }
+    void setTextSize(float size) {
+      text_size_ = size;
+      redrawImage(true);
+    }
     String getText() { return text_; }
 
     void paint(Graphics& g) override {
@@ -147,17 +153,11 @@ class SingleMacroSection : public SynthSection, public TextEditor::Listener {
         synth_gui_interface->getSynth()->setMacroName(index_, text);
     }
 
-    void textEditorReturnKeyPressed(TextEditor& text_editor) override {
-      saveMacroLabel();
-    }
+    void textEditorReturnKeyPressed(TextEditor& text_editor) override { saveMacroLabel(); }
 
-    void textEditorFocusLost(TextEditor& text_editor) override {
-      saveMacroLabel();
-    }
+    void textEditorFocusLost(TextEditor& text_editor) override { saveMacroLabel(); }
 
-    void textEditorEscapeKeyPressed(TextEditor& editor) override {
-      macro_label_editor_->setVisible(false);
-    }
+    void textEditorEscapeKeyPressed(TextEditor& editor) override { macro_label_editor_->setVisible(false); }
 
     void reset() override {
       SynthGuiInterface* synth_gui_interface = findParentComponentOfClass<SynthGuiInterface>();

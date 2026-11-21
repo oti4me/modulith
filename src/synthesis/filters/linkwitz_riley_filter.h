@@ -48,7 +48,7 @@ namespace modulith {
 
     private:
       mono_float cutoff_;
-      
+
       // Coefficients.
       mono_float low_in_0_, low_in_1_, low_in_2_;
       mono_float low_out_1_, low_out_2_;
@@ -64,4 +64,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(LinkwitzRileyFilter)
   };
 } // namespace modulith
-

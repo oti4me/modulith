@@ -23,4 +23,3 @@ class SallenKeyFilterTest : public ProcessorTest {
     SallenKeyFilterTest() : ProcessorTest("Sallen Key Filter") { }
     void runTest() override;
 };
-

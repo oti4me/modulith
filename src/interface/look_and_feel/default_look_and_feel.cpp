@@ -55,8 +55,8 @@ void DefaultLookAndFeel::drawPopupMenuBackground(Graphics& g, int width, int hei
 }
 
 void DefaultLookAndFeel::drawScrollbar(Graphics& g, ScrollBar& scroll_bar, int x, int y, int width, int height,
-                                       bool vertical, int thumb_position, int thumb_size,
-                                       bool mouse_over, bool mouse_down) {
+                                       bool vertical, int thumb_position, int thumb_size, bool mouse_over,
+                                       bool mouse_down) {
   if (thumb_size >= height)
     return;
 
@@ -75,12 +75,12 @@ void DefaultLookAndFeel::drawScrollbar(Graphics& g, ScrollBar& scroll_bar, int x
     draw_x = width - 1 - draw_width;
 
   g.setColour(scroll_bar.findColour(Skin::kLightenScreen, true));
-  for (int i = 0 ; i < draw_times; ++i)
+  for (int i = 0; i < draw_times; ++i)
     g.fillRoundedRectangle(draw_x, thumb_position, draw_width, thumb_size, draw_width / 2.0f);
 }
 
-void DefaultLookAndFeel::drawComboBox(Graphics& g, int width, int height, const bool button_down,
-                                      int button_x, int button_y, int button_w, int button_h, ComboBox& box) {
+void DefaultLookAndFeel::drawComboBox(Graphics& g, int width, int height, const bool button_down, int button_x,
+                                      int button_y, int button_w, int button_h, ComboBox& box) {
   static constexpr float kRoundness = 4.0f;
   g.setColour(findColour(BubbleComponent::backgroundColourId));
   g.fillRoundedRectangle(box.getLocalBounds().toFloat(), kRoundness);
@@ -91,8 +91,7 @@ void DefaultLookAndFeel::drawComboBox(Graphics& g, int width, int height, const 
   g.fillPath(path, path.getTransformToScaleToFit(arrow_bounds.toFloat(), true));
 }
 
-void DefaultLookAndFeel::drawTickBox(Graphics& g, Component& component,
-                                     float x, float y, float w, float h, bool ticked,
+void DefaultLookAndFeel::drawTickBox(Graphics& g, Component& component, float x, float y, float w, float h, bool ticked,
                                      bool enabled, bool mouse_over, bool button_down) {
   static constexpr float kBorderPercent = 0.15f;
   if (ticked)
@@ -112,8 +111,8 @@ void DefaultLookAndFeel::drawCallOutBoxBackground(CallOutBox& call_out_box, Grap
   g.strokePath(path, PathStrokeType(1.0f));
 }
 
-void DefaultLookAndFeel::drawButtonBackground(Graphics& g, Button& button, const Colour& background_color,
-                                              bool hover, bool down) {
+void DefaultLookAndFeel::drawButtonBackground(Graphics& g, Button& button, const Colour& background_color, bool hover,
+                                              bool down) {
   g.setColour(button.findColour(Skin::kPopupSelectorBackground, true));
   g.fillRoundedRectangle(button.getLocalBounds().toFloat(), 5.0f);
 }

@@ -24,7 +24,7 @@ namespace modulith {
       SynthModule(kNumInputs, kNumOutputs), prefix_(prefix), force_audio_rate_(force_audio_rate) {
     envelope_ = new Envelope();
     envelope_->useInput(input(kTrigger), Envelope::kTrigger);
-    
+
     envelope_->useOutput(output(kValue), Envelope::kValue);
     envelope_->useOutput(output(kPhase), Envelope::kPhase);
     addProcessor(envelope_);

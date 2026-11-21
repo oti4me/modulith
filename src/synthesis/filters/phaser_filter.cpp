@@ -48,7 +48,7 @@ namespace modulith {
     MODULITH_ASSERT(inputMatchesBufferSize(kAudio));
     processWithInput(input(kAudio)->source->buffer, num_samples);
   }
-  
+
   void PhaserFilter::processWithInput(const poly_float* audio_in, int num_samples) {
     if (clean_)
       process<futils::tanh, utils::pass>(audio_in, num_samples);

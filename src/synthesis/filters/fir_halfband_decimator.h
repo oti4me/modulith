@@ -47,4 +47,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(FirHalfbandDecimator)
   };
 } // namespace modulith
-

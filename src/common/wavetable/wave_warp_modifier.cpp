@@ -50,8 +50,7 @@ void WaveWarpModifier::WaveWarpModifierKeyframe::copy(const WavetableKeyframe* k
 }
 
 void WaveWarpModifier::WaveWarpModifierKeyframe::interpolate(const WavetableKeyframe* from_keyframe,
-                                                             const WavetableKeyframe* to_keyframe,
-                                                             float t) {
+                                                             const WavetableKeyframe* to_keyframe, float t) {
   const WaveWarpModifierKeyframe* from = dynamic_cast<const WaveWarpModifierKeyframe*>(from_keyframe);
   const WaveWarpModifierKeyframe* to = dynamic_cast<const WaveWarpModifierKeyframe*>(to_keyframe);
 

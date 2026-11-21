@@ -48,4 +48,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(VocalTract)
   };
 } // namespace modulith
-

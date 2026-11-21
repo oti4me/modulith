@@ -19,8 +19,7 @@
 #include "synth_constants.h"
 #include "sound_engine.h"
 
-SynthComputerKeyboard::SynthComputerKeyboard(modulith::SoundEngine* synth,
-                                             MidiKeyboardState* keyboard_state) {
+SynthComputerKeyboard::SynthComputerKeyboard(modulith::SoundEngine* synth, MidiKeyboardState* keyboard_state) {
   synth_ = synth;
   keyboard_state_ = keyboard_state;
   computer_keyboard_offset_ = modulith::kDefaultKeyboardOffset;
@@ -29,8 +28,7 @@ SynthComputerKeyboard::SynthComputerKeyboard(modulith::SoundEngine* synth,
   down_key_ = modulith::kDefaultKeyboardOctaveDown;
 }
 
-SynthComputerKeyboard::~SynthComputerKeyboard() {
-}
+SynthComputerKeyboard::~SynthComputerKeyboard() { }
 
 void SynthComputerKeyboard::changeKeyboardOffset(int new_offset) {
   for (int i = 0; i < layout_.length(); ++i) {
@@ -43,18 +41,18 @@ void SynthComputerKeyboard::changeKeyboardOffset(int new_offset) {
   computer_keyboard_offset_ = modulith::utils::iclamp(new_offset, 0, max);
 }
 
-bool SynthComputerKeyboard::keyPressed(const KeyPress &key, Component *origin) {
+bool SynthComputerKeyboard::keyPressed(const KeyPress& key, Component* origin) {
   return false;
 }
 
-bool SynthComputerKeyboard::keyStateChanged(bool isKeyDown, Component *origin) {
+bool SynthComputerKeyboard::keyStateChanged(bool isKeyDown, Component* origin) {
   bool consumed = false;
   for (int i = 0; i < layout_.length(); ++i) {
     int note = computer_keyboard_offset_ + i;
 
     ModifierKeys modifiers = ModifierKeys::getCurrentModifiersRealtime();
-    if (KeyPress::isKeyCurrentlyDown(layout_[i]) &&
-        !keys_pressed_.count(layout_[i]) && isKeyDown && !modifiers.isCommandDown()) {
+    if (KeyPress::isKeyCurrentlyDown(layout_[i]) && !keys_pressed_.count(layout_[i]) && isKeyDown &&
+        !modifiers.isCommandDown()) {
       keys_pressed_.insert(layout_[i]);
       keyboard_state_->noteOn(kKeyboardMidiChannel, note, 1.0f);
     }

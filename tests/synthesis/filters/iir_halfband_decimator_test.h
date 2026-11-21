@@ -23,4 +23,3 @@ class IirHalfbandDecimatorTest : public ProcessorTest {
     IirHalfbandDecimatorTest() : ProcessorTest("Iir Halfband Decimator") { }
     void runTest() override;
 };
-

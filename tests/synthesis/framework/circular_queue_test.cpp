@@ -31,14 +31,14 @@ namespace {
 } // namespace
 
 void CircularQueueTest::runTest() {
-   testAddingRemoving();
-   testLongQueue();
-   testCount();
-   testPopping();
-   testResizing();
-   testIterator();
-   testClearing();
-   testSorting();
+  testAddingRemoving();
+  testLongQueue();
+  testCount();
+  testPopping();
+  testResizing();
+  testIterator();
+  testClearing();
+  testSorting();
 }
 
 void CircularQueueTest::testAddingRemoving() {

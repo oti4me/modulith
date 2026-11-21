@@ -25,44 +25,44 @@ namespace modulith {
 
   namespace {
     struct FormantValues {
-      cr::Value gain;
-      cr::Value resonance;
-      cr::Value midi_cutoff;
+        cr::Value gain;
+        cr::Value resonance;
+        cr::Value midi_cutoff;
     };
 
     const FormantValues formant_a[kNumFormants] = {
-      {cr::Value(-2), cr::Value(0.66f), cr::Value(75.7552343327f)},
-      {cr::Value(-8), cr::Value(0.75f), cr::Value(84.5454706023f)},
-      {cr::Value(-9), cr::Value(1.0f), cr::Value(100.08500317f)},
-      {cr::Value(-10), cr::Value(1.0f), cr::Value(101.645729657f)},
+      { cr::Value(-2), cr::Value(0.66f), cr::Value(75.7552343327f) },
+      { cr::Value(-8), cr::Value(0.75f), cr::Value(84.5454706023f) },
+      { cr::Value(-9), cr::Value(1.0f), cr::Value(100.08500317f) },
+      { cr::Value(-10), cr::Value(1.0f), cr::Value(101.645729657f) },
     };
 
     const FormantValues formant_e[kNumFormants] = {
-      {cr::Value(0), cr::Value(0.66f), cr::Value(67.349957715f)},
-      {cr::Value(-14), cr::Value(0.75f), cr::Value(92.39951181f)},
-      {cr::Value(-4), cr::Value(1.0f), cr::Value(99.7552343327f)},
-      {cr::Value(-14), cr::Value(1.0f), cr::Value(103.349957715f)},
+      { cr::Value(0), cr::Value(0.66f), cr::Value(67.349957715f) },
+      { cr::Value(-14), cr::Value(0.75f), cr::Value(92.39951181f) },
+      { cr::Value(-4), cr::Value(1.0f), cr::Value(99.7552343327f) },
+      { cr::Value(-14), cr::Value(1.0f), cr::Value(103.349957715f) },
     };
 
     const FormantValues formant_i[kNumFormants] = {
-      {cr::Value(0), cr::Value(0.8f), cr::Value(61.7825925179f)},
-      {cr::Value(-15), cr::Value(0.75f), cr::Value(94.049554095f)},
-      {cr::Value(-17), cr::Value(1.0f), cr::Value(101.03821678f)},
-      {cr::Value(-20), cr::Value(1.0f), cr::Value(103.618371471f)},
+      { cr::Value(0), cr::Value(0.8f), cr::Value(61.7825925179f) },
+      { cr::Value(-15), cr::Value(0.75f), cr::Value(94.049554095f) },
+      { cr::Value(-17), cr::Value(1.0f), cr::Value(101.03821678f) },
+      { cr::Value(-20), cr::Value(1.0f), cr::Value(103.618371471f) },
     };
 
     const FormantValues formant_o[kNumFormants] = {
-      {cr::Value(-2), cr::Value(0.7f), cr::Value(67.349957715f)},
-      {cr::Value(-6), cr::Value(0.75f), cr::Value(79.349957715f)},
-      {cr::Value(-14), cr::Value(1.0f), cr::Value(99.7552343327f)},
-      {cr::Value(-14), cr::Value(1.0f), cr::Value(101.03821678f)},
+      { cr::Value(-2), cr::Value(0.7f), cr::Value(67.349957715f) },
+      { cr::Value(-6), cr::Value(0.75f), cr::Value(79.349957715f) },
+      { cr::Value(-14), cr::Value(1.0f), cr::Value(99.7552343327f) },
+      { cr::Value(-14), cr::Value(1.0f), cr::Value(101.03821678f) },
     };
 
     const FormantValues formant_u[kNumFormants] = {
-      {cr::Value(0), cr::Value(0.7f), cr::Value(65.0382167797f)},
-      {cr::Value(-20), cr::Value(0.75f), cr::Value(74.3695077237f)},
-      {cr::Value(-17), cr::Value(1.0f), cr::Value(100.408607741f)},
-      {cr::Value(-14), cr::Value(1.0f), cr::Value(101.645729657f)},
+      { cr::Value(0), cr::Value(0.7f), cr::Value(65.0382167797f) },
+      { cr::Value(-20), cr::Value(0.75f), cr::Value(74.3695077237f) },
+      { cr::Value(-17), cr::Value(1.0f), cr::Value(100.408607741f) },
+      { cr::Value(-14), cr::Value(1.0f), cr::Value(101.645729657f) },
     };
 
     enum FormantPosition {
@@ -73,13 +73,9 @@ namespace modulith {
       kNumFormantPositions
     };
 
-    const FormantValues* formant_style1[kNumFormantPositions] = {
-      formant_a, formant_o, formant_i, formant_e
-    };
+    const FormantValues* formant_style1[kNumFormantPositions] = { formant_a, formant_o, formant_i, formant_e };
 
-    const FormantValues* formant_style2[kNumFormantPositions] = {
-      formant_a, formant_i, formant_u, formant_o
-    };
+    const FormantValues* formant_style2[kNumFormantPositions] = { formant_a, formant_i, formant_u, formant_o };
 
     const FormantValues** formant_styles[FormantFilter::kNumFormantStyles] = {
       formant_style2,
@@ -88,41 +84,30 @@ namespace modulith {
   } // namespace
 
   namespace {
-    poly_float bilinearInterpolate(poly_float top_left, poly_float top_right,
-                                   poly_float bot_left, poly_float bot_right,
+    poly_float bilinearInterpolate(poly_float top_left, poly_float top_right, poly_float bot_left, poly_float bot_right,
                                    poly_float x, poly_float y) {
       poly_float top = modulith::utils::interpolate(top_left, top_right, x);
       poly_float bot = modulith::utils::interpolate(bot_left, bot_right, x);
       return modulith::utils::interpolate(bot, top, y);
     }
 
-    SynthFilter::FilterState interpolateFormants(const FormantValues& top_left,
-                                                 const FormantValues& top_right,
-                                                 const FormantValues& bot_left,
-                                                 const FormantValues& bot_right,
+    SynthFilter::FilterState interpolateFormants(const FormantValues& top_left, const FormantValues& top_right,
+                                                 const FormantValues& bot_left, const FormantValues& bot_right,
                                                  poly_float formant_x, poly_float formant_y) {
       SynthFilter::FilterState filter_state;
-      filter_state.midi_cutoff = bilinearInterpolate(top_left.midi_cutoff.value(),
-                                                     top_right.midi_cutoff.value(),
-                                                     bot_left.midi_cutoff.value(),
-                                                     bot_right.midi_cutoff.value(),
-                                                     formant_x, formant_y);
-      filter_state.resonance_percent = bilinearInterpolate(top_left.resonance.value(),
-                                                           top_right.resonance.value(),
-                                                           bot_left.resonance.value(),
-                                                           bot_right.resonance.value(),
-                                                           formant_x, formant_y);
-      filter_state.gain = bilinearInterpolate(top_left.gain.value(),
-                                              top_right.gain.value(),
-                                              bot_left.gain.value(),
-                                              bot_right.gain.value(),
-                                              formant_x, formant_y);
+      filter_state.midi_cutoff =
+          bilinearInterpolate(top_left.midi_cutoff.value(), top_right.midi_cutoff.value(), bot_left.midi_cutoff.value(),
+                              bot_right.midi_cutoff.value(), formant_x, formant_y);
+      filter_state.resonance_percent =
+          bilinearInterpolate(top_left.resonance.value(), top_right.resonance.value(), bot_left.resonance.value(),
+                              bot_right.resonance.value(), formant_x, formant_y);
+      filter_state.gain = bilinearInterpolate(top_left.gain.value(), top_right.gain.value(), bot_left.gain.value(),
+                                              bot_right.gain.value(), formant_x, formant_y);
       return filter_state;
     }
   } // namespace
 
-  FormantFilter::FormantFilter(int style) :
-      ProcessorRouter(kNumInputs, 1), formant_manager_(nullptr), style_(style) {
+  FormantFilter::FormantFilter(int style) : ProcessorRouter(kNumInputs, 1), formant_manager_(nullptr), style_(style) {
     formant_manager_ = new FormantManager(kNumFormants);
     addProcessor(formant_manager_);
   }
@@ -189,16 +174,14 @@ namespace modulith {
   void FormantFilter::setupFilter(const FilterState& filter_state) {
     int style = std::min(filter_state.style, FormantFilter::kNumFormantStyles - 1);
     for (int i = 0; i < modulith::kNumFormants; ++i) {
-      FilterState formant_setting = interpolateFormants(formant_styles[style][kTopLeft][i],
-                                                        formant_styles[style][kTopRight][i],
-                                                        formant_styles[style][kBottomLeft][i],
-                                                        formant_styles[style][kBottomRight][i],
-                                                        filter_state.interpolate_x,
-                                                        filter_state.interpolate_y);
+      FilterState formant_setting =
+          interpolateFormants(formant_styles[style][kTopLeft][i], formant_styles[style][kTopRight][i],
+                              formant_styles[style][kBottomLeft][i], formant_styles[style][kBottomRight][i],
+                              filter_state.interpolate_x, filter_state.interpolate_y);
 
       modulith::DigitalSvf* formant = formant_manager_->getFormant(i);
-      formant_setting.midi_cutoff = utils::interpolate(formant_setting.midi_cutoff, kCenterMidi,
-                                                       filter_state.pass_blend);
+      formant_setting.midi_cutoff =
+          utils::interpolate(formant_setting.midi_cutoff, kCenterMidi, filter_state.pass_blend);
       formant_setting.midi_cutoff += filter_state.transpose;
       formant_setting.resonance_percent *= filter_state.resonance_percent;
       formant_setting.style = DigitalSvf::k12Db;

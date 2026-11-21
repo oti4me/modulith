@@ -23,7 +23,7 @@
 
 namespace modulith {
 
-  template<class MemoryType>
+  template <class MemoryType>
   class Delay : public Processor {
     public:
       static constexpr mono_float kSpreadOctaveRange = 8.0f;
@@ -76,7 +76,10 @@ namespace modulith {
 
       virtual ~Delay() { }
 
-      virtual Processor* clone() const override { MODULITH_ASSERT(false); return nullptr; }
+      virtual Processor* clone() const override {
+        MODULITH_ASSERT(false);
+        return nullptr;
+      }
 
       void hardReset() override;
       void setMaxSamples(int max_samples);
@@ -84,55 +87,48 @@ namespace modulith {
       virtual void process(int num_samples) override;
       virtual void processWithInput(const poly_float* audio_in, int num_samples) override;
 
-      void processCleanUnfiltered(const poly_float* audio_in, int num_samples,
-                                  poly_float current_period, poly_float current_feedback,
-                                  poly_float current_wet, poly_float current_dry);
+      void processCleanUnfiltered(const poly_float* audio_in, int num_samples, poly_float current_period,
+                                  poly_float current_feedback, poly_float current_wet, poly_float current_dry);
 
-      void processUnfiltered(const poly_float* audio_in, int num_samples,
-                             poly_float current_period, poly_float current_feedback,
-                             poly_float current_wet, poly_float current_dry);
+      void processUnfiltered(const poly_float* audio_in, int num_samples, poly_float current_period,
+                             poly_float current_feedback, poly_float current_wet, poly_float current_dry);
 
-      void process(const poly_float* audio_in, int num_samples,
-                   poly_float current_period, poly_float current_feedback, poly_float current_filter_gain,
-                   poly_float current_low_coefficient, poly_float current_high_coefficient,
-                   poly_float current_wet, poly_float current_dry);
+      void process(const poly_float* audio_in, int num_samples, poly_float current_period, poly_float current_feedback,
+                   poly_float current_filter_gain, poly_float current_low_coefficient,
+                   poly_float current_high_coefficient, poly_float current_wet, poly_float current_dry);
 
-      void processDamped(const poly_float* audio_in, int num_samples,
-                         poly_float current_period, poly_float current_feedback,
-                         poly_float current_low_coefficient,
-                         poly_float current_wet, poly_float current_dry);
+      void processDamped(const poly_float* audio_in, int num_samples, poly_float current_period,
+                         poly_float current_feedback, poly_float current_low_coefficient, poly_float current_wet,
+                         poly_float current_dry);
 
-      void processPingPong(const poly_float* audio_in, int num_samples,
-                           poly_float current_period, poly_float current_feedback, poly_float current_filter_gain,
+      void processPingPong(const poly_float* audio_in, int num_samples, poly_float current_period,
+                           poly_float current_feedback, poly_float current_filter_gain,
                            poly_float current_low_coefficient, poly_float current_high_coefficient,
                            poly_float current_wet, poly_float current_dry);
 
-      void processMonoPingPong(const poly_float* audio_in, int num_samples,
-                               poly_float current_period, poly_float current_feedback, poly_float current_filter_gain,
+      void processMonoPingPong(const poly_float* audio_in, int num_samples, poly_float current_period,
+                               poly_float current_feedback, poly_float current_filter_gain,
                                poly_float current_low_coefficient, poly_float current_high_coefficient,
                                poly_float current_wet, poly_float current_dry);
 
-      poly_float tickCleanUnfiltered(poly_float audio_in, poly_float period, poly_float feedback,
-                                     poly_float wet, poly_float dry);
+      poly_float tickCleanUnfiltered(poly_float audio_in, poly_float period, poly_float feedback, poly_float wet,
+                                     poly_float dry);
 
-      poly_float tickUnfiltered(poly_float audio_in, poly_float period, poly_float feedback,
-                                poly_float wet, poly_float dry);
+      poly_float tickUnfiltered(poly_float audio_in, poly_float period, poly_float feedback, poly_float wet,
+                                poly_float dry);
 
-      poly_float tick(poly_float audio_in, poly_float period, poly_float feedback,
-                      poly_float filter_gain, poly_float low_coefficient, poly_float high_coefficient,
-                      poly_float wet, poly_float dry);
+      poly_float tick(poly_float audio_in, poly_float period, poly_float feedback, poly_float filter_gain,
+                      poly_float low_coefficient, poly_float high_coefficient, poly_float wet, poly_float dry);
 
-      poly_float tickDamped(poly_float audio_in, poly_float period,
-                            poly_float feedback, poly_float low_coefficient,
+      poly_float tickDamped(poly_float audio_in, poly_float period, poly_float feedback, poly_float low_coefficient,
                             poly_float wet, poly_float dry);
 
-      poly_float tickPingPong(poly_float audio_in, poly_float period, poly_float feedback,
-                              poly_float filter_gain, poly_float low_coefficient, poly_float high_coefficient,
-                              poly_float wet, poly_float dry);
+      poly_float tickPingPong(poly_float audio_in, poly_float period, poly_float feedback, poly_float filter_gain,
+                              poly_float low_coefficient, poly_float high_coefficient, poly_float wet, poly_float dry);
 
-      poly_float tickMonoPingPong(poly_float audio_in, poly_float period, poly_float feedback,
-                                  poly_float filter_gain, poly_float low_coefficient, poly_float high_coefficient,
-                                  poly_float wet, poly_float dry);
+      poly_float tickMonoPingPong(poly_float audio_in, poly_float period, poly_float feedback, poly_float filter_gain,
+                                  poly_float low_coefficient, poly_float high_coefficient, poly_float wet,
+                                  poly_float dry);
 
     protected:
       Delay() : Processor(0, 0) { }
@@ -157,4 +153,3 @@ namespace modulith {
   typedef Delay<StereoMemory> StereoDelay;
   typedef Delay<Memory> MultiDelay;
 } // namespace modulith
-

@@ -28,13 +28,13 @@
 #include "text_look_and_feel.h"
 
 namespace {
-  template<class Comparator>
+  template <class Comparator>
   void sortFileArray(Array<File>& file_array) {
     Comparator comparator;
     file_array.sort(comparator, true);
   }
 
-  template<class Comparator>
+  template <class Comparator>
   void sortFileArrayWithCache(Array<File>& file_array, PresetInfoCache* cache) {
     Comparator comparator(cache);
     file_array.sort(comparator, true);
@@ -51,10 +51,10 @@ namespace {
   };
 }
 
-PresetList::PresetList() : SynthSection("Preset List"),
-    num_view_presets_(0), hover_preset_(-1), click_preset_(-1), cache_position_(0),
-    highlight_(Shaders::kColorFragment), hover_(Shaders::kColorFragment),
-    view_position_(0), sort_column_(kName), sort_ascending_(true) {
+PresetList::PresetList() :
+    SynthSection("Preset List"), num_view_presets_(0), hover_preset_(-1), click_preset_(-1), cache_position_(0),
+    highlight_(Shaders::kColorFragment), hover_(Shaders::kColorFragment), view_position_(0), sort_column_(kName),
+    sort_ascending_(true) {
   addAndMakeVisible(browse_area_);
   browse_area_.setInterceptsMouseClicks(false, false);
   highlight_.setTargetComponent(&browse_area_);
@@ -188,7 +188,7 @@ void PresetList::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wh
 
 int PresetList::getRowFromPosition(float mouse_position) {
   int title_width = getTitleWidth();
-  
+
   return floorf((mouse_position + getViewPosition() - title_width) / getRowHeight());
 }
 
@@ -512,7 +512,7 @@ void PresetList::loadBrowserCache(int start_index, int end_index) {
 
     g.setColour(text_color);
     g.setFont(font);
-    g.drawText(name, name_x, 0, name_width   - 2 * text_padding, row_height, Justification::centredLeft, true);
+    g.drawText(name, name_x, 0, name_width - 2 * text_padding, row_height, Justification::centredLeft, true);
     g.drawText(style, style_x, 0, style_width - 2 * text_padding, row_height, Justification::centredLeft, true);
     g.drawText(author, author_x, 0, author_width - 2 * text_padding, row_height, Justification::centredLeft, true);
     g.drawText(date, date_x, 0, date_width - 2 * text_padding, row_height, Justification::centredRight, true);
@@ -859,7 +859,7 @@ void PresetBrowser::buttonClicked(Button* clicked_button) {
   filterPresets();
 }
 
-bool PresetBrowser::keyPressed(const KeyPress &key, Component *origin) {
+bool PresetBrowser::keyPressed(const KeyPress& key, Component* origin) {
   if (!isVisible())
     return search_box_->hasKeyboardFocus(true);
 
@@ -879,7 +879,7 @@ bool PresetBrowser::keyPressed(const KeyPress &key, Component *origin) {
   return search_box_->hasKeyboardFocus(true);
 }
 
-bool PresetBrowser::keyStateChanged(bool is_key_down, Component *origin) {
+bool PresetBrowser::keyStateChanged(bool is_key_down, Component* origin) {
   if (is_key_down)
     return search_box_->hasKeyboardFocus(true);
   return false;

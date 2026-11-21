@@ -29,7 +29,7 @@ class TestSynthBase : public SynthBase {
     TestSynthBase() : gui_interface_(nullptr) { }
     void setGuiInterface(SynthGuiInterface* gui_interface) { gui_interface_ = gui_interface; }
     const CriticalSection& getCriticalSection() override { return critical_section_; }
-    void pauseProcessing(bool pause) override { 
+    void pauseProcessing(bool pause) override {
       if (pause)
         critical_section_.enter();
       else
@@ -58,19 +58,12 @@ class InterfaceTest : public UnitTest {
       return synth_base_->getEngine();
     }
 
-    SynthBase* getSynthBase() {
-      return synth_base_.get();
-    }
+    SynthBase* getSynthBase() { return synth_base_.get(); }
 
-    modulith::SoundEngine* getSynthEngine() {
-      return synth_base_->getEngine();
-    }
+    modulith::SoundEngine* getSynthEngine() { return synth_base_->getEngine(); }
 
-    void deleteSynthEngine() {
-      synth_base_ = nullptr;
-    }
+    void deleteSynthEngine() { synth_base_ = nullptr; }
 
   private:
     std::unique_ptr<TestSynthBase> synth_base_;
 };
-

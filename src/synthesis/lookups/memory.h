@@ -25,7 +25,7 @@
 
 namespace modulith {
 
-  template<size_t kChannels>
+  template <size_t kChannels>
   class MemoryTemplate {
     public:
       static constexpr mono_float kMinPeriod = 2.0f;
@@ -98,13 +98,9 @@ namespace modulith {
 
       void setOffset(int offset) { offset_ = offset; }
 
-      int getSize() const {
-        return size_;
-      }
+      int getSize() const { return size_; }
 
-      int getMaxPeriod() const {
-        return size_ - kExtraInterpolationValues;
-      }
+      int getMaxPeriod() const { return size_ - kExtraInterpolationValues; }
 
     protected:
       std::unique_ptr<mono_float[]> memories_[poly_float::kSize];
@@ -153,4 +149,3 @@ namespace modulith {
       }
   };
 } // namespace modulith
-

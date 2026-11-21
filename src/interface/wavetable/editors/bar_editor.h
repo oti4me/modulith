@@ -43,8 +43,9 @@ class BarEditor : public BarRenderer {
       kRandomize
     };
 
-    BarEditor(int num_points) : BarRenderer(num_points), editing_quad_(Shaders::kColorFragment), 
-                                random_generator_(-1.0f, 1.0f), editing_(false), clear_value_(-1.0f) {
+    BarEditor(int num_points) :
+        BarRenderer(num_points), editing_quad_(Shaders::kColorFragment), random_generator_(-1.0f, 1.0f),
+        editing_(false), clear_value_(-1.0f) {
       current_mouse_position_ = Point<int>(-10, -10);
       editing_quad_.setTargetComponent(this);
     }
@@ -105,4 +106,3 @@ class BarEditor : public BarRenderer {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BarEditor)
 };
-

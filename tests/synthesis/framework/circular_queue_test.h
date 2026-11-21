@@ -32,4 +32,3 @@ class CircularQueueTest : public UnitTest {
     void testCount();
     void testSorting();
 };
-

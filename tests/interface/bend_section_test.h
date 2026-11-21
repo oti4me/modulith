@@ -23,4 +23,3 @@ class BendSectionTest : public InterfaceTest {
     BendSectionTest() : InterfaceTest("Bend Section") { }
     void runTest() override;
 };
-

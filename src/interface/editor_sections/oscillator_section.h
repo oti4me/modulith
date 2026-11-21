@@ -31,8 +31,10 @@ class TextSelector;
 class UnisonViewer;
 class WavetableCreator;
 
-class OscillatorSection : public SynthSection, public PresetSelector::Listener,
-                          Wavetable3d::Listener, TransposeQuantizeButton::Listener {
+class OscillatorSection : public SynthSection,
+                          public PresetSelector::Listener,
+                          Wavetable3d::Listener,
+                          TransposeQuantizeButton::Listener {
   public:
     static constexpr float kSectionWidthRatio = 0.19f;
 
@@ -43,12 +45,16 @@ class OscillatorSection : public SynthSection, public PresetSelector::Listener,
         virtual void oscillatorDestinationChanged(OscillatorSection* section, int destination) = 0;
     };
 
-    OscillatorSection(int index, const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations);
+    OscillatorSection(int index, const modulith::output_map& mono_modulations,
+                      const modulith::output_map& poly_modulations);
     virtual ~OscillatorSection();
 
     void setSkinValues(const Skin& skin, bool top_level) override;
     void paintBackground(Graphics& g) override;
-    void paintBackgroundShadow(Graphics& g) override { if (isActive()) paintTabShadow(g); }
+    void paintBackgroundShadow(Graphics& g) override {
+      if (isActive())
+        paintTabShadow(g);
+    }
     void resized() override;
     void reset() override {
       SynthSection::reset();
@@ -56,7 +62,6 @@ class OscillatorSection : public SynthSection, public PresetSelector::Listener,
     }
     void buttonClicked(Button* clicked_button) override;
     void setAllValues(modulith::control_map& controls) override;
-
 
 
     void setActive(bool active) override;
@@ -163,4 +168,3 @@ class OscillatorSection : public SynthSection, public PresetSelector::Listener,
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OscillatorSection)
 };
-

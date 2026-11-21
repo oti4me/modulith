@@ -26,9 +26,7 @@ namespace modulith {
 
       SmoothValue(mono_float value = 0.0f);
 
-      virtual Processor* clone() const override {
-        return new SmoothValue(*this);
-      }
+      virtual Processor* clone() const override { return new SmoothValue(*this); }
 
       virtual void process(int num_samples) override;
       void linearInterpolate(int num_samples, poly_mask linear_mask);
@@ -55,9 +53,7 @@ namespace modulith {
 
         SmoothValue(mono_float value = 0.0f);
 
-        virtual Processor* clone() const override {
-          return new SmoothValue(*this);
-        }
+        virtual Processor* clone() const override { return new SmoothValue(*this); }
 
         virtual void process(int num_samples) override;
 
@@ -73,4 +69,3 @@ namespace modulith {
     };
   } // namespace cr
 } // namespace modulith
-

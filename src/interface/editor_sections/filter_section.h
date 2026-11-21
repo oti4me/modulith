@@ -40,13 +40,17 @@ class FilterSection : public SynthSection, public PresetSelector::Listener {
     };
 
     FilterSection(String suffix, const modulith::output_map& mono_modulations);
-    FilterSection(int index, const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations);
+    FilterSection(int index, const modulith::output_map& mono_modulations,
+                  const modulith::output_map& poly_modulations);
     ~FilterSection();
 
     void setFilterResponseSliders();
 
     void paintBackground(Graphics& g) override;
-    void paintBackgroundShadow(Graphics& g) override { if (isActive()) paintTabShadow(g); }
+    void paintBackgroundShadow(Graphics& g) override {
+      if (isActive())
+        paintTabShadow(g);
+    }
     void positionTopBottom();
     void positionLeftRight();
     void resized() override;
@@ -112,4 +116,3 @@ class FilterSection : public SynthSection, public PresetSelector::Listener {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FilterSection)
 };
-

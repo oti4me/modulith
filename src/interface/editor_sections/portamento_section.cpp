@@ -76,8 +76,7 @@ void PortamentoSection::resized() {
   int internal_margin = widget_margin / 2;
   float button_height = (height - 2 * (widget_margin + internal_margin)) / 3.0f;
   portamento_force_->setBounds(buttons_x, widget_margin, buttons_width - widget_margin, button_height);
-  legato_->setBounds(buttons_x, height - widget_margin - button_height,
-                     buttons_width - widget_margin, button_height);
+  legato_->setBounds(buttons_x, height - widget_margin - button_height, buttons_width - widget_margin, button_height);
   portamento_scale_->setBounds(buttons_x, portamento_force_->getBottom() + internal_margin,
                                buttons_width - widget_margin,
                                legato_->getY() - portamento_force_->getBottom() - 2 * internal_margin);

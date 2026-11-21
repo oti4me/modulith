@@ -62,7 +62,7 @@ namespace modulith {
     setupFilter(filter_state_);
 
     poly_mask reset_mask = getResetMask(kReset);
-    
+
     if (reset_mask.anyMask()) {
       reset(reset_mask);
 
@@ -77,25 +77,22 @@ namespace modulith {
     }
 
     if (filter_state_.style == k12Db) {
-      process12(num_samples, current_resonance,
-                current_drive, current_drive_boost, current_drive_blend,
-                current_low, current_band, current_high);
+      process12(num_samples, current_resonance, current_drive, current_drive_boost, current_drive_blend, current_low,
+                current_band, current_high);
     }
     else if (filter_state_.style == kDualNotchBand) {
-      processDual(num_samples, current_resonance,
-                  current_drive, current_drive_boost, current_drive_blend, current_drive_mult,
-                  current_low, current_high);
+      processDual(num_samples, current_resonance, current_drive, current_drive_boost, current_drive_blend,
+                  current_drive_mult, current_low, current_high);
     }
     else {
-      process24(num_samples, current_resonance,
-                current_drive, current_drive_boost, current_drive_blend,
-                current_low, current_band, current_high);
+      process24(num_samples, current_resonance, current_drive, current_drive_boost, current_drive_blend, current_low,
+                current_band, current_high);
     }
   }
 
-  void DirtyFilter::process12(int num_samples, poly_float current_resonance,
-                              poly_float current_drive, poly_float current_drive_boost, poly_float current_drive_blend,
-                              poly_float current_low, poly_float current_band, poly_float current_high) {
+  void DirtyFilter::process12(int num_samples, poly_float current_resonance, poly_float current_drive,
+                              poly_float current_drive_boost, poly_float current_drive_blend, poly_float current_low,
+                              poly_float current_band, poly_float current_high) {
     const poly_float* audio_in = input(kAudio)->source->buffer;
 
     poly_float* audio_out = output()->buffer;
@@ -142,14 +139,14 @@ namespace modulith {
       current_band += delta_band;
       current_high += delta_high;
 
-      audio_out[i] = tick(audio_in[i], coefficient, resonance, drive, feed_mult, normalizer,
-                          current_low, current_band, current_high);
+      audio_out[i] = tick(audio_in[i], coefficient, resonance, drive, feed_mult, normalizer, current_low, current_band,
+                          current_high);
     }
   }
 
-  void DirtyFilter::process24(int num_samples, poly_float current_resonance,
-                              poly_float current_drive, poly_float current_drive_boost, poly_float current_drive_blend,
-                              poly_float current_low, poly_float current_band, poly_float current_high) {
+  void DirtyFilter::process24(int num_samples, poly_float current_resonance, poly_float current_drive,
+                              poly_float current_drive_boost, poly_float current_drive_blend, poly_float current_low,
+                              poly_float current_band, poly_float current_high) {
     const poly_float* audio_in = input(kAudio)->source->buffer;
 
     poly_float* audio_out = output()->buffer;
@@ -199,16 +196,14 @@ namespace modulith {
       current_band += delta_band;
       current_high += delta_high;
 
-      audio_out[i] = tick24(audio_in[i], coefficient, resonance, drive, feed_mult, normalizer,
-                            pre_feedback, pre_normalizer,
-                            current_low, current_band, current_high);
+      audio_out[i] = tick24(audio_in[i], coefficient, resonance, drive, feed_mult, normalizer, pre_feedback,
+                            pre_normalizer, current_low, current_band, current_high);
     }
   }
 
-  void DirtyFilter::processDual(int num_samples, poly_float current_resonance,
-                                poly_float current_drive, poly_float current_drive_boost,
-                                poly_float current_drive_blend, poly_float current_drive_mult,
-                                poly_float current_low, poly_float current_high) {
+  void DirtyFilter::processDual(int num_samples, poly_float current_resonance, poly_float current_drive,
+                                poly_float current_drive_boost, poly_float current_drive_blend,
+                                poly_float current_drive_mult, poly_float current_low, poly_float current_high) {
     const poly_float* audio_in = input(kAudio)->source->buffer;
 
     poly_float* audio_out = output()->buffer;
@@ -257,8 +252,8 @@ namespace modulith {
       current_low += delta_low;
       current_high += delta_high;
 
-      audio_out[i] = tickDual(audio_in[i], coefficient, resonance, drive, feed_mult, normalizer,
-                              pre_feedback, pre_normalizer, current_low, current_high);
+      audio_out[i] = tickDual(audio_in[i], coefficient, resonance, drive, feed_mult, normalizer, pre_feedback,
+                              pre_normalizer, current_low, current_high);
     }
   }
 
@@ -310,14 +305,13 @@ namespace modulith {
     }
   }
 
-  force_inline poly_float DirtyFilter::tick24(poly_float audio_in,
-                                              poly_float coefficient, poly_float resonance,
+  force_inline poly_float DirtyFilter::tick24(poly_float audio_in, poly_float coefficient, poly_float resonance,
                                               poly_float drive, poly_float feed_mult, poly_float normalizer,
-                                              poly_float pre_feedback_mult, poly_float pre_normalizer,
-                                              poly_float low, poly_float band, poly_float high) {
+                                              poly_float pre_feedback_mult, poly_float pre_normalizer, poly_float low,
+                                              poly_float band, poly_float high) {
     poly_float mult_stage2 = -coefficient + 1.0f;
-    poly_float feedback = pre_feedback_mult * pre_stage1_.getNextSatState() +
-                          mult_stage2 * pre_stage2_.getNextSatState();
+    poly_float feedback =
+        pre_feedback_mult * pre_stage1_.getNextSatState() + mult_stage2 * pre_stage2_.getNextSatState();
 
     feedback *= kFlatResonance;
     poly_float stage1_input = (audio_in - feedback) * pre_normalizer;
@@ -332,14 +326,13 @@ namespace modulith {
     return tick(pre_out, coefficient, resonance, drive, feed_mult, normalizer, low, band, high);
   }
 
-  force_inline poly_float DirtyFilter::tickDual(poly_float audio_in,
-                                                poly_float coefficient, poly_float resonance,
+  force_inline poly_float DirtyFilter::tickDual(poly_float audio_in, poly_float coefficient, poly_float resonance,
                                                 poly_float drive, poly_float feed_mult, poly_float normalizer,
-                                                poly_float pre_feedback_mult, poly_float pre_normalizer,
-                                                poly_float low, poly_float high) {
+                                                poly_float pre_feedback_mult, poly_float pre_normalizer, poly_float low,
+                                                poly_float high) {
     poly_float mult_stage2 = -coefficient + 1.0f;
-    poly_float feedback = pre_feedback_mult * pre_stage1_.getNextSatState() +
-                          mult_stage2 * pre_stage2_.getNextSatState();
+    poly_float feedback =
+        pre_feedback_mult * pre_stage1_.getNextSatState() + mult_stage2 * pre_stage2_.getNextSatState();
 
     feedback *= kFlatResonance;
     poly_float stage1_input = (audio_in - feedback) * pre_normalizer;
@@ -366,8 +359,8 @@ namespace modulith {
     poly_float high_pass = stage1_in - stage1_out - band_pass;
     poly_float pass_output = utils::mulAdd(utils::mulAdd(low * stage2_out, band, band_pass), high, high_pass);
 
-    poly_float feedback = stage4_.getNextSatState() +
-                          utils::mulAdd(pass_output, coefficient, pass_output - stage3_.getNextSatState());
+    poly_float feedback =
+        stage4_.getNextSatState() + utils::mulAdd(pass_output, coefficient, pass_output - stage3_.getNextSatState());
 
     poly_float loop_input = futils::tanh(utils::mulAdd(drive * pass_output, resonance, feed_mult * feedback));
 

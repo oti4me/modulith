@@ -35,11 +35,8 @@ namespace {
 } // namespace
 
 LineEditor::LineEditor(LineGenerator* line_source) :
-    OpenGlLineRenderer(kTotalPoints),
-    drag_circle_(Shaders::kCircleFragment),
-    hover_circle_(Shaders::kRingFragment),
-    grid_lines_(kMaxGridSizeX + kMaxGridSizeY + 1),
-    position_circle_(Shaders::kRingFragment),
+    OpenGlLineRenderer(kTotalPoints), drag_circle_(Shaders::kCircleFragment), hover_circle_(Shaders::kRingFragment),
+    grid_lines_(kMaxGridSizeX + kMaxGridSizeY + 1), position_circle_(Shaders::kRingFragment),
     point_circles_(LineGenerator::kMaxPoints, Shaders::kRingFragment),
     power_circles_(LineGenerator::kMaxPoints, Shaders::kCircleFragment) {
   addAndMakeVisible(drag_circle_);
@@ -77,10 +74,7 @@ LineEditor::LineEditor(LineGenerator* line_source) :
   entering_phase_ = false;
   entering_index_ = -1;
   last_model_render_ = -1;
-  paint_pattern_ = {
-    std::pair<float, float>(0.0f, 1.0f),
-    std::pair<float, float>(1.0f, 0.0f)
-  };
+  paint_pattern_ = { std::pair<float, float>(0.0f, 1.0f), std::pair<float, float>(1.0f, 0.0f) };
 
   last_phase_ = 0.0f;
 
@@ -652,7 +646,7 @@ void LineEditor::clearActiveMouseActions() {
   active_point_ = -1;
   active_power_ = -1;
   active_grid_section_ = -1;
-  
+
   resetPositions();
 }
 
@@ -766,7 +760,7 @@ inline float LineEditor::unpadX(float x) {
   return (x - pad) * getWidth() / (getWidth() - 2.0f * pad);
 }
 
-void LineEditor::init(OpenGlWrapper& open_gl) {  
+void LineEditor::init(OpenGlWrapper& open_gl) {
   OpenGlLineRenderer::init(open_gl);
   drag_circle_.init(open_gl);
   hover_circle_.init(open_gl);
@@ -855,24 +849,24 @@ void LineEditor::drawPosition(OpenGlWrapper& open_gl, Colour color, float fracti
   static constexpr float kCenterFade = 0.2f;
 
   if (fraction_x == 0.0f)
-     return;
-  
+    return;
+
   float fraction_y = model_->valueAtPhase(fraction_x);
   Point<float> point = valuesToOpenGlPosition(fraction_x, fraction_y);
   float x = point.x;
   float y = point.y;
-  
+
   glEnable(GL_BLEND);
   glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-  
+
   int draw_width = getWidth();
   int draw_height = getHeight();
-  
+
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
   Colour background = findColour(Skin::kWidgetBackground, true);
-  
+
   float position_height = 2.0f * size_ratio_ * kPositionWidth / draw_height;
   float position_width = 2.0f * size_ratio_ * kPositionWidth / draw_width;
   position_circle_.setQuad(0, x - position_width * 0.5f, y - position_height * 0.5f, position_width, position_height);

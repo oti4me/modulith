@@ -109,9 +109,9 @@ class Shaders {
 };
 
 struct OpenGlWrapper {
-  OpenGlWrapper(OpenGLContext& c) : context(c), shaders(nullptr), display_scale(1.0f) { }
+    OpenGlWrapper(OpenGLContext& c) : context(c), shaders(nullptr), display_scale(1.0f) { }
 
-  OpenGLContext& context;
-  Shaders* shaders;
-  float display_scale;
+    OpenGLContext& context;
+    Shaders* shaders;
+    float display_scale;
 };

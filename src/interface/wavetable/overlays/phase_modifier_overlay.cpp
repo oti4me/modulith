@@ -21,13 +21,8 @@
 #include "text_look_and_feel.h"
 
 namespace {
-  const std::string phase_style_lookup[PhaseModifier::kNumPhaseStyles] = {
-    "Normal",
-    "+Even/-Odd",
-    "Harmonic",
-    "Harm +Even/-Odd",
-    "Clear"
-  };
+  const std::string phase_style_lookup[PhaseModifier::kNumPhaseStyles] = { "Normal", "+Even/-Odd", "Harmonic",
+                                                                           "Harm +Even/-Odd", "Clear" };
 } // namespace
 
 PhaseModifierOverlay::PhaseModifierOverlay() : WavetableComponentOverlay("PHASE SHIFTER"), phase_modifier_(nullptr) {
@@ -159,7 +154,7 @@ void PhaseModifierOverlay::phaseChanged(float phase, bool mouse_up) {
 void PhaseModifierOverlay::sliderValueChanged(Slider* moved_slider) {
   if (phase_modifier_ == nullptr || current_frame_ == nullptr)
     return;
-  
+
   if (moved_slider == phase_style_.get()) {
     int value = phase_style_->getValue();
     phase_modifier_->setPhaseStyle(static_cast<PhaseModifier::PhaseStyle>(value));

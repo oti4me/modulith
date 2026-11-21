@@ -44,4 +44,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(RandomLfoModule)
   };
 } // namespace modulith
-

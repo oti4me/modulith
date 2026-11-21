@@ -23,4 +23,3 @@ class DistortionSectionTest : public InterfaceTest {
     DistortionSectionTest() : InterfaceTest("Distortion Section") { }
     void runTest() override;
 };
-

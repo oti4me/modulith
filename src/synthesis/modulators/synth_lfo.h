@@ -65,20 +65,20 @@ namespace modulith {
       };
 
       struct LfoState {
-        poly_float delay_time_passed = 0.0f;
-        poly_float fade_amplitude = 0.0f;
-        poly_float smooth_value = 0.0f;
-        poly_float fade_amount = 0.0f;
-        poly_float offset = 0.0f;
-        poly_float phase = 0.0f;
+          poly_float delay_time_passed = 0.0f;
+          poly_float fade_amplitude = 0.0f;
+          poly_float smooth_value = 0.0f;
+          poly_float fade_amount = 0.0f;
+          poly_float offset = 0.0f;
+          poly_float phase = 0.0f;
       };
 
       static constexpr mono_float kMaxPower = 20.0f;
       static constexpr float kHalfLifeRatio = 0.2f;
       static constexpr float kMinHalfLife = 0.0002f;
 
-      force_inline poly_float getValueAtPhase(mono_float* buffer, poly_float resolution,
-                                              poly_int max_index, poly_float phase) {
+      force_inline poly_float getValueAtPhase(mono_float* buffer, poly_float resolution, poly_int max_index,
+                                              poly_float phase) {
         poly_float boost = utils::clamp(phase * resolution, 0.0f, resolution);
         poly_int indices = utils::clamp(utils::toInt(boost), 0, max_index);
         poly_float t = boost - utils::toFloat(indices);
@@ -112,16 +112,16 @@ namespace modulith {
       void processTrigger();
       void processControlRate(int num_samples);
 
-      poly_float processAudioRateEnvelope(int num_samples, poly_float current_phase,
-                                          poly_float current_offset, poly_float delta_offset);
-      poly_float processAudioRateSustainEnvelope(int num_samples, poly_float current_phase,
-                                                 poly_float current_offset, poly_float delta_offset);
-      poly_float processAudioRateLfo(int num_samples, poly_float current_phase,
-                                     poly_float current_offset, poly_float delta_offset);
-      poly_float processAudioRateLoopPoint(int num_samples, poly_float current_phase,
-                                           poly_float current_offset, poly_float delta_offset);
-      poly_float processAudioRateLoopHold(int num_samples, poly_float current_phase,
-                                          poly_float current_offset, poly_float delta_offset);
+      poly_float processAudioRateEnvelope(int num_samples, poly_float current_phase, poly_float current_offset,
+                                          poly_float delta_offset);
+      poly_float processAudioRateSustainEnvelope(int num_samples, poly_float current_phase, poly_float current_offset,
+                                                 poly_float delta_offset);
+      poly_float processAudioRateLfo(int num_samples, poly_float current_phase, poly_float current_offset,
+                                     poly_float delta_offset);
+      poly_float processAudioRateLoopPoint(int num_samples, poly_float current_phase, poly_float current_offset,
+                                           poly_float delta_offset);
+      poly_float processAudioRateLoopHold(int num_samples, poly_float current_phase, poly_float current_offset,
+                                          poly_float delta_offset);
       void processAudioRate(int num_samples);
 
       bool was_control_rate_;
@@ -138,4 +138,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(SynthLfo)
   };
 } // namespace modulith
-

@@ -23,4 +23,3 @@ class DirtyFilterTest : public ProcessorTest {
     DirtyFilterTest() : ProcessorTest("Dirty Filter") { }
     void runTest() override;
 };
-

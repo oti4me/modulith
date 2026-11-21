@@ -25,22 +25,16 @@ namespace {
   constexpr int kNumTriangleIndices = 6;
 } // namespace
 
-OpenGlImage::OpenGlImage() : dirty_(true), image_(nullptr), image_width_(0), image_height_(0), 
-                             additive_(false), use_alpha_(false), scissor_(false) {
+OpenGlImage::OpenGlImage() :
+    dirty_(true), image_(nullptr), image_width_(0), image_height_(0), additive_(false), use_alpha_(false),
+    scissor_(false) {
   position_vertices_ = std::make_unique<float[]>(kNumPositions);
-  float position_vertices[kNumPositions] = {
-    0.0f, 1.0f, 0.0f, 1.0f,
-    0.0f, -1.0f, 0.0f, 0.0f,
-    0.1f, -1.0f, 1.0f, 0.0f,
-    0.1f, 1.0f, 1.0f, 1.0f
-  };
+  float position_vertices[kNumPositions] = { 0.0f, 1.0f,  0.0f, 1.0f, 0.0f, -1.0f, 0.0f, 0.0f,
+                                             0.1f, -1.0f, 1.0f, 0.0f, 0.1f, 1.0f,  1.0f, 1.0f };
   memcpy(position_vertices_.get(), position_vertices, kNumPositions * sizeof(float));
 
   position_triangles_ = std::make_unique<int[]>(kNumTriangleIndices);
-  int position_triangles[kNumTriangleIndices] = {
-    0, 1, 2,
-    2, 3, 0
-  };
+  int position_triangles[kNumTriangleIndices] = { 0, 1, 2, 2, 3, 0 };
   memcpy(position_triangles_.get(), position_triangles, kNumTriangleIndices * sizeof(int));
 }
 
@@ -51,15 +45,13 @@ void OpenGlImage::init(OpenGlWrapper& open_gl) {
   glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
 
   GLsizeiptr vert_size = static_cast<GLsizeiptr>(static_cast<size_t>(kNumPositions * sizeof(float)));
-  glBufferData(GL_ARRAY_BUFFER, vert_size,
-                                         position_vertices_.get(), GL_STATIC_DRAW);
+  glBufferData(GL_ARRAY_BUFFER, vert_size, position_vertices_.get(), GL_STATIC_DRAW);
 
   glGenBuffers(1, &triangle_buffer_);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, triangle_buffer_);
 
   GLsizeiptr tri_size = static_cast<GLsizeiptr>(static_cast<size_t>(kNumTriangleIndices * sizeof(float)));
-  glBufferData(GL_ELEMENT_ARRAY_BUFFER, tri_size,
-                                          position_triangles_.get(), GL_STATIC_DRAW);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, tri_size, position_triangles_.get(), GL_STATIC_DRAW);
 
   image_shader_ = open_gl.shaders->getShaderProgram(Shaders::kImageVertex, Shaders::kTintedImageFragment);
 
@@ -109,12 +101,10 @@ void OpenGlImage::drawImage(OpenGlWrapper& open_gl) {
   image_shader_->use();
 
   image_color_->set(color_.getFloatRed(), color_.getFloatGreen(), color_.getFloatBlue(), color_.getFloatAlpha());
-  glVertexAttribPointer(image_position_->attributeID, 2, GL_FLOAT,
-                                                   GL_FALSE, 4 * sizeof(float), nullptr);
+  glVertexAttribPointer(image_position_->attributeID, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
   glEnableVertexAttribArray(image_position_->attributeID);
-  glVertexAttribPointer(texture_coordinates_->attributeID, 2, GL_FLOAT,
-                                                   GL_FALSE, 4 * sizeof(float),
-                                                   (GLvoid*)(2 * sizeof(float)));
+  glVertexAttribPointer(texture_coordinates_->attributeID, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
+                        (GLvoid*)(2 * sizeof(float)));
   glEnableVertexAttribArray(texture_coordinates_->attributeID);
 
   glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);

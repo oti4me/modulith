@@ -16,9 +16,8 @@
 
 #include "open_gl_image_component.h"
 
-OpenGlImageComponent::OpenGlImageComponent(String name) : OpenGlComponent(name), component_(nullptr),
-                                                          active_(true), static_image_(false),
-                                                          paint_entire_component_(true) {
+OpenGlImageComponent::OpenGlImageComponent(String name) :
+    OpenGlComponent(name), component_(nullptr), active_(true), static_image_(false), paint_entire_component_(true) {
   image_.setTopLeft(-1.0f, 1.0f);
   image_.setTopRight(1.0f, 1.0f);
   image_.setBottomLeft(-1.0f, -1.0f);

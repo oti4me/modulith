@@ -27,7 +27,7 @@ class LineGenerator;
 class LfoSection;
 struct SynthGuiData;
 
-class ModulationInterface  : public SynthSection, public ModulationTabSelector::Listener {
+class ModulationInterface : public SynthSection, public ModulationTabSelector::Listener {
   public:
     static constexpr int kMinEnvelopeModulationsToShow = 3;
     static constexpr int kMinLfoModulationsToShow = 4;
@@ -63,4 +63,3 @@ class ModulationInterface  : public SynthSection, public ModulationTabSelector::
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationInterface)
 };
-

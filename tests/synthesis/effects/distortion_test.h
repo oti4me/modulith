@@ -23,4 +23,3 @@ class DistortionTest : public ProcessorTest {
     DistortionTest() : ProcessorTest("Distortion") { }
     void runTest() override;
 };
-

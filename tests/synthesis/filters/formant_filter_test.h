@@ -23,4 +23,3 @@ class FormantFilterTest : public ProcessorTest {
     FormantFilterTest() : ProcessorTest("Formant Filter") { }
     void runTest() override;
 };
-

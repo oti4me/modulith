@@ -63,7 +63,10 @@ class SaveSection : public Overlay, public TextEditor::Listener {
     void textEditorReturnKeyPressed(TextEditor& editor) override;
     void buttonClicked(Button* clicked_button) override;
     void mouseUp(const MouseEvent& e) override;
-    void setFileType(const String& type) { file_type_ = type; repaint(); }
+    void setFileType(const String& type) {
+      file_type_ = type;
+      repaint();
+    }
     void setFileExtension(const String& extension) { file_extension_ = extension; }
     void setDirectory(const File& directory) { file_directory_ = directory; }
     void setFileData(const json& data) { file_data_ = data; }
@@ -115,4 +118,3 @@ class SaveSection : public Overlay, public TextEditor::Listener {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SaveSection)
 };
-

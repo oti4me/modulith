@@ -161,7 +161,7 @@ void LoadSave::loadModulations(SynthBase* synth, const json& modulations) {
         synth->getEngine()->getMonoModulationDestination(destination) == nullptr) {
       continue;
     }
-    
+
     if (source.length() && destination.length()) {
       connection->source_name = source;
       connection->destination_name = destination;
@@ -417,7 +417,8 @@ json LoadSave::updateFromOldVersion(json state) {
         effect_order[i] += 1;
     }
     effect_order[modulith::constants::kNumEffects - 1] = modulith::constants::kFilterFx;
-    settings["effect_chain_order"] = modulith::utils::encodeOrderToFloat(effect_order, modulith::constants::kNumEffects);
+    settings["effect_chain_order"] =
+        modulith::utils::encodeOrderToFloat(effect_order, modulith::constants::kNumEffects);
   }
 
   if (compareVersionStrings(version, "0.3.5") < 0) {
@@ -688,7 +689,7 @@ json LoadSave::updateFromOldVersion(json state) {
     settings["osc_3_tune"] = settings["sub_tune"];
     settings["osc_3_phase"] = 0.25f;
     settings["osc_3_random_phase"] = 0.0f;
-    
+
     float sub_waveform = settings["sub_waveform"];
     settings["osc_3_wave_frame"] = sub_waveform * 257.0f / 6.0f;
 
@@ -951,7 +952,7 @@ json LoadSave::updateFromOldVersion(json state) {
       if (osc_2_spectral_morph_type == 10.0f)
         settings["osc_2_spectral_morph_type"] = 7.0f;
     }
-    
+
     if (settings.count("osc_3_spectral_morph_type")) {
       float osc_3_spectral_morph_type = settings["osc_3_spectral_morph_type"];
       if (osc_3_spectral_morph_type == 10.0f)
@@ -1006,15 +1007,15 @@ json LoadSave::updateFromOldVersion(json state) {
 
 bool LoadSave::jsonToState(SynthBase* synth, std::map<std::string, String>& save_info, json data) {
   std::string version = data["synth_version"];
-  
+
   int compare_feature_versions = compareFeatureVersionStrings(version, ProjectInfo::versionString);
   if (compare_feature_versions > 0)
     return false;
-  
+
   int compare_versions = compareVersionStrings(version, ProjectInfo::versionString);
   if (compare_versions < 0 || data["settings"].count("sub_octave"))
     data = updateFromOldVersion(data);
-  
+
   json settings = data["settings"];
   json modulations = settings["modulations"];
   json sample = settings["sample"];
@@ -1028,7 +1029,7 @@ bool LoadSave::jsonToState(SynthBase* synth, std::map<std::string, String>& save
   loadLfos(synth, lfos);
   loadSaveState(save_info, data);
   synth->checkOversampling();
-  
+
   return true;
 }
 
@@ -1136,7 +1137,7 @@ void LoadSave::writeCrashLog(String crash_log) {
 void LoadSave::writeErrorLog(String error_log) {
   File data_dir = getDataDirectory();
   if (!data_dir.exists() || !data_dir.isDirectory())
-    return; 
+    return;
 
   File file = getDataDirectory().getChildFile("errors.txt");
   file.appendText(error_log + "\n");
@@ -1230,7 +1231,7 @@ void LoadSave::removeFavorite(const File& old_favorite) {
 
 std::set<std::string> LoadSave::getFavorites() {
   json favorites_json = getFavoritesJson();
-  
+
   std::set<std::string> favorites;
   for (auto& pair : favorites_json.items())
     favorites.insert(pair.key());
@@ -1448,7 +1449,7 @@ int LoadSave::getOversamplingAmount() {
 
 float LoadSave::loadWindowSize() {
   static constexpr float kMinWindowSize = 0.25f;
-  
+
   json data = getConfigJson();
 
   if (!data.count("window_size"))
@@ -1538,7 +1539,7 @@ File LoadSave::getDataDirectory() {
 
 #ifdef LINUX
   File directory = File(kLinuxUserDataDirectory);
-  String xdg_data_home = SystemStats::getEnvironmentVariable ("XDG_DATA_HOME", {});
+  String xdg_data_home = SystemStats::getEnvironmentVariable("XDG_DATA_HOME", {});
 
   if (!xdg_data_home.trim().isEmpty())
     directory = File(xdg_data_home).getChildFile("modulith");
@@ -1665,34 +1666,23 @@ void LoadSave::getAllSamples(Array<File>& samples) {
 }
 
 void LoadSave::getAllUserPresets(Array<File>& presets) {
-  std::vector<File> directories = {
-    getDataDirectory().getChildFile(kPresetFolderName),
-    getUserPresetDirectory()
-  };
+  std::vector<File> directories = { getDataDirectory().getChildFile(kPresetFolderName), getUserPresetDirectory() };
   getAllFilesOfTypeInDirectories(presets, String("*.") + modulith::kPresetExtension, directories);
 }
 
 void LoadSave::getAllUserWavetables(Array<File>& wavetables) {
-  std::vector<File> directories = {
-    getDataDirectory().getChildFile(kWavetableFolderName),
-    getUserWavetableDirectory()
-  }; 
+  std::vector<File> directories = { getDataDirectory().getChildFile(kWavetableFolderName),
+                                    getUserWavetableDirectory() };
   getAllFilesOfTypeInDirectories(wavetables, modulith::kWavetableExtensionsList, directories);
 }
 
 void LoadSave::getAllUserLfos(Array<File>& lfos) {
-  std::vector<File> directories = {
-    getDataDirectory().getChildFile(kLfoFolderName),
-    getUserLfoDirectory()
-  };
+  std::vector<File> directories = { getDataDirectory().getChildFile(kLfoFolderName), getUserLfoDirectory() };
   getAllFilesOfTypeInDirectories(lfos, String("*.") + modulith::kLfoExtension, directories);
 }
 
 void LoadSave::getAllUserSamples(Array<File>& samples) {
-  std::vector<File> directories = {
-    getDataDirectory().getChildFile(kSampleFolderName),
-    getUserSampleDirectory()
-  }; 
+  std::vector<File> directories = { getDataDirectory().getChildFile(kSampleFolderName), getUserSampleDirectory() };
   getAllFilesOfTypeInDirectories(samples, "*.wav", directories);
 }
 
@@ -1700,8 +1690,7 @@ int LoadSave::compareFeatureVersionStrings(String a, String b) {
   a.trim();
   b.trim();
 
-  return compareVersionStrings(a.upToLastOccurrenceOf(".", false, true),
-                               b.upToLastOccurrenceOf(".", false, true));
+  return compareVersionStrings(a.upToLastOccurrenceOf(".", false, true), b.upToLastOccurrenceOf(".", false, true));
 }
 
 int LoadSave::compareVersionStrings(String a, String b) {
@@ -1726,8 +1715,7 @@ int LoadSave::compareVersionStrings(String a, String b) {
     return 1;
   else if (major_value_a < major_value_b)
     return -1;
-  return compareVersionStrings(a.fromFirstOccurrenceOf(".", false, true),
-                               b.fromFirstOccurrenceOf(".", false, true));
+  return compareVersionStrings(a.fromFirstOccurrenceOf(".", false, true), b.fromFirstOccurrenceOf(".", false, true));
 }
 
 File LoadSave::getShiftedFile(const String directory_name, const String& extensions,

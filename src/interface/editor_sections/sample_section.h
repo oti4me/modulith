@@ -26,7 +26,9 @@
 class SynthSlider;
 class OpenGlShapeButton;
 
-class SampleSection : public SynthSection, public SampleViewer::Listener, public PresetSelector::Listener,
+class SampleSection : public SynthSection,
+                      public SampleViewer::Listener,
+                      public PresetSelector::Listener,
                       TransposeQuantizeButton::Listener {
   public:
     class Listener {
@@ -41,7 +43,10 @@ class SampleSection : public SynthSection, public SampleViewer::Listener, public
     void parentHierarchyChanged() override;
 
     void paintBackground(Graphics& g) override;
-    void paintBackgroundShadow(Graphics& g) override { if (isActive()) paintTabShadow(g); }
+    void paintBackgroundShadow(Graphics& g) override {
+      if (isActive())
+        paintTabShadow(g);
+    }
     void setActive(bool active) override;
     void resized() override;
     void reset() override;
@@ -90,4 +95,3 @@ class SampleSection : public SynthSection, public SampleViewer::Listener, public
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SampleSection)
 };
-

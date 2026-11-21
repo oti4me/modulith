@@ -45,9 +45,9 @@ namespace {
   }
 }
 
-OpenGlComponent::OpenGlComponent(String name) : Component(name), only_bottom_corners_(false),
-                                                parent_(nullptr), skin_override_(Skin::kNone),
-                                                num_voices_readout_(nullptr) {
+OpenGlComponent::OpenGlComponent(String name) :
+    Component(name), only_bottom_corners_(false), parent_(nullptr), skin_override_(Skin::kNone),
+    num_voices_readout_(nullptr) {
   background_color_ = Colours::transparentBlack;
 }
 
@@ -66,15 +66,13 @@ bool OpenGlComponent::setViewPort(Component* component, Rectangle<int> bounds, O
   Rectangle<int> global_bounds = getGlobalBounds(component, bounds);
   Rectangle<int> visible_bounds = getGlobalVisibleBounds(component, bounds);
 
-  glViewport(gl_scale * global_bounds.getX(),
-             framebuffer_height - gl_scale * global_bounds.getBottom(),
+  glViewport(gl_scale * global_bounds.getX(), framebuffer_height - gl_scale * global_bounds.getBottom(),
              gl_scale * global_bounds.getWidth(), gl_scale * global_bounds.getHeight());
 
   if (visible_bounds.getWidth() <= 0 || visible_bounds.getHeight() <= 0)
     return false;
 
-  glScissor(gl_scale * visible_bounds.getX(),
-            framebuffer_height - gl_scale * visible_bounds.getBottom(),
+  glScissor(gl_scale * visible_bounds.getX(), framebuffer_height - gl_scale * visible_bounds.getBottom(),
             gl_scale * visible_bounds.getWidth(), gl_scale * visible_bounds.getHeight());
 
   return true;
@@ -108,8 +106,7 @@ void OpenGlComponent::setScissorBounds(Component* component, Rectangle<int> boun
   Rectangle<int> visible_bounds = getGlobalVisibleBounds(component, bounds);
 
   if (visible_bounds.getHeight() > 0 && visible_bounds.getWidth() > 0) {
-    glScissor(gl_scale * visible_bounds.getX(),
-              framebuffer_height - gl_scale * visible_bounds.getBottom(),
+    glScissor(gl_scale * visible_bounds.getX(), framebuffer_height - gl_scale * visible_bounds.getBottom(),
               gl_scale * visible_bounds.getWidth(), gl_scale * visible_bounds.getHeight());
   }
 }

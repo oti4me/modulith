@@ -34,9 +34,7 @@ namespace modulith {
 
       virtual ~ProcessorRouter();
 
-      virtual Processor* clone() const override {
-        return new ProcessorRouter(*this);
-      }
+      virtual Processor* clone() const override { return new ProcessorRouter(*this); }
 
       virtual void process(int num_samples) override;
       virtual void init() override;
@@ -76,10 +74,10 @@ namespace modulith {
 
       force_inline bool shouldUpdate() { return local_changes_ != *global_changes_; }
 
-      // Will create local copies of added processors. 
+      // Will create local copies of added processors.
       virtual void createAddedProcessors();
 
-      // Will delete local copies of removed processors. 
+      // Will delete local copies of removed processors.
       virtual void deleteRemovedProcessors();
 
       // Returns the ancestor of _processor_ which is a child of _this_.
@@ -110,4 +108,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(ProcessorRouter)
   };
 } // namespace modulith
-

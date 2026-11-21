@@ -23,4 +23,3 @@ class LadderFilterTest : public ProcessorTest {
     LadderFilterTest() : ProcessorTest("Ladder Filter") { }
     void runTest() override;
 };
-

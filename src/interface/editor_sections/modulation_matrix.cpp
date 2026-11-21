@@ -41,9 +41,9 @@ namespace {
   constexpr float kMatrixHeightInRows = 12.0f;
 
   struct SubMenu {
-    std::string prefix;
-    std::string name;
-    bool local_description = false;
+      std::string prefix;
+      std::string name;
+      bool local_description = false;
   };
 
   const std::string kNoConnectionString = "-";
@@ -175,15 +175,13 @@ namespace {
 }
 
 struct NaturalStringComparator {
-  bool operator()(const String& first, const String& second) const {
-    return first.compareNatural(second) < 0;
-  }
+    bool operator()(const String& first, const String& second) const { return first.compareNatural(second) < 0; }
 };
 
 class BypassButton : public SynthButton {
   public:
-    BypassButton(String name, String on, String off) : SynthButton(std::move(name)),
-                                                       on_(std::move(on)), off_(std::move(off)) { }
+    BypassButton(String name, String on, String off) :
+        SynthButton(std::move(name)), on_(std::move(on)), off_(std::move(off)) { }
 
     void buttonStateChanged() override {
       if (getToggleState())
@@ -200,8 +198,9 @@ class BypassButton : public SynthButton {
 
 class ModulationMeterReadouts : public BarRenderer {
   public:
-    ModulationMeterReadouts() : BarRenderer(modulith::kMaxModulationConnections, false),
-                                parent_(nullptr), modulation_amounts_(), scroll_offset_(0), modulation_active_() { }
+    ModulationMeterReadouts() :
+        BarRenderer(modulith::kMaxModulationConnections, false), parent_(nullptr), modulation_amounts_(),
+        scroll_offset_(0), modulation_active_() { }
 
     void loadAmountOutputs() {
       std::string modulation_prefix = "modulation_amount_";
@@ -262,17 +261,11 @@ class ModulationMeterReadouts : public BarRenderer {
 
     void paintBackground(Graphics& g) override { }
 
-    void setMeterBounds(int i, Rectangle<int> bounds) {
-      modulation_bounds_[i] = bounds;
-    }
+    void setMeterBounds(int i, Rectangle<int> bounds) { modulation_bounds_[i] = bounds; }
 
-    void setMeterActive(int i, bool active) {
-      modulation_active_[i] = active;
-    }
+    void setMeterActive(int i, bool active) { modulation_active_[i] = active; }
 
-    void setScrollOffset(int offset) {
-      scroll_offset_ = offset;
-    }
+    void setScrollOffset(int offset) { scroll_offset_ = offset; }
 
   private:
     SynthGuiInterface* parent_;
@@ -304,7 +297,7 @@ void ModulationSelector::setValueFromName(const String& name, NotificationType n
   }
 }
 
-void ModulationSelector::mouseDown(const juce::MouseEvent &e) {
+void ModulationSelector::mouseDown(const juce::MouseEvent& e) {
   static constexpr int kWideWidth = 420;
   if (dual_menu_) {
     parent_->showDualPopupSelector(this, Point<int>(0, getHeight()), kWideWidth * parent_->getSizeRatio(),
@@ -319,8 +312,8 @@ void ModulationSelector::mouseDown(const juce::MouseEvent &e) {
 ModulationMatrixRow::ModulationMatrixRow(int index, PopupItems* source_items, PopupItems* destination_items,
                                          const std::vector<String>* sources, const std::vector<String>* destinations) :
     SynthSection(String("MOD ") + String(index)), index_(index), connection_(nullptr), parent_(nullptr),
-    last_source_value_(0.0f), last_destination_value_(0.0f), last_amount_value_(0.0),
-    updating_(false), selected_(false) {
+    last_source_value_(0.0f), last_destination_value_(0.0f), last_amount_value_(0.0), updating_(false),
+    selected_(false) {
   createOffOverlay();
   addOpenGlComponent(&highlight_);
   highlight_.setVisible(false);
@@ -461,7 +454,8 @@ void ModulationMatrixRow::updateDisplayValue() {
   amount_slider_->setDisplayMultiply(1.0f);
   if (last_destination_value_ > 0.0 && last_source_value_) {
     modulith::ValueDetails details = modulith::Parameters::getDetails(connection_->destination_name);
-    if (details.value_scale == modulith::ValueDetails::kLinear || details.value_scale == modulith::ValueDetails::kIndexed)
+    if (details.value_scale == modulith::ValueDetails::kLinear ||
+        details.value_scale == modulith::ValueDetails::kIndexed)
       amount_slider_->setDisplayMultiply(details.max - details.min);
 
     float current_value = connection_->modulation_processor->currentBaseValue();
@@ -557,11 +551,11 @@ ModulationMatrix::ModulationMatrix(const modulith::output_map& sources, const mo
   viewport_.setViewedComponent(&container_);
   viewport_.addListener(this);
   viewport_.setScrollBarsShown(false, false, true, false);
-      
+
   source_strings_.push_back(kNoConnectionString);
   for (const auto& source : sources)
     source_strings_.push_back(source.first);
-  
+
   std::sort(source_strings_.begin(), source_strings_.end(), comparator);
 
   destination_strings_.push_back(kNoConnectionString);
@@ -583,8 +577,8 @@ ModulationMatrix::ModulationMatrix(const modulith::output_map& sources, const mo
       destination_popup_items_.addItem(-1, "");
     else {
       bool local = sub_menu_prefix.local_description;
-      PopupItems sub_items = createSubMenuForParameterPrefix(sub_menu_prefix.name, sub_menu_prefix.prefix,
-                                                             destination_strings_, local);
+      PopupItems sub_items =
+          createSubMenuForParameterPrefix(sub_menu_prefix.name, sub_menu_prefix.prefix, destination_strings_, local);
       destination_popup_items_.addItem(sub_items);
     }
   }
@@ -752,8 +746,8 @@ void ModulationMatrix::paintBackground(Graphics& g) {
   g.setFont(sort_column_ == kAmount ? sorted : regular);
   g.drawText("AMOUNT", amount_x, 0, destination_x - amount_x, title_width, Justification::centred);
   g.setFont(sort_column_ == kDestination ? sorted : regular);
-  g.drawText("DESTINATION", destination_x - 0.5f * x_padding, 0,
-             getWidth() - destination_x + 0.5f * x_padding, title_width, Justification::centred);
+  g.drawText("DESTINATION", destination_x - 0.5f * x_padding, 0, getWidth() - destination_x + 0.5f * x_padding,
+             title_width, Justification::centred);
 
   int rounding = findValue(Skin::kBodyRounding);
   int widget_rounding = getWidgetRounding();
@@ -785,10 +779,10 @@ void ModulationMatrix::paintBackground(Graphics& g) {
   g.restoreState();
 
   g.setColour(findColour(Skin::kPopupSelectorBackground, true));
-  g.fillRoundedRectangle(paint_->getX(), paint_->getY(),
-                         paint_pattern_->getRight() - paint_->getX(), paint_->getHeight(), widget_rounding);
-  g.fillRoundedRectangle(grid_size_x_->getX(), grid_size_x_->getY(),
-                         grid_size_y_->getRight() - grid_size_x_->getX(), grid_size_x_->getHeight(), widget_rounding);
+  g.fillRoundedRectangle(paint_->getX(), paint_->getY(), paint_pattern_->getRight() - paint_->getX(),
+                         paint_->getHeight(), widget_rounding);
+  g.fillRoundedRectangle(grid_size_x_->getX(), grid_size_x_->getY(), grid_size_y_->getRight() - grid_size_x_->getX(),
+                         grid_size_x_->getHeight(), widget_rounding);
 
   int grid_label_x = grid_size_x_->getX();
   int grid_size_width = std::max(1, grid_size_y_->getRight() - grid_label_x);
@@ -842,11 +836,11 @@ void ModulationMatrix::setRowPositions() {
   int matrix_width = getWidth();
   int widget_margin = getWidgetMargin();
   int title_width = getTitleWidth();
-  
+
   int remap_section_y = viewport_.getBottom() + getPadding();
   int remap_y = remap_section_y + title_width;
-  Rectangle<int> mapping_bounds(widget_margin, remap_y,
-                                getWidth() - 2 * widget_margin, getHeight() - remap_y - widget_margin);
+  Rectangle<int> mapping_bounds(widget_margin, remap_y, getWidth() - 2 * widget_margin,
+                                getHeight() - remap_y - widget_margin);
 
   for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
     row_order_[i]->setBounds(0, kRowPadding + i * (row_height + kRowPadding), matrix_width, row_height);
@@ -886,8 +880,8 @@ void ModulationMatrix::resized() {
 
   paint_pattern_->setPadding(getWidgetMargin());
   int paint_pattern_width = 3 * top_bar_height;
-  paint_pattern_->setBounds(grid_x_x - paint_pattern_width - widget_margin, top_bar_y,
-                            paint_pattern_width, top_bar_height);
+  paint_pattern_->setBounds(grid_x_x - paint_pattern_width - widget_margin, top_bar_y, paint_pattern_width,
+                            top_bar_height);
 
   paint_->setBounds(paint_pattern_->getX() - top_bar_height, top_bar_y, top_bar_height, top_bar_height);
 
@@ -896,7 +890,7 @@ void ModulationMatrix::resized() {
   remap_name_->setColor(findColour(Skin::kHeadingText, true));
 
   setMeterBounds();
-  
+
   int container_height = kRowPadding + num_shown_ * (row_height + kRowPadding);
   container_.setBounds(0, title_width, matrix_width, container_height);
 
@@ -996,7 +990,7 @@ void ModulationMatrix::checkNumModulationsShown() {
 void ModulationMatrix::rowSelected(ModulationMatrixRow* selected_row) {
   if (rows_[selected_row->index()]->selected())
     return;
-  
+
   for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
     bool selected = rows_[i].get() == selected_row;
     rows_[i]->select(selected);
@@ -1021,7 +1015,7 @@ void ModulationMatrix::rowSelected(ModulationMatrixRow* selected_row) {
 void ModulationMatrix::mouseDown(const MouseEvent& e) {
   if (e.position.y > getTitleWidth())
     return;
-  
+
   int x = e.position.x;
   int width = getWidth();
   int x_padding = width * kPaddingWidthPercent;
@@ -1035,7 +1029,7 @@ void ModulationMatrix::mouseDown(const MouseEvent& e) {
   int morph_x = stereo_x + component_height + x_padding;
   int amount_x = morph_x + component_height + x_padding;
   int destination_x = getWidth() - destination_width - 1.5f * x_padding;
-  
+
   SortColumn sort_column = kNumColumns;
   if (x < x_padding)
     sort_column = kNumber;
@@ -1051,12 +1045,12 @@ void ModulationMatrix::mouseDown(const MouseEvent& e) {
     sort_column = kAmount;
   else
     sort_column = kDestination;
-  
+
   if (sort_column == sort_column_)
     sort_ascending_ = !sort_ascending_;
   else
     sort_ascending_ = true;
-  
+
   sort_column_ = sort_column;
   sort();
 }
@@ -1127,14 +1121,14 @@ void ModulationMatrix::renderOpenGlComponents(OpenGlWrapper& open_gl, bool anima
   int mult = getPixelMultiple();
   float width_ratio = image_width / (mult * viewport_.getWidth());
   float height_ratio = image_height / (mult * viewport_.getHeight());
-    
+
   float y_offset = (2.0f * viewport_.getViewPositionY()) / viewport_.getHeight();
 
   background_.setTopLeft(-1.0f, 1.0f + y_offset);
   background_.setTopRight(-1.0 + 2.0f * width_ratio, 1.0f + y_offset);
   background_.setBottomLeft(-1.0f, 1.0f - 2.0f * height_ratio + y_offset);
   background_.setBottomRight(-1.0 + 2.0f * width_ratio, 1.0f - 2.0f * height_ratio + y_offset);
-    
+
   background_.setColor(Colours::white);
   background_.drawImage(open_gl);
   readouts_->setScrollOffset(viewport_.getViewPositionY());
@@ -1148,20 +1142,20 @@ void ModulationMatrix::destroyOpenGlComponents(OpenGlWrapper& open_gl) {
 }
 
 void ModulationMatrix::prevClicked() {
-  File lfo_file = LoadSave::getShiftedFile(LoadSave::kLfoFolderName, String("*.") + modulith::kLfoExtension,
-                                           "", getCurrentFile(), -1);
+  File lfo_file = LoadSave::getShiftedFile(LoadSave::kLfoFolderName, String("*.") + modulith::kLfoExtension, "",
+                                           getCurrentFile(), -1);
   if (lfo_file.exists())
     loadFile(lfo_file);
-  
+
   updatePopupBrowser(this);
 }
 
 void ModulationMatrix::nextClicked() {
-  File lfo_file = LoadSave::getShiftedFile(LoadSave::kLfoFolderName, String("*.") + modulith::kLfoExtension,
-                                           "", getCurrentFile(), 1);
+  File lfo_file = LoadSave::getShiftedFile(LoadSave::kLfoFolderName, String("*.") + modulith::kLfoExtension, "",
+                                           getCurrentFile(), 1);
   if (lfo_file.exists())
     loadFile(lfo_file);
-  
+
   updatePopupBrowser(this);
 }
 

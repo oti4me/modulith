@@ -30,4 +30,3 @@ class ProcessorTest : public UnitTest {
     void runInputBoundsTest(modulith::Processor* processor, std::set<int> leave_inputs, std::set<int> ignore_outputs);
     void processAndCheckFinite(modulith::Processor* processor, const std::set<int>& ignore_outputs);
 };
-

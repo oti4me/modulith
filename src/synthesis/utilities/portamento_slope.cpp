@@ -54,7 +54,7 @@ namespace modulith {
       poly_float midi_delta = poly_float::abs(target - source);
       run_seconds *= midi_delta * (1.0f / kNotesPerOctave);
     }
-    
+
     poly_float position_delta = poly_float(1.0f * num_samples) / (run_seconds * getSampleRate());
     position_ = utils::clamp(position_ + position_delta, 0.0f, 1.0f);
 

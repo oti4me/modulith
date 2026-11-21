@@ -24,9 +24,8 @@ class CurveLookAndFeel : public DefaultLookAndFeel {
   public:
     virtual ~CurveLookAndFeel() { }
 
-    void drawRotarySlider(Graphics& g, int x, int y, int width, int height,
-                          float slider_t, float start_angle, float end_angle,
-                          Slider& slider) override;
+    void drawRotarySlider(Graphics& g, int x, int y, int width, int height, float slider_t, float start_angle,
+                          float end_angle, Slider& slider) override;
 
     void drawCurve(Graphics& g, Slider& slider, int x, int y, int width, int height, bool active, bool bipolar);
 
@@ -40,4 +39,3 @@ class CurveLookAndFeel : public DefaultLookAndFeel {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CurveLookAndFeel)
 };
-

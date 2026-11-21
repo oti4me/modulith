@@ -40,7 +40,10 @@ namespace modulith {
       SynthVoiceHandler(Output* beats_per_second);
       virtual ~SynthVoiceHandler() { }
 
-      virtual Processor* clone() const override { MODULITH_ASSERT(false); return nullptr; }
+      virtual Processor* clone() const override {
+        MODULITH_ASSERT(false);
+        return nullptr;
+      }
 
       void init() override;
       void prepareDestroy();

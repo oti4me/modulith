@@ -30,7 +30,7 @@ class WavetableGroup {
 
     int getComponentIndex(WavetableComponent* component);
     void addComponent(WavetableComponent* component) {
-      components_.push_back(std::unique_ptr< WavetableComponent>(component));
+      components_.push_back(std::unique_ptr<WavetableComponent>(component));
     }
     void removeComponent(int index);
     void moveUp(int index);
@@ -55,4 +55,3 @@ class WavetableGroup {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavetableGroup)
 };
-

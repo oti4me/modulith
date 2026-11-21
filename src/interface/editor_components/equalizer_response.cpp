@@ -20,10 +20,9 @@
 #include "skin.h"
 #include "utils.h"
 
-EqualizerResponse::EqualizerResponse() : OpenGlLineRenderer(kResolution),
-                                         unselected_points_(2, Shaders::kRingFragment),
-                                         selected_point_(Shaders::kCircleFragment),
-                                         dragging_point_(Shaders::kCircleFragment), shader_(nullptr) {
+EqualizerResponse::EqualizerResponse() :
+    OpenGlLineRenderer(kResolution), unselected_points_(2, Shaders::kRingFragment),
+    selected_point_(Shaders::kCircleFragment), dragging_point_(Shaders::kCircleFragment), shader_(nullptr) {
   unselected_points_.setThickness(1.0f);
   setFill(true);
 
@@ -40,7 +39,7 @@ EqualizerResponse::EqualizerResponse() : OpenGlLineRenderer(kResolution),
   high_cutoff_ = nullptr;
   high_resonance_ = nullptr;
   high_gain_ = nullptr;
-  
+
   low_cutoff_output_ = nullptr;
   low_resonance_output_ = nullptr;
   low_gain_output_ = nullptr;
@@ -77,7 +76,7 @@ EqualizerResponse::EqualizerResponse() : OpenGlLineRenderer(kResolution),
     float t = i / (kResolution - 1.0f);
     line_data_[i] = 2.0f * t - 1.0f;
   }
-  
+
   db_buffer_ratio_ = kDefaultDbBufferRatio;
   min_db_ = 0.0f;
   max_db_ = 1.0f;
@@ -159,34 +158,27 @@ void EqualizerResponse::drawResponse(OpenGlWrapper& open_gl, int index) {
   shader_->use();
   glBindVertexArray(vertex_array_object_);
   glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
-  glVertexAttribPointer(position_attribute_->attributeID, 1, GL_FLOAT, GL_FALSE,
-                                                  sizeof(float), nullptr);
+  glVertexAttribPointer(position_attribute_->attributeID, 1, GL_FLOAT, GL_FALSE, sizeof(float), nullptr);
   glEnableVertexAttribArray(position_attribute_->attributeID);
   glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, response_buffer_);
 
-  midi_cutoff_uniform_->set(low_filter_.getMidiCutoff()[index],
-                            band_filter_.getMidiCutoff()[index],
+  midi_cutoff_uniform_->set(low_filter_.getMidiCutoff()[index], band_filter_.getMidiCutoff()[index],
                             high_filter_.getMidiCutoff()[index]);
-  resonance_uniform_->set(low_filter_.getResonance()[index],
-                          band_filter_.getResonance()[index],
+  resonance_uniform_->set(low_filter_.getResonance()[index], band_filter_.getResonance()[index],
                           high_filter_.getResonance()[index]);
 
-  low_amount_uniform_->set(low_filter_.getLowAmount()[index],
-                           band_filter_.getLowAmount()[index],
+  low_amount_uniform_->set(low_filter_.getLowAmount()[index], band_filter_.getLowAmount()[index],
                            high_filter_.getLowAmount()[index]);
-  band_amount_uniform_->set(low_filter_.getBandAmount()[index],
-                            band_filter_.getBandAmount()[index],
+  band_amount_uniform_->set(low_filter_.getBandAmount()[index], band_filter_.getBandAmount()[index],
                             high_filter_.getBandAmount()[index]);
-  high_amount_uniform_->set(low_filter_.getHighAmount()[index],
-                            band_filter_.getHighAmount()[index],
+  high_amount_uniform_->set(low_filter_.getHighAmount()[index], band_filter_.getHighAmount()[index],
                             high_filter_.getHighAmount()[index]);
 
   glBeginTransformFeedback(GL_POINTS);
   glDrawArrays(GL_POINTS, 0, kResolution);
   glEndTransformFeedback();
 
-  void* buffer = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                             kResolution * sizeof(float), GL_MAP_READ_BIT);
+  void* buffer = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, kResolution * sizeof(float), GL_MAP_READ_BIT);
 
   float* response_data = (float*)buffer;
   float width = getWidth();
@@ -240,9 +232,8 @@ void EqualizerResponse::destroy(OpenGlWrapper& open_gl) {
   high_amount_uniform_ = nullptr;
 }
 
-void EqualizerResponse::setControlPointBounds(float selected_x, float selected_y,
-                                              float unselected_x1, float unselected_y1,
-                                              float unselected_x2, float unselected_y2) {
+void EqualizerResponse::setControlPointBounds(float selected_x, float selected_y, float unselected_x1,
+                                              float unselected_y1, float unselected_x2, float unselected_y2) {
   static constexpr float kHandleRadius = 0.06f;
   static constexpr float kDraggingRadius = 0.18f;
 
@@ -256,14 +247,14 @@ void EqualizerResponse::setControlPointBounds(float selected_x, float selected_y
   float dragging_width = dragging_radius * 4.0f / width;
   float dragging_height = dragging_radius * 4.0f / height;
 
-  selected_point_.setQuad(0, selected_x - handle_width * 0.5f, selected_y - handle_height * 0.5f,
-                          handle_width, handle_height);
-  dragging_point_.setQuad(0, selected_x - dragging_width * 0.5f, selected_y - dragging_height * 0.5f,
-                          dragging_width, dragging_height);
-  unselected_points_.setQuad(0, unselected_x1 - handle_width * 0.5f, unselected_y1 - handle_height * 0.5f,
-                             handle_width, handle_height);
-  unselected_points_.setQuad(1, unselected_x2 - handle_width * 0.5f, unselected_y2 - handle_height * 0.5f,
-                             handle_width, handle_height);
+  selected_point_.setQuad(0, selected_x - handle_width * 0.5f, selected_y - handle_height * 0.5f, handle_width,
+                          handle_height);
+  dragging_point_.setQuad(0, selected_x - dragging_width * 0.5f, selected_y - dragging_height * 0.5f, dragging_width,
+                          dragging_height);
+  unselected_points_.setQuad(0, unselected_x1 - handle_width * 0.5f, unselected_y1 - handle_height * 0.5f, handle_width,
+                             handle_height);
+  unselected_points_.setQuad(1, unselected_x2 - handle_width * 0.5f, unselected_y2 - handle_height * 0.5f, handle_width,
+                             handle_height);
 }
 
 void EqualizerResponse::drawControlPoints(OpenGlWrapper& open_gl) {
@@ -394,7 +385,7 @@ void EqualizerResponse::mouseExit(const MouseEvent& e) {
 
 int EqualizerResponse::getHoveredBand(const MouseEvent& e) {
   const float grab_distance = 0.06f * getWidth();
-  
+
   float delta_low = e.position.getDistanceSquaredFrom(getLowPosition());
   float delta_band = e.position.getDistanceSquaredFrom(getBandPosition());
   float delta_high = e.position.getDistanceSquaredFrom(getHighPosition());
@@ -427,7 +418,7 @@ Point<float> EqualizerResponse::getLowPosition() {
 Point<float> EqualizerResponse::getBandPosition() {
   if (band_cutoff_ == nullptr)
     return Point<float>(0.0f, 0.0f);
-  
+
   float cutoff_range = band_cutoff_->getMaximum() - band_cutoff_->getMinimum();
   float min_cutoff = band_cutoff_->getMinimum();
   float gain_range = max_db_ - min_db_;
@@ -470,7 +461,7 @@ void EqualizerResponse::computeFilterCoefficients() {
   else
     band_filter_state_.style = modulith::DigitalSvf::kShelving;
   band_filter_.setupFilter(band_filter_state_);
-  
+
   high_filter_state_.midi_cutoff = getOutputTotal(high_cutoff_output_, high_cutoff_);
   high_filter_state_.resonance_percent = getOutputTotal(high_resonance_output_, high_resonance_);
   high_filter_state_.gain = getOutputTotal(high_gain_output_, high_gain_);
@@ -508,8 +499,7 @@ void EqualizerResponse::moveFilterSettings(Point<float> position) {
     low_gain_->hidePopup(false);
 }
 
-void EqualizerResponse::setLowSliders(SynthSlider *cutoff,
-                                      SynthSlider *resonance, SynthSlider *gain) {
+void EqualizerResponse::setLowSliders(SynthSlider* cutoff, SynthSlider* resonance, SynthSlider* gain) {
   float buffer = gain->getRange().getLength() * db_buffer_ratio_;
   min_db_ = gain->getMinimum() - buffer;
   max_db_ = gain->getMaximum() + buffer;
@@ -523,8 +513,7 @@ void EqualizerResponse::setLowSliders(SynthSlider *cutoff,
   repaint();
 }
 
-void EqualizerResponse::setBandSliders(SynthSlider *cutoff,
-                                       SynthSlider *resonance, SynthSlider *gain) {
+void EqualizerResponse::setBandSliders(SynthSlider* cutoff, SynthSlider* resonance, SynthSlider* gain) {
   band_cutoff_ = cutoff;
   band_resonance_ = resonance;
   band_gain_ = gain;
@@ -535,8 +524,7 @@ void EqualizerResponse::setBandSliders(SynthSlider *cutoff,
   repaint();
 }
 
-void EqualizerResponse::setHighSliders(SynthSlider *cutoff,
-                                       SynthSlider *resonance, SynthSlider *gain) {
+void EqualizerResponse::setHighSliders(SynthSlider* cutoff, SynthSlider* resonance, SynthSlider* gain) {
   high_cutoff_ = cutoff;
   high_resonance_ = resonance;
   high_gain_ = gain;

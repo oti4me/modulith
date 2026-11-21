@@ -24,9 +24,8 @@
 
 TextLookAndFeel::TextLookAndFeel() { }
 
-void TextLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int width, int height,
-                                       float slider_t, float start_angle, float end_angle,
-                                       Slider& slider) {
+void TextLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int width, int height, float slider_t,
+                                       float start_angle, float end_angle, Slider& slider) {
   static constexpr float kTextPercentage = 0.5f;
 
   SynthSlider* s_slider = dynamic_cast<SynthSlider*>(&slider);
@@ -109,14 +108,12 @@ void TextLookAndFeel::drawToggleButton(Graphics& g, ToggleButton& button, bool h
   }
 }
 
-void TextLookAndFeel::drawTickBox(Graphics& g, Component& component,
-                                  float x, float y, float w, float h, bool ticked,
+void TextLookAndFeel::drawTickBox(Graphics& g, Component& component, float x, float y, float w, float h, bool ticked,
                                   bool enabled, bool mouse_over, bool button_down) {
   float border_width = 1.5f;
   if (ticked) {
     g.setColour(Colours::red);
-    g.fillRect(x + 3 * border_width, y + 3 * border_width,
-               w - 6 * border_width, h - 6 * border_width);
+    g.fillRect(x + 3 * border_width, y + 3 * border_width, w - 6 * border_width, h - 6 * border_width);
   }
 }
 
@@ -127,8 +124,8 @@ void TextLookAndFeel::drawLabel(Graphics& g, Label& label) {
   DefaultLookAndFeel::drawLabel(g, label);
 }
 
-void TextLookAndFeel::drawComboBox(Graphics& g, int width, int height, bool is_down,
-                                   int button_x, int button_y, int button_w, int button_h, ComboBox& box) {
+void TextLookAndFeel::drawComboBox(Graphics& g, int width, int height, bool is_down, int button_x, int button_y,
+                                   int button_w, int button_h, ComboBox& box) {
   Colour background = box.findColour(Skin::kTextComponentBackground, true);
   Colour text = box.findColour(Skin::kBodyText, true);
   Colour caret = box.findColour(Skin::kTextEditorCaret, true);

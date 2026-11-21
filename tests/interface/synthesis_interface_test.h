@@ -23,4 +23,3 @@ class SynthesisInterfaceTest : public InterfaceTest {
     SynthesisInterfaceTest() : InterfaceTest("Synthesis Interface") { }
     void runTest() override;
 };
-

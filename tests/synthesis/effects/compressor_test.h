@@ -23,4 +23,3 @@ class CompressorTest : public ProcessorTest {
     CompressorTest() : ProcessorTest("Compressor") { }
     void runTest() override;
 };
-

@@ -144,7 +144,7 @@ void WaveWarpOverlay::sliderDragEnded(Slider* moved_slider) {
 void WaveWarpOverlay::buttonClicked(Button* clicked_button) {
   if (warp_modifier_ == nullptr)
     return;
-  
+
   if (clicked_button == horizontal_asymmetric_.get()) {
     warp_modifier_->setHorizontalAsymmetric(horizontal_asymmetric_->getToggleState());
     notifyChanged(true);

@@ -45,4 +45,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(PeakMeter)
   };
 } // namespace modulith
-

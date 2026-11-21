@@ -23,4 +23,3 @@ class ReverbSectionTest : public InterfaceTest {
     ReverbSectionTest() : InterfaceTest("Reverb Section") { }
     void runTest() override;
 };
-

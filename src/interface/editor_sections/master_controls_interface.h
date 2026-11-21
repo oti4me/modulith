@@ -56,17 +56,17 @@ class TuningSelector : public TextSelector {
     void loadTuningFile(const File& file);
     String getTuningName();
 
-    void setCustomString(std::string custom_string) { 
+    void setCustomString(std::string custom_string) {
       strings_[kNumTunings] = custom_string;
       repaint();
     }
     std::string strings_[kNumTunings + 1];
 };
 
-class MasterControlsInterface  : public SynthSection {
+class MasterControlsInterface : public SynthSection {
   public:
-    MasterControlsInterface(const modulith::output_map& mono_modulations,
-                            const modulith::output_map& poly_modulations, bool synth);
+    MasterControlsInterface(const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations,
+                            bool synth);
     virtual ~MasterControlsInterface();
 
     void paintBackground(Graphics& g) override;
@@ -86,4 +86,3 @@ class MasterControlsInterface  : public SynthSection {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MasterControlsInterface)
 };
-

@@ -73,9 +73,7 @@ class OverlayBackgroundRenderer : public OpenGlComponent {
       position_ = getAttribute(open_gl, *shader_, "position");
     }
 
-    virtual void render(OpenGlWrapper& open_gl, bool animate) override {
-      drawOverlay(open_gl);
-    }
+    virtual void render(OpenGlWrapper& open_gl, bool animate) override { drawOverlay(open_gl); }
 
     void paintBackground(Graphics& g) override { }
 
@@ -110,14 +108,13 @@ class OverlayBackgroundRenderer : public OpenGlComponent {
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
       shader_->use();
-      color_uniform_->set(color_.getFloatRed(), color_.getFloatGreen(),
-                          color_.getFloatBlue(), color_.getFloatAlpha());
+      color_uniform_->set(color_.getFloatRed(), color_.getFloatGreen(), color_.getFloatBlue(), color_.getFloatAlpha());
 
       glBindBuffer(GL_ARRAY_BUFFER, data_buffer_);
       glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices_buffer_);
 
-      glVertexAttribPointer(position_->attributeID, kNumFloatsPerVertex, GL_FLOAT,
-                                                       GL_FALSE, kNumFloatsPerVertex * sizeof(float), nullptr);
+      glVertexAttribPointer(position_->attributeID, kNumFloatsPerVertex, GL_FLOAT, GL_FALSE,
+                            kNumFloatsPerVertex * sizeof(float), nullptr);
       glEnableVertexAttribArray(position_->attributeID);
 
       glDrawElements(GL_TRIANGLES, kIndices, GL_UNSIGNED_INT, nullptr);
@@ -125,7 +122,7 @@ class OverlayBackgroundRenderer : public OpenGlComponent {
       glDisableVertexAttribArray(position_->attributeID);
       glBindBuffer(GL_ARRAY_BUFFER, 0);
       glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-      
+
       glDisable(GL_BLEND);
       glDisable(GL_SCISSOR_TEST);
     }
@@ -192,4 +189,3 @@ class Overlay : public SynthSection {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Overlay)
 };
-

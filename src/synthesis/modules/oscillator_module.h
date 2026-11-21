@@ -64,4 +64,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(OscillatorModule)
   };
 } // namespace modulith
-

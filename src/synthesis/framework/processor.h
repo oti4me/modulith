@@ -28,100 +28,96 @@ namespace modulith {
   class ProcessorRouter;
 
   struct Output {
-    Output(int size = kMaxBufferSize, int max_oversample = 1) {
-      MODULITH_ASSERT(size > 0);
+      Output(int size = kMaxBufferSize, int max_oversample = 1) {
+        MODULITH_ASSERT(size > 0);
 
-      owner = nullptr;
-      buffer_size = size * max_oversample;
-      owned_buffer = std::make_unique<poly_float[]>(buffer_size);
-      buffer = owned_buffer.get();
-      clearBuffer();
-      clearTrigger();
-    }
-
-    virtual ~Output() { }
-
-    force_inline void trigger(poly_mask mask, poly_float value, poly_int offset) {
-      trigger_mask |= mask;
-      trigger_value = utils::maskLoad(trigger_value, value, mask);
-      trigger_offset = utils::maskLoad(trigger_offset, offset, mask);
-    }
-
-    force_inline void clearTrigger() {
-      trigger_mask = 0;
-      trigger_value = 0.0f;
-      trigger_offset = 0;
-    }
-
-    void clearBuffer() {
-      utils::zeroBuffer(owned_buffer.get(), buffer_size);
-    }
-
-    force_inline bool isControlRate() const { return buffer_size == 1; }
-
-    void ensureBufferSize(int new_max_buffer_size) {
-      if (buffer_size >= new_max_buffer_size || buffer_size == 1)
-        return;
-
-      buffer_size = new_max_buffer_size;
-      bool buffer_is_original = buffer == owned_buffer.get();
-      owned_buffer = std::make_unique<poly_float[]>(buffer_size);
-      if (buffer_is_original)
+        owner = nullptr;
+        buffer_size = size * max_oversample;
+        owned_buffer = std::make_unique<poly_float[]>(buffer_size);
         buffer = owned_buffer.get();
-      clearBuffer();
-    }
+        clearBuffer();
+        clearTrigger();
+      }
 
-    poly_float* buffer;
-    std::unique_ptr<poly_float[]> owned_buffer;
-    Processor* owner;
+      virtual ~Output() { }
 
-    int buffer_size;
-    poly_mask trigger_mask;
-    poly_float trigger_value;
-    poly_int trigger_offset;
+      force_inline void trigger(poly_mask mask, poly_float value, poly_int offset) {
+        trigger_mask |= mask;
+        trigger_value = utils::maskLoad(trigger_value, value, mask);
+        trigger_offset = utils::maskLoad(trigger_offset, offset, mask);
+      }
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Output)
+      force_inline void clearTrigger() {
+        trigger_mask = 0;
+        trigger_value = 0.0f;
+        trigger_offset = 0;
+      }
+
+      void clearBuffer() { utils::zeroBuffer(owned_buffer.get(), buffer_size); }
+
+      force_inline bool isControlRate() const { return buffer_size == 1; }
+
+      void ensureBufferSize(int new_max_buffer_size) {
+        if (buffer_size >= new_max_buffer_size || buffer_size == 1)
+          return;
+
+        buffer_size = new_max_buffer_size;
+        bool buffer_is_original = buffer == owned_buffer.get();
+        owned_buffer = std::make_unique<poly_float[]>(buffer_size);
+        if (buffer_is_original)
+          buffer = owned_buffer.get();
+        clearBuffer();
+      }
+
+      poly_float* buffer;
+      std::unique_ptr<poly_float[]> owned_buffer;
+      Processor* owner;
+
+      int buffer_size;
+      poly_mask trigger_mask;
+      poly_float trigger_value;
+      poly_int trigger_offset;
+
+      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Output)
   };
 
   struct Input {
-    Input() : source(nullptr) { }
+      Input() : source(nullptr) { }
 
-    const Output* source;
+      const Output* source;
 
-    force_inline poly_float at(int i) const { return source->buffer[i]; }
-    force_inline const poly_float& operator[](std::size_t i) {
-      return source->buffer[i];
-    }
+      force_inline poly_float at(int i) const { return source->buffer[i]; }
+      force_inline const poly_float& operator[](std::size_t i) { return source->buffer[i]; }
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Input)
+      JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Input)
   };
 
   struct ProcessorState {
-    ProcessorState() {
-      sample_rate = kDefaultSampleRate;
-      oversample_amount = 1;
-      control_rate = false;
-      enabled = true;
-      initialized = false;
-    }
+      ProcessorState() {
+        sample_rate = kDefaultSampleRate;
+        oversample_amount = 1;
+        control_rate = false;
+        enabled = true;
+        initialized = false;
+      }
 
-    int sample_rate;
-    int oversample_amount;
-    bool control_rate;
-    bool enabled;
-    bool initialized;
+      int sample_rate;
+      int oversample_amount;
+      bool control_rate;
+      bool enabled;
+      bool initialized;
   };
 
   namespace cr {
     struct Output : public ::modulith::Output {
-      Output() {
-        owner = nullptr;
-        buffer_size = 1;
-        owned_buffer = std::make_unique<poly_float[]>(1);
-        buffer = &trigger_value;
-        clearBuffer();
-        clearTrigger();
-      }
+        Output() {
+          owner = nullptr;
+          buffer_size = 1;
+          owned_buffer = std::make_unique<poly_float[]>(1);
+          buffer = &trigger_value;
+          clearBuffer();
+          clearTrigger();
+        }
     };
   } // namespace cr
 
@@ -157,9 +153,7 @@ namespace modulith {
 
       // Subclasses should override this if they need to adjust for change in
       // sample rate.
-      virtual void setSampleRate(int sample_rate) {
-        state_->sample_rate = sample_rate * state_->oversample_amount;
-      }
+      virtual void setSampleRate(int sample_rate) { state_->sample_rate = sample_rate * state_->oversample_amount; }
 
       virtual void setOversampleAmount(int oversample) {
         state_->sample_rate /= state_->oversample_amount;
@@ -172,29 +166,17 @@ namespace modulith {
           output(i)->ensureBufferSize(kMaxBufferSize * oversample);
       }
 
-      force_inline bool enabled() const {
-        return state_->enabled;
-      }
+      force_inline bool enabled() const { return state_->enabled; }
 
-      virtual void enable(bool enable) {
-        state_->enabled = enable;
-      }
+      virtual void enable(bool enable) { state_->enabled = enable; }
 
-      force_inline int getSampleRate() const {
-        return state_->sample_rate;
-      }
+      force_inline int getSampleRate() const { return state_->sample_rate; }
 
-      force_inline int getOversampleAmount() const {
-        return state_->oversample_amount;
-      }
+      force_inline int getOversampleAmount() const { return state_->oversample_amount; }
 
-      force_inline bool isControlRate() const {
-        return state_->control_rate;
-      }
+      force_inline bool isControlRate() const { return state_->control_rate; }
 
-      virtual void setControlRate(bool control_rate) {
-        state_->control_rate = control_rate;
-      }
+      virtual void setControlRate(bool control_rate) { state_->control_rate = control_rate; }
 
       force_inline poly_mask getResetMask(int input_index) const {
         poly_float trigger_value = inputs_->at(input_index)->source->trigger_value;
@@ -251,7 +233,10 @@ namespace modulith {
       virtual void numInputsChanged() { }
 
       // Sets the ProcessorRouter that will own this Processor.
-      force_inline void router(ProcessorRouter* router) { router_ = router; MODULITH_ASSERT((Processor*)router != this); }
+      force_inline void router(ProcessorRouter* router) {
+        router_ = router;
+        MODULITH_ASSERT((Processor*)router != this);
+      }
 
       // Returns the ProcessorRouter that owns this Processor.
       force_inline ProcessorRouter* router() const { return router_; }
@@ -319,4 +304,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(Processor)
   };
 } // namespace modulith
-

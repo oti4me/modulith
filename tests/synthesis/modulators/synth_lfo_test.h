@@ -23,4 +23,3 @@ class SynthLfoTest : public ProcessorTest {
     SynthLfoTest() : ProcessorTest("Synth Lfo") { }
     void runTest() override;
 };
-

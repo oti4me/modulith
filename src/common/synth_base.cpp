@@ -210,7 +210,7 @@ void SynthBase::disconnectModulation(const std::string& source, const std::strin
 
 void SynthBase::clearModulations() {
   clearModulationQueue();
-  
+
   while (mod_connections_.size()) {
     modulith::ModulationConnection* connection = *mod_connections_.begin();
     mod_connections_.remove(connection);
@@ -353,7 +353,7 @@ bool SynthBase::loadFromJson(const json& data) {
 bool SynthBase::loadFromFile(File preset, std::string& error) {
   if (!preset.exists())
     return false;
-  
+
   try {
     json parsed_json_state = json::parse(preset.loadFileAsString().toStdString(), nullptr);
     if (!loadFromJson(parsed_json_state)) {
@@ -367,7 +367,7 @@ bool SynthBase::loadFromFile(File preset, std::string& error) {
     error = "Preset file is corrupted.";
     return false;
   }
-  
+
   setPresetName(preset.getFileNameWithoutExtension());
 
   SynthGuiInterface* gui_interface = getGuiInterface();
@@ -451,7 +451,7 @@ void SynthBase::renderAudioToFile(File file, float seconds, float bpm, std::vect
 
     writer->writeFromFloatArrays(buffers, 2, kBufferSize);
 
-  #if JUCE_MODULE_AVAILABLE_juce_graphics
+#if JUCE_MODULE_AVAILABLE_juce_graphics
     int image_index = (samples * kVideoRate) / kSampleRate;
     if (image_index > current_image_index && render_images) {
       current_image_index = image_index;
@@ -477,7 +477,8 @@ void SynthBase::renderAudioToFile(File file, float seconds, float bpm, std::vect
         float remainder = memory_spot - memory_index;
         modulith::poly_float from = memory[memory_index];
         modulith::poly_float to = memory[memory_index + 1];
-        modulith::poly_float y = -modulith::utils::interpolate(from, to, remainder) * kImageHeight / 2.0f + kImageHeight / 2;
+        modulith::poly_float y =
+            -modulith::utils::interpolate(from, to, remainder) * kImageHeight / 2.0f + kImageHeight / 2;
         left_path.lineTo(t * kImageWidth, y[0]);
         right_path.lineTo(t * kImageWidth, y[1]);
       }
@@ -494,7 +495,7 @@ void SynthBase::renderAudioToFile(File file, float seconds, float bpm, std::vect
 
       png.writeImageToStream(image, image_file_stream);
     }
-  #endif
+#endif
   }
 
   writer->flush();
@@ -581,8 +582,8 @@ void SynthBase::processAudio(AudioSampleBuffer* buffer, int channels, int sample
   writeAudio(buffer, channels, samples, offset);
 }
 
-void SynthBase::processAudioWithInput(AudioSampleBuffer* buffer, const modulith::poly_float* input_buffer,
-                                      int channels, int samples, int offset) {
+void SynthBase::processAudioWithInput(AudioSampleBuffer* buffer, const modulith::poly_float* input_buffer, int channels,
+                                      int samples, int offset) {
   engine_->processWithInput(input_buffer, samples);
   writeAudio(buffer, channels, samples, offset);
 }
@@ -637,7 +638,7 @@ void SynthBase::updateMemoryOutput(int samples, const modulith::poly_float* audi
 
   if (last_played && (last_played_note_ != last_played || num_pressed > last_num_pressed_)) {
     last_played_note_ = last_played;
-    
+
     modulith::mono_float frequency = modulith::utils::midiNoteToFrequency(last_played_note_);
     modulith::mono_float period = engine_->getSampleRate() / frequency;
     int window_length = output_inc * modulith::kOscilloscopeMemoryResolution;

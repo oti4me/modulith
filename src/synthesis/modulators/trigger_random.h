@@ -41,4 +41,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(TriggerRandom)
   };
 } // namespace modulith
-

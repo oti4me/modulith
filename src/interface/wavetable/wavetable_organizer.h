@@ -109,9 +109,7 @@ class WavetableOrganizer : public SynthSection,
       clearVisibleFrames();
       currently_selected_.clear();
     }
-    void init() {
-      recreateVisibleFrames();
-    }
+    void init() { recreateVisibleFrames(); }
     bool hasSelectedFrames() const { return !currently_selected_.empty(); }
 
   private:
@@ -157,4 +155,3 @@ class WavetableOrganizer : public SynthSection,
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavetableOrganizer)
 };
-

@@ -211,8 +211,8 @@ void DragDropEffectOrder::mouseDrag(const MouseEvent& e) {
     return;
 
   int delta_y = e.y - mouse_down_y_;
-  int clamped_y = modulith::utils::iclamp(dragged_starting_y_ + delta_y, 0,
-                                       getHeight() - currently_dragged_->getHeight());
+  int clamped_y =
+      modulith::utils::iclamp(dragged_starting_y_ + delta_y, 0, getHeight() - currently_dragged_->getHeight());
   currently_dragged_->setTopLeftPosition(currently_dragged_->getX(), clamped_y);
 
   int next_index = getEffectIndexFromY(e.y);

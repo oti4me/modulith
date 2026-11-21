@@ -60,7 +60,7 @@ namespace modulith {
 
     if (isControlRate() || source->isControlRate())
       processControlRate(source);
-    else 
+    else
       processAudioRate(num_samples, source);
   }
 
@@ -109,8 +109,7 @@ namespace modulith {
     output(kModulationOutput)->trigger_value = dest[0];
   }
 
-  void ModulationConnectionProcessor::processAudioRateMorphed(int num_samples, const Output* source,
-                                                              poly_float power) {
+  void ModulationConnectionProcessor::processAudioRateMorphed(int num_samples, const Output* source, poly_float power) {
     poly_float* dest = output(kModulationOutput)->buffer;
     const poly_float* modulation_source = source->buffer;
     poly_float bipolar_offset = -bipolar_->value() * 0.5f;

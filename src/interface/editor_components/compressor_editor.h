@@ -96,16 +96,15 @@ class CompressorEditor : public OpenGlComponent, public SynthSlider::SliderListe
 
     bool isRatio(DragPoint drag_point) {
       return drag_point == kLowLowerRatio || drag_point == kBandLowerRatio || drag_point == kHighLowerRatio ||
-             drag_point == kLowUpperRatio || drag_point == kBandUpperRatio || drag_point == kHighUpperRatio;
+          drag_point == kLowUpperRatio || drag_point == kBandUpperRatio || drag_point == kHighUpperRatio;
     }
 
-    void setThresholdPositions(int low_start, int low_end, int band_start, int band_end,
-                               int high_start, int high_end, float ratio_match);
+    void setThresholdPositions(int low_start, int low_end, int band_start, int band_end, int high_start, int high_end,
+                               float ratio_match);
     void setRatioLines(int start_index, int start_x, int end_x, float threshold, float ratio, bool upper, bool hover);
-    void setRatioLinePositions(int low_start, int low_end, int band_start, int band_end,
-                               int high_start, int high_end);
-    void renderHover(OpenGlWrapper& open_gl, int low_start, int low_end,
-                     int band_start, int band_end, int high_start, int high_end);
+    void setRatioLinePositions(int low_start, int low_end, int band_start, int band_end, int high_start, int high_end);
+    void renderHover(OpenGlWrapper& open_gl, int low_start, int low_end, int band_start, int band_end, int high_start,
+                     int high_end);
 
     void setLowUpperThreshold(float db, bool clamp);
     void setBandUpperThreshold(float db, bool clamp);
@@ -125,8 +124,8 @@ class CompressorEditor : public OpenGlComponent, public SynthSlider::SliderListe
 
     DragPoint getHoverPoint(const MouseEvent& e);
     float getYForDb(float db);
-    float getCompressedDb(float input_db, float upper_threshold, float upper_ratio,
-                          float lower_threshold, float lower_ratio);
+    float getCompressedDb(float input_db, float upper_threshold, float upper_ratio, float lower_threshold,
+                          float lower_ratio);
     Colour getColorForRatio(float ratio);
 
     SynthGuiInterface* parent_;
@@ -170,4 +169,3 @@ class CompressorEditor : public OpenGlComponent, public SynthSlider::SliderListe
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CompressorEditor)
 };
-

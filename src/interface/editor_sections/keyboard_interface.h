@@ -21,20 +21,22 @@
 
 class MidiKeyboard;
 
-class KeyboardInterface  : public SynthSection {
+class KeyboardInterface : public SynthSection {
   public:
     KeyboardInterface(MidiKeyboardState* keyboard_state);
     ~KeyboardInterface();
 
     void paintBackground(Graphics& g) override;
-    void paintBackgroundShadow(Graphics& g) override { if (isActive()) paintTabShadow(g); }
+    void paintBackgroundShadow(Graphics& g) override {
+      if (isActive())
+        paintTabShadow(g);
+    }
     void resized() override;
 
     void setFocus() { grabKeyboardFocus(); }
-  
+
   private:
     std::unique_ptr<MidiKeyboard> keyboard_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KeyboardInterface)
 };
-

@@ -76,28 +76,21 @@ namespace modulith {
   } // namespace
 
   poly_float Distortion::getDrivenValue(int type, poly_float value, poly_float drive) {
-    switch(type) {
-      case kSoftClip:
-        return softClip(value, drive);
-      case kHardClip:
-        return hardClip(value, drive);
-      case kLinearFold:
-        return linearFold(value, drive);
-      case kSinFold:
-        return sinFold(value, drive);
-      case kBitCrush:
-        return bitCrush(value, drive);
-      case kDownSample:
-        return bitCrush(value, poly_float(1.001f) - poly_float(kPeriodScale) / drive);
-      default:
-        return value;
+    switch (type) {
+      case kSoftClip: return softClip(value, drive);
+      case kHardClip: return hardClip(value, drive);
+      case kLinearFold: return linearFold(value, drive);
+      case kSinFold: return sinFold(value, drive);
+      case kBitCrush: return bitCrush(value, drive);
+      case kDownSample: return bitCrush(value, poly_float(1.001f) - poly_float(kPeriodScale) / drive);
+      default: return value;
     }
   }
 
-  Distortion::Distortion() : Processor(kNumInputs, kNumOutputs),
-                             last_distorted_value_(0.0f), current_samples_(0.0f), type_(kNumTypes) { }
+  Distortion::Distortion() :
+      Processor(kNumInputs, kNumOutputs), last_distorted_value_(0.0f), current_samples_(0.0f), type_(kNumTypes) { }
 
-  template<poly_float(*distort)(poly_float, poly_float), poly_float(*scale)(poly_float)>
+  template <poly_float (*distort)(poly_float, poly_float), poly_float (*scale)(poly_float)>
   void Distortion::processTimeInvariant(int num_samples, const poly_float* audio_in, const poly_float* drive,
                                         poly_float* audio_out) {
     for (int i = 0; i < num_samples; ++i) {
@@ -114,7 +107,7 @@ namespace modulith {
     poly_float current_samples = current_samples_;
 
     for (int i = 0; i < num_samples; ++i) {
-      poly_float current_period = downSampleScale(drive[i]) * sample_rate; 
+      poly_float current_period = downSampleScale(drive[i]) * sample_rate;
       current_samples += 1.0f;
 
       poly_float current_sample = audio_in[i];
@@ -146,7 +139,7 @@ namespace modulith {
       current_samples_ = 0.0f;
     }
 
-    switch(type) {
+    switch (type) {
       case kSoftClip:
         processTimeInvariant<softClip, driveDbScale>(compact_samples, audio_out, drive_out, audio_out);
         break;
@@ -162,12 +155,8 @@ namespace modulith {
       case kBitCrush:
         processTimeInvariant<bitCrush, bitCrushScale>(compact_samples, audio_out, drive_out, audio_out);
         break;
-      case kDownSample:
-        processDownSample(compact_samples, audio_out, drive_out, audio_out);
-        break;
-      default:
-        utils::copyBuffer(audio_out, audio_in, num_samples);
-        return;
+      case kDownSample: processDownSample(compact_samples, audio_out, drive_out, audio_out); break;
+      default: utils::copyBuffer(audio_out, audio_in, num_samples); return;
     }
 
     expandAudio(audio_out, audio_out, num_samples);

@@ -21,9 +21,10 @@
 
 namespace modulith {
 
-  template<mono_float(*function)(mono_float), size_t resolution>
+  template <mono_float (*function)(mono_float), size_t resolution>
   class OneDimLookup {
-    static constexpr int kExtraValues = 4;
+      static constexpr int kExtraValues = 4;
+
     public:
       OneDimLookup(float scale = 1.0f) {
         scale_ = resolution / scale;
@@ -54,4 +55,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(OneDimLookup)
   };
 } // namespace modulith
-

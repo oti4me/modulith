@@ -27,7 +27,7 @@ class TextSelector;
 class WaveWindowOverlay : public WavetableComponentOverlay, WaveWindowEditor::Listener {
   public:
     WaveWindowOverlay();
-    
+
     virtual void frameSelected(WavetableKeyframe* keyframe) override;
     virtual void frameDragged(WavetableKeyframe* keyframe, int position) override { }
 
@@ -53,4 +53,3 @@ class WaveWindowOverlay : public WavetableComponentOverlay, WaveWindowEditor::Li
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WaveWindowOverlay)
 };
-

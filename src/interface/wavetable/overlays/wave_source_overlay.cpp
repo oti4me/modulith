@@ -27,11 +27,7 @@ namespace {
   constexpr int kNumInterpolationTypes = 5;
 
   const std::string interpolation_types[kNumInterpolationTypes] = {
-    "None",
-    "Waveform Blend",
-    "Spectral Blend",
-    "Smooth Waveform Blend",
-    "Smooth Spectral Blend",
+    "None", "Waveform Blend", "Spectral Blend", "Smooth Waveform Blend", "Smooth Spectral Blend",
   };
 
 } // namespace
@@ -233,7 +229,7 @@ void WaveSourceOverlay::valuesChanged(int start, int end, bool mouse_up) {
 void WaveSourceOverlay::sliderValueChanged(Slider* moved_slider) {
   if (wave_source_ == nullptr)
     return;
-  
+
   if (moved_slider == horizontal_grid_.get() || moved_slider == vertical_grid_.get())
     oscillator_->setGrid(horizontal_grid_->getValue(), vertical_grid_->getValue());
   else if (moved_slider == interpolation_type_.get()) {
@@ -244,16 +240,15 @@ void WaveSourceOverlay::sliderValueChanged(Slider* moved_slider) {
       style = static_cast<WaveSource::InterpolationStyle>((value + 1) / 2);
       mode = static_cast<WaveSource::InterpolationMode>((value + 1) % 2);
     }
-    
+
     wave_source_->setInterpolationStyle(style);
     wave_source_->setInterpolationMode(mode);
-    
+
     notifyChanged(true);
   }
 }
 
-void WaveSourceOverlay::setInterpolationType(WaveSource::InterpolationStyle style,
-                                             WaveSource::InterpolationMode mode) {
+void WaveSourceOverlay::setInterpolationType(WaveSource::InterpolationStyle style, WaveSource::InterpolationMode mode) {
   if (style == WaveSource::kNone)
     interpolation_type_->setValue(0, sendNotificationSync);
   else

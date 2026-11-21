@@ -31,17 +31,15 @@ class OpenGlComponent : public Component {
     static void setScissor(Component* component, OpenGlWrapper& open_gl);
     static void setScissorBounds(Component* component, Rectangle<int> bounds, OpenGlWrapper& open_gl);
 
-    static std::unique_ptr<OpenGLShaderProgram::Uniform> getUniform(const OpenGlWrapper& open_gl,
-                                                                    const OpenGLShaderProgram& program,
-                                                                    const char* name) {
+    static std::unique_ptr<OpenGLShaderProgram::Uniform>
+    getUniform(const OpenGlWrapper& open_gl, const OpenGLShaderProgram& program, const char* name) {
       if (glGetUniformLocation(program.getProgramID(), name) >= 0)
         return std::make_unique<OpenGLShaderProgram::Uniform>(program, name);
       return nullptr;
     }
 
-    static std::unique_ptr<OpenGLShaderProgram::Attribute> getAttribute(const OpenGlWrapper& open_gl,
-                                                                        const OpenGLShaderProgram& program,
-                                                                        const char* name) {
+    static std::unique_ptr<OpenGLShaderProgram::Attribute>
+    getAttribute(const OpenGlWrapper& open_gl, const OpenGLShaderProgram& program, const char* name) {
       if (glGetAttribLocation(program.getProgramID(), name) >= 0)
         return std::make_unique<OpenGLShaderProgram::Attribute>(program, name);
       return nullptr;
@@ -67,40 +65,38 @@ class OpenGlComponent : public Component {
 
     void setParent(const SynthSection* parent) { parent_ = parent; }
     float findValue(Skin::ValueId value_id);
-    void setSkinValues(const Skin& skin) {
-      skin.setComponentColors(this, skin_override_, false);
-    }
+    void setSkinValues(const Skin& skin) { skin.setComponentColors(this, skin_override_, false); }
     void setSkinOverride(Skin::SectionOverride skin_override) { skin_override_ = skin_override; }
 
     static inline String translateFragmentShader(const String& code) {
-    #if OPENGL_ES
+#if OPENGL_ES
       return String("#version 300 es\n") + "out mediump vec4 fragColor;\n" +
-             code.replace("varying", "in").replace("texture2D", "texture").replace("gl_FragColor", "fragColor");
-    #else
+          code.replace("varying", "in").replace("texture2D", "texture").replace("gl_FragColor", "fragColor");
+#else
       return OpenGLHelpers::translateFragmentShaderToV3(code);
-    #endif
+#endif
     }
 
     static inline String translateVertexShader(const String& code) {
-    #if OPENGL_ES
+#if OPENGL_ES
       return String("#version 300 es\n") + code.replace("attribute", "in").replace("varying", "out");
-    #else
+#else
       return OpenGLHelpers::translateVertexShaderToV3(code);
-    #endif
+#endif
     }
 
     force_inline void checkGlError() {
-    #if DEBUG
+#if DEBUG
       int error = glGetError();
       assert(error == GL_NO_ERROR);
-    #endif
+#endif
     }
 
     void setBackgroundColor(const Colour& color) { background_color_ = color; }
 
   protected:
     bool setViewPort(OpenGlWrapper& open_gl);
-    
+
     std::unique_ptr<OpenGlCorners> corners_;
     bool only_bottom_corners_;
     Colour background_color_;
@@ -111,4 +107,3 @@ class OpenGlComponent : public Component {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OpenGlComponent)
 };
-

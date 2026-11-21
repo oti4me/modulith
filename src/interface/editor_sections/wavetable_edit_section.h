@@ -42,10 +42,8 @@ class WavetableEditSection : public SynthSection,
     static constexpr float kObscureAmount = 0.4f;
     static constexpr float kAlphaFade = 0.3f;
 
-    static inline float getZoomScale(int zoom) {
-      return 1 << (zoom - kZoom1);
-    }
-                               
+    static inline float getZoomScale(int zoom) { return 1 << (zoom - kZoom1); }
+
     static String getWavetableDataString(InputStream* input_stream);
 
     enum MenuItems {
@@ -178,4 +176,3 @@ class WavetableEditSection : public SynthSection,
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavetableEditSection)
 };
-

@@ -64,8 +64,8 @@ namespace modulith {
   };
 
   ReorderableEffectChain::ReorderableEffectChain(const Output* beats_per_second, const Output* keytrack) :
-      modulith::SynthModule(kNumInputs, 1), equalizer_memory_(nullptr),
-      beats_per_second_(beats_per_second), keytrack_(keytrack), last_order_(0.0f) {
+      modulith::SynthModule(kNumInputs, 1), equalizer_memory_(nullptr), beats_per_second_(beats_per_second),
+      keytrack_(keytrack), last_order_(0.0f) {
     for (int i = 0; i < constants::kNumEffects; ++i) {
       SynthModule* effect_module = createEffectModule(i);
       MODULITH_ASSERT(effect_module);
@@ -81,30 +81,21 @@ namespace modulith {
   }
 
   SynthModule* ReorderableEffectChain::createEffectModule(int index) {
-    switch(index) {
-      case constants::kChorus:
-        return new ChorusModule(beats_per_second_);
-      case constants::kCompressor:
-        return new CompressorModule();
-      case constants::kDelay:
-        return new DelayModule(beats_per_second_);
-      case constants::kDistortion:
-        return new DistortionModule();
+    switch (index) {
+      case constants::kChorus: return new ChorusModule(beats_per_second_);
+      case constants::kCompressor: return new CompressorModule();
+      case constants::kDelay: return new DelayModule(beats_per_second_);
+      case constants::kDistortion: return new DistortionModule();
       case constants::kEq: {
         EqualizerModule* eq = new EqualizerModule();
         equalizer_memory_ = eq->getAudioMemory();
         return eq;
       }
-      case constants::kFlanger:
-        return new FlangerModule(beats_per_second_);
-      case constants::kFilterFx:
-        return new FilterFxModule(keytrack_);
-      case constants::kPhaser:
-        return new PhaserModule(beats_per_second_);
-      case constants::kReverb:
-        return new ReverbModule();
-      default:
-        return nullptr;
+      case constants::kFlanger: return new FlangerModule(beats_per_second_);
+      case constants::kFilterFx: return new FilterFxModule(keytrack_);
+      case constants::kPhaser: return new PhaserModule(beats_per_second_);
+      case constants::kReverb: return new ReverbModule();
+      default: return nullptr;
     }
   }
 

@@ -43,29 +43,25 @@ namespace modulith {
 
       void setupFilter(const FilterState& filter_state) override;
 
-      void process12(const poly_float* audio_in, int num_samples,
-                     poly_float current_resonance,
-                     poly_float current_drive, poly_float current_post_multiply, 
-                     poly_float current_low, poly_float current_band, poly_float current_high);
+      void process12(const poly_float* audio_in, int num_samples, poly_float current_resonance,
+                     poly_float current_drive, poly_float current_post_multiply, poly_float current_low,
+                     poly_float current_band, poly_float current_high);
 
-      void process24(const poly_float* audio_in, int num_samples,
-                     poly_float current_resonance,
-                     poly_float current_drive, poly_float current_post_multiply,
-                     poly_float current_low, poly_float current_band, poly_float current_high);
+      void process24(const poly_float* audio_in, int num_samples, poly_float current_resonance,
+                     poly_float current_drive, poly_float current_post_multiply, poly_float current_low,
+                     poly_float current_band, poly_float current_high);
 
-      void processDual(const poly_float* audio_in, int num_samples,
-                       poly_float current_resonance,
-                       poly_float current_drive, poly_float current_post_multiply, 
-                       poly_float current_low, poly_float current_high);
-    
+      void processDual(const poly_float* audio_in, int num_samples, poly_float current_resonance,
+                       poly_float current_drive, poly_float current_post_multiply, poly_float current_low,
+                       poly_float current_high);
+
       force_inline void tick(poly_float audio_in, poly_float coefficient, poly_float resonance,
                              poly_float stage1_feedback_mult, poly_float drive, poly_float normalizer);
 
       force_inline void tick24(poly_float audio_in, poly_float coefficient, poly_float resonance,
-                               poly_float stage1_feedback_mult, poly_float drive,
-                               poly_float pre_normalizer, poly_float normalizer,
-                               poly_float low, poly_float band, poly_float high);
-    
+                               poly_float stage1_feedback_mult, poly_float drive, poly_float pre_normalizer,
+                               poly_float normalizer, poly_float low, poly_float band, poly_float high);
+
       void reset(poly_mask reset_mask) override;
       void hardReset() override;
 
@@ -104,4 +100,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(SallenKeyFilter)
   };
 } // namespace modulith
-

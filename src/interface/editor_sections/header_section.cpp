@@ -25,9 +25,7 @@
 
 class LogoButton : public Button {
   public:
-    LogoButton(const String& name) : Button(name) {
-      image_component_.setComponent(this);
-    }
+    LogoButton(const String& name) : Button(name) { image_component_.setComponent(this); }
 
     void setPaths(const Path& letter, const Path& ring) {
       letter_ = letter;
@@ -165,14 +163,14 @@ HeaderSection::HeaderSection() : SynthSection("header_section"), tab_offset_(0) 
   tab_selector_->setSliderStyle(Slider::LinearBar);
   tab_selector_->setRange(0, 3);
   tab_selector_->addListener(this);
-  tab_selector_->setNames({"VOICE", "EFFECTS", "MATRIX", "ADVANCED"});
+  tab_selector_->setNames({ "VOICE", "EFFECTS", "MATRIX", "ADVANCED" });
   tab_selector_->setScrollWheelEnabled(false);
 
   synth_preset_selector_ = std::make_unique<SynthPresetSelector>();
   addSubSection(synth_preset_selector_.get());
   synth_preset_selector_->addListener(this);
 
-  
+
   volume_section_ = std::make_unique<VolumeSection>("VOLUME");
   addSubSection(volume_section_.get());
 
@@ -242,8 +240,8 @@ void HeaderSection::resized() {
   int preset_selector_height = height * 0.6f;
   int preset_selector_buffer = (height - preset_selector_height) * 0.5f;
   int preset_selector_x = (getWidth() - preset_selector_width + 2 * preset_selector_height) / 2;
-  synth_preset_selector_->setBounds(preset_selector_x, preset_selector_buffer,
-                                    preset_selector_width, preset_selector_height);
+  synth_preset_selector_->setBounds(preset_selector_x, preset_selector_buffer, preset_selector_width,
+                                    preset_selector_height);
 
   int component_padding = 12 * size_ratio_;
   int volume_width = (width - synth_preset_selector_->getRight() - 2 * component_padding) / 2;

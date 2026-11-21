@@ -65,4 +65,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(FiltersModule)
   };
 } // namespace modulith
-

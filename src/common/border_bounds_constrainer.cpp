@@ -20,8 +20,7 @@
 #include "synth_gui_interface.h"
 
 void BorderBoundsConstrainer::checkBounds(Rectangle<int>& bounds, const Rectangle<int>& previous,
-                                          const Rectangle<int>& limits,
-                                          bool stretching_top, bool stretching_left,
+                                          const Rectangle<int>& limits, bool stretching_top, bool stretching_left,
                                           bool stretching_bottom, bool stretching_right) {
   border_.subtractFrom(bounds);
   double aspect_ratio = getFixedAspectRatio();
@@ -30,9 +29,8 @@ void BorderBoundsConstrainer::checkBounds(Rectangle<int>& bounds, const Rectangl
   // re-centres or re-anchors the window after fixing the ratio; upstream patched that out
   // of JUCE so the window keeps the position the user is dragging from.
   setFixedAspectRatio(0.0);
-  ComponentBoundsConstrainer::checkBounds(bounds, previous, limits,
-                                          stretching_top, stretching_left,
-                                          stretching_bottom, stretching_right);
+  ComponentBoundsConstrainer::checkBounds(bounds, previous, limits, stretching_top, stretching_left, stretching_bottom,
+                                          stretching_right);
   setFixedAspectRatio(aspect_ratio);
 
   if (aspect_ratio > 0.0 && !bounds.isEmpty()) {

@@ -96,9 +96,8 @@ namespace {
 }
 
 String Tuning::allFileExtensions() {
-  return String("*") + kScalaFileExtension + String(";") +
-         String("*") + kKeyboardMapExtension + String(";") +
-         String("*") + kTunFileExtension;
+  return String("*") + kScalaFileExtension + String(";") + String("*") + kKeyboardMapExtension + String(";") +
+      String("*") + kTunFileExtension;
 }
 
 int Tuning::noteToMidiKey(const String& note_text) {
@@ -174,9 +173,7 @@ void Tuning::loadScalaFile(const StringArray& scala_lines) {
       break;
 
     switch (state) {
-      case kDescription:
-        state = kScaleLength;
-        break;
+      case kDescription: state = kScaleLength; break;
       case kScaleLength:
         scale_length = extractFirstToken(trimmed_line).getIntValue();
         state = kScaleRatios;
@@ -231,7 +228,7 @@ void Tuning::loadKeyboardMapFile(File kbm_file) {
       String token = extractFirstToken(trimmed_line);
       if (token.toLowerCase()[0] != 'x')
         last_scale_value = token.getIntValue();
-     
+
       keyboard_mapping_.push_back(last_scale_value);
 
       if (keyboard_mapping_.size() >= map_size)
@@ -292,7 +289,7 @@ void Tuning::loadTunFile(File tun_file) {
   }
 
   scale.resize(last_read_note + 1);
-  
+
   loadScale(scale);
   setStartMidiNote(0);
   setReferenceFrequency(base_frequency);
@@ -409,7 +406,7 @@ void Tuning::jsonToState(const json& data) {
   tuning_name_ = tuning_name;
   std::string mapping_name = data["mapping_name"];
   mapping_name_ = mapping_name;
-  
+
   if (data.count("default"))
     default_ = data["default"];
 

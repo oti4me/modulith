@@ -31,9 +31,10 @@
 
 namespace modulith {
 
-  SoundEngine::SoundEngine() : SynthModule(0, 1), voice_handler_(nullptr), effect_chain_(nullptr),
-                               output_total_(nullptr), last_oversampling_amount_(-1), last_sample_rate_(-1),
-                               oversampling_(nullptr), legato_(nullptr), decimator_(nullptr), peak_meter_(nullptr) {
+  SoundEngine::SoundEngine() :
+      SynthModule(0, 1), voice_handler_(nullptr), effect_chain_(nullptr), output_total_(nullptr),
+      last_oversampling_amount_(-1), last_sample_rate_(-1), oversampling_(nullptr), legato_(nullptr),
+      decimator_(nullptr), peak_meter_(nullptr) {
     SoundEngine::init();
     bps_ = data_->controls["beats_per_minute"];
     modulation_processors_.reserve(kMaxModulationConnections);
@@ -91,7 +92,7 @@ namespace modulith {
     SynthModule* chorus = effect_chain_->getEffect(constants::kChorus);
     for (int i = 0; i < ChorusModule::kMaxDelayPairs; ++i)
       createStatusOutput("chorus_delays" + std::to_string(i + 1), chorus->output(i + 1));
-    
+
     SynthModule* phaser = effect_chain_->getEffect(constants::kPhaser);
     createStatusOutput("phaser_cutoff", phaser->output(PhaserModule::kCutoffOutput));
 
@@ -125,7 +126,7 @@ namespace modulith {
 
     Clamp* clamp = new Clamp(-2.1f, 2.1f);
     clamp->plug(scaled_audio);
-    
+
     addProcessor(peak_meter_);
     addProcessor(scaled_audio);
 
@@ -226,7 +227,7 @@ namespace modulith {
 
   void SoundEngine::setOversamplingAmount(int oversampling_amount, int sample_rate) {
     static constexpr int kBaseSampleRate = 44100;
-    
+
     int oversample = oversampling_amount;
     int sample_rate_mult = sample_rate / kBaseSampleRate;
     while (sample_rate_mult > 1 && oversample > 1) {
@@ -297,7 +298,7 @@ namespace modulith {
   void SoundEngine::setModWheelAllChannels(mono_float value) {
     voice_handler_->setModWheelAllChannels(value);
   }
-  
+
   void SoundEngine::setPitchWheel(mono_float value, int channel) {
     voice_handler_->setPitchWheel(value, channel);
   }

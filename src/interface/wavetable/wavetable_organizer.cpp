@@ -35,11 +35,10 @@ bool DraggableFrame::isInside(int x, int y) {
 }
 
 WavetableOrganizer::WavetableOrganizer(WavetableCreator* wavetable_creator, int max_frames) :
-    SynthSection("Wavetable Organizer"),
-    unselected_frame_quads_(kMaxKeyframes, Shaders::kDiamondFragment),
+    SynthSection("Wavetable Organizer"), unselected_frame_quads_(kMaxKeyframes, Shaders::kDiamondFragment),
     selected_frame_quads_(kMaxKeyframes, Shaders::kDiamondFragment),
-    active_rows_(WavetableComponentList::kMaxRows, Shaders::kColorFragment),
-    selection_quad_(Shaders::kColorFragment), playhead_quad_(Shaders::kColorFragment) {
+    active_rows_(WavetableComponentList::kMaxRows, Shaders::kColorFragment), selection_quad_(Shaders::kColorFragment),
+    playhead_quad_(Shaders::kColorFragment) {
   unselected_frame_quads_.setTargetComponent(this);
   selected_frame_quads_.setTargetComponent(this);
   active_rows_.setTargetComponent(this);
@@ -166,7 +165,7 @@ void WavetableOrganizer::selectDefaultFrame() {
 }
 
 void WavetableOrganizer::selectFrame(WavetableKeyframe* keyframe) {
-  selectFrames({keyframe});
+  selectFrames({ keyframe });
 
   for (Listener* listener : listeners_)
     listener->frameSelected(keyframe);

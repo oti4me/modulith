@@ -58,8 +58,9 @@ namespace {
 
 }
 
-SynthPresetSelector::SynthPresetSelector() : SynthSection("preset_selector"), bank_exporter_(nullptr),
-                                             browser_(nullptr), save_section_(nullptr), modified_(false) {
+SynthPresetSelector::SynthPresetSelector() :
+    SynthSection("preset_selector"), bank_exporter_(nullptr), browser_(nullptr), save_section_(nullptr),
+    modified_(false) {
   static const PathStrokeType arrow_stroke(0.05f, PathStrokeType::JointStyle::curved,
                                            PathStrokeType::EndCapStyle::rounded);
   full_skin_ = std::make_unique<Skin>();
@@ -189,7 +190,7 @@ void SynthPresetSelector::showPopupMenu(Component* anchor) {
   options.addItem(kLoadTuning, "Load Tuning File");
   if (!hasDefaultTuning())
     options.addItem(kClearTuning, "Clear Tuning: " + getTuningName());
-  
+
   if (LoadSave::getDefaultSkin().exists()) {
     options.addItem(-1, "");
     options.addItem(kClearSkin, "Load Default Skin");
@@ -262,11 +263,11 @@ void SynthPresetSelector::importPreset() {
   FileChooser open_box("Open Preset", active_file, String("*.") + modulith::kPresetExtension);
   if (!open_box.browseForFileToOpen())
     return;
-  
+
   File choice = open_box.getResult();
   if (!choice.exists())
     return;
-  
+
   std::string error;
   if (!parent->getSynth()->loadFromFile(choice, error)) {
     std::string name = ProjectInfo::projectName;
@@ -287,7 +288,7 @@ void SynthPresetSelector::exportPreset() {
   FileChooser save_box("Export Preset", File(), String("*.") + modulith::kPresetExtension);
   if (!save_box.browseForFileToSave(true))
     return;
-  
+
   synth->saveToFile(save_box.getResult().withFileExtension(modulith::kPresetExtension));
   parent->externalPresetLoaded(synth->getActiveFile());
 }
@@ -345,9 +346,7 @@ bool SynthPresetSelector::hasDefaultTuning() {
 void SynthPresetSelector::openSkinDesigner() {
   skin_designer_.deleteAndZero();
   SkinDesigner* skin_designer = new SkinDesigner(full_skin_.get(), findParentComponentOfClass<FullInterface>());
-  RectanglePlacement placement(RectanglePlacement::xLeft |
-                               RectanglePlacement::yTop |
-                               RectanglePlacement::doNotResize);
+  RectanglePlacement placement(RectanglePlacement::xLeft | RectanglePlacement::yTop | RectanglePlacement::doNotResize);
 
   Rectangle<int> area(0, 0, 700, 800);
   Rectangle<int> bounds = Desktop::getInstance().getDisplays().getMainDisplay().userArea.reduced(20);

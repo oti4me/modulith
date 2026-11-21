@@ -130,8 +130,7 @@ void BarRenderer::drawBars(OpenGlWrapper& open_gl) {
 
   shader_->use();
 
-  color_uniform_->set(color_.getFloatRed(), color_.getFloatGreen(),
-                      color_.getFloatBlue(), color_.getFloatAlpha());
+  color_uniform_->set(color_.getFloatRed(), color_.getFloatGreen(), color_.getFloatBlue(), color_.getFloatAlpha());
   dimensions_uniform_->set(getWidth(), getHeight());
   offset_uniform_->set(offset_);
   scale_uniform_->set(scale_);
@@ -140,13 +139,13 @@ void BarRenderer::drawBars(OpenGlWrapper& open_gl) {
   glBindBuffer(GL_ARRAY_BUFFER, bar_buffer_);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, bar_indices_buffer_);
 
-  glVertexAttribPointer(position_->attributeID, kFloatsPerVertex, GL_FLOAT,
-                                                   GL_FALSE, kFloatsPerVertex * sizeof(float), nullptr);
+  glVertexAttribPointer(position_->attributeID, kFloatsPerVertex, GL_FLOAT, GL_FALSE, kFloatsPerVertex * sizeof(float),
+                        nullptr);
   glEnableVertexAttribArray(position_->attributeID);
 
   glBindBuffer(GL_ARRAY_BUFFER, bar_corner_buffer_);
-  glVertexAttribPointer(corner_->attributeID, kCornerFloatsPerVertex, GL_FLOAT,
-                                                  GL_FALSE, kCornerFloatsPerVertex * sizeof(float), nullptr);
+  glVertexAttribPointer(corner_->attributeID, kCornerFloatsPerVertex, GL_FLOAT, GL_FALSE,
+                        kCornerFloatsPerVertex * sizeof(float), nullptr);
   glEnableVertexAttribArray(corner_->attributeID);
 
   glDrawElements(GL_TRIANGLES, kTriangleIndicesPerBar * total_points_, GL_UNSIGNED_INT, nullptr);

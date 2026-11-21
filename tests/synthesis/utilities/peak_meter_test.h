@@ -23,4 +23,3 @@ class PeakMeterTest : public ProcessorTest {
     PeakMeterTest() : ProcessorTest("Peak Meter") { }
     void runTest() override;
 };
-

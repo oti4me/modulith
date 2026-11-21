@@ -23,4 +23,3 @@ class DigitalSvfTest : public ProcessorTest {
     DigitalSvfTest() : ProcessorTest("Digital SVF") { }
     void runTest() override;
 };
-

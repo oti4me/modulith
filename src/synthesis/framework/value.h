@@ -52,4 +52,3 @@ namespace modulith {
     };
   } // namespace cr
 } // namespace modulith
-

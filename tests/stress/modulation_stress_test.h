@@ -29,4 +29,3 @@ class ModulationStressTest : public UnitTest {
     void randomModulations();
     void processAndCheckFinite(modulith::Processor* processor);
 };
-

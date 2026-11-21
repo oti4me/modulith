@@ -131,7 +131,7 @@ EqualizerSection::EqualizerSection(String name, const modulith::output_map& mono
   selected_band_->setSliderStyle(Slider::LinearBar);
   selected_band_->setRange(0, 2);
   selected_band_->addListener(this);
-  selected_band_->setNames({"LOW", "BAND", "HIGH"});
+  selected_band_->setNames({ "LOW", "BAND", "HIGH" });
   selected_band_->setFontHeightPercent(0.4f);
   selected_band_->setScrollWheelEnabled(false);
 
@@ -174,7 +174,7 @@ void EqualizerSection::resized() {
   Rectangle<int> widget_bounds = getDividedAreaUnbuffered(bounds, 2, 1, widget_margin);
   spectrogram_->setBounds(widget_bounds.reduced(0, widget_margin));
   eq_response_->setBounds(spectrogram_->getBounds());
-  
+
   Rectangle<int> knobs_area = getDividedAreaBuffered(bounds, 2, 0, widget_margin);
 
   int button_height = getTextComponentHeight();
@@ -199,8 +199,8 @@ void EqualizerSection::resized() {
 
   int selected_y = low_mode_->getBottom() + widget_margin;
   int selected_height = knob_y - selected_y + widget_margin;
-  selected_band_->setBounds(title_width + widget_margin, selected_y,
-                            knobs_area.getWidth() - 2 * widget_margin, selected_height);
+  selected_band_->setBounds(title_width + widget_margin, selected_y, knobs_area.getWidth() - 2 * widget_margin,
+                            selected_height);
 
   SynthSection::resized();
 }

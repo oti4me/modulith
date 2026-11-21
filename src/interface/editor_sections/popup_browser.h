@@ -92,9 +92,7 @@ class PopupList : public SynthSection, ScrollBar::Listener {
     void initOpenGlComponents(OpenGlWrapper& open_gl) override;
     void renderOpenGlComponents(OpenGlWrapper& open_gl, bool animate) override;
     void destroyOpenGlComponents(OpenGlWrapper& open_gl) override;
-    void addListener(Listener* listener) {
-      listeners_.push_back(listener);
-    }
+    void addListener(Listener* listener) { listeners_.push_back(listener); }
     void showSelected(bool show) { show_selected_ = show; }
     void select(int select);
 
@@ -139,8 +137,8 @@ class SelectionList : public SynthSection, ScrollBar::Listener {
     static constexpr float kScrollSensitivity = 200.0f;
     static constexpr float kScrollBarWidth = 15.0f;
 
-  static File getAllFile() { return File::getSpecialLocation(File::tempDirectory).getChildFile("All"); }
-  static File getFavoritesFile() { return File::getSpecialLocation(File::tempDirectory).getChildFile("Favorites"); }
+    static File getAllFile() { return File::getSpecialLocation(File::tempDirectory).getChildFile("All"); }
+    static File getFavoritesFile() { return File::getSpecialLocation(File::tempDirectory).getChildFile("Favorites"); }
 
     class FileNameAscendingComparator {
       public:
@@ -157,7 +155,10 @@ class SelectionList : public SynthSection, ScrollBar::Listener {
     void paintBackgroundShadow(Graphics& g) override { }
     void resized() override;
 
-    void addFavoritesOption() { favorites_option_ = true; selected_ = getAllFile(); }
+    void addFavoritesOption() {
+      favorites_option_ = true;
+      selected_ = getAllFile();
+    }
     void setSelections(Array<File> presets);
     Array<File> getSelections() { return selections_; }
     Array<File> getAdditionalFolders() { return additional_roots_; }
@@ -198,9 +199,7 @@ class SelectionList : public SynthSection, ScrollBar::Listener {
     void initOpenGlComponents(OpenGlWrapper& open_gl) override;
     void renderOpenGlComponents(OpenGlWrapper& open_gl, bool animate) override;
     void destroyOpenGlComponents(OpenGlWrapper& open_gl) override;
-    void addListener(Listener* listener) {
-      listeners_.push_back(listener);
-    }
+    void addListener(Listener* listener) { listeners_.push_back(listener); }
 
     void setPassthroughFolderName(const std::string& name) { passthrough_name_ = name; }
     std::string getPassthroughFolderName() const { return passthrough_name_; }
@@ -286,9 +285,7 @@ class SinglePopupSelector : public SynthSection, public PopupList::Listener {
     void setCallback(std::function<void(int)> callback) { callback_ = std::move(callback); }
     void setCancelCallback(std::function<void()> cancel) { cancel_ = std::move(cancel); }
 
-    void showSelections(const PopupItems& selections) {
-      popup_list_->setSelections(selections);
-    }
+    void showSelections(const PopupItems& selections) { popup_list_->setSelections(selections); }
 
   private:
     OpenGlQuad body_;
@@ -346,20 +343,20 @@ class DualPopupSelector : public SynthSection, public PopupList::Listener {
 class PopupClosingArea : public Component {
   public:
     PopupClosingArea() : Component("Ignore Area") { }
-  
+
     class Listener {
       public:
         virtual ~Listener() = default;
         virtual void closingAreaClicked(PopupClosingArea* closing_area, const MouseEvent& e) = 0;
     };
-  
+
     void mouseDown(const MouseEvent& e) override {
       for (Listener* listener : listeners_)
         listener->closingAreaClicked(this, e);
     }
 
     void addListener(Listener* listener) { listeners_.push_back(listener); }
-  
+
   private:
     std::vector<Listener*> listeners_;
 };
@@ -388,20 +385,26 @@ class PopupBrowser : public SynthSection,
     void favoritesSelected() override;
     void doubleClickedSelected(File selection) override;
     void closingAreaClicked(PopupClosingArea* closing_area, const MouseEvent& e) override;
-                       
-    bool keyPressed(const KeyPress &key, Component *origin) override;
-    bool keyStateChanged(bool is_key_down, Component *origin) override;
 
-    void loadPresets(std::vector<File> directories, const String& extensions,
-                     const std::string& passthrough_name, const std::string& additional_folders_name);
+    bool keyPressed(const KeyPress& key, Component* origin) override;
+    bool keyStateChanged(bool is_key_down, Component* origin) override;
+
+    void loadPresets(std::vector<File> directories, const String& extensions, const std::string& passthrough_name,
+                     const std::string& additional_folders_name);
 
     void setOwner(SynthSection* owner) {
       owner_ = owner;
       if (owner_)
         selection_list_->setSelected(owner_->getCurrentFile());
     }
-    void setIgnoreBounds(Rectangle<int> bounds) { passthrough_bounds_ = bounds; resized(); }
-    void setBrowserBounds(Rectangle<int> bounds) { browser_bounds_ = bounds; resized(); }
+    void setIgnoreBounds(Rectangle<int> bounds) {
+      passthrough_bounds_ = bounds;
+      resized();
+    }
+    void setBrowserBounds(Rectangle<int> bounds) {
+      browser_bounds_ = bounds;
+      resized();
+    }
 
   private:
     OpenGlQuad body_;

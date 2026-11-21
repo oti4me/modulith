@@ -48,8 +48,7 @@ class DragMagnifyingGlass : public OpenGlShapeButton {
 
 class EnvelopeSection : public SynthSection, public DragMagnifyingGlass::Listener {
   public:
-    EnvelopeSection(String name, std::string value_prepend,
-                    const modulith::output_map& mono_modulations,
+    EnvelopeSection(String name, std::string value_prepend, const modulith::output_map& mono_modulations,
                     const modulith::output_map& poly_modulations);
     virtual ~EnvelopeSection();
 
@@ -74,4 +73,3 @@ class EnvelopeSection : public SynthSection, public DragMagnifyingGlass::Listene
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EnvelopeSection)
 };
-

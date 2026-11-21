@@ -44,9 +44,8 @@ namespace modulith {
 
       void setupFilter(const FilterState& filter_state) override;
 
-      force_inline void tick(poly_float audio_in, poly_float coefficient,
-                             poly_float resonance, poly_float drive);
-    
+      force_inline void tick(poly_float audio_in, poly_float coefficient, poly_float resonance, poly_float drive);
+
       void reset(poly_mask reset_mask) override;
       void hardReset() override;
 
@@ -69,4 +68,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(LadderFilter)
   };
 } // namespace modulith
-

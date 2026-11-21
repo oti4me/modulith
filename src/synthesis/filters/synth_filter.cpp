@@ -51,24 +51,15 @@ namespace modulith {
 
   SynthFilter* SynthFilter::createFilter(constants::FilterModel model) {
     switch (model) {
-      case constants::kAnalog:
-        return new SallenKeyFilter();
-      case constants::kComb:
-        return new CombFilter(1);
-      case constants::kDigital:
-        return new DigitalSvf();
-      case constants::kDirty:
-        return new DirtyFilter();
-      case constants::kLadder:
-        return new LadderFilter();
-      case constants::kDiode:
-        return new DiodeFilter();
-      case constants::kFormant:
-        return new FormantFilter(0);
-      case constants::kPhase:
-        return new PhaserFilter(false);
-      default:
-        return nullptr;
+      case constants::kAnalog: return new SallenKeyFilter();
+      case constants::kComb: return new CombFilter(1);
+      case constants::kDigital: return new DigitalSvf();
+      case constants::kDirty: return new DirtyFilter();
+      case constants::kLadder: return new LadderFilter();
+      case constants::kDiode: return new DiodeFilter();
+      case constants::kFormant: return new FormantFilter(0);
+      case constants::kPhase: return new PhaserFilter(false);
+      default: return nullptr;
     }
   }
 

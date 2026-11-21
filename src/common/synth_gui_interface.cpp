@@ -35,7 +35,9 @@ SynthGuiInterface::SynthGuiInterface(SynthBase* synth, bool use_gui) : synth_(sy
 SynthGuiInterface::~SynthGuiInterface() { }
 void SynthGuiInterface::updateFullGui() { }
 void SynthGuiInterface::updateGuiControl(const std::string& name, modulith::mono_float value) { }
-modulith::mono_float SynthGuiInterface::getControlValue(const std::string& name) { return 0.0f; }
+modulith::mono_float SynthGuiInterface::getControlValue(const std::string& name) {
+  return 0.0f;
+}
 void SynthGuiInterface::connectModulation(std::string source, std::string destination) { }
 void SynthGuiInterface::connectModulation(modulith::ModulationConnection* connection) { }
 void SynthGuiInterface::setModulationValues(const std::string& source, const std::string& destination,

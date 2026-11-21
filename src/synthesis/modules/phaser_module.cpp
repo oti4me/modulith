@@ -23,8 +23,7 @@ namespace modulith {
   PhaserModule::PhaserModule(const Output* beats_per_second) :
       SynthModule(0, kNumOutputs), beats_per_second_(beats_per_second), phaser_(nullptr) { }
 
-  PhaserModule::~PhaserModule() {
-  }
+  PhaserModule::~PhaserModule() { }
 
   void PhaserModule::init() {
     phaser_ = new Phaser();
@@ -33,8 +32,7 @@ namespace modulith {
     addIdleProcessor(phaser_);
 
     Output* phaser_free_frequency = createMonoModControl("phaser_frequency");
-    Output* phaser_frequency = createTempoSyncSwitch("phaser", phaser_free_frequency->owner,
-                                                     beats_per_second_, false);
+    Output* phaser_frequency = createTempoSyncSwitch("phaser", phaser_free_frequency->owner, beats_per_second_, false);
     Output* phaser_feedback = createMonoModControl("phaser_feedback");
     Output* phaser_wet = createMonoModControl("phaser_dry_wet");
     Output* phaser_center = createMonoModControl("phaser_center", true, true);

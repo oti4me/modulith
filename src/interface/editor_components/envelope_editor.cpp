@@ -37,16 +37,11 @@ namespace {
   constexpr float kMaxWindowSize = 64.0f;
 }
 
-EnvelopeEditor::EnvelopeEditor(
-    const String& prefix,
-    const modulith::output_map& mono_modulations,
-    const modulith::output_map& poly_modulations) : OpenGlLineRenderer(kTotalPoints),
-                                                 drag_circle_(Shaders::kCircleFragment),
-                                                 hover_circle_(Shaders::kRingFragment),
-                                                 grid_lines_(kMaxGridLines), sub_grid_lines_(kMaxGridLines),
-                                                 position_circle_(Shaders::kRingFragment),
-                                                 point_circles_(kNumSections, Shaders::kRingFragment),
-                                                 power_circles_(kNumSections, Shaders::kCircleFragment) {
+EnvelopeEditor::EnvelopeEditor(const String& prefix, const modulith::output_map& mono_modulations,
+                               const modulith::output_map& poly_modulations) :
+    OpenGlLineRenderer(kTotalPoints), drag_circle_(Shaders::kCircleFragment), hover_circle_(Shaders::kRingFragment),
+    grid_lines_(kMaxGridLines), sub_grid_lines_(kMaxGridLines), position_circle_(Shaders::kRingFragment),
+    point_circles_(kNumSections, Shaders::kRingFragment), power_circles_(kNumSections, Shaders::kCircleFragment) {
   addAndMakeVisible(drag_circle_);
   addAndMakeVisible(hover_circle_);
   addAndMakeVisible(grid_lines_);
@@ -55,7 +50,7 @@ EnvelopeEditor::EnvelopeEditor(
   addAndMakeVisible(point_circles_);
   addAndMakeVisible(power_circles_);
   hover_circle_.setThickness(1.0f);
-                                                   
+
   for (int i = 0; i < kMaxTimesShown; ++i) {
     times_[i] = std::make_unique<PlainTextComponent>("Time", "");
     times_[i]->setJustification(Justification::centredLeft);
@@ -118,7 +113,7 @@ void EnvelopeEditor::parentHierarchyChanged() {
 
   if (envelope_phase_ == nullptr && parent_)
     envelope_phase_ = parent_->getSynth()->getStatusOutput(getName().toStdString() + "_phase");
-  
+
   if (parent_) {
     setColors();
     setTimePositions();
@@ -174,9 +169,8 @@ void EnvelopeEditor::pickHoverPosition(Point<float> position) {
   bool attack_power_hover = position.getDistanceSquaredFrom(attack_power_point) == closest_distance_squared;
 
   if (delay_hover != delay_hover_ || attack_hover != attack_hover_ || hold_hover != hold_hover_ ||
-      sustain_hover != sustain_hover_ || release_hover != release_hover_ ||
-      attack_power_hover != attack_power_hover_ || decay_power_hover != decay_power_hover_ ||
-      release_power_hover != release_power_hover_) {
+      sustain_hover != sustain_hover_ || release_hover != release_hover_ || attack_power_hover != attack_power_hover_ ||
+      decay_power_hover != decay_power_hover_ || release_power_hover != release_power_hover_) {
     delay_hover_ = delay_hover;
     attack_hover_ = attack_hover;
     hold_hover_ = hold_hover;
@@ -305,7 +299,7 @@ inline float EnvelopeEditor::getSliderHoldX() {
     return 0.0f;
 
   float time = hold_slider_->getAdjustedValue(hold_slider_->getValue());
-  return getSliderAttackX()  + getWidth() * time / window_time_;
+  return getSliderAttackX() + getWidth() * time / window_time_;
 }
 
 float EnvelopeEditor::getSliderDecayX() {
@@ -618,8 +612,8 @@ void EnvelopeEditor::setReleasePowerSlider(SynthSlider* release_power_slider) {
   release_power_slider_->addSliderListener(this);
 }
 
-inline modulith::poly_float EnvelopeEditor::getOutputsTotal(
-    std::pair<modulith::Output*, modulith::Output*> outputs, modulith::poly_float default_value) {
+inline modulith::poly_float EnvelopeEditor::getOutputsTotal(std::pair<modulith::Output*, modulith::Output*> outputs,
+                                                            modulith::poly_float default_value) {
   if (!animate_ || !outputs.first->owner->enabled())
     return default_value;
   if (num_voices_readout_ == nullptr || num_voices_readout_->value()[0] <= 0.0f)
@@ -671,7 +665,7 @@ std::pair<float, float> EnvelopeEditor::getPosition(int index) {
   float phase = envelope_phase_->value()[index];
 
   if (envelope_phase_->isClearValue(phase) || phase < modulith::kVoiceOn || phase >= modulith::kVoiceKill)
-    return { -1.0f, -1.0f};
+    return { -1.0f, -1.0f };
 
   float delay_time = getDelayTime(index);
   float attack_time = getAttackTime(index);
@@ -738,7 +732,7 @@ void EnvelopeEditor::init(OpenGlWrapper& open_gl) {
   point_circles_.init(open_gl);
   power_circles_.init(open_gl);
   position_circle_.init(open_gl);
-  
+
   for (int i = 0; i < kMaxTimesShown; ++i)
     times_[i]->init(open_gl);
 }
@@ -746,7 +740,7 @@ void EnvelopeEditor::init(OpenGlWrapper& open_gl) {
 void EnvelopeEditor::render(OpenGlWrapper& open_gl, bool animate) {
   for (int i = 0; i < kMaxTimesShown; ++i)
     times_[i]->render(open_gl, animate);
-  
+
   setGlPositions();
   grid_lines_.render(open_gl, animate);
   sub_grid_lines_.render(open_gl, animate);
@@ -858,10 +852,10 @@ void EnvelopeEditor::destroy(OpenGlWrapper& open_gl) {
   point_circles_.destroy(open_gl);
   power_circles_.destroy(open_gl);
   position_circle_.destroy(open_gl);
-  
+
   for (int i = 0; i < kMaxTimesShown; ++i)
     times_[i]->destroy(open_gl);
-  
+
   OpenGlLineRenderer::destroy(open_gl);
 }
 
@@ -901,15 +895,15 @@ void EnvelopeEditor::setEditingCircleBounds() {
 
   drag_circle_.setColor(findColour(Skin::kWidgetAccent2, true));
   if (mouse_down_) {
-    drag_circle_.setQuad(0, grab_point.x - grab_width * 0.5f, grab_point.y - grab_height * 0.5f,
-                          grab_width, grab_height);
+    drag_circle_.setQuad(0, grab_point.x - grab_width * 0.5f, grab_point.y - grab_height * 0.5f, grab_width,
+                         grab_height);
   }
   else
     drag_circle_.setQuad(0, -2.0f, -2.0f, 0.0f, 0.0f);
 
   hover_circle_.setColor(findColour(Skin::kWidgetAccent1, true));
-  hover_circle_.setQuad(0, grab_point.x - hover_width * 0.5f, grab_point.y - hover_height * 0.5f,
-                        hover_width, hover_height);
+  hover_circle_.setQuad(0, grab_point.x - hover_width * 0.5f, grab_point.y - hover_height * 0.5f, hover_width,
+                        hover_height);
 }
 
 void EnvelopeEditor::setTimePositions() {
@@ -921,7 +915,7 @@ void EnvelopeEditor::setTimePositions() {
   float transition = powers - current_division;
   float big_time_chunk = powf(kRulerDivisionSize, current_division) / 2.0f;
   float little_time_chunk = big_time_chunk / kRulerDivisionSize;
-  
+
   float font_height = kTimeDisplaySize * getHeight();
   float font_buffer = kTimeDisplayBuffer * getHeight();
   float font_draw_height = font_height + font_buffer;
@@ -1009,10 +1003,10 @@ void EnvelopeEditor::setPointPositions() {
   else
     point_circles_.setQuad(1, hold_x - marker_width * 0.5f, top - marker_height * 0.5f, marker_width, marker_height);
 
-  point_circles_.setQuad(2, decay_x - marker_width * 0.5f, sustain_y - marker_height * 0.5f,
-                         marker_width, marker_height);
-  point_circles_.setQuad(3, release_x - marker_width * 0.5f, bottom - marker_height * 0.5f,
-                         marker_width, marker_height);
+  point_circles_.setQuad(2, decay_x - marker_width * 0.5f, sustain_y - marker_height * 0.5f, marker_width,
+                         marker_height);
+  point_circles_.setQuad(3, release_x - marker_width * 0.5f, bottom - marker_height * 0.5f, marker_width,
+                         marker_height);
 
   float power_width = size_ratio_ * 2.0f * kPowerMarkerWidth / width;
   float power_height = size_ratio_ * 2.0f * kPowerMarkerWidth / height;
@@ -1020,17 +1014,17 @@ void EnvelopeEditor::setPointPositions() {
   if (attack_x - delay_x > min_power_distance) {
     float power_attack_x = (delay_x + attack_x) * 0.5;
     float power_attack_y = padOpenGlY(1.0f - getSliderAttackValue(0.5f) * 2.0f / height);
-    power_circles_.setQuad(0, power_attack_x - power_width * 0.5f, power_attack_y - power_height * 0.5f,
-                           power_width, power_height);
+    power_circles_.setQuad(0, power_attack_x - power_width * 0.5f, power_attack_y - power_height * 0.5f, power_width,
+                           power_height);
   }
-  else 
+  else
     power_circles_.setQuad(0, -2.0f, -2.0f, power_width, power_height);
 
   if (decay_x - hold_x > min_power_distance && sustain_y < top) {
     float power_decay_x = (hold_x + decay_x) * 0.5;
     float power_decay_y = padOpenGlY(1.0f - getSliderDecayValue(0.5f) * 2.0f / height);
-    power_circles_.setQuad(1, power_decay_x - power_width * 0.5f, power_decay_y - power_height * 0.5f,
-                           power_width, power_height);
+    power_circles_.setQuad(1, power_decay_x - power_width * 0.5f, power_decay_y - power_height * 0.5f, power_width,
+                           power_height);
   }
   else
     power_circles_.setQuad(1, -2.0f, -2.0f, 0.0f, 0.0f);
@@ -1038,8 +1032,8 @@ void EnvelopeEditor::setPointPositions() {
   if (release_x - decay_x > min_power_distance && sustain_y > bottom) {
     float power_release_x = (decay_x + release_x) * 0.5;
     float power_release_y = padOpenGlY(1.0f - getSliderReleaseValue(0.5f) * 2.0f / height);
-    power_circles_.setQuad(2, power_release_x - power_width * 0.5f, power_release_y - power_height * 0.5f,
-                           power_width, power_height);
+    power_circles_.setQuad(2, power_release_x - power_width * 0.5f, power_release_y - power_height * 0.5f, power_width,
+                           power_height);
   }
   else
     power_circles_.setQuad(2, -2.0f, -2.0f, 0.0f, 0.0f);

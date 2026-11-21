@@ -23,4 +23,3 @@ class CombFilterTest : public ProcessorTest {
     CombFilterTest() : ProcessorTest("Comb Filter") { }
     void runTest() override;
 };
-

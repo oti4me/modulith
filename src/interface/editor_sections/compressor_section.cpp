@@ -75,7 +75,7 @@ CompressorSection::~CompressorSection() = default;
 void CompressorSection::paintBackground(Graphics& g) {
   SynthSection::paintBackground(g);
   setLabelFont(g);
-  
+
   drawTextComponentBackground(g, enabled_bands_->getBounds(), true);
   drawLabelForComponent(g, TRANS("MODE"), enabled_bands_.get(), true);
   drawLabelForComponent(g, TRANS("ATTACK"), attack_.get());
@@ -90,12 +90,12 @@ void CompressorSection::resized() {
   int widget_margin = findValue(Skin::kWidgetMargin);
   int title_width = getTitleWidth();
   int section_height = getKnobSectionHeight();
-  
+
   Rectangle<int> bounds = getLocalBounds().withLeft(title_width);
   Rectangle<int> knobs_area = getDividedAreaBuffered(bounds, 3, 0, widget_margin);
   Rectangle<int> time_area = getDividedAreaUnbuffered(bounds, 6, 5, widget_margin);
   Rectangle<int> settings_area = getDividedAreaUnbuffered(bounds, 3, 0, widget_margin);
-  
+
   int editor_x = knobs_area.getRight();
   int editor_width = time_area.getX() - editor_x - widget_margin;
   int knob_y2 = section_height - widget_margin;
@@ -137,9 +137,9 @@ void CompressorSection::sliderValueChanged(Slider* changed_slider) {
 void CompressorSection::setCompressorActiveBands() {
   int enabled_bands = enabled_bands_->getValue();
   bool low_enabled = enabled_bands == modulith::MultibandCompressor::kLowBand ||
-                     enabled_bands == modulith::MultibandCompressor::kMultiband;
+      enabled_bands == modulith::MultibandCompressor::kMultiband;
   bool high_enabled = enabled_bands == modulith::MultibandCompressor::kHighBand ||
-                      enabled_bands == modulith::MultibandCompressor::kMultiband;
+      enabled_bands == modulith::MultibandCompressor::kMultiband;
   compressor_editor_->setLowBandActive(low_enabled);
   compressor_editor_->setHighBandActive(high_enabled);
   low_gain_->setActive(low_enabled);

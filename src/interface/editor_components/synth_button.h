@@ -26,8 +26,8 @@ class OpenGlShapeButtonComponent : public OpenGlComponent {
   public:
     static constexpr float kHoverInc = 0.2f;
 
-    OpenGlShapeButtonComponent(Button* button) : button_(button), down_(false), hover_(false), hover_amount_(0.0f),
-                                                 use_on_colors_(false), shape_("shape") {
+    OpenGlShapeButtonComponent(Button* button) :
+        button_(button), down_(false), hover_(false), hover_amount_(0.0f), use_on_colors_(false), shape_("shape") {
       shape_.setComponent(button);
       shape_.setScissor(true);
     }
@@ -60,12 +60,15 @@ class OpenGlShapeButtonComponent : public OpenGlComponent {
       shape_.destroy(open_gl);
     };
 
-    void redoImage() { shape_.redrawImage(true); setColors(); }
+    void redoImage() {
+      shape_.redrawImage(true);
+      setColors();
+    }
 
     void setShape(const Path& shape) { shape_.setShape(shape); }
 
     void useOnColors(bool use) { use_on_colors_ = use; }
-  
+
     void setDown(bool down) { down_ = down; }
     void setHover(bool hover) { hover_ = hover; }
 
@@ -89,9 +92,7 @@ class OpenGlShapeButtonComponent : public OpenGlComponent {
 
 class OpenGlShapeButton : public ToggleButton {
   public:
-    OpenGlShapeButton(String name) : gl_component_(this) {
-      setName(name);
-    }
+    OpenGlShapeButton(String name) : gl_component_(this) { setName(name); }
 
     OpenGlComponent* getGlComponent() { return &gl_component_; }
 
@@ -102,22 +103,22 @@ class OpenGlShapeButton : public ToggleButton {
       ToggleButton::resized();
       gl_component_.redoImage();
     }
-  
+
     void mouseEnter(const MouseEvent& e) override {
       ToggleButton::mouseEnter(e);
       gl_component_.setHover(true);
     }
-  
+
     void mouseExit(const MouseEvent& e) override {
       ToggleButton::mouseExit(e);
       gl_component_.setHover(false);
     }
-    
+
     void mouseDown(const MouseEvent& e) override {
       ToggleButton::mouseDown(e);
       gl_component_.setDown(true);
     }
-    
+
     void mouseUp(const MouseEvent& e) override {
       ToggleButton::mouseUp(e);
       gl_component_.setDown(false);
@@ -142,10 +143,9 @@ class OpenGlButtonComponent : public OpenGlComponent {
       kNumButtonStyles
     };
 
-    OpenGlButtonComponent(Button* button) : style_(kTextButton), button_(button),
-                                            show_on_colors_(true), primary_ui_button_(false),
-                                            down_(false), hover_(false), hover_amount_(0.0f),
-                                            background_(Shaders::kRoundedRectangleFragment), text_("text", "") {
+    OpenGlButtonComponent(Button* button) :
+        style_(kTextButton), button_(button), show_on_colors_(true), primary_ui_button_(false), down_(false),
+        hover_(false), hover_amount_(0.0f), background_(Shaders::kRoundedRectangleFragment), text_("text", "") {
       background_.setTargetComponent(button);
       background_.setColor(Colours::orange);
       background_.setQuad(0, -1.0f, -1.0f, 2.0f, 2.0f);
@@ -166,7 +166,7 @@ class OpenGlButtonComponent : public OpenGlComponent {
 
       setColors();
     }
-  
+
     void setColors();
 
     void renderTextButton(OpenGlWrapper& open_gl, bool animate);
@@ -193,7 +193,7 @@ class OpenGlButtonComponent : public OpenGlComponent {
         text_.setText(text);
       }
     }
-  
+
     void setDown(bool down) { down_ = down; }
     void setHover(bool hover) { hover_ = hover; }
 
@@ -252,51 +252,41 @@ class OpenGlToggleButton : public ToggleButton {
       button_component_.setText();
     }
 
-    void setPowerButton() {
-      button_component_.setStyle(OpenGlButtonComponent::kPowerButton);
-    }
+    void setPowerButton() { button_component_.setStyle(OpenGlButtonComponent::kPowerButton); }
 
-    void setNoBackground() {
-      button_component_.setStyle(OpenGlButtonComponent::kJustText);
-    }
+    void setNoBackground() { button_component_.setStyle(OpenGlButtonComponent::kJustText); }
 
-    void setJustification(Justification justification) {
-      button_component_.setJustification(justification);
-    }
+    void setJustification(Justification justification) { button_component_.setJustification(justification); }
 
-    void setLightenButton() {
-      button_component_.setStyle(OpenGlButtonComponent::kLightenButton);
-    }
+    void setLightenButton() { button_component_.setStyle(OpenGlButtonComponent::kLightenButton); }
 
-    void setShowOnColors(bool show) {
-      button_component_.setShowOnColors(show);
-    }
+    void setShowOnColors(bool show) { button_component_.setShowOnColors(show); }
 
     void setUiButton(bool primary) {
       button_component_.setStyle(OpenGlButtonComponent::kUiButton);
       button_component_.setPrimaryUiButton(primary);
     }
-  
+
     virtual void enablementChanged() override {
       ToggleButton::enablementChanged();
       button_component_.setColors();
     }
-  
+
     void mouseEnter(const MouseEvent& e) override {
       ToggleButton::mouseEnter(e);
       button_component_.setHover(true);
     }
-  
+
     void mouseExit(const MouseEvent& e) override {
       ToggleButton::mouseExit(e);
       button_component_.setHover(false);
     }
-    
+
     void mouseDown(const MouseEvent& e) override {
       ToggleButton::mouseDown(e);
       button_component_.setDown(true);
     }
-    
+
     void mouseUp(const MouseEvent& e) override {
       ToggleButton::mouseUp(e);
       button_component_.setDown(false);
@@ -325,9 +315,7 @@ class SynthButton : public OpenGlToggleButton {
 
     SynthButton(String name);
 
-    void setStringLookup(const std::string* lookup) {
-      string_lookup_ = lookup;
-    }
+    void setStringLookup(const std::string* lookup) { string_lookup_ = lookup; }
     const std::string* getStringLookup() const { return string_lookup_; }
     String getTextFromValue(bool value);
 

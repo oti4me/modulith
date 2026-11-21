@@ -40,8 +40,7 @@ namespace modulith {
       dest[i] = current_value;
     }
 
-    poly_mask equal_mask = poly_float::equal(current_value, current_value_) |
-                           poly_float::equal(value_, current_value_);
+    poly_mask equal_mask = poly_float::equal(current_value, current_value_) | poly_float::equal(value_, current_value_);
     if (equal_mask.anyMask())
       linearInterpolate(num_samples, equal_mask);
 
@@ -51,7 +50,7 @@ namespace modulith {
   void SmoothValue::linearInterpolate(int num_samples, poly_mask linear_mask) {
     poly_float current_value = current_value_;
     current_value_ = utils::maskLoad(current_value_, value_, linear_mask);
-    poly_float delta_value = (value_ - current_value) * (1.0f / num_samples); 
+    poly_float delta_value = (value_ - current_value) * (1.0f / num_samples);
 
     poly_float* dest = output()->buffer;
     for (int i = 0; i < num_samples; ++i) {

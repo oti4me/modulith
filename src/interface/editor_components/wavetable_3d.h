@@ -49,18 +49,17 @@ class Wavetable3d : public OpenGlComponent, public AudioFileDropSource {
     static constexpr int kBackgroundResolution = 128;
     static constexpr int kExtraShadows = 20;
     static constexpr float k2dWaveHeightPercent = 0.25f;
-  
-    static void paint3dLine(Graphics& g, modulith::Wavetable* wavetable, int index, Colour color,
-                            float width, float height, float wave_height_percent,
-                            float wave_range_x, float frame_range_x, float wave_range_y, float frame_range_y,
-                            float start_x, float start_y, float offset_x, float offset_y);
-  
-    static void paint3dBackground(Graphics& g, modulith::Wavetable* wavetable, bool active,
-                                  Colour background_color, Colour wave_color1, Colour wave_color2,
-                                  float width, float height,
-                                  float wave_height_percent,
-                                  float wave_range_x, float frame_range_x, float wave_range_y, float frame_range_y,
-                                  float start_x, float start_y, float offset_x, float offset_y);
+
+    static void paint3dLine(Graphics& g, modulith::Wavetable* wavetable, int index, Colour color, float width,
+                            float height, float wave_height_percent, float wave_range_x, float frame_range_x,
+                            float wave_range_y, float frame_range_y, float start_x, float start_y, float offset_x,
+                            float offset_y);
+
+    static void paint3dBackground(Graphics& g, modulith::Wavetable* wavetable, bool active, Colour background_color,
+                                  Colour wave_color1, Colour wave_color2, float width, float height,
+                                  float wave_height_percent, float wave_range_x, float frame_range_x,
+                                  float wave_range_y, float frame_range_y, float start_x, float start_y, float offset_x,
+                                  float offset_y);
 
     enum MenuOptions {
       kCancel,
@@ -102,7 +101,7 @@ class Wavetable3d : public OpenGlComponent, public AudioFileDropSource {
     void resized() override;
 
     inline modulith::poly_float getOutputsTotal(std::pair<modulith::Output*, modulith::Output*> outputs,
-                                             modulith::poly_float default_value);
+                                                modulith::poly_float default_value);
 
     void mouseDown(const MouseEvent& e) override;
     void mouseDrag(const MouseEvent& e) override;
@@ -112,8 +111,8 @@ class Wavetable3d : public OpenGlComponent, public AudioFileDropSource {
     void setSpectralMorphSlider(Slider* slider) { spectral_morph_slider_ = slider; }
     void setDistortionSlider(Slider* slider) { distortion_slider_ = slider; }
     void setDistortionPhaseSlider(Slider* slider) { distortion_phase_slider_ = slider; }
-    void setViewSettings(float horizontal_angle, float vertical_angle,
-                         float draw_width, float wave_height, float y_offset);
+    void setViewSettings(float horizontal_angle, float vertical_angle, float draw_width, float wave_height,
+                         float y_offset);
     void setRenderType(RenderType render_type);
     RenderType getRenderType() const { return render_type_; }
     void setSpectralMorphType(int spectral_morph_type) { spectral_morph_type_ = spectral_morph_type; }
@@ -128,17 +127,11 @@ class Wavetable3d : public OpenGlComponent, public AudioFileDropSource {
     void audioFileLoaded(const File& file) override;
     void updateDraggingPosition(int x, int y);
 
-    void fileDragEnter(const StringArray& files, int x, int y) override {
-      updateDraggingPosition(x, y);
-    }
+    void fileDragEnter(const StringArray& files, int x, int y) override { updateDraggingPosition(x, y); }
 
-    void fileDragMove(const StringArray& files, int x, int y) override {
-      updateDraggingPosition(x, y);
-    }
+    void fileDragMove(const StringArray& files, int x, int y) override { updateDraggingPosition(x, y); }
 
-    void fileDragExit(const StringArray& files) override {
-      drag_load_style_ = WavetableCreator::kNone;
-    }
+    void fileDragExit(const StringArray& files) override { drag_load_style_ = WavetableCreator::kNone; }
 
     void addListener(Listener* listener) { listeners_.push_back(listener); }
     void setLoadingWavetable(bool loading) { loading_wavetable_ = loading; }
@@ -233,4 +226,3 @@ class Wavetable3d : public OpenGlComponent, public AudioFileDropSource {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Wavetable3d)
 };
-

@@ -23,8 +23,8 @@
 
 namespace modulith {
 
-  Phaser::Phaser() : ProcessorRouter(kNumInputs, kNumOutputs), mix_(0.0f),
-                     mod_depth_(0.0f), phase_offset_(0.0f), phase_(0) {
+  Phaser::Phaser() :
+      ProcessorRouter(kNumInputs, kNumOutputs), mix_(0.0f), mod_depth_(0.0f), phase_offset_(0.0f), phase_(0) {
     phaser_filter_ = new PhaserFilter(true);
     addIdleProcessor(phaser_filter_);
   }

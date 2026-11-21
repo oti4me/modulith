@@ -35,9 +35,7 @@ class PhaseEditor : public OpenGlMultiQuad {
     PhaseEditor();
     virtual ~PhaseEditor();
 
-    virtual void render(OpenGlWrapper& open_gl, bool animate) override {
-      OpenGlMultiQuad::render(open_gl, animate);
-    }
+    virtual void render(OpenGlWrapper& open_gl, bool animate) override { OpenGlMultiQuad::render(open_gl, animate); }
 
     void mouseDown(const MouseEvent& e) override;
     void mouseUp(const MouseEvent& e) override;
@@ -53,7 +51,7 @@ class PhaseEditor : public OpenGlMultiQuad {
   private:
     std::vector<Listener*> listeners_;
     Point<int> last_edit_position_;
-  
+
     float phase_;
     float max_tick_height_;
 

@@ -113,8 +113,7 @@ void SynthEditor::getNextAudioBlock(const AudioSourceChannelInfo& buffer) {
   }
 }
 
-void SynthEditor::releaseResources() {
-}
+void SynthEditor::releaseResources() { }
 
 void SynthEditor::resized() {
   if (gui_)

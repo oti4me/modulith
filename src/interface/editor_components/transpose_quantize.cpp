@@ -60,8 +60,8 @@ namespace {
 }
 
 TransposeQuantizeCallOut::TransposeQuantizeCallOut(bool* selected, bool* global_snap) :
-    SynthSection("Transpose Quantize Call Out"), selected_(selected), global_snap_(global_snap),
-    hover_index_(-1), enabling_(false), disabling_(false) {
+    SynthSection("Transpose Quantize Call Out"), selected_(selected), global_snap_(global_snap), hover_index_(-1),
+    enabling_(false), disabling_(false) {
   global_snap_button_ = std::make_unique<ToggleButton>("Global Snap");
   global_snap_button_->addListener(this);
   addAndMakeVisible(global_snap_button_.get());
@@ -185,8 +185,8 @@ int TransposeQuantizeCallOut::getHoverIndex(const MouseEvent& e) {
   return -1;
 }
 
-TransposeQuantizeButton::TransposeQuantizeButton() : OpenGlImageComponent("Transpose Quantize"),
-                                                     global_snap_(false), hover_(false) {
+TransposeQuantizeButton::TransposeQuantizeButton() :
+    OpenGlImageComponent("Transpose Quantize"), global_snap_(false), hover_(false) {
   for (int i = 0; i < modulith::kNotesPerOctave; ++i)
     selected_[i] = false;
 }
@@ -231,7 +231,8 @@ void TransposeQuantizeButton::mouseDown(const MouseEvent& e) {
   quantize->setParent(findParentComponentOfClass<SynthSection>());
   quantize->setLookAndFeel(DefaultLookAndFeel::instance());
 
-  CallOutBox& callout = CallOutBox::launchAsynchronously(std::unique_ptr<Component>(quantize), getScreenBounds(), nullptr);
+  CallOutBox& callout =
+      CallOutBox::launchAsynchronously(std::unique_ptr<Component>(quantize), getScreenBounds(), nullptr);
   callout.setLookAndFeel(DefaultLookAndFeel::instance());
   callout.setColour(Skin::kBody, findColour(Skin::kBody, true));
   callout.setColour(Skin::kPopupBorder, findColour(Skin::kPopupBorder, true));

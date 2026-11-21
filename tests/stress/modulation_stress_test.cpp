@@ -27,7 +27,8 @@ namespace {
   constexpr int kModulationHookupNumber = 35;
   const std::string kDefaultConnection = "osc_1_level";
 
-  modulith::modulation_change createModulationChange(modulith::ModulationConnection* connection, modulith::SoundEngine* engine) {
+  modulith::modulation_change createModulationChange(modulith::ModulationConnection* connection,
+                                                     modulith::SoundEngine* engine) {
     modulith::modulation_change change;
     change.source = engine->getModulationSource(connection->source_name);
     change.mono_destination = engine->getMonoModulationDestination(connection->destination_name);

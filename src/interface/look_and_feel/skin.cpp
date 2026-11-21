@@ -102,91 +102,88 @@ namespace {
     "Wavetable Y Offset",
   };
 
-  const std::string kColorNames[Skin::kNumColors] = {
-    "Background",
-    "Body",
-    "Body Heading Background",
-    "Heading Text",
-    "Preset Text",
-    "Body Text",
-    "Border",
-    "Label Background",
-    "Label Connection",
-    "Power Button On",
-    "Power Button Off",
+  const std::string kColorNames[Skin::kNumColors] = { "Background",
+                                                      "Body",
+                                                      "Body Heading Background",
+                                                      "Heading Text",
+                                                      "Preset Text",
+                                                      "Body Text",
+                                                      "Border",
+                                                      "Label Background",
+                                                      "Label Connection",
+                                                      "Power Button On",
+                                                      "Power Button Off",
 
-    "Overlay Screen",
-    "Lighten Screen",
-    "Shadow",
-    "Popup Selector Background",
-    "Popup Background",
-    "Popup Border",
+                                                      "Overlay Screen",
+                                                      "Lighten Screen",
+                                                      "Shadow",
+                                                      "Popup Selector Background",
+                                                      "Popup Background",
+                                                      "Popup Border",
 
-    "Text Component Background",
-    "Text Component Text",
+                                                      "Text Component Background",
+                                                      "Text Component Text",
 
-    "Rotary Arc",
-    "Rotary Arc Disabled",
-    "Rotary Arc Unselected",
-    "Rotary Arc Unselected Disabled",
-    "Rotary Hand",
-    "Rotary Body",
-    "Rotary Body Border",
+                                                      "Rotary Arc",
+                                                      "Rotary Arc Disabled",
+                                                      "Rotary Arc Unselected",
+                                                      "Rotary Arc Unselected Disabled",
+                                                      "Rotary Hand",
+                                                      "Rotary Body",
+                                                      "Rotary Body Border",
 
-    "Linear Slider",
-    "Linear Slider Disabled",
-    "Linear Slider Unselected",
-    "Linear Slider Thumb",
-    "Linear Slider Thumb Disabled",
+                                                      "Linear Slider",
+                                                      "Linear Slider Disabled",
+                                                      "Linear Slider Unselected",
+                                                      "Linear Slider Thumb",
+                                                      "Linear Slider Thumb Disabled",
 
-    "Widget Center Line",
-    "Widget Primary 1",
-    "Widget Primary 2",
-    "Widget Primary Disabled",
-    "Widget Secondary 1",
-    "Widget Secondary 2",
-    "Widget Secondary Disabled",
-    "Widget Accent 1",
-    "Widget Accent 2",
-    "Widget Background",
+                                                      "Widget Center Line",
+                                                      "Widget Primary 1",
+                                                      "Widget Primary 2",
+                                                      "Widget Primary Disabled",
+                                                      "Widget Secondary 1",
+                                                      "Widget Secondary 2",
+                                                      "Widget Secondary Disabled",
+                                                      "Widget Accent 1",
+                                                      "Widget Accent 2",
+                                                      "Widget Background",
 
-    "Modulation Meter",
-    "Modulation Meter Left",
-    "Modulation Meter Right",
-    "Modulation Meter Control",
-    "Modulation Button Selected",
-    "Modulation Button Dragging",
-    "Modulation Button Unselected",
+                                                      "Modulation Meter",
+                                                      "Modulation Meter Left",
+                                                      "Modulation Meter Right",
+                                                      "Modulation Meter Control",
+                                                      "Modulation Button Selected",
+                                                      "Modulation Button Dragging",
+                                                      "Modulation Button Unselected",
 
-    "Icon Selector Icon",
+                                                      "Icon Selector Icon",
 
-    "Icon Button Off",
-    "Icon Button Off Hover",
-    "Icon Button Off Pressed",
-    "Icon Button On",
-    "Icon Button On Hover",
-    "Icon Button On Pressed",
+                                                      "Icon Button Off",
+                                                      "Icon Button Off Hover",
+                                                      "Icon Button Off Pressed",
+                                                      "Icon Button On",
+                                                      "Icon Button On Hover",
+                                                      "Icon Button On Pressed",
 
-    "UI Button",
-    "UI Button Text",
-    "UI Button Hover",
-    "UI Button Press",
-    "UI Action Button",
-    "UI Action Button Hover",
-    "UI Action Button Press",
+                                                      "UI Button",
+                                                      "UI Button Text",
+                                                      "UI Button Hover",
+                                                      "UI Button Press",
+                                                      "UI Action Button",
+                                                      "UI Action Button Hover",
+                                                      "UI Action Button Press",
 
-    "Text Editor Background",
-    "Text Editor Border",
-    "Text Editor Caret",
-    "Text Editor Selection"
-  };
+                                                      "Text Editor Background",
+                                                      "Text Editor Border",
+                                                      "Text Editor Caret",
+                                                      "Text Editor Selection" };
 } // namespace
 
 bool Skin::shouldScaleValue(ValueId value_id) {
-  return value_id != kWidgetFillFade && value_id != kWidgetFillBoost &&
-         value_id != kWidgetLineBoost && value_id != kKnobHandleLength &&
-         value_id != kWidgetFillCenter && value_id != kFrequencyDisplay &&
-         value_id != kWavetableHorizontalAngle && value_id != kWavetableVerticalAngle;
+  return value_id != kWidgetFillFade && value_id != kWidgetFillBoost && value_id != kWidgetLineBoost &&
+      value_id != kKnobHandleLength && value_id != kWidgetFillCenter && value_id != kFrequencyDisplay &&
+      value_id != kWavetableHorizontalAngle && value_id != kWavetableVerticalAngle;
 }
 
 Skin::Skin() {
@@ -458,8 +455,8 @@ class SkinColorPicker : public Component, public Button::Listener, public Slider
     static constexpr int kButtonHeight = 30;
 
     SkinColorPicker(String name, Skin* skin, FullInterface* full_interface) :
-        Component(name), load_button_("Load"), save_button_("Save"),
-        override_index_(0), editing_index_(0), skin_(skin), full_interface_(full_interface) {
+        Component(name), load_button_("Load"), save_button_("Save"), override_index_(0), editing_index_(0), skin_(skin),
+        full_interface_(full_interface) {
       addAndMakeVisible(&load_button_);
       load_button_.addListener(this);
       addAndMakeVisible(&save_button_);
@@ -689,7 +686,8 @@ class SkinColorPicker : public Component, public Button::Listener, public Slider
       color_selector->setColour(ColourSelector::backgroundColourId, Colours::transparentBlack);
       color_selector->setSize(300, 400);
 
-      CallOutBox::launchAsynchronously(std::unique_ptr<Component>(color_selector), clicked_button->getScreenBounds(), nullptr);
+      CallOutBox::launchAsynchronously(std::unique_ptr<Component>(color_selector), clicked_button->getScreenBounds(),
+                                       nullptr);
     }
 
     void sliderValueChanged(Slider* changed_slider) override {
@@ -702,9 +700,7 @@ class SkinColorPicker : public Component, public Button::Listener, public Slider
       }
     }
 
-    void repaintWithSettings() {
-      full_interface_->reloadSkin(*skin_);
-    }
+    void repaintWithSettings() { full_interface_->reloadSkin(*skin_); }
 
     void setButtonColor(int index, Colour color) {
       Colour text_color = color.contrasting(0.9f);
@@ -746,7 +742,7 @@ class SkinColorPicker : public Component, public Button::Listener, public Slider
 };
 
 SkinDesigner::SkinDesigner(Skin* skin, FullInterface* full_interface) :
-    DocumentWindow("Skin Designer", Colours::grey, DocumentWindow::closeButton){
+    DocumentWindow("Skin Designer", Colours::grey, DocumentWindow::closeButton) {
   container_ = std::make_unique<SkinColorPicker>("Container", skin, full_interface);
   setContentNonOwned(container_.get(), false);
 }

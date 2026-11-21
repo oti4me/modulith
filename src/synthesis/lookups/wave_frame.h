@@ -31,8 +31,9 @@ namespace modulith {
       static constexpr float kDefaultFrequencyRatio = 1.0f;
       static constexpr float kDefaultSampleRate = 44100.0f;
 
-      WaveFrame() : index(0), frequency_ratio(kDefaultFrequencyRatio), sample_rate(kDefaultSampleRate),
-                    time_domain(), frequency_domain() { }
+      WaveFrame() :
+          index(0), frequency_ratio(kDefaultFrequencyRatio), sample_rate(kDefaultSampleRate), time_domain(),
+          frequency_domain() { }
 
       mono_float getMaxZeroOffset() const;
 
@@ -91,4 +92,3 @@ namespace modulith {
       WaveFrame wave_frames_[kNumShapes];
   };
 } // namespace modulith
-

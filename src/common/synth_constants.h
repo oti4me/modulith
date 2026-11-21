@@ -131,19 +131,8 @@ namespace modulith {
 
     constexpr int kNumSyncedFrequencyRatios = 13;
     constexpr modulith::mono_float kSyncedFrequencyRatios[kNumSyncedFrequencyRatios] = {
-      0.0f,
-      1.0f / 128.0f,
-      1.0f / 64.0f,
-      1.0f / 32.0f,
-      1.0f / 16.0f,
-      1.0f / 8.0f,
-      1.0f / 4.0f,
-      1.0f / 2.0f,
-      1.0f,
-      2.0f,
-      4.0f,
-      8.0f,
-      16.0f
+      0.0f,        1.0f / 128.0f, 1.0f / 64.0f, 1.0f / 32.0f, 1.0f / 16.0f, 1.0f / 8.0f, 1.0f / 4.0f,
+      1.0f / 2.0f, 1.0f,          2.0f,         4.0f,         8.0f,         16.0f
     };
 
     const poly_float kLeftOne(1.0f, 0.0f);

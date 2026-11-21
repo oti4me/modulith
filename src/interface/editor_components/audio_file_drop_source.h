@@ -28,9 +28,7 @@ class AudioFileDropSource : public FileDragAndDropTarget {
         virtual void audioFileLoaded(const File& file) = 0;
     };
 
-    AudioFileDropSource() {
-      format_manager_.registerBasicFormats();
-    }
+    AudioFileDropSource() { format_manager_.registerBasicFormats(); }
 
     bool isInterestedInFileDrag(const StringArray& files) override {
       if (files.size() != 1)
@@ -71,4 +69,3 @@ class AudioFileDropSource : public FileDragAndDropTarget {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioFileDropSource)
 };
-

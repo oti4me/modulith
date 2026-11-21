@@ -49,7 +49,10 @@ namespace modulith {
       void processWithInput(const poly_float* audio_in, int num_samples) override;
       void correctToTime(double seconds) override;
 
-      Processor* clone() const override { MODULITH_ASSERT(false); return nullptr; }
+      Processor* clone() const override {
+        MODULITH_ASSERT(false);
+        return nullptr;
+      }
 
     protected:
       const Output* beats_per_second_;
@@ -65,4 +68,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(FlangerModule)
   };
 } // namespace modulith
-

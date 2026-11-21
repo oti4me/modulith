@@ -31,7 +31,10 @@ namespace modulith {
       Upsampler();
       virtual ~Upsampler();
 
-      virtual Processor* clone() const override { MODULITH_ASSERT(false); return nullptr; }
+      virtual Processor* clone() const override {
+        MODULITH_ASSERT(false);
+        return nullptr;
+      }
 
       virtual void process(int num_samples) override;
       virtual void processWithInput(const poly_float* audio_in, int num_samples) override;
@@ -40,4 +43,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(Upsampler)
   };
 } // namespace modulith
-

@@ -30,23 +30,18 @@ namespace modulith {
   static constexpr float kSampleIncrementMultiplier = 0.05f;
 
   const poly_int Reverb::kAllpassDelays[kNetworkContainers] = {
-    { 1001, 799, 933, 876 },
-    { 895, 807, 907, 853 },
-    { 957, 1019, 711, 567 },
-    { 833, 779, 663, 997 }
+    { 1001, 799, 933, 876 }, { 895, 807, 907, 853 }, { 957, 1019, 711, 567 }, { 833, 779, 663, 997 }
   };
 
-  const poly_float Reverb::kFeedbackDelays[kNetworkContainers] = {
-    { 6753.2f, 9278.4f, 7704.5f, 11328.5f },
-    { 9701.12f, 5512.5f, 8480.45f, 5638.65f },
-    { 3120.73f, 3429.5f, 3626.37f, 7713.52f },
-    { 4521.54f, 6518.97f, 5265.56f, 5630.25f }
-  };
+  const poly_float Reverb::kFeedbackDelays[kNetworkContainers] = { { 6753.2f, 9278.4f, 7704.5f, 11328.5f },
+                                                                   { 9701.12f, 5512.5f, 8480.45f, 5638.65f },
+                                                                   { 3120.73f, 3429.5f, 3626.37f, 7713.52f },
+                                                                   { 4521.54f, 6518.97f, 5265.56f, 5630.25f } };
 
-  Reverb::Reverb() : Processor(kNumInputs, 1), chorus_phase_(0.0f), chorus_amount_(0.0f), feedback_(0.0f),
-                     damping_(0.0f), dry_(0.0f), wet_(0.0f), write_index_(0),
-                     max_allpass_size_(0), max_feedback_size_(0),
-                     feedback_mask_(0), allpass_mask_(0), poly_allpass_mask_(0) {
+  Reverb::Reverb() :
+      Processor(kNumInputs, 1), chorus_phase_(0.0f), chorus_amount_(0.0f), feedback_(0.0f), damping_(0.0f), dry_(0.0f),
+      wet_(0.0f), write_index_(0), max_allpass_size_(0), max_feedback_size_(0), feedback_mask_(0), allpass_mask_(0),
+      poly_allpass_mask_(0) {
     setupBuffersForSampleRate(kDefaultSampleRate);
 
     memory_ = std::make_unique<StereoMemory>(kMaxSampleRate);
@@ -147,14 +142,14 @@ namespace modulith {
     const mono_float* allpass_lookup3 = (mono_float*)allpass_lookups_[2].get();
     const mono_float* allpass_lookup4 = (mono_float*)allpass_lookups_[3].get();
 
-    mono_float* feedback_lookups1[] = { feedback_lookups_[0], feedback_lookups_[1],
-                                        feedback_lookups_[2], feedback_lookups_[3] };
-    mono_float* feedback_lookups2[] = { feedback_lookups_[4], feedback_lookups_[5],
-                                        feedback_lookups_[6], feedback_lookups_[7] };
-    mono_float* feedback_lookups3[] = { feedback_lookups_[8], feedback_lookups_[9],
-                                        feedback_lookups_[10], feedback_lookups_[11] };
-    mono_float* feedback_lookups4[] = { feedback_lookups_[12], feedback_lookups_[13],
-                                        feedback_lookups_[14], feedback_lookups_[15] };
+    mono_float* feedback_lookups1[] = { feedback_lookups_[0], feedback_lookups_[1], feedback_lookups_[2],
+                                        feedback_lookups_[3] };
+    mono_float* feedback_lookups2[] = { feedback_lookups_[4], feedback_lookups_[5], feedback_lookups_[6],
+                                        feedback_lookups_[7] };
+    mono_float* feedback_lookups3[] = { feedback_lookups_[8], feedback_lookups_[9], feedback_lookups_[10],
+                                        feedback_lookups_[11] };
+    mono_float* feedback_lookups4[] = { feedback_lookups_[12], feedback_lookups_[13], feedback_lookups_[14],
+                                        feedback_lookups_[15] };
 
     poly_float size = utils::clamp(input(kSize)->at(0), 0.0f, 1.0f);
     poly_float size_mult = futils::pow(2.0f, size * kSizePowerRange + kMinSizePower);
@@ -221,10 +216,10 @@ namespace modulith {
 
     for (int i = 0; i < num_samples; ++i) {
       current_chorus_amount += delta_chorus_amount;
-      current_chorus_real = current_chorus_real * chorus_increment_real -
-                            current_chorus_imaginary * chorus_increment_imaginary;
-      current_chorus_imaginary = current_chorus_imaginary * chorus_increment_real +
-                                 current_chorus_real * chorus_increment_imaginary;
+      current_chorus_real =
+          current_chorus_real * chorus_increment_real - current_chorus_imaginary * chorus_increment_imaginary;
+      current_chorus_imaginary =
+          current_chorus_imaginary * chorus_increment_real + current_chorus_real * chorus_increment_imaginary;
       poly_float feedback_offset1 = delay1 + current_chorus_real * current_chorus_amount;
       poly_float feedback_offset2 = delay2 - current_chorus_real * current_chorus_amount;
       poly_float feedback_offset3 = delay3 + current_chorus_imaginary * current_chorus_amount;
@@ -244,7 +239,7 @@ namespace modulith {
       poly_float allpass_read2 = readAllpass(allpass_lookup2, allpass_offset2);
       poly_float allpass_read3 = readAllpass(allpass_lookup3, allpass_offset3);
       poly_float allpass_read4 = readAllpass(allpass_lookup4, allpass_offset4);
-      
+
       poly_float allpass_delay_input1 = feedback_read1 - allpass_read1 * kAllpassFeedback;
       poly_float allpass_delay_input2 = feedback_read2 - allpass_read2 * kAllpassFeedback;
       poly_float allpass_delay_input3 = feedback_read3 - allpass_read3 * kAllpassFeedback;
@@ -269,8 +264,7 @@ namespace modulith {
       poly_float write3 = other_feedback + allpass_output3;
       poly_float write4 = other_feedback + allpass_output4;
 
-      poly_float::transpose(allpass_output1.value, allpass_output2.value,
-                            allpass_output3.value, allpass_output4.value);
+      poly_float::transpose(allpass_output1.value, allpass_output2.value, allpass_output3.value, allpass_output4.value);
       poly_float adjacent_feedback = (allpass_output1 + allpass_output2 + allpass_output3 + allpass_output4) * -0.5f;
 
       write1 += adjacent_feedback[0];
@@ -339,8 +333,9 @@ namespace modulith {
       feed_forward4 += adjacent_feedback_allpass[3];
 
       poly_float total = write1 + write2 + write3 + write4;
-      total += (feed_forward1 * current_decay1 + feed_forward2 * current_decay2 +
-                feed_forward3 * current_decay3 + feed_forward4 * current_decay4) * 0.125f;
+      total += (feed_forward1 * current_decay1 + feed_forward2 * current_decay2 + feed_forward3 * current_decay3 +
+                feed_forward4 * current_decay4) *
+          0.125f;
 
       memory_->push(total + utils::swapVoices(total));
       audio_out[i] = current_wet * memory_->get(current_sample_delay) + current_dry * input;

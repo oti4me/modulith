@@ -30,18 +30,9 @@
 #include "text_selector.h"
 
 namespace {
-  const std::string kTuningNames[] = {
-    "Default",
-    "Just - 7 Limit",
-    "Just - 5 Limit",
-    "Pythagorean",
-    "Custom"
-  };
+  const std::string kTuningNames[] = { "Default", "Just - 7 Limit", "Just - 5 Limit", "Pythagorean", "Custom" };
 
-  const std::string kFrequencyDisplayNames[] = {
-    "Semitones",
-    "Hz"
-  };
+  const std::string kFrequencyDisplayNames[] = { "Semitones", "Hz" };
 }
 
 TuningSelector::TuningSelector(String name) : TextSelector(name) {
@@ -120,9 +111,7 @@ void TuningSelector::loadTuning(TuningStyle tuning) {
       lines.addTokens(text, "\n", "");
       parent->getSynth()->getTuning()->loadScalaFile(lines);
       break;
-    default:
-      parent->getSynth()->getTuning()->setDefaultTuning();
-      break;
+    default: parent->getSynth()->getTuning()->setDefaultTuning(); break;
   }
 }
 
@@ -247,10 +236,10 @@ class VoiceSettings : public SynthSection {
     void buttonClicked(Button* clicked_button) override {
       if (clicked_button == mpe_enabled_.get())
         setMpeEnabled(mpe_enabled_->getToggleState());
-      
+
       SynthSection::buttonClicked(clicked_button);
     }
-    
+
     void setAllValues(modulith::control_map& controls) override {
       SynthSection::setAllValues(controls);
       setMpeEnabled(mpe_enabled_->getToggleState());
@@ -561,13 +550,9 @@ class OutputDisplays : public SynthSection {
       spectrogram_->setBounds(x, spectrogram_y, width, spectrogram_height);
     }
 
-    void setOscilloscopeMemory(const modulith::poly_float* memory) {
-      oscilloscope_->setOscilloscopeMemory(memory);
-    }
+    void setOscilloscopeMemory(const modulith::poly_float* memory) { oscilloscope_->setOscilloscopeMemory(memory); }
 
-    void setAudioMemory(const modulith::StereoMemory* memory) {
-      spectrogram_->setAudioMemory(memory);
-    }
+    void setAudioMemory(const modulith::StereoMemory* memory) { spectrogram_->setAudioMemory(memory); }
 
   private:
     std::unique_ptr<Oscilloscope> oscilloscope_;
@@ -576,14 +561,13 @@ class OutputDisplays : public SynthSection {
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OutputDisplays)
 };
 
-MasterControlsInterface::MasterControlsInterface(
-    const modulith::output_map& mono_modulations,
-    const modulith::output_map& poly_modulations, bool synth) : SynthSection("master_controls") {
+MasterControlsInterface::MasterControlsInterface(const modulith::output_map& mono_modulations,
+                                                 const modulith::output_map& poly_modulations, bool synth) :
+    SynthSection("master_controls") {
 
   if (synth) {
     for (int i = 0; i < modulith::kNumOscillators; ++i) {
-      oscillator_advanceds_[i] = std::make_unique<OscillatorAdvancedSection>(i + 1, mono_modulations,
-                                                                             poly_modulations);
+      oscillator_advanceds_[i] = std::make_unique<OscillatorAdvancedSection>(i + 1, mono_modulations, poly_modulations);
       addSubSection(oscillator_advanceds_[i].get());
     }
   }

@@ -41,9 +41,7 @@ class FlangerResponse : public OpenGlLineRenderer {
     void render(OpenGlWrapper& open_gl, bool animate) override;
     void destroy(OpenGlWrapper& open_gl) override;
 
-    void mouseDown(const MouseEvent& e) override {
-      last_mouse_position_ = e.getPosition();
-    }
+    void mouseDown(const MouseEvent& e) override { last_mouse_position_ = e.getPosition(); }
 
     void mouseDrag(const MouseEvent& e) override {
       Point<int> delta = e.getPosition() - last_mouse_position_;
@@ -63,15 +61,15 @@ class FlangerResponse : public OpenGlLineRenderer {
 
   private:
     struct FilterResponseShader {
-      static constexpr int kMaxStages = 4;
-      OpenGLShaderProgram* shader;
-      std::unique_ptr<OpenGLShaderProgram::Attribute> position;
+        static constexpr int kMaxStages = 4;
+        OpenGLShaderProgram* shader;
+        std::unique_ptr<OpenGLShaderProgram::Attribute> position;
 
-      std::unique_ptr<OpenGLShaderProgram::Uniform> mix;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> drive;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> midi_cutoff;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> resonance;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> stages[kMaxStages];
+        std::unique_ptr<OpenGLShaderProgram::Uniform> mix;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> drive;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> midi_cutoff;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> resonance;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> stages[kMaxStages];
     };
 
     void drawFilterResponse(OpenGlWrapper& open_gl, bool animate);
@@ -114,7 +112,10 @@ class FlangerSection : public SynthSection {
     virtual ~FlangerSection();
 
     void paintBackground(Graphics& g) override;
-    void paintBackgroundShadow(Graphics& g) override { if (isActive()) paintTabShadow(g); }
+    void paintBackgroundShadow(Graphics& g) override {
+      if (isActive())
+        paintTabShadow(g);
+    }
     void resized() override;
     void setActive(bool active) override;
 
@@ -133,4 +134,3 @@ class FlangerSection : public SynthSection {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FlangerSection)
 };
-

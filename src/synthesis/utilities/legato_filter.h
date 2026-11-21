@@ -35,9 +35,7 @@ namespace modulith {
 
       LegatoFilter();
 
-      virtual Processor* clone() const override {
-        return new LegatoFilter(*this);
-      }
+      virtual Processor* clone() const override { return new LegatoFilter(*this); }
 
       void process(int num_samples) override;
 
@@ -47,4 +45,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(LegatoFilter)
   };
 } // namespace modulith
-

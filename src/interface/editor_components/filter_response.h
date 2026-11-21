@@ -55,7 +55,8 @@ class FilterResponse : public OpenGlLineRenderer {
     };
 
     FilterResponse(String suffix, const modulith::output_map& mono_modulations);
-    FilterResponse(int index, const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations);
+    FilterResponse(int index, const modulith::output_map& mono_modulations,
+                   const modulith::output_map& poly_modulations);
     virtual ~FilterResponse();
 
     void init(OpenGlWrapper& open_gl) override;
@@ -85,23 +86,23 @@ class FilterResponse : public OpenGlLineRenderer {
 
   private:
     struct FilterResponseShader {
-      static constexpr int kMaxStages = 5;
-      OpenGLShaderProgram* shader;
-      std::unique_ptr<OpenGLShaderProgram::Attribute> position;
+        static constexpr int kMaxStages = 5;
+        OpenGLShaderProgram* shader;
+        std::unique_ptr<OpenGLShaderProgram::Attribute> position;
 
-      std::unique_ptr<OpenGLShaderProgram::Uniform> mix;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> midi_cutoff;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> resonance;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> drive;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> db24;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> stages[kMaxStages];
+        std::unique_ptr<OpenGLShaderProgram::Uniform> mix;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> midi_cutoff;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> resonance;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> drive;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> db24;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> stages[kMaxStages];
 
-      std::unique_ptr<OpenGLShaderProgram::Uniform> formant_cutoff;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> formant_resonance;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> formant_spread;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> formant_low;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> formant_band;
-      std::unique_ptr<OpenGLShaderProgram::Uniform> formant_high;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> formant_cutoff;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> formant_resonance;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> formant_spread;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> formant_low;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> formant_band;
+        std::unique_ptr<OpenGLShaderProgram::Uniform> formant_high;
     };
 
     FilterResponse();
@@ -110,7 +111,7 @@ class FilterResponse : public OpenGlLineRenderer {
 
     void drawFilterResponse(OpenGlWrapper& open_gl);
     modulith::poly_float getOutputsTotal(std::pair<modulith::Output*, modulith::Output*> outputs,
-                                      modulith::poly_float default_value);
+                                         modulith::poly_float default_value);
 
     bool setupFilterState(modulith::constants::FilterModel model);
     bool isStereoState();
@@ -179,4 +180,3 @@ class FilterResponse : public OpenGlLineRenderer {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FilterResponse)
 };
-

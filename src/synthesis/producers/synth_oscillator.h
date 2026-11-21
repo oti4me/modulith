@@ -28,7 +28,7 @@ namespace modulith {
   class Wavetable;
 
   struct PhaseBuffer {
-    poly_int buffer[kMaxBufferSize * kMaxOversample];
+      poly_int buffer[kMaxBufferSize * kMaxOversample];
   };
 
   class RandomValues {
@@ -145,13 +145,9 @@ namespace modulith {
         kNumUnisonStackTypes
       };
 
-      static bool isFirstModulation(int type) {
-        return type == kFmOscillatorA || type == kRmOscillatorA;
-      }
+      static bool isFirstModulation(int type) { return type == kFmOscillatorA || type == kRmOscillatorA; }
 
-      static bool isSecondModulation(int type) {
-        return type == kFmOscillatorB || type == kRmOscillatorB;
-      }
+      static bool isSecondModulation(int type) { return type == kFmOscillatorB || type == kRmOscillatorB; }
 
       static constexpr int kMaxUnison = 16;
       static constexpr int kPolyPhasePerVoice = kMaxUnison / poly_float::kSize;
@@ -161,49 +157,48 @@ namespace modulith {
       static const mono_float kStackMultipliers[kNumUnisonStackTypes][kNumPolyPhase];
 
       struct VoiceBlock {
-        VoiceBlock();
+          VoiceBlock();
 
-        bool isStatic() const {
-          return memcmp(from_buffers, to_buffers, poly_float::kSize * sizeof(mono_float*)) == 0;
-        }
+          bool isStatic() const {
+            return memcmp(from_buffers, to_buffers, poly_float::kSize * sizeof(mono_float*)) == 0;
+          }
 
-        int start_sample;
-        int end_sample;
-        int total_samples;
+          int start_sample;
+          int end_sample;
+          int total_samples;
 
-        poly_int phase;
-        poly_float phase_inc_mult;
-        poly_float from_phase_inc_mult;
-        poly_mask shepard_double_mask;
-        poly_mask shepard_half_mask;
-        poly_int distortion_phase;
-        poly_int last_distortion_phase;
-        poly_float distortion;
-        poly_float last_distortion;
+          poly_int phase;
+          poly_float phase_inc_mult;
+          poly_float from_phase_inc_mult;
+          poly_mask shepard_double_mask;
+          poly_mask shepard_half_mask;
+          poly_int distortion_phase;
+          poly_int last_distortion_phase;
+          poly_float distortion;
+          poly_float last_distortion;
 
-        int num_buffer_samples;
-        poly_int current_buffer_sample;
+          int num_buffer_samples;
+          poly_int current_buffer_sample;
 
-        bool smoothing_enabled;
-        SpectralMorph spectral_morph;
-        const poly_float* modulation_buffer;
-        const poly_float* phase_inc_buffer;
-        const poly_int* phase_buffer;
+          bool smoothing_enabled;
+          SpectralMorph spectral_morph;
+          const poly_float* modulation_buffer;
+          const poly_float* phase_inc_buffer;
+          const poly_int* phase_buffer;
 
-        const mono_float* from_buffers[poly_float::kSize];
-        const mono_float* to_buffers[poly_float::kSize];
+          const mono_float* from_buffers[poly_float::kSize];
+          const mono_float* to_buffers[poly_float::kSize];
       };
 
       static void setDistortionValues(DistortionType distortion_type, poly_float* values, int num_values, bool spread);
-      static void setSpectralMorphValues(SpectralMorph spectral_morph,
-                                         poly_float* values, int num_values, bool spread);
+      static void setSpectralMorphValues(SpectralMorph spectral_morph, poly_float* values, int num_values, bool spread);
       static void runSpectralMorph(SpectralMorph morph_type, float morph_amount,
-                                   const Wavetable::WavetableData* wavetable_data,
-                                   int wavetable_index, poly_float* dest, FourierTransform* transform);
+                                   const Wavetable::WavetableData* wavetable_data, int wavetable_index,
+                                   poly_float* dest, FourierTransform* transform);
       static modulith::poly_int adjustPhase(DistortionType distortion_type, poly_int phase,
-                                         poly_float distortion_amount, poly_int distortion_phase);
+                                            poly_float distortion_amount, poly_int distortion_phase);
       static modulith::poly_float getPhaseWindow(DistortionType distortion_type, poly_int phase,
-                                              poly_int distorted_phase);
+                                                 poly_int distorted_phase);
       static poly_float interpolate(const mono_float* buffers, const poly_int indices);
       static bool usesDistortionPhase(DistortionType distortion_type);
 
@@ -226,12 +221,12 @@ namespace modulith {
       }
 
     private:
-      template<poly_int(*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
-               poly_float(*window)(poly_int, poly_int, poly_float, const poly_float*, int)>
+      template <poly_int (*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
+                poly_float (*window)(poly_int, poly_int, poly_float, const poly_float*, int)>
       void processOscillators(int num_samples, DistortionType distortion_type);
 
-      template<poly_int(*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
-               poly_float(*window)(poly_int, poly_int, poly_float, const poly_float*, int)>
+      template <poly_int (*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
+                poly_float (*window)(poly_int, poly_int, poly_float, const poly_float*, int)>
       void processChunk(poly_float current_center_amplitude, poly_float current_detuned_amplitude);
 
       void processBlend(int num_samples, poly_mask reset_mask);
@@ -240,9 +235,9 @@ namespace modulith {
 
       void resetWavetableBuffers();
       void setActiveOscillators(int new_active_oscillators);
-      template<poly_float(*snapTranspose)(poly_float, poly_float, float*)>
-      void setPhaseIncBufferSnap(int num_samples, poly_mask reset_mask,
-                                 poly_int trigger_sample, poly_mask active_mask, float* snap_buffer);
+      template <poly_float (*snapTranspose)(poly_float, poly_float, float*)>
+      void setPhaseIncBufferSnap(int num_samples, poly_mask reset_mask, poly_int trigger_sample, poly_mask active_mask,
+                                 float* snap_buffer);
       void setPhaseIncBuffer(int num_samples, poly_mask reset_mask, poly_int trigger_sample, poly_mask active_mask);
       void setPhaseIncMults();
       void setupShepardWrap();
@@ -250,20 +245,19 @@ namespace modulith {
       void doShepardWrap(poly_mask new_buffer_mask, int quantize);
       void setAmplitude();
       void setWaveBuffers(poly_float phase_inc, int index);
-      template<void(*spectralMorph)(const Wavetable::WavetableData*, int, poly_float*,
-                                    FourierTransform*, float, int, const poly_float*)>
-      void computeSpectralWaveBufferPair(int phase_update, int index, bool formant_shift,
-                                         float phase_adjustment, poly_int wave_index,
-                                         poly_float voice_increment, poly_float morph_amount);
-      template<void(*spectralMorph)(const Wavetable::WavetableData*, int, poly_float*,
-                                    FourierTransform*, float, int, const poly_float*)>
+      template <void (*spectralMorph)(const Wavetable::WavetableData*, int, poly_float*, FourierTransform*, float, int,
+                                      const poly_float*)>
+      void computeSpectralWaveBufferPair(int phase_update, int index, bool formant_shift, float phase_adjustment,
+                                         poly_int wave_index, poly_float voice_increment, poly_float morph_amount);
+      template <void (*spectralMorph)(const Wavetable::WavetableData*, int, poly_float*, FourierTransform*, float, int,
+                                      const poly_float*)>
       void setFourierWaveBuffers(poly_float phase_inc, int index, bool formant_shift);
       void stereoBlend(poly_float* audio_out, int num_samples, poly_mask reset_mask);
       void levelOutput(poly_float* audio_out, const poly_float* raw_out, int buffer_size, poly_mask reset_mask);
       void convertVoiceChannels(int buffer_size, poly_float* audio_out, poly_mask active_mask);
       force_inline float getPhaseIncAdjustment() {
         static constexpr int kBaseSampleRate = 44100;
-        
+
         float adjustment = 1.0f;
         int sample_rate_mult = getSampleRate() / kBaseSampleRate;
         while (sample_rate_mult > 1) {
@@ -308,7 +302,7 @@ namespace modulith {
       Output* first_mod_oscillator_;
       Output* second_mod_oscillator_;
       Output* sample_;
-    
+
       poly_float fourier_frames1_[kNumBuffers + 1][kSpectralBufferSize];
       poly_float fourier_frames2_[kNumBuffers + 1][kSpectralBufferSize];
       std::shared_ptr<FourierTransform> fourier_transform_;
@@ -318,4 +312,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(SynthOscillator)
   };
 } // namespace modulith
-

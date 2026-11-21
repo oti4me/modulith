@@ -39,10 +39,10 @@ class WavetableComponentOverlay : public SynthSection,
       public:
         static constexpr int kMaxLines = 16;
 
-        ControlsBackground() : SynthSection("background"), background_(Shaders::kRoundedRectangleFragment),
-                               border_(Shaders::kRoundedRectangleBorderFragment),
-                               lines_(kMaxLines, Shaders::kColorFragment),
-                               title_backgrounds_(kMaxLines + 1, Shaders::kColorFragment) {
+        ControlsBackground() :
+            SynthSection("background"), background_(Shaders::kRoundedRectangleFragment),
+            border_(Shaders::kRoundedRectangleBorderFragment), lines_(kMaxLines, Shaders::kColorFragment),
+            title_backgrounds_(kMaxLines + 1, Shaders::kColorFragment) {
           addOpenGlComponent(&background_);
           addOpenGlComponent(&border_);
           addOpenGlComponent(&lines_);
@@ -60,10 +60,22 @@ class WavetableComponentOverlay : public SynthSection,
             title_texts_[i]->setFontType(PlainTextComponent::kLight);
           }
         }
-        void clearLines() { line_positions_.clear(); setPositions(); }
-        void clearTitles() { titles_.clear(); setPositions(); }
-        void addLine(int position) { line_positions_.push_back(position); setPositions(); }
-        void addTitle(const std::string& title) { titles_.push_back(title); setPositions(); }
+        void clearLines() {
+          line_positions_.clear();
+          setPositions();
+        }
+        void clearTitles() {
+          titles_.clear();
+          setPositions();
+        }
+        void addLine(int position) {
+          line_positions_.push_back(position);
+          setPositions();
+        }
+        void addTitle(const std::string& title) {
+          titles_.push_back(title);
+          setPositions();
+        }
 
         void setPositions();
 
@@ -80,13 +92,13 @@ class WavetableComponentOverlay : public SynthSection,
     class Listener {
       public:
         virtual ~Listener() { }
-      
+
         virtual void frameDoneEditing() = 0;
         virtual void frameChanged() = 0;
     };
 
-    WavetableComponentOverlay(String name) : SynthSection(name), current_component_(nullptr),
-                                             controls_width_(0), initialized_(false), padding_(0) {
+    WavetableComponentOverlay(String name) :
+        SynthSection(name), current_component_(nullptr), controls_width_(0), initialized_(false), padding_(0) {
       setInterceptsMouseClicks(false, true);
       addSubSection(&controls_background_);
       controls_background_.setAlwaysOnTop(true);
@@ -110,9 +122,7 @@ class WavetableComponentOverlay : public SynthSection,
     }
     bool initialized() { return initialized_; }
 
-    void addFrameListener(Listener* listener) {
-      listeners_.push_back(listener);
-    }
+    void addFrameListener(Listener* listener) { listeners_.push_back(listener); }
 
     void removeListener(Listener* listener) {
       listeners_.erase(std::find(listeners_.begin(), listeners_.end(), listener));
@@ -120,13 +130,19 @@ class WavetableComponentOverlay : public SynthSection,
 
     virtual void setPowerScale(bool scale) { }
     virtual void setFrequencyZoom(float zoom) { }
-    void setPadding(int padding) { padding_ = padding; repaint(); }
+    void setPadding(int padding) {
+      padding_ = padding;
+      repaint();
+    }
     int getPadding() { return padding_; }
     void setComponent(WavetableComponent* component);
     WavetableComponent* getComponent() { return current_component_; }
 
   protected:
-    void setControlsWidth(int width) { controls_width_ = width; repaint(); }
+    void setControlsWidth(int width) {
+      controls_width_ = width;
+      repaint();
+    }
     void notifyChanged(bool mouse_up);
     float getTitleHeight();
     int getDividerX();
@@ -143,4 +159,3 @@ class WavetableComponentOverlay : public SynthSection,
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavetableComponentOverlay)
 };
-

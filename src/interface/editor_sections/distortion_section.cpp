@@ -89,9 +89,7 @@ class DistortionViewer : public OpenGlLineRenderer {
       renderCorners(open_gl, animate);
     }
 
-    void mouseDown(const MouseEvent& e) override {
-      last_mouse_position_ = e.getPosition();
-    }
+    void mouseDown(const MouseEvent& e) override { last_mouse_position_ = e.getPosition(); }
 
     void mouseDrag(const MouseEvent& e) override {
       Point<int> delta = e.getPosition() - last_mouse_position_;
@@ -161,8 +159,8 @@ void DistortionFilterResponse::init(OpenGlWrapper& open_gl) {
   glBindBuffer(GL_ARRAY_BUFFER, response_buffer_);
   glBufferData(GL_ARRAY_BUFFER, data_size, nullptr, GL_STATIC_READ);
 
-  OpenGLShaderProgram* shader = open_gl.shaders->getShaderProgram(Shaders::kDigitalFilterResponseVertex,
-                                                                  Shaders::kColorFragment, varyings);
+  OpenGLShaderProgram* shader =
+      open_gl.shaders->getShaderProgram(Shaders::kDigitalFilterResponseVertex, Shaders::kColorFragment, varyings);
   response_shader_.shader = shader;
 
   shader->use();
@@ -208,7 +206,8 @@ void DistortionFilterResponse::destroy(OpenGlWrapper& open_gl) {
     stage = nullptr;
 }
 
-modulith::poly_float DistortionFilterResponse::getOutputTotal(modulith::Output* output, modulith::poly_float default_value) {
+modulith::poly_float DistortionFilterResponse::getOutputTotal(modulith::Output* output,
+                                                              modulith::poly_float default_value) {
   if (output && output->owner->enabled())
     return output->trigger_value;
   return default_value;
@@ -222,7 +221,7 @@ void DistortionFilterResponse::setupFilterState() {
 
 void DistortionFilterResponse::loadShader(int index) {
   filter_.setupFilter(filter_state_);
-  response_shader_.shader->use(); 
+  response_shader_.shader->use();
   float min_cutoff = cutoff_slider_->getMinimum() + 0.001;
   float cutoff = std::max(min_cutoff, filter_state_.midi_cutoff[index]);
   response_shader_.midi_cutoff->set(cutoff);
@@ -246,8 +245,7 @@ void DistortionFilterResponse::bind(OpenGLContext& open_gl_context) {
   glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
 
   OpenGLShaderProgram::Attribute* position = response_shader_.position.get();
-  glVertexAttribPointer(position->attributeID, 2, GL_FLOAT,
-                                                   GL_FALSE, 2 * sizeof(float), nullptr);
+  glVertexAttribPointer(position->attributeID, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
   glEnableVertexAttribArray(position->attributeID);
 
   glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, response_buffer_);
@@ -265,8 +263,7 @@ void DistortionFilterResponse::renderLineResponse(OpenGlWrapper& open_gl) {
   glDrawArrays(GL_POINTS, 0, kResolution);
   glEndTransformFeedback();
 
-  void* buffer = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0,
-                                                             kResolution * sizeof(float), GL_MAP_READ_BIT);
+  void* buffer = glMapBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, kResolution * sizeof(float), GL_MAP_READ_BIT);
 
   float* response_data = (float*)buffer;
   float x_adjust = getWidth();
@@ -398,18 +395,18 @@ void DistortionSection::resized() {
   int widget_margin = findValue(Skin::kWidgetMargin);
   int title_width = getTitleWidth();
   int section_height = getKnobSectionHeight();
-  
+
   Rectangle<int> bounds = getLocalBounds().withLeft(title_width);
   Rectangle<int> knobs_area = getDividedAreaBuffered(bounds, 2, 1, widget_margin);
   Rectangle<int> settings_area = getDividedAreaUnbuffered(bounds, 4, 0, widget_margin);
 
   int widget_x = settings_area.getRight() + widget_margin;
   int widget_width = knobs_area.getX() - widget_x;
-  
+
   int knob_y2 = section_height - widget_margin;
   type_->setBounds(settings_area.getX(), widget_margin, settings_area.getWidth(), section_height - 2 * widget_margin);
-  filter_order_->setBounds(settings_area.getX(), knob_y2 + widget_margin,
-                           settings_area.getWidth(), section_height - 2 * widget_margin);
+  filter_order_->setBounds(settings_area.getX(), knob_y2 + widget_margin, settings_area.getWidth(),
+                           section_height - 2 * widget_margin);
 
   int distortion_viewer_height = (getHeight() - 3 * widget_margin) / 2;
   distortion_viewer_->setBounds(widget_x, widget_margin, widget_width, distortion_viewer_height);

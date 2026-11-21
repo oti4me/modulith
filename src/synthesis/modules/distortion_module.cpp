@@ -21,11 +21,9 @@
 
 namespace modulith {
 
-  DistortionModule::DistortionModule() :
-      SynthModule(0, 1), distortion_(nullptr), filter_(nullptr), mix_(0.0f) { }
+  DistortionModule::DistortionModule() : SynthModule(0, 1), distortion_(nullptr), filter_(nullptr), mix_(0.0f) { }
 
-  DistortionModule::~DistortionModule() {
-  }
+  DistortionModule::~DistortionModule() { }
 
   void DistortionModule::init() {
     distortion_ = new Distortion();
@@ -75,12 +73,12 @@ namespace modulith {
       filter_->processWithInput(audio_in, num_samples);
       distortion_->processWithInput(output()->buffer, num_samples);
     }
-    
+
     poly_float current_mix = mix_;
     mix_ = utils::clamp(distortion_mix_->buffer[0], 0.0f, 1.0f);
     poly_float delta_mix = (mix_ - current_mix) * (1.0f / num_samples);
     poly_float* audio_out = output()->buffer;
-    
+
     for (int i = 0; i < num_samples; ++i) {
       current_mix += delta_mix;
       audio_out[i] = utils::interpolate(audio_in[i], audio_out[i], current_mix);

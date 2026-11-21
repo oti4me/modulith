@@ -24,7 +24,7 @@ void CombFilterTest::runTest() {
   ignored_inputs.insert(modulith::CombFilter::kStyle);
   modulith::Value style;
   comb_filter.plug(&style, modulith::CombFilter::kStyle);
-  
+
   for (int i = 0; i < modulith::CombFilter::kNumFilterTypes; ++i) {
     style.set(i);
     runInputBoundsTest(&comb_filter, ignored_inputs, std::set<int>());

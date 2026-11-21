@@ -31,7 +31,10 @@ class ReverbSection : public SynthSection, public EqualizerResponse::Listener {
     ~ReverbSection();
 
     void paintBackground(Graphics& g) override;
-    void paintBackgroundShadow(Graphics& g) override { if (isActive()) paintTabShadow(g); }
+    void paintBackgroundShadow(Graphics& g) override {
+      if (isActive())
+        paintTabShadow(g);
+    }
     void resized() override;
     void setActive(bool active) override;
     void sliderValueChanged(Slider* slider) override;
@@ -39,7 +42,7 @@ class ReverbSection : public SynthSection, public EqualizerResponse::Listener {
     void lowBandSelected() override;
     void midBandSelected() override { }
     void highBandSelected() override;
-  
+
   private:
     std::unique_ptr<SynthButton> on_;
     std::unique_ptr<EqualizerResponse> feedback_eq_response_;
@@ -59,4 +62,3 @@ class ReverbSection : public SynthSection, public EqualizerResponse::Listener {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ReverbSection)
 };
-

@@ -26,8 +26,9 @@ namespace modulith {
     constexpr mono_float kRememberedHold = 50000.0f;
   } // namespace
 
-  PeakMeter::PeakMeter() : Processor(1, 2), current_peak_(0.0f), current_square_sum_(0.0f),
-                           remembered_peak_(0.0f), samples_since_remembered_(0) { }
+  PeakMeter::PeakMeter() :
+      Processor(1, 2), current_peak_(0.0f), current_square_sum_(0.0f), remembered_peak_(0.0f),
+      samples_since_remembered_(0) { }
 
   void PeakMeter::process(int num_samples) {
     const poly_float* audio_in = input(0)->source->buffer;

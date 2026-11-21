@@ -23,4 +23,3 @@ class CompressorSectionTest : public InterfaceTest {
     CompressorSectionTest() : InterfaceTest("Compressor Section") { }
     void runTest() override;
 };
-

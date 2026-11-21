@@ -67,7 +67,8 @@ void WaveSourceKeyframe::copy(const WavetableKeyframe* keyframe) {
   wave_frame_->copy(source->wave_frame_.get());
 }
 
-void WaveSourceKeyframe::linearTimeInterpolate(const modulith::WaveFrame* from, const modulith::WaveFrame* to, float t) {
+void WaveSourceKeyframe::linearTimeInterpolate(const modulith::WaveFrame* from, const modulith::WaveFrame* to,
+                                               float t) {
   for (int i = 0; i < modulith::WaveFrame::kWaveformSize; ++i)
     wave_frame_->time_domain[i] = linearTween(from->time_domain[i], to->time_domain[i], t);
   wave_frame_->toFrequencyDomain();
@@ -78,15 +79,14 @@ void WaveSourceKeyframe::cubicTimeInterpolate(const modulith::WaveFrame* prev, c
                                               float range_prev, float range, float range_next, float t) {
 
   for (int i = 0; i < modulith::WaveFrame::kWaveformSize; ++i) {
-    wave_frame_->time_domain[i] = cubicTween(prev->time_domain[i], from->time_domain[i],
-                                             to->time_domain[i], next->time_domain[i],
-                                             range_prev, range, range_next, t);
+    wave_frame_->time_domain[i] = cubicTween(prev->time_domain[i], from->time_domain[i], to->time_domain[i],
+                                             next->time_domain[i], range_prev, range, range_next, t);
   }
   wave_frame_->toFrequencyDomain();
 }
 
-void WaveSourceKeyframe::linearFrequencyInterpolate(const modulith::WaveFrame* from,
-                                                    const modulith::WaveFrame* to, float t) {
+void WaveSourceKeyframe::linearFrequencyInterpolate(const modulith::WaveFrame* from, const modulith::WaveFrame* to,
+                                                    float t) {
   for (int i = 0; i < modulith::WaveFrame::kNumRealComplex; ++i) {
     float amplitude_from = sqrtf(std::abs(from->frequency_domain[i]));
     float amplitude_to = sqrtf(std::abs(to->frequency_domain[i]));
@@ -121,8 +121,8 @@ void WaveSourceKeyframe::cubicFrequencyInterpolate(const modulith::WaveFrame* pr
     float amplitude_from = sqrtf(std::abs(from->frequency_domain[i]));
     float amplitude_to = sqrtf(std::abs(to->frequency_domain[i]));
     float amplitude_next = sqrtf(std::abs(next->frequency_domain[i]));
-    float amplitude = cubicTween(amplitude_prev, amplitude_from, amplitude_to, amplitude_next,
-                                 range_prev, range, range_next, t);
+    float amplitude =
+        cubicTween(amplitude_prev, amplitude_from, amplitude_to, amplitude_next, range_prev, range, range_next, t);
     amplitude *= amplitude;
 
     float phase_delta_from = std::arg(std::conj(prev->frequency_domain[i]) * from->frequency_domain[i]);
@@ -154,14 +154,13 @@ void WaveSourceKeyframe::cubicFrequencyInterpolate(const modulith::WaveFrame* pr
   float last_harmonic_from = from->frequency_domain[last].real();
   float last_harmonic_to = to->frequency_domain[last].real();
   float last_harmonic_next = next->frequency_domain[last].real();
-  wave_frame_->frequency_domain[last] = cubicTween(last_harmonic_prev, last_harmonic_from,
-                                                   last_harmonic_to, last_harmonic_next, 
-                                                   range_prev, range, range_next, t);
+  wave_frame_->frequency_domain[last] = cubicTween(last_harmonic_prev, last_harmonic_from, last_harmonic_to,
+                                                   last_harmonic_next, range_prev, range, range_next, t);
   wave_frame_->toTimeDomain();
 }
 
-void WaveSourceKeyframe::interpolate(const WavetableKeyframe* from_keyframe,
-                                     const WavetableKeyframe* to_keyframe, float t) {
+void WaveSourceKeyframe::interpolate(const WavetableKeyframe* from_keyframe, const WavetableKeyframe* to_keyframe,
+                                     float t) {
   const WaveSourceKeyframe* from = dynamic_cast<const WaveSourceKeyframe*>(from_keyframe);
   const WaveSourceKeyframe* to = dynamic_cast<const WaveSourceKeyframe*>(to_keyframe);
 
@@ -172,8 +171,7 @@ void WaveSourceKeyframe::interpolate(const WavetableKeyframe* from_keyframe,
 }
 
 void WaveSourceKeyframe::smoothInterpolate(const WavetableKeyframe* prev_keyframe,
-                                           const WavetableKeyframe* from_keyframe,
-                                           const WavetableKeyframe* to_keyframe,
+                                           const WavetableKeyframe* from_keyframe, const WavetableKeyframe* to_keyframe,
                                            const WavetableKeyframe* next_keyframe, float t) {
   const modulith::WaveFrame* prev = dynamic_cast<const WaveSourceKeyframe*>(prev_keyframe)->wave_frame_.get();
   const modulith::WaveFrame* from = dynamic_cast<const WaveSourceKeyframe*>(from_keyframe)->wave_frame_.get();

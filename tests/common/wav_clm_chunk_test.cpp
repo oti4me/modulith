@@ -77,8 +77,7 @@ class WavClmChunkTest : public UnitTest {
       expect((with_chunk.getSize() - wav.getSize()) % 2 == 0);
 
       WavAudioFormat format;
-      std::unique_ptr<AudioFormatReader> original(
-          format.createReaderFor(new MemoryInputStream(wav, false), true));
+      std::unique_ptr<AudioFormatReader> original(format.createReaderFor(new MemoryInputStream(wav, false), true));
       std::unique_ptr<AudioFormatReader> modified(
           format.createReaderFor(new MemoryInputStream(with_chunk, false), true));
       expect(original != nullptr && modified != nullptr);

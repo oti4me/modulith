@@ -44,4 +44,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(DistortionModule)
   };
 } // namespace modulith
-

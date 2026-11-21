@@ -102,7 +102,10 @@ namespace modulith {
         buffer[max_feedback_size_ + 3] = buffer[3];
       }
 
-      virtual Processor* clone() const override { MODULITH_ASSERT(false); return nullptr; }
+      virtual Processor* clone() const override {
+        MODULITH_ASSERT(false);
+        return nullptr;
+      }
 
     private:
       std::unique_ptr<StereoMemory> memory_;
@@ -144,4 +147,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(Reverb)
   };
 } // namespace modulith
-

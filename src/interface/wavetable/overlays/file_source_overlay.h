@@ -47,9 +47,18 @@ class AudioFileViewer : public SynthSection, public AudioFileDropSource {
     void setAudioPositions();
     void setWindowValues();
 
-    void setWindowPosition(float window_position) { window_position_ = window_position; setWindowValues(); }
-    void setWindowSize(float window_size) { window_size_ = window_size; setWindowValues(); }
-    void setWindowFade(float window_fade) { window_fade_ = window_fade; setWindowValues(); }
+    void setWindowPosition(float window_position) {
+      window_position_ = window_position;
+      setWindowValues();
+    }
+    void setWindowSize(float window_size) {
+      window_size_ = window_size;
+      setWindowValues();
+    }
+    void setWindowFade(float window_fade) {
+      window_fade_ = window_fade;
+      setWindowValues();
+    }
 
     void audioFileLoaded(const File& file) override;
     void fileDragEnter(const StringArray& files, int x, int y) override;
@@ -63,7 +72,10 @@ class AudioFileViewer : public SynthSection, public AudioFileDropSource {
     AudioSampleBuffer* getSampleBuffer() { return &sample_buffer_; }
     int getSampleRate() const { return sample_rate_; }
 
-    void setFileSource(FileSource* file_source) { file_source_ = file_source; setAudioPositions(); }
+    void setFileSource(FileSource* file_source) {
+      file_source_ = file_source;
+      setAudioPositions();
+    }
     void addDragListener(DragListener* listener) { drag_listeners_.push_back(listener); }
 
   private:
@@ -85,8 +97,10 @@ class AudioFileViewer : public SynthSection, public AudioFileDropSource {
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioFileViewer)
 };
 
-class FileSourceOverlay : public WavetableComponentOverlay, TextEditor::Listener,
-                          AudioFileDropSource::Listener, AudioFileViewer::DragListener {
+class FileSourceOverlay : public WavetableComponentOverlay,
+                          TextEditor::Listener,
+                          AudioFileDropSource::Listener,
+                          AudioFileViewer::DragListener {
   public:
     FileSourceOverlay();
     virtual ~FileSourceOverlay();

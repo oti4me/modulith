@@ -92,7 +92,7 @@ namespace modulith {
 
       tick(audio_in[i], coefficient, current_resonance, current_drive);
       poly_float total = current_stage_scales[0] * filter_input_;
-      
+
       for (int stage = 0; stage < kNumStages; ++stage)
         total += current_stage_scales[stage + 1] * stages_[stage].getCurrentState();
 
@@ -188,8 +188,8 @@ namespace modulith {
     }
   }
 
-  force_inline void LadderFilter::tick(poly_float audio_in, poly_float coefficient,
-                                       poly_float resonance, poly_float drive) {
+  force_inline void LadderFilter::tick(poly_float audio_in, poly_float coefficient, poly_float resonance,
+                                       poly_float drive) {
     poly_float g1 = coefficient * kResonanceTuning;
     poly_float g2 = g1 * g1;
     poly_float g3 = g1 * g2;

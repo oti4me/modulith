@@ -23,14 +23,13 @@
 namespace modulith {
 
   ChorusModule::ChorusModule(const Output* beats_per_second) :
-      SynthModule(0, 1), beats_per_second_(beats_per_second),
-      frequency_(nullptr), delay_time_1_(nullptr), delay_time_2_(nullptr),
-      mod_depth_(nullptr), phase_(0.0f) {
+      SynthModule(0, 1), beats_per_second_(beats_per_second), frequency_(nullptr), delay_time_1_(nullptr),
+      delay_time_2_(nullptr), mod_depth_(nullptr), phase_(0.0f) {
     wet_ = 0.0f;
     dry_ = 0.0f;
     last_num_voices_ = 0;
     int max_samples = kMaxChorusDelay * kMaxSampleRate + 1;
-        
+
     for (int i = 0; i < kMaxDelayPairs; ++i) {
       registerOutput(&delay_status_outputs_[i]);
       delays_[i] = new MultiDelay(max_samples);
@@ -122,7 +121,7 @@ namespace modulith {
       modulith::poly_float delay_frequency = poly_float(1.0f) / utils::max(0.00001f, delay);
       delay_frequencies_[i].set(delay_frequency);
       delays_[i]->processWithInput(audio_out, num_samples);
-      
+
       delay_status_outputs_[i].buffer[0] = delay_frequency;
     }
 

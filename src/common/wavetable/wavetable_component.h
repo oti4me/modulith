@@ -68,11 +68,10 @@ class WavetableComponent {
 
     void setInterpolationStyle(InterpolationStyle type) { interpolation_style_ = type; }
     InterpolationStyle getInterpolationStyle() const { return interpolation_style_; }
-  
+
   protected:
     std::vector<std::unique_ptr<WavetableKeyframe>> keyframes_;
     InterpolationStyle interpolation_style_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavetableComponent)
 };
-

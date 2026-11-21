@@ -23,4 +23,3 @@ class PhaserSectionTest : public InterfaceTest {
     PhaserSectionTest() : InterfaceTest("Phaser Section") { }
     void runTest() override;
 };
-

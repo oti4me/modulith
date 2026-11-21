@@ -60,21 +60,18 @@ class SampleViewer : public OpenGlLineRenderer, public AudioFileDropSource {
     void repaintAudio();
     void setLinePositions();
 
-    void fileDragEnter(const StringArray& files, int x, int y) override {
-      dragging_audio_file_ = true;
-    }
+    void fileDragEnter(const StringArray& files, int x, int y) override { dragging_audio_file_ = true; }
 
-    void fileDragExit(const StringArray& files) override {
-      dragging_audio_file_ = false;
-    }
+    void fileDragExit(const StringArray& files) override { dragging_audio_file_ = false; }
 
     std::string getName();
 
-    void addListener(Listener* listener) {
-      listeners_.push_back(listener);
-    }
+    void addListener(Listener* listener) { listeners_.push_back(listener); }
 
-    void setSample(modulith::Sample* sample) { sample_ = sample; setLinePositions(); }
+    void setSample(modulith::Sample* sample) {
+      sample_ = sample;
+      setLinePositions();
+    }
 
   private:
     std::vector<Listener*> listeners_;
@@ -83,7 +80,7 @@ class SampleViewer : public OpenGlLineRenderer, public AudioFileDropSource {
     modulith::poly_float last_phase_;
     modulith::poly_float last_voice_;
     modulith::Sample* sample_;
-  
+
     OpenGlLineRenderer bottom_;
     OpenGlQuad dragging_overlay_;
 
@@ -93,4 +90,3 @@ class SampleViewer : public OpenGlLineRenderer, public AudioFileDropSource {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SampleViewer)
 };
-

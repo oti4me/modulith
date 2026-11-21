@@ -36,4 +36,3 @@ class Startup {
   private:
     Startup() = delete;
 };
-

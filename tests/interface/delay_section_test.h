@@ -23,4 +23,3 @@ class DelaySectionTest : public InterfaceTest {
     DelaySectionTest() : InterfaceTest("Delay Section") { }
     void runTest() override;
 };
-

@@ -50,7 +50,7 @@ namespace modulith {
     if (input(kAudio)->source->owner) {
       int input_sample_rate = input(kAudio)->source->owner->getSampleRate();
       int output_sample_rate = getSampleRate();
-      while(input_sample_rate > output_sample_rate) {
+      while (input_sample_rate > output_sample_rate) {
         num_stages++;
         input_sample_rate /= 2;
       }

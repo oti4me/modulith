@@ -25,9 +25,7 @@ namespace modulith {
   template <poly_float (*saturate)(poly_float) = utils::pass<poly_float>>
   class OnePoleFilter {
     public:
-      OnePoleFilter() {
-        reset(constants::kFullMask);
-      }
+      OnePoleFilter() { reset(constants::kFullMask); }
 
       force_inline void reset(poly_mask reset_mask) {
         current_state_ = utils::maskLoad(current_state_, 0.0f, reset_mask);
@@ -78,4 +76,3 @@ namespace modulith {
       poly_float sat_filter_state_;
   };
 } // namespace modulith
-

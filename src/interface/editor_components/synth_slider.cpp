@@ -166,24 +166,18 @@ void OpenGlSlider::setColors() {
   mod_color_ = getModColor();
 }
 
-SynthSlider::SynthSlider(String name) : OpenGlSlider(name), show_popup_on_hover_(false), scroll_enabled_(true),
-                                        bipolar_modulation_(false), stereo_modulation_(false),
-                                        bypass_modulation_(false), modulation_bar_right_(true),
-                                        snap_to_value_(false), hovering_(false),
-                                        has_parameter_assignment_(false),
-                                        use_suffix_(true), snap_value_(0.0),
-                                        text_height_percentage_(0.0f), knob_size_scale_(1.0f),
-                                        sensitivity_(kDefaultSensitivity),
-                                        popup_placement_(BubbleComponent::below),
-                                        modulation_control_placement_(BubbleComponent::below),
-                                        max_display_characters_(kDefaultFormatLength),
-                                        max_decimal_places_(kDefaultFormatDecimalPlaces), shift_index_amount_(0),
-                                        shift_is_multiplicative_(false), mouse_wheel_index_movement_(1.0),
-                                        text_entry_width_percent_(kDefaultTextEntryWidthPercent),
-                                        text_entry_height_percent_(kDefaultTextEntryHeightPercent),
-                                        display_multiply_(0.0f), display_exponential_base_(2.0f),
-                                        string_lookup_(nullptr), extra_modulation_target_(nullptr),
-                                        synth_interface_(nullptr) {
+SynthSlider::SynthSlider(String name) :
+    OpenGlSlider(name), show_popup_on_hover_(false), scroll_enabled_(true), bipolar_modulation_(false),
+    stereo_modulation_(false), bypass_modulation_(false), modulation_bar_right_(true), snap_to_value_(false),
+    hovering_(false), has_parameter_assignment_(false), use_suffix_(true), snap_value_(0.0),
+    text_height_percentage_(0.0f), knob_size_scale_(1.0f), sensitivity_(kDefaultSensitivity),
+    popup_placement_(BubbleComponent::below), modulation_control_placement_(BubbleComponent::below),
+    max_display_characters_(kDefaultFormatLength), max_decimal_places_(kDefaultFormatDecimalPlaces),
+    shift_index_amount_(0), shift_is_multiplicative_(false), mouse_wheel_index_movement_(1.0),
+    text_entry_width_percent_(kDefaultTextEntryWidthPercent),
+    text_entry_height_percent_(kDefaultTextEntryHeightPercent), display_multiply_(0.0f),
+    display_exponential_base_(2.0f), string_lookup_(nullptr), extra_modulation_target_(nullptr),
+    synth_interface_(nullptr) {
   text_entry_ = std::make_unique<OpenGlTextEditor>("text_entry");
   text_entry_->setMonospace();
   text_entry_->setMultiLine(false);
@@ -281,7 +275,7 @@ void SynthSlider::mouseDown(const MouseEvent& e) {
 void SynthSlider::mouseDrag(const MouseEvent& e) {
   if (e.mods.isAltDown())
     return;
-  
+
   float multiply = 1.0f;
   if (e.mods.isShiftDown() && shift_index_amount_) {
     double value = getValue();
@@ -298,7 +292,7 @@ void SynthSlider::mouseDrag(const MouseEvent& e) {
   }
   else
     setDefaultRange();
-    
+
   sensitive_mode_ = e.mods.isCommandDown();
   if (sensitive_mode_)
     multiply *= kSlowDragMultiplier;
@@ -346,8 +340,8 @@ void SynthSlider::incrementalDrag(const MouseEvent& e) {
   last_drag_position_ = position;
 
   double proportion = valueToProportionOfLength(drag_value_) + mouse_diff / (1.0 * drag_length);
-  bool rotary_style = style == RotaryHorizontalVerticalDrag || style == RotaryHorizontalDrag ||
-                      style == RotaryVerticalDrag;
+  bool rotary_style =
+      style == RotaryHorizontalVerticalDrag || style == RotaryHorizontalDrag || style == RotaryVerticalDrag;
   if (rotary_style && !getRotaryParameters().stopAtEnd)
     proportion -= std::floor(proportion);
   else
@@ -371,7 +365,7 @@ void SynthSlider::mouseUp(const MouseEvent& e) {
   synth_interface_->getSynth()->endChangeGesture(getName().toStdString());
 }
 
-void SynthSlider::mouseEnter(const MouseEvent &e) {
+void SynthSlider::mouseEnter(const MouseEvent& e) {
   OpenGlSlider::mouseEnter(e);
   for (SynthSlider::SliderListener* listener : slider_listeners_)
     listener->hoverStarted(this);
@@ -383,7 +377,7 @@ void SynthSlider::mouseEnter(const MouseEvent &e) {
   redoImage();
 }
 
-void SynthSlider::mouseExit(const MouseEvent &e) {
+void SynthSlider::mouseExit(const MouseEvent& e) {
   OpenGlSlider::mouseExit(e);
   for (SynthSlider::SliderListener* listener : slider_listeners_)
     listener->hoverEnded(this);
@@ -487,24 +481,15 @@ double SynthSlider::getAdjustedValue(double value) {
 
   double adjusted_value = value;
   switch (details->value_scale) {
-    case modulith::ValueDetails::kQuadratic:
-      adjusted_value *= adjusted_value;
-      break;
-    case modulith::ValueDetails::kCubic:
-      adjusted_value *= adjusted_value * adjusted_value;
-      break;
+    case modulith::ValueDetails::kQuadratic: adjusted_value *= adjusted_value; break;
+    case modulith::ValueDetails::kCubic: adjusted_value *= adjusted_value * adjusted_value; break;
     case modulith::ValueDetails::kQuartic:
       adjusted_value *= adjusted_value;
       adjusted_value *= adjusted_value;
       break;
-    case modulith::ValueDetails::kExponential:
-      adjusted_value = powf(display_exponential_base_, adjusted_value);
-      break;
-    case modulith::ValueDetails::kSquareRoot:
-      adjusted_value = sqrtf(std::max(adjusted_value, 0.0));
-      break;
-    default:
-      break;
+    case modulith::ValueDetails::kExponential: adjusted_value = powf(display_exponential_base_, adjusted_value); break;
+    case modulith::ValueDetails::kSquareRoot: adjusted_value = sqrtf(std::max(adjusted_value, 0.0)); break;
+    default: break;
   }
 
   adjusted_value += details->post_offset;
@@ -532,18 +517,12 @@ double SynthSlider::getValueFromAdjusted(double value) {
   readjusted_value -= details->post_offset;
 
   switch (details->value_scale) {
-    case modulith::ValueDetails::kQuadratic:
-      return sqrtf(std::max(readjusted_value, 0.0));
-    case modulith::ValueDetails::kCubic:
-      return powf(std::max(readjusted_value, 0.0), 1.0f / 3.0f);
-    case modulith::ValueDetails::kQuartic:
-      return sqrtf(sqrtf(std::max(readjusted_value, 0.0)));
-    case modulith::ValueDetails::kExponential:
-      return log(readjusted_value) / std::log(display_exponential_base_);
-    case modulith::ValueDetails::kSquareRoot:
-      return readjusted_value * readjusted_value;
-    default:
-      return readjusted_value;
+    case modulith::ValueDetails::kQuadratic: return sqrtf(std::max(readjusted_value, 0.0));
+    case modulith::ValueDetails::kCubic: return powf(std::max(readjusted_value, 0.0), 1.0f / 3.0f);
+    case modulith::ValueDetails::kQuartic: return sqrtf(sqrtf(std::max(readjusted_value, 0.0)));
+    case modulith::ValueDetails::kExponential: return log(readjusted_value) / std::log(display_exponential_base_);
+    case modulith::ValueDetails::kSquareRoot: return readjusted_value * readjusted_value;
+    default: return readjusted_value;
   }
 }
 
@@ -605,7 +584,7 @@ void SynthSlider::showTextEntry() {
 #endif
 }
 
-void SynthSlider::drawShadow(Graphics &g) {
+void SynthSlider::drawShadow(Graphics& g) {
   if (isRotary() && !isTextOrCurve())
     drawRotaryShadow(g);
   else if (&getLookAndFeel() == CurveLookAndFeel::instance()) {
@@ -615,7 +594,7 @@ void SynthSlider::drawShadow(Graphics &g) {
   }
 }
 
-void SynthSlider::drawRotaryShadow(Graphics &g) {
+void SynthSlider::drawRotaryShadow(Graphics& g) {
   Colour shadow_color = findColour(Skin::kShadow, true);
 
   float center_x = getWidth() / 2.0f;
@@ -639,8 +618,8 @@ void SynthSlider::drawRotaryShadow(Graphics &g) {
     if (shadow_width > 0.0f) {
       Colour transparent_shadow = shadow_color.withAlpha(0.0f);
       float shadow_radius = body_radius + shadow_width;
-      ColourGradient shadow_gradient(shadow_color, center_x, center_y + shadow_offset,
-                                     transparent_shadow, center_x - shadow_radius, center_y + shadow_offset, true);
+      ColourGradient shadow_gradient(shadow_color, center_x, center_y + shadow_offset, transparent_shadow,
+                                     center_x - shadow_radius, center_y + shadow_offset, true);
       float shadow_start = std::max(0.0f, (body_radius - std::abs(shadow_offset))) / shadow_radius;
       shadow_gradient.addColour(shadow_start, shadow_color);
       shadow_gradient.addColour(1.0f - (1.0f - shadow_start) * 0.75f, shadow_color.withMultipliedAlpha(0.5625f));
@@ -661,12 +640,11 @@ void SynthSlider::drawRotaryShadow(Graphics &g) {
   Path shadow_outline;
   Path shadow_path;
 
-  shadow_outline.addCentredArc(center_x, center_y, radius, radius,
-                               0, -kRotaryAngle, kRotaryAngle, true);
+  shadow_outline.addCentredArc(center_x, center_y, radius, radius, 0, -kRotaryAngle, kRotaryAngle, true);
   shadow_stroke.createStrokedPath(shadow_path, shadow_outline);
   if ((!findColour(Skin::kRotaryArcUnselected, true).isTransparent() && isActive()) ||
       (!findColour(Skin::kRotaryArcUnselectedDisabled, true).isTransparent() && !isActive())) {
-    g.setColour(shadow_color); 
+    g.setColour(shadow_color);
     g.fillPath(shadow_path);
   }
 
@@ -714,7 +692,7 @@ String SynthSlider::formatValue(float value) {
     if (format.getLastCharacter() == '.')
       format = format.removeCharacters(".");
   }
-  
+
   if (use_suffix_)
     return format + getDisplayDetails()->display_units;
   return format;
@@ -740,11 +718,11 @@ Rectangle<int> SynthSlider::getModulationMeterBounds() const {
 
   int buffer = findValue(Skin::kWidgetMargin);
   if (getSliderStyle() == LinearBar) {
-    return Rectangle<int>(mod_bounds.getX() + buffer, mod_bounds.getY(), 
-                          mod_bounds.getWidth() - 2 * buffer, mod_bounds.getHeight());
+    return Rectangle<int>(mod_bounds.getX() + buffer, mod_bounds.getY(), mod_bounds.getWidth() - 2 * buffer,
+                          mod_bounds.getHeight());
   }
-  return Rectangle<int>(mod_bounds.getX(), mod_bounds.getY() + buffer,
-                        mod_bounds.getWidth(), mod_bounds.getHeight() - 2 * buffer);
+  return Rectangle<int>(mod_bounds.getX(), mod_bounds.getY() + buffer, mod_bounds.getWidth(),
+                        mod_bounds.getHeight() - 2 * buffer);
 }
 
 std::vector<modulith::ModulationConnection*> SynthSlider::getConnections() {
@@ -790,8 +768,8 @@ void SynthSlider::setRotaryTextEntryBounds() {
   if (isText())
     y_offset = findValue(Skin::kTextComponentOffset);
 
-  text_entry_->setBounds((getWidth() - text_width) / 2, (getHeight() - text_height + 1) / 2 + y_offset,
-                         text_width, text_height);
+  text_entry_->setBounds((getWidth() - text_width) / 2, (getHeight() - text_height + 1) / 2 + y_offset, text_width,
+                         text_height);
 }
 
 void SynthSlider::setLinearTextEntryBounds() {

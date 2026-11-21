@@ -23,4 +23,3 @@ class ValueSwitchTest : public ProcessorTest {
     ValueSwitchTest() : ProcessorTest("Value Switch") { }
     void runTest() override;
 };
-

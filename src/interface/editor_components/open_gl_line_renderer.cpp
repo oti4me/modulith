@@ -30,9 +30,9 @@ namespace {
 
     x2 = value * 0.5f;
     y = value;
-    i = *(int *)&y;
+    i = *(int*)&y;
     i = 0x5f3759df - (i >> 1);
-    y = *(float *)&i;
+    y = *(float*)&i;
     y = y * (kThreeHalves - (x2 * y * y));
     y = y * (kThreeHalves - (x2 * y * y));
     return y;
@@ -48,10 +48,9 @@ namespace {
 }
 
 OpenGlLineRenderer::OpenGlLineRenderer(int num_points, bool loop) :
-    num_points_(num_points), boost_(0.0f), fill_(false), fill_center_(0.0f), fit_(false),
-    boost_amount_(0.0f), fill_boost_amount_(0.0f), enable_backward_boost_(true),
-    index_(0), dirty_(false), last_drawn_left_(false), loop_(loop), any_boost_value_(false),
-    shader_(nullptr), fill_shader_(nullptr) {
+    num_points_(num_points), boost_(0.0f), fill_(false), fill_center_(0.0f), fit_(false), boost_amount_(0.0f),
+    fill_boost_amount_(0.0f), enable_backward_boost_(true), index_(0), dirty_(false), last_drawn_left_(false),
+    loop_(loop), any_boost_value_(false), shader_(nullptr), fill_shader_(nullptr) {
   addRoundedCorners();
   num_padding_ = 1;
   if (loop)
@@ -143,7 +142,7 @@ void OpenGlLineRenderer::boostRightRange(float start, float end, int buffer_vert
 void OpenGlLineRenderer::boostRange(float* boosts, float start, float end, int buffer_vertices, float min) {
   any_boost_value_ = true;
   dirty_ = true;
-  
+
   int active_points = num_points_ - 2 * buffer_vertices;
   int start_index = std::max((int)std::ceil(start * (active_points - 1)), 0);
   float end_position = end * (active_points - 1);
@@ -191,8 +190,8 @@ void OpenGlLineRenderer::boostRange(float* boosts, float start, float end, int b
   boosts[end_index + buffer_vertices] = std::max(end_value, progress * progress);
 }
 
-void OpenGlLineRenderer::boostRange(modulith::poly_float start, modulith::poly_float end,
-                                    int buffer_vertices, modulith::poly_float min) {
+void OpenGlLineRenderer::boostRange(modulith::poly_float start, modulith::poly_float end, int buffer_vertices,
+                                    modulith::poly_float min) {
   boostLeftRange(start[0], end[0], buffer_vertices, min[0]);
   boostRightRange(start[1], end[1], buffer_vertices, min[1]);
 }
@@ -204,7 +203,7 @@ void OpenGlLineRenderer::decayBoosts(modulith::poly_float mult) {
     boost_right_[i] *= mult[1];
     any_boost = any_boost || boost_left_[i] || boost_right_[i];
   }
-  
+
   any_boost_value_ = any_boost;
 }
 
@@ -286,8 +285,8 @@ void OpenGlLineRenderer::setLineVertices(bool left) {
 
     Point<float> angle_bisect_delta = normalized_delta - prev_normalized_delta;
     Point<float> bisect_line;
-    bool straight = angle_bisect_delta.x < 0.001f && angle_bisect_delta.x > -0.001f && 
-                    angle_bisect_delta.y < 0.001f && angle_bisect_delta.y > -0.001f;
+    bool straight = angle_bisect_delta.x < 0.001f && angle_bisect_delta.x > -0.001f && angle_bisect_delta.y < 0.001f &&
+        angle_bisect_delta.y > -0.001f;
     if (straight)
       bisect_line = delta_normal;
     else
@@ -450,16 +449,16 @@ void OpenGlLineRenderer::drawLines(OpenGlWrapper& open_gl, bool left) {
     fill_boost_amount_uniform_->set(fill_boost_amount_);
     fill_scale_uniform_->set(x_shrink, y_shrink);
 
-    glVertexAttribPointer(fill_position_->attributeID, kFillFloatsPerVertex, GL_FLOAT,
-                                                     GL_FALSE, kFillFloatsPerVertex * sizeof(float), nullptr);
+    glVertexAttribPointer(fill_position_->attributeID, kFillFloatsPerVertex, GL_FLOAT, GL_FALSE,
+                          kFillFloatsPerVertex * sizeof(float), nullptr);
     glEnableVertexAttribArray(fill_position_->attributeID);
     glDrawElements(GL_TRIANGLE_STRIP, num_fill_vertices_, GL_UNSIGNED_INT, nullptr);
   }
 
   glBindBuffer(GL_ARRAY_BUFFER, line_buffer_);
   shader_->use();
-  glVertexAttribPointer(position_->attributeID, kLineFloatsPerVertex, GL_FLOAT,
-                                                  GL_FALSE, kLineFloatsPerVertex * sizeof(float), nullptr);
+  glVertexAttribPointer(position_->attributeID, kLineFloatsPerVertex, GL_FLOAT, GL_FALSE,
+                        kLineFloatsPerVertex * sizeof(float), nullptr);
   glEnableVertexAttribArray(position_->attributeID);
   color_uniform_->set(color_.getFloatRed(), color_.getFloatGreen(), color_.getFloatBlue(), color_.getFloatAlpha());
 

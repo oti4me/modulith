@@ -23,4 +23,3 @@ class ReverbTest : public ProcessorTest {
     ReverbTest() : ProcessorTest("Reverb") { }
     void runTest() override;
 };
-

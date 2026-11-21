@@ -80,4 +80,3 @@ class WaveLineSourceOverlay : public WavetableComponentOverlay, public LineEdito
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WaveLineSourceOverlay)
 };
-

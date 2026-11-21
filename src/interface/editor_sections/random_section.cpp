@@ -64,7 +64,7 @@ class RandomViewer : public OpenGlLineRenderer {
       OpenGlLineRenderer::init(open_gl);
       stereo_line_.init(open_gl);
     }
-    
+
     void destroy(OpenGlWrapper& open_gl) override {
       OpenGlLineRenderer::destroy(open_gl);
       stereo_line_.destroy(open_gl);
@@ -166,9 +166,8 @@ class RandomViewer : public OpenGlLineRenderer {
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RandomViewer)
 };
 
-RandomSection::RandomSection(String name, std::string value_prepend,
-                             const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations) :
-                             SynthSection(name) {
+RandomSection::RandomSection(String name, std::string value_prepend, const modulith::output_map& mono_modulations,
+                             const modulith::output_map& poly_modulations) : SynthSection(name) {
   static constexpr double kTempoDragSensitivity = 0.3;
 
   frequency_ = std::make_unique<SynthSlider>(value_prepend + "_frequency");

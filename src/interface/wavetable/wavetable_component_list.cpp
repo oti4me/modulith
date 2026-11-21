@@ -103,7 +103,7 @@ WavetableComponentList::WavetableComponentList(WavetableCreator* wavetable_creat
     names_[i] = std::make_unique<PlainTextComponent>(String(i), "");
     names_[i]->setFontType(PlainTextComponent::kLight);
     names_[i]->setInterceptsMouseClicks(false, false);
-    names_[i]->setJustification(Justification::centredLeft); 
+    names_[i]->setJustification(Justification::centredLeft);
     names_[i]->setScissor(true);
     component_container_.addChildComponent(names_[i].get());
     open_gl_components_.push_back(names_[i].get());
@@ -473,7 +473,7 @@ void WavetableComponentList::moveModifierUp() {
 }
 
 void WavetableComponentList::moveModifierDown() {
-  if (current_group_index_ >= 0){
+  if (current_group_index_ >= 0) {
     WavetableGroup* group = wavetable_creator_->getGroup(current_group_index_);
     if (current_component_index_ < group->numComponents() - 1)
       group->moveDown(current_component_index_);

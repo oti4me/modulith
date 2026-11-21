@@ -23,4 +23,3 @@ class OscillatorSectionTest : public InterfaceTest {
     OscillatorSectionTest() : InterfaceTest("Oscillator Section") { }
     void runTest() override;
 };
-

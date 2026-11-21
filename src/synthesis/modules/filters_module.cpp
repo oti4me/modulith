@@ -19,8 +19,9 @@
 
 namespace modulith {
 
-  FiltersModule::FiltersModule() : SynthModule(kNumInputs, 1), filter_1_(nullptr), filter_2_(nullptr),
-                                   filter_1_filter_input_(nullptr), filter_2_filter_input_(nullptr) {
+  FiltersModule::FiltersModule() :
+      SynthModule(kNumInputs, 1), filter_1_(nullptr), filter_2_(nullptr), filter_1_filter_input_(nullptr),
+      filter_2_filter_input_(nullptr) {
     filter_1_input_ = std::make_shared<Output>();
     filter_2_input_ = std::make_shared<Output>();
   }

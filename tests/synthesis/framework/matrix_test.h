@@ -25,4 +25,3 @@ class MatrixTest : public UnitTest {
     void runFloatTests();
     void runIntTests();
 };
-

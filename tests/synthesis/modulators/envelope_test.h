@@ -23,4 +23,3 @@ class EnvelopeTest : public ProcessorTest {
     EnvelopeTest() : ProcessorTest("Envelope") { }
     void runTest() override;
 };
-

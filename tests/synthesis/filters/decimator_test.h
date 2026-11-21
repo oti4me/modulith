@@ -23,4 +23,3 @@ class DecimatorTest : public ProcessorTest {
     DecimatorTest() : ProcessorTest("Decimator") { }
     void runTest() override;
 };
-

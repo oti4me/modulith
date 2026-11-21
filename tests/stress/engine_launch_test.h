@@ -24,4 +24,3 @@ class EngineLaunchTest : public UnitTest {
     void runTest() override;
     void launchTest();
 };
-

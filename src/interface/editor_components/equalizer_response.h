@@ -33,7 +33,7 @@ class EqualizerResponse : public OpenGlLineRenderer, SynthSlider::SliderListener
     class Listener {
       public:
         virtual ~Listener() = default;
-      
+
         virtual void lowBandSelected() = 0;
         virtual void midBandSelected() = 0;
         virtual void highBandSelected() = 0;
@@ -41,7 +41,7 @@ class EqualizerResponse : public OpenGlLineRenderer, SynthSlider::SliderListener
 
     EqualizerResponse();
     ~EqualizerResponse();
-  
+
     void initEq(const modulith::output_map& mono_modulations);
     void initReverb(const modulith::output_map& mono_modulations);
 
@@ -49,8 +49,7 @@ class EqualizerResponse : public OpenGlLineRenderer, SynthSlider::SliderListener
     virtual void render(OpenGlWrapper& open_gl, bool animate) override;
     virtual void destroy(OpenGlWrapper& open_gl) override;
 
-    void setControlPointBounds(float selected_x, float selected_y,
-                               float unselected_x1, float unselected_y1,
+    void setControlPointBounds(float selected_x, float selected_y, float unselected_x1, float unselected_y1,
                                float unselected_x2, float unselected_y2);
     void drawControlPoints(OpenGlWrapper& open_gl);
     void drawResponse(OpenGlWrapper& open_gl, int index);
@@ -160,4 +159,3 @@ class EqualizerResponse : public OpenGlLineRenderer, SynthSlider::SliderListener
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EqualizerResponse)
 };
-

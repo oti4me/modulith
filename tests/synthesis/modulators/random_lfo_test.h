@@ -23,4 +23,3 @@ class RandomLfoTest : public ProcessorTest {
     RandomLfoTest() : ProcessorTest("Random Lfo") { }
     void runTest() override;
 };
-

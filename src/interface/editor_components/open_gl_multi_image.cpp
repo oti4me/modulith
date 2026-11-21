@@ -19,13 +19,10 @@
 #include "common.h"
 #include "shaders.h"
 
-OpenGlMultiImage::OpenGlMultiImage(int max_quads) : image_(nullptr), image_width_(0), image_height_(0),
-                                                    max_quads_(max_quads), num_quads_(max_quads),
-                                                    dirty_(false), additive_blending_(false), image_shader_(nullptr) {
-  static const int triangles[] = {
-    0, 1, 2,
-    2, 3, 0
-  };
+OpenGlMultiImage::OpenGlMultiImage(int max_quads) :
+    image_(nullptr), image_width_(0), image_height_(0), max_quads_(max_quads), num_quads_(max_quads), dirty_(false),
+    additive_blending_(false), image_shader_(nullptr) {
+  static const int triangles[] = { 0, 1, 2, 2, 3, 0 };
 
   data_ = std::make_unique<float[]>(max_quads_ * kNumFloatsPerQuad);
   indices_ = std::make_unique<int[]>(max_quads_ * kNumIndicesPerQuad);
@@ -34,7 +31,7 @@ OpenGlMultiImage::OpenGlMultiImage(int max_quads) : image_(nullptr), image_width
 
   for (int i = 0; i < max_quads_; ++i) {
     int index = i * kNumFloatsPerQuad;
-    
+
     data_[index + 2] = 0.0f;
     data_[index + 3] = 1.0f;
     data_[index + 6] = 0.0f;
@@ -43,7 +40,7 @@ OpenGlMultiImage::OpenGlMultiImage(int max_quads) : image_(nullptr), image_width
     data_[index + 11] = 0.0f;
     data_[index + 14] = 1.0f;
     data_[index + 15] = 1.0f;
-    
+
     for (int j = 0; j < kNumIndicesPerQuad; ++j)
       indices_[i * kNumIndicesPerQuad + j] = triangles[j] + i * kNumVertices;
   }
@@ -52,7 +49,7 @@ OpenGlMultiImage::OpenGlMultiImage(int max_quads) : image_(nullptr), image_width
   setColor(Colours::white);
 }
 
-OpenGlMultiImage::~OpenGlMultiImage() {}
+OpenGlMultiImage::~OpenGlMultiImage() { }
 
 void OpenGlMultiImage::init(OpenGlWrapper& open_gl) {
   glGenBuffers(1, &vertex_buffer_);
@@ -124,18 +121,15 @@ void OpenGlMultiImage::render(OpenGlWrapper& open_gl, bool animate) {
   }
 
   image_shader_->use();
-  color_uniform_->set(color_.getFloatRed(), color_.getFloatGreen(),
-                      color_.getFloatBlue(), color_.getFloatAlpha());
+  color_uniform_->set(color_.getFloatRed(), color_.getFloatGreen(), color_.getFloatBlue(), color_.getFloatAlpha());
 
   glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices_buffer_);
 
-  glVertexAttribPointer(position_->attributeID, 2, GL_FLOAT,
-                                                   GL_FALSE, kNumFloatsPerVertex * sizeof(float), nullptr);
+  glVertexAttribPointer(position_->attributeID, 2, GL_FLOAT, GL_FALSE, kNumFloatsPerVertex * sizeof(float), nullptr);
   glEnableVertexAttribArray(position_->attributeID);
-  glVertexAttribPointer(texture_coordinates_->attributeID, 2, GL_FLOAT,
-                                                   GL_FALSE, kNumFloatsPerVertex * sizeof(float),
-                                                   (GLvoid*)(2 * sizeof(float)));
+  glVertexAttribPointer(texture_coordinates_->attributeID, 2, GL_FLOAT, GL_FALSE, kNumFloatsPerVertex * sizeof(float),
+                        (GLvoid*)(2 * sizeof(float)));
   glEnableVertexAttribArray(texture_coordinates_->attributeID);
 
   glDrawElements(GL_TRIANGLES, num_quads_ * kNumIndicesPerQuad, GL_UNSIGNED_INT, nullptr);

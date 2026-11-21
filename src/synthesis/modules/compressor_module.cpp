@@ -22,8 +22,7 @@ namespace modulith {
 
   CompressorModule::CompressorModule() : SynthModule(0, kNumOutputs), compressor_(nullptr) { }
 
-  CompressorModule::~CompressorModule() {
-  }
+  CompressorModule::~CompressorModule() { }
 
   void CompressorModule::init() {
     compressor_ = new MultibandCompressor();

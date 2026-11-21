@@ -88,4 +88,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(ModulationConnectionProcessor)
   };
 } // namespace modulith
-

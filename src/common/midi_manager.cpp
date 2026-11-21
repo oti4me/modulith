@@ -33,16 +33,15 @@ namespace {
   }
 } // namespace
 
-MidiManager::MidiManager(SynthBase* synth, MidiKeyboardState* keyboard_state,
-                         std::map<std::string, String>* gui_state, Listener* listener) :
-    synth_(synth), keyboard_state_(keyboard_state), gui_state_(gui_state),
-    listener_(listener), armed_value_(nullptr),
+MidiManager::MidiManager(SynthBase* synth, MidiKeyboardState* keyboard_state, std::map<std::string, String>* gui_state,
+                         Listener* listener) :
+    synth_(synth), keyboard_state_(keyboard_state), gui_state_(gui_state), listener_(listener), armed_value_(nullptr),
     msb_pressure_values_(), msb_slide_values_() {
   engine_ = synth_->getEngine();
   current_bank_ = -1;
   current_folder_ = -1;
   current_preset_ = -1;
-  
+
   for (int i = 0; i < modulith::kNumMidiChannels; ++i) {
     lsb_slide_values_[i] = -1;
     lsb_pressure_values_[i] = -1;
@@ -52,8 +51,7 @@ MidiManager::MidiManager(SynthBase* synth, MidiKeyboardState* keyboard_state,
   mpe_zone_layout_.setLowerZone(modulith::kNumMidiChannels - 1);
 }
 
-MidiManager::~MidiManager() {
-}
+MidiManager::~MidiManager() { }
 
 void MidiManager::armMidiLearn(std::string name) {
   current_bank_ = -1;
@@ -232,8 +230,7 @@ void MidiManager::processMidiMessage(const MidiMessage& midi_message, int sample
   int channel = midi_message.getChannel() - 1;
   MidiMainType type = static_cast<MidiMainType>(midi_message.getRawData()[0] & 0xf0);
   switch (type) {
-    case kProgramChange:
-      return;
+    case kProgramChange: return;
     case kNoteOn: {
       uint8 velocity = midi_message.getVelocity();
       if (velocity)
@@ -297,25 +294,17 @@ void MidiManager::processMidiMessage(const MidiMessage& midi_message, int sample
           break;
         }
         case kAllNotesOff:
-        case kAllControllersOff:
-          processAllNotesOff(midi_message, sample_position, channel);
-          return;
-        case kAllSoundsOff:
-          processAllSoundsOff();
-          break;
-        case kBankSelect:
-          current_bank_ = midi_message.getControllerValue();
-          return;
-        case kFolderSelect:
-          current_folder_ = midi_message.getControllerValue();
-          return;
+        case kAllControllersOff: processAllNotesOff(midi_message, sample_position, channel); return;
+        case kAllSoundsOff: processAllSoundsOff(); break;
+        case kBankSelect: current_bank_ = midi_message.getControllerValue(); return;
+        case kFolderSelect: current_folder_ = midi_message.getControllerValue(); return;
       }
       midiInput(midi_message.getControllerNumber(), midi_message.getControllerValue());
     }
   }
 }
 
-void MidiManager::handleIncomingMidiMessage(MidiInput* source, const MidiMessage &midi_message) {
+void MidiManager::handleIncomingMidiMessage(MidiInput* source, const MidiMessage& midi_message) {
   midi_collector_.addMessageToQueue(midi_message);
 }
 

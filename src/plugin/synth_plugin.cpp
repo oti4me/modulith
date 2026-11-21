@@ -19,8 +19,7 @@
 #include "sound_engine.h"
 #include "load_save.h"
 
-SynthPlugin::SynthPlugin() :
-    AudioProcessor(BusesProperties().withOutput("Output", AudioChannelSet::stereo(), true)) {
+SynthPlugin::SynthPlugin() : AudioProcessor(BusesProperties().withOutput("Output", AudioChannelSet::stereo(), true)) {
   last_seconds_time_ = 0.0;
 
   int num_params = modulith::Parameters::getNumParameters();
@@ -133,8 +132,7 @@ void SynthPlugin::prepareToPlay(double sample_rate, int buffer_size) {
   midi_manager_->setSampleRate(sample_rate);
 }
 
-void SynthPlugin::releaseResources() {
-}
+void SynthPlugin::releaseResources() { }
 
 void SynthPlugin::processBlock(AudioSampleBuffer& buffer, MidiBuffer& midi_messages) {
   static constexpr double kSecondsPerMinute = 60.0f;
@@ -230,5 +228,5 @@ AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
 bool SynthPlugin::isBusesLayoutSupported(const BusesLayout& layouts) const {
   // Instrument: no audio input, one stereo output.
   return layouts.inputBuses.isEmpty() && layouts.outputBuses.size() == 1 &&
-         layouts.getMainOutputChannelSet() == AudioChannelSet::stereo();
+      layouts.getMainOutputChannelSet() == AudioChannelSet::stereo();
 }

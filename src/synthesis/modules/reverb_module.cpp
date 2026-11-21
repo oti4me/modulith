@@ -23,8 +23,7 @@ namespace modulith {
 
   ReverbModule::ReverbModule() : SynthModule(0, 1), reverb_(nullptr) { }
 
-  ReverbModule::~ReverbModule() {
-  }
+  ReverbModule::~ReverbModule() { }
 
   void ReverbModule::init() {
     reverb_ = new Reverb();

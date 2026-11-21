@@ -23,4 +23,3 @@ class ChorusSectionTest : public InterfaceTest {
     ChorusSectionTest() : InterfaceTest("Chorus Section") { }
     void runTest() override;
 };
-

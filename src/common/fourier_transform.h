@@ -19,9 +19,9 @@
 #include "JuceHeader.h"
 
 namespace modulith {
-  #if INTEL_IPP
+#if INTEL_IPP
 
-  #include "ipps.h"
+#include "ipps.h"
 
   class FourierTransform {
     public:
@@ -54,7 +54,7 @@ namespace modulith {
 
     private:
       int size_;
-      IppsFFTSpec_R_32f *ipp_specs_;
+      IppsFFTSpec_R_32f* ipp_specs_;
       std::unique_ptr<Ipp8u[]> spec_;
       std::unique_ptr<Ipp8u[]> spec_buffer_;
       std::unique_ptr<Ipp8u[]> buffer_;
@@ -62,7 +62,7 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(FourierTransform)
   };
 
-  #elif JUCE_MODULE_AVAILABLE_juce_dsp
+#elif JUCE_MODULE_AVAILABLE_juce_dsp
 
   class FourierTransform {
     public:
@@ -77,16 +77,14 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(FourierTransform)
   };
 
-  #elif __APPLE__
-  #define VIMAGE_H
-  #include <Accelerate/Accelerate.h>
+#elif __APPLE__
+#define VIMAGE_H
+#include <Accelerate/Accelerate.h>
 
   class FourierTransform {
     public:
       FourierTransform(vDSP_Length bits) : setup_(vDSP_create_fftsetup(bits, 2)), bits_(bits), size_(1 << bits) { }
-      ~FourierTransform() {
-        vDSP_destroy_fftsetup(setup_);
-      }
+      ~FourierTransform() { vDSP_destroy_fftsetup(setup_); }
 
       void transformRealForward(float* data) {
         static const float kMult = 0.5f;
@@ -118,9 +116,9 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(FourierTransform)
   };
 
-  #else
+#else
 
-  #include "kissfft/kissfft.h"
+#include "kissfft/kissfft.h"
 
   class FourierTransform {
     public:
@@ -168,7 +166,7 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(FourierTransform)
   };
 
-  #endif
+#endif
 
   template <size_t bits>
   class FFT {

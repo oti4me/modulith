@@ -30,4 +30,3 @@ namespace modulith {
       virtual void noteOff(int note, mono_float lift, int sample, int channel) = 0;
   };
 } // namespace modulith
-

@@ -23,4 +23,3 @@ class LfoSectionTest : public InterfaceTest {
     LfoSectionTest() : InterfaceTest("Lfo Section") { }
     void runTest() override;
 };
-

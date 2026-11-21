@@ -242,11 +242,8 @@ class SkinDesigner : public DocumentWindow {
     SkinDesigner(Skin* skin, FullInterface* full_interface);
     ~SkinDesigner();
 
-    void closeButtonPressed() override {
-      delete this;
-    }
+    void closeButtonPressed() override { delete this; }
 
   protected:
     std::unique_ptr<Component> container_;
 };
-

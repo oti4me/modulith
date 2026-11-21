@@ -23,4 +23,3 @@ class LinkwitzRileyFilterTest : public ProcessorTest {
     LinkwitzRileyFilterTest() : ProcessorTest("Linkwitz Riley Filter") { }
     void runTest() override;
 };
-

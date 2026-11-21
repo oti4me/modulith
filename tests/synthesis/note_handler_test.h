@@ -30,4 +30,3 @@ class NoteHandlerTest : public UnitTest {
     void processAndExpectQuiet(modulith::SoundEngine* engine);
     void runTest() override;
 };
-

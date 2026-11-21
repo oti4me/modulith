@@ -51,7 +51,6 @@ namespace modulith {
 
       std::shared_ptr<StereoMemory> audio_memory_;
 
-      JUCE_LEAK_DETECTOR(EqualizerModule) 
+      JUCE_LEAK_DETECTOR(EqualizerModule)
   };
 } // namespace modulith
-

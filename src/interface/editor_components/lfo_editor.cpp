@@ -23,8 +23,7 @@
 #include "synth_section.h"
 #include "utils.h"
 
-LfoEditor::LfoEditor(LineGenerator* lfo_source, String prefix,
-                     const modulith::output_map& mono_modulations,
+LfoEditor::LfoEditor(LineGenerator* lfo_source, String prefix, const modulith::output_map& mono_modulations,
                      const modulith::output_map& poly_modulations) : LineEditor(lfo_source) {
   parent_ = nullptr;
   wave_phase_ = nullptr;
@@ -181,7 +180,7 @@ void LfoEditor::render(OpenGlWrapper& open_gl, bool animate) {
 
   if (animating)
     boostRange(adjustBoostPhase(last_phase_), adjustBoostPhase(phase), kNumWrapPoints, decay);
-  else 
+  else
     decayBoosts(0.0f);
 
   last_phase_ = phase;

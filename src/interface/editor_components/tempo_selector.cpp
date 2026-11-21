@@ -21,9 +21,9 @@
 #include "default_look_and_feel.h"
 #include "synth_section.h"
 
-TempoSelector::TempoSelector(String name) : SynthSlider(name), free_slider_(nullptr),
-                                            tempo_slider_(nullptr), keytrack_transpose_slider_(nullptr),
-                                            keytrack_tune_slider_(nullptr) {
+TempoSelector::TempoSelector(String name) :
+    SynthSlider(name), free_slider_(nullptr), tempo_slider_(nullptr), keytrack_transpose_slider_(nullptr),
+    keytrack_tune_slider_(nullptr) {
   paintToImage(true);
 }
 

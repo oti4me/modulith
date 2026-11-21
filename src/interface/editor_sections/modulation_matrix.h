@@ -37,28 +37,26 @@ class ModulationSelector : public OpenGlSlider {
       if (selector != nullptr && result != 0)
         selector->setValue(result - 1);
     }
-  
+
     ModulationSelector(String name, const std::vector<String>* selections, PopupItems* popup_items, bool dual_menu) :
         OpenGlSlider(std::move(name)), selections_(selections), popup_items_(popup_items), dual_menu_(dual_menu) {
       setRange(0.0, selections_->size() - 1.0, 1.0);
       setTextBoxStyle(Slider::NoTextBox, true, 0, 0);
     }
-  
+
     String getTextFromValue(double value) override;
-  
+
     String getSelection() {
       int index = std::round(getValue());
       return selections_->at(index);
     }
-  
-    bool connected() const {
-      return getValue() != 0.0f;
-    }
-  
+
+    bool connected() const { return getValue() != 0.0f; }
+
     void setValueFromName(const String& name, NotificationType notification_type);
-  
-    void mouseDown(const juce::MouseEvent &e) override;
-  
+
+    void mouseDown(const juce::MouseEvent& e) override;
+
   private:
     const std::vector<String>* selections_;
     PopupItems* popup_items_;
@@ -165,16 +163,19 @@ class ModulationMatrixRow : public SynthSection {
     bool selected_;
 };
 
-class ModulationMatrix : public SynthSection, public ModulationViewport::Listener,
-                         public ModulationMatrixRow::Listener, public ScrollBar::Listener,
-                         public PresetSelector::Listener, public LineEditor::Listener {
+class ModulationMatrix : public SynthSection,
+                         public ModulationViewport::Listener,
+                         public ModulationMatrixRow::Listener,
+                         public ScrollBar::Listener,
+                         public PresetSelector::Listener,
+                         public LineEditor::Listener {
   public:
     static constexpr int kRowPadding = 1;
     static constexpr int kDefaultGridSizeX = 8;
     static constexpr int kDefaultGridSizeY = 1;
     static String getMenuSourceDisplayName(const String& original);
     static String getUiSourceDisplayName(const String& original);
-                           
+
     enum SortColumn {
       kNumber,
       kSource,
@@ -237,13 +238,9 @@ class ModulationMatrix : public SynthSection, public ModulationViewport::Listene
 
     void addListener(Listener* listener) { listeners_.push_back(listener); }
 
-    void startScroll() override {
-      open_gl_critical_section_.enter();
-    }
+    void startScroll() override { open_gl_critical_section_.enter(); }
 
-    void endScroll() override {
-      open_gl_critical_section_.exit();
-    }
+    void endScroll() override { open_gl_critical_section_.exit(); }
 
     void modulationScrolled(int position) override {
       setScrollBarRange();
@@ -281,7 +278,7 @@ class ModulationMatrix : public SynthSection, public ModulationViewport::Listene
 
     ModulationViewport viewport_;
     Component container_;
-  
+
     OpenGlImage background_;
 
     std::unique_ptr<PlainTextComponent> remap_name_;
@@ -295,4 +292,3 @@ class ModulationMatrix : public SynthSection, public ModulationViewport::Listene
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationMatrix)
 };
-

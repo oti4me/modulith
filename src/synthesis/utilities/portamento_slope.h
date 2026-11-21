@@ -39,9 +39,7 @@ namespace modulith {
       PortamentoSlope();
       virtual ~PortamentoSlope() { }
 
-      virtual Processor* clone() const override {
-        return new PortamentoSlope(*this);
-      }
+      virtual Processor* clone() const override { return new PortamentoSlope(*this); }
 
       void processBypass(int start);
       virtual void process(int num_samples) override;
@@ -52,4 +50,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(PortamentoSlope)
   };
 } // namespace modulith
-

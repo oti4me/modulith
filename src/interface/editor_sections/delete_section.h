@@ -44,7 +44,7 @@ class DeleteSection : public Overlay {
     void buttonClicked(Button* clicked_button) override;
 
     void setFileToDelete(File file) {
-      file_ = std::move(file); 
+      file_ = std::move(file);
       preset_text_->setText(file_.getFileNameWithoutExtension());
     }
 
@@ -68,4 +68,3 @@ class DeleteSection : public Overlay {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DeleteSection)
 };
-

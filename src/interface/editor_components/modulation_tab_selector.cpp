@@ -30,7 +30,7 @@ ModulationTabSelector::ModulationTabSelector(std::string prefix, int number) :
 }
 
 ModulationTabSelector::ModulationTabSelector(String name, int number, const char** names) :
-  SynthSection(name), vertical_(true), selections_enabled_(false), min_modulations_shown_(0), num_shown_(0) {
+    SynthSection(name), vertical_(true), selections_enabled_(false), min_modulations_shown_(0), num_shown_(0) {
   for (int i = 0; i < number; ++i) {
     modulation_buttons_.push_back(std::make_unique<ModulationButton>(names[i]));
     addOpenGlComponent(modulation_buttons_.back().get());
@@ -121,7 +121,7 @@ void ModulationTabSelector::reset() {
     checkNumShown(true);
 
   modulation_buttons_[0]->select(selections_enabled_);
-  for (Listener *listener : listeners_)
+  for (Listener* listener : listeners_)
     listener->modulationSelected(this, 0);
 }
 
@@ -135,7 +135,7 @@ void ModulationTabSelector::modulationClicked(ModulationButton* source) {
 
   repaintBackground();
 
-  for (Listener *listener : listeners_)
+  for (Listener* listener : listeners_)
     listener->modulationSelected(this, index);
 }
 

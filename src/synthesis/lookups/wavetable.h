@@ -34,17 +34,17 @@ namespace modulith {
       static constexpr int kPolyFrequencySize = 2 * kNumHarmonics / poly_float::kSize + 2;
 
       struct WavetableData {
-        WavetableData(int frames, int table_version) :
-            num_frames(frames), frequency_ratio(1.0f), sample_rate(kDefaultSampleRate), version(table_version) { }
+          WavetableData(int frames, int table_version) :
+              num_frames(frames), frequency_ratio(1.0f), sample_rate(kDefaultSampleRate), version(table_version) { }
 
-        int num_frames;
-        mono_float frequency_ratio;
-        mono_float sample_rate;
-        int version;
-        std::unique_ptr<mono_float[][kWaveformSize]> wave_data;
-        std::unique_ptr<poly_float[][kPolyFrequencySize]> frequency_amplitudes;
-        std::unique_ptr<poly_float[][kPolyFrequencySize]> normalized_frequencies;
-        std::unique_ptr<poly_float[][kPolyFrequencySize]> phases;
+          int num_frames;
+          mono_float frequency_ratio;
+          mono_float sample_rate;
+          int version;
+          std::unique_ptr<mono_float[][kWaveformSize]> wave_data;
+          std::unique_ptr<poly_float[][kPolyFrequencySize]> frequency_amplitudes;
+          std::unique_ptr<poly_float[][kPolyFrequencySize]> normalized_frequencies;
+          std::unique_ptr<poly_float[][kPolyFrequencySize]> phases;
       };
 
       static constexpr const mono_float* null_waveform() { return kZeroWaveform; }
@@ -69,17 +69,11 @@ namespace modulith {
         return utils::iclamp(utils::ilog2(num_waves), 0, kFrequencyBins - 1);
       }
 
-      force_inline int clampFrame(int frame) {
-        return std::min(frame, current_data_->num_frames - 1);
-      }
+      force_inline int clampFrame(int frame) { return std::min(frame, current_data_->num_frames - 1); }
 
-      force_inline const WavetableData* getAllData() {
-        return current_data_;
-      }
+      force_inline const WavetableData* getAllData() { return current_data_; }
 
-      force_inline mono_float* getBuffer(int frame_index) {
-        return current_data_->wave_data[clampFrame(frame_index)];
-      }
+      force_inline mono_float* getBuffer(int frame_index) { return current_data_->wave_data[clampFrame(frame_index)]; }
 
       force_inline poly_float* getFrequencyAmplitudes(int frame_index) {
         return current_data_->frequency_amplitudes[clampFrame(frame_index)];
@@ -89,25 +83,17 @@ namespace modulith {
         return current_data_->normalized_frequencies[clampFrame(frame_index)];
       }
 
-      force_inline int getVersion() {
-        return current_data_->version;
-      }
+      force_inline int getVersion() { return current_data_->version; }
 
       force_inline int clampActiveFrame(int frame) {
         return std::min(frame, active_audio_data_.load()->num_frames - 1);
       }
 
-      force_inline float getActiveFrequencyRatio() const {
-        return active_audio_data_.load()->frequency_ratio;
-      };
+      force_inline float getActiveFrequencyRatio() const { return active_audio_data_.load()->frequency_ratio; };
 
-      force_inline float getActiveSampleRate() const {
-        return active_audio_data_.load()->sample_rate;
-      };
+      force_inline float getActiveSampleRate() const { return active_audio_data_.load()->sample_rate; };
 
-      force_inline const WavetableData* getAllActiveData() {
-        return active_audio_data_.load();
-      }
+      force_inline const WavetableData* getAllActiveData() { return active_audio_data_.load(); }
 
       force_inline poly_float* getActiveFrequencyAmplitudes(int frame_index) {
         return active_audio_data_.load()->frequency_amplitudes[clampActiveFrame(frame_index)];
@@ -117,9 +103,7 @@ namespace modulith {
         return active_audio_data_.load()->normalized_frequencies[clampActiveFrame(frame_index)];
       }
 
-      force_inline int getActiveVersion() {
-        return active_audio_data_.load()->version;
-      }
+      force_inline int getActiveVersion() { return active_audio_data_.load()->version; }
 
       void loadWaveFrame(const WaveFrame* wave_frame);
       void loadWaveFrame(const WaveFrame* wave_frame, int to_index);
@@ -136,7 +120,7 @@ namespace modulith {
 
     protected:
       Wavetable() = default;
-    
+
       void loadFrequencyAmplitudes(const std::complex<float>* frequencies, int to_index);
       void loadNormalizedFrequencies(const std::complex<float>* frequencies, int to_index);
 
@@ -155,4 +139,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(Wavetable)
   };
 } // namespace modulith
-

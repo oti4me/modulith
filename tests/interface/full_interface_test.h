@@ -23,4 +23,3 @@ class FullInterfaceTest : public InterfaceTest {
     FullInterfaceTest() : InterfaceTest("Full Interface") { }
     void runTest() override;
 };
-

@@ -52,17 +52,13 @@ class Paths {
       return fromSvgData((const void*)BinaryData::modulith_word_ring_svg, BinaryData::modulith_word_ring_svgSize);
     }
 
-    static Path chorus() {
-      return fromSvgData((const void*)BinaryData::chorus_svg, BinaryData::chorus_svgSize);
-    }
+    static Path chorus() { return fromSvgData((const void*)BinaryData::chorus_svg, BinaryData::chorus_svgSize); }
 
     static Path compressor() {
       return fromSvgData((const void*)BinaryData::compressor_svg, BinaryData::compressor_svgSize);
     }
 
-    static Path delay() {
-      return fromSvgData((const void*)BinaryData::delay_svg, BinaryData::delay_svgSize);
-    }
+    static Path delay() { return fromSvgData((const void*)BinaryData::delay_svg, BinaryData::delay_svgSize); }
 
     static Path distortion() {
       return fromSvgData((const void*)BinaryData::distortion_svg, BinaryData::distortion_svgSize);
@@ -76,21 +72,13 @@ class Paths {
       return fromSvgData((const void*)BinaryData::effects_filter_svg, BinaryData::effects_filter_svgSize);
     }
 
-    static Path flanger() {
-      return fromSvgData((const void*)BinaryData::flanger_svg, BinaryData::flanger_svgSize);
-    }
+    static Path flanger() { return fromSvgData((const void*)BinaryData::flanger_svg, BinaryData::flanger_svgSize); }
 
-    static Path folder() {
-      return fromSvgData((const void*)BinaryData::folder_svg, BinaryData::folder_svgSize);
-    }
+    static Path folder() { return fromSvgData((const void*)BinaryData::folder_svg, BinaryData::folder_svgSize); }
 
-    static Path phaser() {
-      return fromSvgData((const void*)BinaryData::phaser_svg, BinaryData::phaser_svgSize);
-    }
+    static Path phaser() { return fromSvgData((const void*)BinaryData::phaser_svg, BinaryData::phaser_svgSize); }
 
-    static Path reverb() {
-      return fromSvgData((const void*)BinaryData::reverb_svg, BinaryData::reverb_svgSize);
-    }
+    static Path reverb() { return fromSvgData((const void*)BinaryData::reverb_svg, BinaryData::reverb_svgSize); }
 
     static Path prev() {
       static const PathStrokeType arrow_stroke(0.1f, PathStrokeType::JointStyle::curved,
@@ -166,8 +154,8 @@ class Paths {
       static constexpr float kY = 1.0f - (1.0f - kBarHeight) / 2.0f;
 
       Path path;
-      path.addRectangle(kX + kNoteWidth - kBarWidth, kY - kBarHeight - kBarWidth,
-                        2.0f * kNoteWidth + kBarWidth, kBarWidth);
+      path.addRectangle(kX + kNoteWidth - kBarWidth, kY - kBarHeight - kBarWidth, 2.0f * kNoteWidth + kBarWidth,
+                        kBarWidth);
 
       path.addEllipse(kX, kY - kNoteHeight / 2.0f, kNoteWidth, kNoteHeight);
       path.addRectangle(kX + kNoteWidth - kBarWidth, kY - kBarHeight, kBarWidth, kBarHeight);
@@ -486,8 +474,8 @@ class Paths {
         float phase = 2.0f * i * modulith::kPi / kNumGearTeeth;
         float x_offset = kRadius * cosf(phase);
         float y_offset = kRadius * sinf(phase);
-        Line<float> line(0.5f + x_offset, 0.5f + y_offset,
-                         0.5f + kGearOuterRatio * x_offset, 0.5f + kGearOuterRatio * y_offset);
+        Line<float> line(0.5f + x_offset, 0.5f + y_offset, 0.5f + kGearOuterRatio * x_offset,
+                         0.5f + kGearOuterRatio * y_offset);
         path.addLineSegment(line, 0.13f);
       }
 
@@ -504,7 +492,8 @@ class Paths {
       path.addLineSegment(Line<float>(0.0f, 0.0f, 0.0f, 0.0f), 0.2f);
       path.addLineSegment(Line<float>(1.0f, 1.0f, 1.0f, 1.0f), 0.2f);
       float diameter = 2.0f * kRadius;
-      path.addPieSegment(kGlassOffset, kGlassOffset, diameter, diameter, 0.0f, 2.0f * modulith::kPi, 1.0f - kWidthRatio);
+      path.addPieSegment(kGlassOffset, kGlassOffset, diameter, diameter, 0.0f, 2.0f * modulith::kPi,
+                         1.0f - kWidthRatio);
 
       float line_width = kWidthRatio * kRadius;
       float line_start = kGlassOffset + kSqrt2 * kRadius + line_width / 2.0f;
@@ -651,7 +640,7 @@ class Paths {
       path.lineTo(1.0f - kBorder - kEraserLength, kBorder + kPencilDimension + kEraserLength);
       path.lineTo(1.0f - kBorder - kEraserLength - kPencilDimension, kBorder + kEraserLength);
       path.closeSubPath();
-      
+
       path.addLineSegment(Line<float>(0.0f, 0.0f, 0.0f, 0.0f), 0.2f);
       path.addLineSegment(Line<float>(1.0f, 1.0f, 1.0f, 1.0f), 0.2f);
       return path;
@@ -902,4 +891,3 @@ class Paths {
       return path;
     }
 };
-

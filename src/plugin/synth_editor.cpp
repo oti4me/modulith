@@ -23,7 +23,7 @@
 SynthEditor::SynthEditor(SynthPlugin& synth) :
     AudioProcessorEditor(&synth), SynthGuiInterface(&synth), synth_(synth), was_animating_(true) {
   static constexpr int kHeightBuffer = 50;
-  
+
   setLookAndFeel(DefaultLookAndFeel::instance());
 
   gui_->reset();

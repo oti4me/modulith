@@ -64,18 +64,17 @@ void DragMagnifyingGlass::mouseDrag(const MouseEvent& e) {
 void DragMagnifyingGlass::mouseDoubleClick(const MouseEvent& e) {
   for (Listener* listener : listeners_)
     listener->magnifyDoubleClicked();
-  
+
   OpenGlShapeButton::mouseDoubleClick(e);
 }
 
-EnvelopeSection::EnvelopeSection(String name, std::string value_prepend,
-                                 const modulith::output_map& mono_modulations,
+EnvelopeSection::EnvelopeSection(String name, std::string value_prepend, const modulith::output_map& mono_modulations,
                                  const modulith::output_map& poly_modulations) : SynthSection(name) {
   delay_ = std::make_unique<SynthSlider>(value_prepend + "_delay");
   addSlider(delay_.get());
   delay_->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
   delay_->setPopupPlacement(BubbleComponent::below);
-  
+
   attack_ = std::make_unique<SynthSlider>(value_prepend + "_attack");
   addSlider(attack_.get());
   attack_->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
@@ -94,7 +93,7 @@ EnvelopeSection::EnvelopeSection(String name, std::string value_prepend,
   addSlider(decay_.get());
   decay_->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
   decay_->setPopupPlacement(BubbleComponent::below);
-  
+
   decay_power_ = std::make_unique<SynthSlider>(value_prepend + "_decay_power");
   addSlider(decay_power_.get());
   decay_power_->setVisible(false);
@@ -159,14 +158,14 @@ void EnvelopeSection::resized() {
   envelope_->setBounds(widget_margin, widget_margin, getWidth() - 2 * widget_margin, envelope_height);
 
   Rectangle<int> knobs_area(0, knob_y, getWidth(), knob_section_height);
-  placeKnobsInArea(knobs_area, { delay_.get(), attack_.get(), hold_.get(),
-                                 decay_.get(), sustain_.get(), release_.get() });
+  placeKnobsInArea(knobs_area,
+                   { delay_.get(), attack_.get(), hold_.get(), decay_.get(), sustain_.get(), release_.get() });
   SynthSection::resized();
   envelope_->setSizeRatio(getSizeRatio());
 
   int magnify_height = envelope_->getHeight() * kMagnifyingHeightRatio;
-  drag_magnifying_glass_->setBounds(envelope_->getRight() - magnify_height, envelope_->getY(),
-                                    magnify_height, magnify_height);
+  drag_magnifying_glass_->setBounds(envelope_->getRight() - magnify_height, envelope_->getY(), magnify_height,
+                                    magnify_height);
 }
 
 void EnvelopeSection::reset() {

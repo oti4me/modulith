@@ -23,4 +23,3 @@ class DcFilterTest : public ProcessorTest {
     DcFilterTest() : ProcessorTest("DC Filter") { }
     void runTest() override;
 };
-

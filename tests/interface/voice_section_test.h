@@ -23,4 +23,3 @@ class VoiceSectionTest : public InterfaceTest {
     VoiceSectionTest() : InterfaceTest("Voice Section") { }
     void runTest() override;
 };
-

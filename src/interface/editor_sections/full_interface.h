@@ -46,9 +46,12 @@ class SynthSlider;
 class WavetableEditSection;
 class VoiceSection;
 
-class FullInterface : public SynthSection, public HeaderSection::Listener,
-                      public EffectsInterface::Listener, public ModulationMatrix::Listener,
-                      public OpenGLRenderer, DragAndDropContainer {
+class FullInterface : public SynthSection,
+                      public HeaderSection::Listener,
+                      public EffectsInterface::Listener,
+                      public ModulationMatrix::Listener,
+                      public OpenGLRenderer,
+                      DragAndDropContainer {
   public:
     static constexpr double kMinOpenGlVersion = 1.4;
 
@@ -91,8 +94,6 @@ class FullInterface : public SynthSection, public HeaderSection::Listener,
     void setAllValues(modulith::control_map& controls) override;
 
 
-
-
     void setWavetableNames();
 
     void newOpenGLContextCreated() override;
@@ -128,19 +129,22 @@ class FullInterface : public SynthSection, public HeaderSection::Listener,
     json getWavetableJson(int index);
     bool loadAudioAsWavetable(int index, const String& name, InputStream* audio_stream,
                               WavetableCreator::AudioFileLoadStyle style);
-    void popupBrowser(SynthSection* owner, Rectangle<int> bounds, std::vector<File> directories,
-                      String extensions, std::string passthrough_name, std::string additional_folders_name);
+    void popupBrowser(SynthSection* owner, Rectangle<int> bounds, std::vector<File> directories, String extensions,
+                      std::string passthrough_name, std::string additional_folders_name);
     void popupBrowserUpdate(SynthSection* owner);
     void popupSelector(Component* source, Point<int> position, const PopupItems& options,
                        std::function<void(int)> callback, std::function<void()> cancel);
-    void dualPopupSelector(Component* source, Point<int> position, int width,
-                           const PopupItems& options, std::function<void(int)> callback);
-    void popupDisplay(Component* source, const std::string& text,
-                      BubbleComponent::BubblePlacement placement, bool primary);
+    void dualPopupSelector(Component* source, Point<int> position, int width, const PopupItems& options,
+                           std::function<void(int)> callback);
+    void popupDisplay(Component* source, const std::string& text, BubbleComponent::BubblePlacement placement,
+                      bool primary);
     void hideDisplay(bool primary);
     void modulationChanged();
     void modulationValueChanged(int index);
-    void openSaveDialog() { save_section_->setIsPreset(true); save_section_->setVisible(true); }
+    void openSaveDialog() {
+      save_section_->setIsPreset(true);
+      save_section_->setVisible(true);
+    }
     void enableRedoBackground(bool enable) {
       enable_redo_background_ = enable;
       if (enable)

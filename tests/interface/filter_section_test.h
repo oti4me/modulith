@@ -23,4 +23,3 @@ class FilterSectionTest : public InterfaceTest {
     FilterSectionTest() : InterfaceTest("Filter Section") { }
     void runTest() override;
 };
-

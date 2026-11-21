@@ -28,8 +28,7 @@ namespace modulith {
       Processor(num_inputs, num_outputs, control_rate),
       global_order_(new CircularQueue<Processor*>(kMaxModulationConnections)),
       global_reorder_(new CircularQueue<Processor*>(kMaxModulationConnections)),
-      local_order_(kMaxModulationConnections),
-      global_feedback_order_(new std::vector<const Feedback*>()),
+      local_order_(kMaxModulationConnections), global_feedback_order_(new std::vector<const Feedback*>()),
       global_changes_(new int(0)), local_changes_(0),
       dependencies_(new CircularQueue<const Processor*>(kMaxModulationConnections)),
       dependencies_visited_(new CircularQueue<const Processor*>(kMaxModulationConnections)),
@@ -37,8 +36,7 @@ namespace modulith {
 
   ProcessorRouter::ProcessorRouter(const ProcessorRouter& original) :
       Processor(original), global_order_(original.global_order_), global_reorder_(original.global_reorder_),
-      global_feedback_order_(original.global_feedback_order_),
-      global_changes_(original.global_changes_),
+      global_feedback_order_(original.global_feedback_order_), global_changes_(original.global_changes_),
       local_changes_(original.local_changes_) {
     local_order_.reserve(global_order_->capacity());
     local_order_.assign(global_order_->size(), 0);
@@ -80,7 +78,8 @@ namespace modulith {
 
         MODULITH_ASSERT(processor->checkInputAndOutputSize(processor_samples));
         processor->process(processor_samples);
-        MODULITH_ASSERT(utils::isFinite(processor->output()->buffer, processor->isControlRate() ? 0 : processor_samples));
+        MODULITH_ASSERT(
+            utils::isFinite(processor->output()->buffer, processor->isControlRate() ? 0 : processor_samples));
       }
     }
 
@@ -154,7 +153,7 @@ namespace modulith {
       connect(processor, processor->input(i)->source, i);
   }
 
-  void ProcessorRouter::addIdleProcessor(Processor *processor) {
+  void ProcessorRouter::addIdleProcessor(Processor* processor) {
     processor->router(this);
     idle_processors_[processor] = std::unique_ptr<Processor>(processor);
   }
@@ -323,7 +322,7 @@ namespace modulith {
   void ProcessorRouter::createAddedProcessors() {
     if (global_order_->size() > local_order_.capacity())
       local_order_.reserve(global_order_->capacity());
-   
+
     local_order_.assign(global_order_->size(), nullptr);
     local_feedback_order_.assign(global_feedback_order_->size(), nullptr);
 

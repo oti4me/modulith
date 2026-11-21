@@ -23,4 +23,3 @@ class EqualizerSectionTest : public InterfaceTest {
     EqualizerSectionTest() : InterfaceTest("Equalizer Section") { }
     void runTest() override;
 };
-

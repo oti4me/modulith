@@ -34,7 +34,7 @@ class WaveSourceEditor : public OpenGlLineRenderer, public AudioFileDropSource {
 
     static constexpr int kMaxGridParts = WavetableComponentOverlay::kMaxGrid + 1;
     static constexpr int kNumCircles = kMaxGridParts * kMaxGridParts;
-  
+
     enum WaveSourceMenu {
       kCancel = 0,
       kFlipHorizontal,
@@ -123,4 +123,3 @@ class WaveSourceEditor : public OpenGlLineRenderer, public AudioFileDropSource {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WaveSourceEditor)
 };
-

@@ -30,9 +30,7 @@ namespace modulith {
         Processor::enable(false);
       }
 
-      force_inline bool hasEnoughInputs() {
-        return connectedInputs() > 0;
-      }
+      force_inline bool hasEnoughInputs() { return connectedInputs() > 0; }
 
       void setEnabled() {
         bool will_enable = hasEnoughInputs() && externally_enabled_;
@@ -65,8 +63,7 @@ namespace modulith {
 
   class Clamp : public Operator {
     public:
-      Clamp(mono_float min = -1, mono_float max = 1) : Operator(1, 1),
-                                                       min_(min), max_(max) { }
+      Clamp(mono_float min = -1, mono_float max = 1) : Operator(1, 1), min_(min), max_(max) { }
 
       virtual Processor* clone() const override { return new Clamp(*this); }
 
@@ -105,9 +102,7 @@ namespace modulith {
   class LinearScale : public Operator {
     public:
       LinearScale(mono_float scale = 1.0f) : Operator(1, 1), scale_(scale) { }
-      virtual Processor* clone() const override {
-        return new LinearScale(*this);
-      }
+      virtual Processor* clone() const override { return new LinearScale(*this); }
 
       void process(int num_samples) override;
 
@@ -144,9 +139,7 @@ namespace modulith {
     public:
       VariableAdd(int num_inputs = 0) : Operator(num_inputs, 1) { }
 
-      virtual Processor* clone() const override {
-        return new VariableAdd(*this);
-      }
+      virtual Processor* clone() const override { return new VariableAdd(*this); }
 
       void process(int num_samples) override;
 
@@ -165,9 +158,7 @@ namespace modulith {
         setPluggingStart(kNumStaticInputs);
       }
 
-      virtual Processor* clone() const override {
-        return new ModulationSum(*this);
-      }
+      virtual Processor* clone() const override { return new ModulationSum(*this); }
 
       void process(int num_samples) override;
 
@@ -264,9 +255,7 @@ namespace modulith {
 
       Interpolate() : Operator(kNumInputs, 1) { }
 
-      virtual Processor* clone() const override {
-        return new Interpolate(*this);
-      }
+      virtual Processor* clone() const override { return new Interpolate(*this); }
 
       void process(int num_samples) override;
 
@@ -292,9 +281,7 @@ namespace modulith {
 
       BilinearInterpolate() : Operator(kNumInputs, 1) { }
 
-      virtual Processor* clone() const override {
-        return new BilinearInterpolate(*this);
-      }
+      virtual Processor* clone() const override { return new BilinearInterpolate(*this); }
 
       void process(int num_samples) override;
 
@@ -306,9 +293,7 @@ namespace modulith {
     public:
       SampleAndHoldBuffer() : Operator(1, 1) { }
 
-      virtual Processor* clone() const override {
-        return new SampleAndHoldBuffer(*this);
-      }
+      virtual Processor* clone() const override { return new SampleAndHoldBuffer(*this); }
 
       void process(int num_samples) override;
 
@@ -337,9 +322,7 @@ namespace modulith {
           decoding_mult_ = -1.0f;
       }
 
-      virtual Processor* clone() const override {
-        return new StereoEncoder(*this);
-      }
+      virtual Processor* clone() const override { return new StereoEncoder(*this); }
 
       void process(int num_samples) override;
       void processRotate(int num_samples);
@@ -380,9 +363,7 @@ namespace modulith {
 
       TempoChooser() : Operator(kNumInputs, 1, true) { }
 
-      virtual Processor* clone() const override {
-        return new TempoChooser(*this);
-      }
+      virtual Processor* clone() const override { return new TempoChooser(*this); }
 
       void process(int num_samples) override;
 
@@ -398,9 +379,7 @@ namespace modulith {
 
         virtual Processor* clone() const override { return new Clamp(*this); }
 
-        void process(int num_samples) override {
-          output()->buffer[0] = utils::clamp(input()->at(0), min_, max_);
-        }
+        void process(int num_samples) override { output()->buffer[0] = utils::clamp(input()->at(0), min_, max_); }
 
       private:
         mono_float min_, max_;
@@ -413,10 +392,8 @@ namespace modulith {
 
         virtual Processor* clone() const override { return new LowerBound(*this); }
 
-        void process(int num_samples) override {
-          output()->buffer[0] = utils::max(input()->at(0), min_);
-        }
-        
+        void process(int num_samples) override { output()->buffer[0] = utils::max(input()->at(0), min_); }
+
       private:
         mono_float min_;
 
@@ -429,10 +406,8 @@ namespace modulith {
 
         virtual Processor* clone() const override { return new UpperBound(*this); }
 
-        void process(int num_samples) override {
-          output()->buffer[0] = utils::min(input()->at(0), max_);
-        }
-        
+        void process(int num_samples) override { output()->buffer[0] = utils::min(input()->at(0), max_); }
+
       private:
         mono_float max_;
 
@@ -441,14 +416,11 @@ namespace modulith {
 
     class Add : public Operator {
       public:
-        Add() : Operator(2, 1, true) {
-        }
+        Add() : Operator(2, 1, true) { }
 
         virtual Processor* clone() const override { return new Add(*this); }
 
-        void process(int num_samples) override {
-          output()->buffer[0] = input(0)->at(0) + input(1)->at(0);
-        }
+        void process(int num_samples) override { output()->buffer[0] = input(0)->at(0) + input(1)->at(0); }
 
       private:
         JUCE_LEAK_DETECTOR(Add)
@@ -456,16 +428,13 @@ namespace modulith {
 
     class Multiply : public Operator {
       public:
-        Multiply() : Operator(2, 1, true) {
-        }
+        Multiply() : Operator(2, 1, true) { }
 
         virtual ~Multiply() { }
 
         virtual Processor* clone() const override { return new Multiply(*this); }
 
-        void process(int num_samples) override {
-          output()->buffer[0] = input(0)->at(0) * input(1)->at(0);
-        }
+        void process(int num_samples) override { output()->buffer[0] = input(0)->at(0) * input(1)->at(0); }
 
       private:
         JUCE_LEAK_DETECTOR(Multiply)
@@ -482,9 +451,7 @@ namespace modulith {
 
         Interpolate() : Operator(kNumInputs, 1, true) { }
 
-        virtual Processor* clone() const override {
-          return new Interpolate(*this);
-        }
+        virtual Processor* clone() const override { return new Interpolate(*this); }
 
         void process(int num_samples) override {
           poly_float from = input(kFrom)->at(0);
@@ -598,7 +565,7 @@ namespace modulith {
           poly_float value = utils::max(input()->at(0), 0.0f);
           output()->buffer[0] = utils::sqrt(value) + offset_;
         }
-        
+
       private:
         mono_float offset_;
 
@@ -610,9 +577,7 @@ namespace modulith {
         ExponentialScale(mono_float min, mono_float max, mono_float scale = 1, mono_float offset = 0.0f) :
             Operator(1, 1, true), min_(min), max_(max), scale_(scale), offset_(offset) { }
 
-        virtual Processor* clone() const override {
-          return new ExponentialScale(*this);
-        }
+        virtual Processor* clone() const override { return new ExponentialScale(*this); }
 
         void process(int num_samples) override {
           output()->buffer[0] = futils::pow(scale_, utils::clamp(input()->at(0), min_, max_));
@@ -629,12 +594,9 @@ namespace modulith {
 
     class VariableAdd : public Operator {
       public:
-        VariableAdd(int num_inputs = 0) : Operator(num_inputs, 1, true) {
-        }
+        VariableAdd(int num_inputs = 0) : Operator(num_inputs, 1, true) { }
 
-        virtual Processor* clone() const override {
-          return new VariableAdd(*this);
-        }
+        virtual Processor* clone() const override { return new VariableAdd(*this); }
 
         void process(int num_samples) override {
           int num_inputs = static_cast<int>(inputs_->size());
@@ -654,13 +616,9 @@ namespace modulith {
       public:
         FrequencyToPhase() : Operator(1, 1, true) { }
 
-        virtual Processor* clone() const override {
-          return new FrequencyToPhase(*this);
-        }
+        virtual Processor* clone() const override { return new FrequencyToPhase(*this); }
 
-        void process(int num_samples) override {
-          output()->buffer[0] = input()->at(0) * (1.0f / getSampleRate());
-        }
+        void process(int num_samples) override { output()->buffer[0] = input()->at(0) * (1.0f / getSampleRate()); }
 
       private:
         JUCE_LEAK_DETECTOR(FrequencyToPhase)
@@ -670,13 +628,9 @@ namespace modulith {
       public:
         FrequencyToSamples() : Operator(1, 1, true) { }
 
-        virtual Processor* clone() const override {
-          return new FrequencyToSamples(*this);
-        }
+        virtual Processor* clone() const override { return new FrequencyToSamples(*this); }
 
-        void process(int num_samples) override {
-          output()->buffer[0] = poly_float(getSampleRate()) / input()->at(0);
-        }
+        void process(int num_samples) override { output()->buffer[0] = poly_float(getSampleRate()) / input()->at(0); }
 
       private:
         JUCE_LEAK_DETECTOR(FrequencyToSamples)
@@ -686,13 +640,9 @@ namespace modulith {
       public:
         TimeToSamples() : Operator(1, 1, true) { }
 
-        virtual Processor* clone() const override {
-          return new TimeToSamples(*this);
-        }
+        virtual Processor* clone() const override { return new TimeToSamples(*this); }
 
-        void process(int num_samples) override {
-          output()->buffer[0] = input()->at(0) * getSampleRate();
-        }
+        void process(int num_samples) override { output()->buffer[0] = input()->at(0) * getSampleRate(); }
 
       private:
         JUCE_LEAK_DETECTOR(TimeToSamples)
@@ -702,13 +652,9 @@ namespace modulith {
       public:
         MagnitudeScale() : Operator(1, 1, true) { }
 
-        virtual Processor* clone() const override {
-          return new MagnitudeScale(*this);
-        }
+        virtual Processor* clone() const override { return new MagnitudeScale(*this); }
 
-        void process(int num_samples) override {
-          output()->buffer[0] = futils::dbToMagnitude(input()->at(0));
-        }
+        void process(int num_samples) override { output()->buffer[0] = futils::dbToMagnitude(input()->at(0)); }
 
       private:
         JUCE_LEAK_DETECTOR(MagnitudeScale)
@@ -718,13 +664,9 @@ namespace modulith {
       public:
         MidiScale() : Operator(1, 1, true) { }
 
-        virtual Processor* clone() const override {
-          return new MidiScale(*this);
-        }
+        virtual Processor* clone() const override { return new MidiScale(*this); }
 
-        void process(int num_samples) override {
-          output()->buffer[0] = utils::midiCentsToFrequency(input()->at(0));
-        }
+        void process(int num_samples) override { output()->buffer[0] = utils::midiCentsToFrequency(input()->at(0)); }
 
       private:
         JUCE_LEAK_DETECTOR(MidiScale)
@@ -746,17 +688,13 @@ namespace modulith {
 
         BilinearInterpolate() : Operator(kNumInputs, 1, true) { }
 
-        virtual Processor* clone() const override {
-          return new BilinearInterpolate(*this);
-        }
+        virtual Processor* clone() const override { return new BilinearInterpolate(*this); }
 
         void process(int num_samples) override {
-          poly_float top = utils::interpolate(input(kTopLeft)->at(0),
-                                              input(kTopRight)->at(0),
-                                              input(kXPosition)->at(0));
-          poly_float bottom = utils::interpolate(input(kBottomLeft)->at(0),
-                                                 input(kBottomRight)->at(0),
-                                                 input(kXPosition)->at(0));
+          poly_float top =
+              utils::interpolate(input(kTopLeft)->at(0), input(kTopRight)->at(0), input(kXPosition)->at(0));
+          poly_float bottom =
+              utils::interpolate(input(kBottomLeft)->at(0), input(kBottomRight)->at(0), input(kXPosition)->at(0));
           output()->buffer[0] = utils::interpolate(top, bottom, input(kYPosition)->at(0));
         }
 
@@ -765,4 +703,3 @@ namespace modulith {
     };
   } // namespace cr
 } // namespace modulith
-

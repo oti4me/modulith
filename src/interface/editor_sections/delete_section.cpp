@@ -31,7 +31,7 @@ DeleteSection::DeleteSection(const String& name) : Overlay(name), body_(Shaders:
 
   cancel_button_ = std::make_unique<OpenGlToggleButton>(TRANS("Cancel"));
   cancel_button_->setText("Cancel");
-  cancel_button_->setUiButton(false); 
+  cancel_button_->setUiButton(false);
   cancel_button_->addListener(this);
   addAndMakeVisible(cancel_button_.get());
   addOpenGlComponent(cancel_button_->getGlComponent());
@@ -59,23 +59,21 @@ void DeleteSection::resized() {
 
   Rectangle<int> delete_rect = getDeleteRect();
   body_.setBounds(delete_rect);
-  
+
   int padding_x = size_ratio_ * kPaddingX;
   int padding_y = size_ratio_ * kPaddingY;
   int button_height = size_ratio_ * kButtonHeight;
 
   float button_width = (delete_rect.getWidth() - 3 * padding_x) / 2.0f;
-  cancel_button_->setBounds(delete_rect.getX() + padding_x,
-                            delete_rect.getBottom() - padding_y - button_height,
+  cancel_button_->setBounds(delete_rect.getX() + padding_x, delete_rect.getBottom() - padding_y - button_height,
                             button_width, button_height);
   delete_button_->setBounds(delete_rect.getX() + button_width + 2 * padding_x,
-                            delete_rect.getBottom() - padding_y - button_height,
-                            button_width, button_height);
+                            delete_rect.getBottom() - padding_y - button_height, button_width, button_height);
 
   float text_size = kTextHeight * size_ratio_;
   delete_text_->setTextSize(text_size);
   preset_text_->setTextSize(text_size);
-  
+
   float text_height = 22.0f * size_ratio_;
   delete_text_->setBounds(delete_rect.getX() + padding_x, delete_rect.getY() + padding_y,
                           delete_rect.getWidth() - 2 * padding_x, text_height);
@@ -96,7 +94,7 @@ void DeleteSection::setVisible(bool should_be_visible) {
   }
 }
 
-void DeleteSection::mouseUp(const MouseEvent &e) {
+void DeleteSection::mouseUp(const MouseEvent& e) {
   if (!getDeleteRect().contains(e.getPosition()))
     setVisible(false);
 }

@@ -26,10 +26,10 @@
 #include "synth_oscillator.h"
 #include "utils.h"
 
-void Wavetable3d::paint3dLine(Graphics& g, modulith::Wavetable* wavetable, int index, Colour color,
-                              float width, float height, float wave_height_percent,
-                              float wave_range_x, float frame_range_x, float wave_range_y, float frame_range_y,
-                              float start_x, float start_y, float offset_x, float offset_y) {
+void Wavetable3d::paint3dLine(Graphics& g, modulith::Wavetable* wavetable, int index, Colour color, float width,
+                              float height, float wave_height_percent, float wave_range_x, float frame_range_x,
+                              float wave_range_y, float frame_range_y, float start_x, float start_y, float offset_x,
+                              float offset_y) {
   PathStrokeType stroke(2.5f, PathStrokeType::beveled, PathStrokeType::butt);
 
   float frame_t = index / (modulith::kNumOscillatorWaveFrames - 1.0f);
@@ -60,12 +60,11 @@ void Wavetable3d::paint3dLine(Graphics& g, modulith::Wavetable* wavetable, int i
   g.strokePath(path, stroke);
 }
 
-void Wavetable3d::paint3dBackground(Graphics& g, modulith::Wavetable* wavetable, bool active,
-                                    Colour background_color, Colour wave_color1, Colour wave_color2,
-                                    float width, float height,
-                                    float wave_height_percent,
-                                    float wave_range_x, float frame_range_x, float wave_range_y, float frame_range_y,
-                                    float start_x, float start_y, float offset_x, float offset_y) {
+void Wavetable3d::paint3dBackground(Graphics& g, modulith::Wavetable* wavetable, bool active, Colour background_color,
+                                    Colour wave_color1, Colour wave_color2, float width, float height,
+                                    float wave_height_percent, float wave_range_x, float frame_range_x,
+                                    float wave_range_y, float frame_range_y, float start_x, float start_y,
+                                    float offset_x, float offset_y) {
   PathStrokeType stroke(1.0f, PathStrokeType::beveled, PathStrokeType::butt);
 
   for (int f = modulith::kNumOscillatorWaveFrames - 1; f >= -kExtraShadows; --f) {
@@ -90,9 +89,8 @@ void Wavetable3d::paint3dBackground(Graphics& g, modulith::Wavetable* wavetable,
       Colour wave_dip = background_color;
       wave_dip = wave_dip.withAlpha(wave_color.getAlpha());
 
-      g.setGradientFill(ColourGradient(wave_color, wave_start_x * width, start_y * height,
-                                       wave_dip, (wave_start_x + offset_x) * width,
-                                       (start_y + offset_y) * height, false));
+      g.setGradientFill(ColourGradient(wave_color, wave_start_x * width, start_y * height, wave_dip,
+                                       (wave_start_x + offset_x) * width, (start_y + offset_y) * height, false));
       int inc = modulith::Wavetable::kWaveformSize / kBackgroundResolution;
 
       for (int i = 0; i < modulith::Wavetable::kWaveformSize; i += inc) {
@@ -112,36 +110,24 @@ void Wavetable3d::paint3dBackground(Graphics& g, modulith::Wavetable* wavetable,
 }
 
 Wavetable3d::Wavetable3d(int index, const modulith::output_map& mono_modulations,
-                                    const modulith::output_map& poly_modulations) :
-    left_line_renderer_(kResolution + 2), right_line_renderer_(kResolution + 2),
-    end_caps_(2, Shaders::kRingFragment),
+                         const modulith::output_map& poly_modulations) :
+    left_line_renderer_(kResolution + 2), right_line_renderer_(kResolution + 2), end_caps_(2, Shaders::kRingFragment),
     import_overlay_(Shaders::kColorFragment), drag_load_style_(WavetableCreator::kNone), transform_(kNumBits),
     size_(kResolution), index_(index), wavetable_(nullptr) {
   wavetable_index_ = 0;
   std::string number = std::to_string(index_ + 1);
   std::string wave_frame_name = "osc_" + number + "_wave_frame";
-  wave_frame_outputs_ = {
-    mono_modulations.at(wave_frame_name),
-    poly_modulations.at(wave_frame_name)
-  };
+  wave_frame_outputs_ = { mono_modulations.at(wave_frame_name), poly_modulations.at(wave_frame_name) };
 
   std::string spectral_morph_name = "osc_" + number + "_spectral_morph_amount";
-  spectral_morph_outputs_ = {
-    mono_modulations.at(spectral_morph_name),
-    poly_modulations.at(spectral_morph_name)
-  };
+  spectral_morph_outputs_ = { mono_modulations.at(spectral_morph_name), poly_modulations.at(spectral_morph_name) };
 
   std::string distortion_name = "osc_" + number + "_distortion_amount";
-  distortion_outputs_ = {
-    mono_modulations.at(distortion_name),
-    poly_modulations.at(distortion_name)
-  };
+  distortion_outputs_ = { mono_modulations.at(distortion_name), poly_modulations.at(distortion_name) };
 
   std::string distortion_phase_name = "osc_" + number + "_distortion_phase";
-  distortion_phase_outputs_ = {
-    mono_modulations.at(distortion_phase_name),
-    poly_modulations.at(distortion_phase_name)
-  };
+  distortion_phase_outputs_ = { mono_modulations.at(distortion_phase_name),
+                                poly_modulations.at(distortion_phase_name) };
 
   import_overlay_.setTargetComponent(this);
   import_overlay_.setQuad(0, -1.0f, -1.0f, 2.0f, 2.0f);
@@ -209,10 +195,9 @@ void Wavetable3d::paintBackground(Graphics& g) {
   Colour wave_color1 = findColour(Skin::kWidgetAccent1, true);
   Colour wave_color2 = findColour(Skin::kWidgetAccent2, true);
 
-  paint3dBackground(g, wavetable_, isActive(), background_color, wave_color1, wave_color2,
-                    getWidth(), getHeight(),
-                    wave_height_percent_, wave_range_x_, frame_range_x_, wave_range_y_, frame_range_y_,
-                    start_x_, start_y_, offset_x_, offset_y_);
+  paint3dBackground(g, wavetable_, isActive(), background_color, wave_color1, wave_color2, getWidth(), getHeight(),
+                    wave_height_percent_, wave_range_x_, frame_range_x_, wave_range_y_, frame_range_y_, start_x_,
+                    start_y_, offset_x_, offset_y_);
 }
 
 void Wavetable3d::resized() {
@@ -246,8 +231,8 @@ void Wavetable3d::resized() {
   import_overlay_.setColor(findColour(Skin::kOverlayScreen, true));
 }
 
-inline modulith::poly_float Wavetable3d::getOutputsTotal(
-    std::pair<modulith::Output*, modulith::Output*> outputs, modulith::poly_float default_value) {
+inline modulith::poly_float Wavetable3d::getOutputsTotal(std::pair<modulith::Output*, modulith::Output*> outputs,
+                                                         modulith::poly_float default_value) {
   if (!outputs.first->owner->enabled() || !animate_)
     return default_value;
   if (num_voices_readout_ == nullptr || num_voices_readout_->value()[0] <= 0.0f)
@@ -307,9 +292,8 @@ void Wavetable3d::mouseExit(const MouseEvent& e) {
 }
 
 bool Wavetable3d::updateRenderValues() {
-  bool new_morph = last_spectral_morph_type_ != spectral_morph_type_ ||
-                   last_distortion_type_ != distortion_type_ ||
-                   last_render_type_ != render_type_ || last_loading_wavetable_ != loading_wavetable_;
+  bool new_morph = last_spectral_morph_type_ != spectral_morph_type_ || last_distortion_type_ != distortion_type_ ||
+      last_render_type_ != render_type_ || last_loading_wavetable_ != loading_wavetable_;
   last_spectral_morph_type_ = spectral_morph_type_;
   last_distortion_type_ = distortion_type_;
   last_render_type_ = render_type_;
@@ -612,8 +596,8 @@ void Wavetable3d::drawPosition(OpenGlWrapper& open_gl, int index) {
   end_caps_.render(open_gl, true);
 }
 
-void Wavetable3d::setViewSettings(float horizontal_angle, float vertical_angle,
-                                  float draw_width, float wave_height, float y_offset) {
+void Wavetable3d::setViewSettings(float horizontal_angle, float vertical_angle, float draw_width, float wave_height,
+                                  float y_offset) {
   horizontal_angle_ = horizontal_angle;
   vertical_angle_ = vertical_angle;
   draw_width_percent_ = draw_width;
@@ -729,7 +713,8 @@ void Wavetable3d::setColors() {
 modulith::poly_float Wavetable3d::getDistortionValue() {
   modulith::poly_float distortion = getOutputsTotal(distortion_outputs_, distortion_slider_->getValue());
   modulith::poly_float adjusted_distortion = modulith::utils::clamp(distortion, 0.0f, 1.0f);
-  modulith::SynthOscillator::DistortionType distortion_type = (modulith::SynthOscillator::DistortionType)distortion_type_;
+  modulith::SynthOscillator::DistortionType distortion_type =
+      (modulith::SynthOscillator::DistortionType)distortion_type_;
   modulith::SynthOscillator::setDistortionValues(distortion_type, &adjusted_distortion, 1, false);
   return adjusted_distortion;
 }
@@ -743,10 +728,11 @@ modulith::poly_float Wavetable3d::getSpectralMorphValue() {
 }
 
 modulith::poly_int Wavetable3d::getDistortionPhaseValue() {
-  modulith::SynthOscillator::DistortionType distortion_type = (modulith::SynthOscillator::DistortionType)distortion_type_;
+  modulith::SynthOscillator::DistortionType distortion_type =
+      (modulith::SynthOscillator::DistortionType)distortion_type_;
   if (!modulith::SynthOscillator::usesDistortionPhase(distortion_type))
     return 0;
-  
+
   modulith::poly_float phase = getOutputsTotal(distortion_phase_outputs_, distortion_phase_slider_->getValue());
   return modulith::utils::toInt(phase * UINT_MAX - INT_MAX);
 }
@@ -770,12 +756,13 @@ void Wavetable3d::warpSpectrumToWave(int index) {
 
   memset(process_wave_data_, 0, modulith::SynthOscillator::kSpectralBufferSize * sizeof(modulith::poly_float));
   modulith::SynthOscillator::runSpectralMorph(morph_type, morph, current_wavetable_data_, wavetable_index_,
-                                           process_wave_data_, &transform_);
+                                              process_wave_data_, &transform_);
 }
 
 void Wavetable3d::warpPhase(int index) {
   float distortion = distortion_value_[index];
-  modulith::SynthOscillator::DistortionType distortion_type = (modulith::SynthOscillator::DistortionType)distortion_type_;
+  modulith::SynthOscillator::DistortionType distortion_type =
+      (modulith::SynthOscillator::DistortionType)distortion_type_;
 
   modulith::poly_float spread(1.0f, 2.0f, 3.0f, 4.0f);
   float delta = 1.0f / size_;
@@ -784,12 +771,13 @@ void Wavetable3d::warpPhase(int index) {
   for (int i = 0; i < size_ - modulith::poly_float::kSize + 1; i += modulith::poly_float::kSize) {
     modulith::poly_float t = (spread + i) * delta;
     modulith::poly_int original_phase = modulith::utils::toInt(t * UINT_MAX - INT_MAX) + INT_MAX;
-    modulith::poly_int adjusted_phase = modulith::SynthOscillator::adjustPhase(distortion_type, original_phase,
-                                                                         distortion, distortion_phase_);
-    
-    modulith::poly_float window = modulith::SynthOscillator::getPhaseWindow(distortion_type, original_phase, adjusted_phase);
+    modulith::poly_int adjusted_phase =
+        modulith::SynthOscillator::adjustPhase(distortion_type, original_phase, distortion, distortion_phase_);
+
+    modulith::poly_float window =
+        modulith::SynthOscillator::getPhaseWindow(distortion_type, original_phase, adjusted_phase);
     adjusted_phase += distortion_phase_;
-    
+
     modulith::poly_float value = window * modulith::SynthOscillator::interpolate(buffer, adjusted_phase);
     for (int v = 0; v < modulith::poly_float::kSize; ++v)
       time_domain[i + v] = value[v];

@@ -99,22 +99,22 @@ namespace modulith {
     }
     else if (sync_type == kLoopPoint) {
       poly_mask over = poly_float::greaterThanOrEqual(control_rate_state_.offset, 1.0f);
-      control_rate_state_.offset = utils::maskLoad(control_rate_state_.offset,
-                                                   control_rate_state_.offset - 1.0f + phase, over);
+      control_rate_state_.offset =
+          utils::maskLoad(control_rate_state_.offset, control_rate_state_.offset - 1.0f + phase, over);
       phased_offset = utils::min(current_offset, 1.0f);
     }
     else if (sync_type == kLoopHold) {
       poly_mask over = held_mask_ & poly_float::greaterThanOrEqual(control_rate_state_.offset, phase);
-      control_rate_state_.offset = utils::min(utils::maskLoad(control_rate_state_.offset,
-                                                              control_rate_state_.offset - phase, over), 1.0f);
+      control_rate_state_.offset =
+          utils::min(utils::maskLoad(control_rate_state_.offset, control_rate_state_.offset - phase, over), 1.0f);
       phased_offset = utils::maskLoad(current_offset, utils::min(current_offset, phase), held_mask_);
     }
 
     poly_float fade_time = input(kFade)->at(0);
     poly_float fade_increase = time_passed / utils::max(utils::max(tick_time, time_passed), fade_time);
     control_rate_state_.fade_amplitude = utils::min(control_rate_state_.fade_amplitude + fade_increase, 1.0f);
-    control_rate_state_.fade_amplitude = utils::maskLoad(control_rate_state_.fade_amplitude,
-                                                         1.0f, poly_float::equal(fade_time, 0.0f));
+    control_rate_state_.fade_amplitude =
+        utils::maskLoad(control_rate_state_.fade_amplitude, 1.0f, poly_float::equal(fade_time, 0.0f));
 
     poly_float value = getValueAtPhase(phased_offset);
     poly_float result;
@@ -140,8 +140,8 @@ namespace modulith {
     output(kOscFrequency)->buffer[0] = frequency;
   }
 
-  poly_float SynthLfo::processAudioRateEnvelope(int num_samples, poly_float current_phase,
-                                                poly_float current_offset, poly_float delta_offset) {
+  poly_float SynthLfo::processAudioRateEnvelope(int num_samples, poly_float current_phase, poly_float current_offset,
+                                                poly_float delta_offset) {
     int lfo_resolution = source_->resolution();
     poly_float resolution = lfo_resolution;
     poly_int max_index = lfo_resolution - 1;
@@ -244,8 +244,8 @@ namespace modulith {
     return current_offset;
   }
 
-  poly_float SynthLfo::processAudioRateLfo(int num_samples, poly_float current_phase,
-                                           poly_float current_offset, poly_float delta_offset) {
+  poly_float SynthLfo::processAudioRateLfo(int num_samples, poly_float current_phase, poly_float current_offset,
+                                           poly_float delta_offset) {
     int lfo_resolution = source_->resolution();
     poly_float resolution = lfo_resolution;
     poly_int max_index = lfo_resolution - 1;
@@ -296,8 +296,8 @@ namespace modulith {
     return phased_offset;
   }
 
-  poly_float SynthLfo::processAudioRateLoopPoint(int num_samples, poly_float current_phase,
-                                                 poly_float current_offset, poly_float delta_offset) {
+  poly_float SynthLfo::processAudioRateLoopPoint(int num_samples, poly_float current_phase, poly_float current_offset,
+                                                 poly_float delta_offset) {
     int lfo_resolution = source_->resolution();
     poly_float resolution = lfo_resolution;
     poly_int max_index = lfo_resolution - 1;
@@ -323,7 +323,7 @@ namespace modulith {
 
     poly_float* dest = output(kValue)->buffer;
     poly_float current_value = audio_rate_state_.smooth_value;
-    
+
     for (int i = 0; i < num_samples; ++i) {
       delay_time_passed += tick_time;
       poly_mask past_delay_mask = poly_float::greaterThanOrEqual(delay_time_passed, delay_time);
@@ -345,8 +345,8 @@ namespace modulith {
     return current_offset;
   }
 
-  poly_float SynthLfo::processAudioRateLoopHold(int num_samples, poly_float current_phase,
-                                                poly_float current_offset, poly_float delta_offset) {
+  poly_float SynthLfo::processAudioRateLoopHold(int num_samples, poly_float current_phase, poly_float current_offset,
+                                                poly_float delta_offset) {
     int lfo_resolution = source_->resolution();
     poly_float resolution = lfo_resolution;
     poly_int max_index = lfo_resolution - 1;
@@ -373,7 +373,7 @@ namespace modulith {
     poly_float* dest = output(kValue)->buffer;
     poly_mask held_mask = held_mask_;
     poly_float current_value = audio_rate_state_.smooth_value;
-    
+
     for (int i = 0; i < num_samples; ++i) {
       delay_time_passed += tick_time;
       poly_mask past_delay_mask = poly_float::greaterThanOrEqual(delay_time_passed, delay_time);

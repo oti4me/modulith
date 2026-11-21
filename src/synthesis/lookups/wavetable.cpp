@@ -21,11 +21,10 @@
 
 namespace modulith {
 
-  const mono_float Wavetable::kZeroWaveform[kWaveformSize + kExtraValues] = { };
+  const mono_float Wavetable::kZeroWaveform[kWaveformSize + kExtraValues] = {};
 
   Wavetable::Wavetable(int max_frames) :
-      max_frames_(max_frames), current_data_(nullptr), 
-      active_audio_data_(nullptr), shepard_table_(false), fft_data_() {
+      max_frames_(max_frames), current_data_(nullptr), active_audio_data_(nullptr), shepard_table_(false), fft_data_() {
     loadDefaultWavetable();
   }
 
@@ -34,7 +33,7 @@ namespace modulith {
     WaveFrame default_frame;
     loadWaveFrame(&default_frame);
   }
-  
+
   void Wavetable::setNumFrames(int num_frames) {
     MODULITH_ASSERT(active_audio_data_.is_lock_free());
     MODULITH_ASSERT(num_frames <= max_frames_);
@@ -124,8 +123,7 @@ namespace modulith {
       }
     }
 
-    std::unique_ptr<std::complex<float>[]> normalized_defaults = 
-        std::make_unique<std::complex<float>[]>(kNumHarmonics);
+    std::unique_ptr<std::complex<float>[]> normalized_defaults = std::make_unique<std::complex<float>[]>(kNumHarmonics);
     for (int i = 0; i < kNumHarmonics; ++i) {
       int amp_index = 2 * i;
 

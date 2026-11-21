@@ -21,8 +21,7 @@ namespace modulith {
 
   VocalTract::~VocalTract() { }
 
-  void VocalTract::reset(poly_mask reset_mask) {
-  }
+  void VocalTract::reset(poly_mask reset_mask) { }
 
   void VocalTract::hardReset() {
     reset(constants::kFullMask);
@@ -33,6 +32,5 @@ namespace modulith {
     processWithInput(audio_in, num_samples);
   }
 
-  void VocalTract::processWithInput(const poly_float* audio_in, int num_samples) {
-  }
+  void VocalTract::processWithInput(const poly_float* audio_in, int num_samples) { }
 } // namespace modulith

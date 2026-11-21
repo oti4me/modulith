@@ -23,11 +23,12 @@
 #include "sample_section.h"
 #include "synth_section.h"
 
-class SynthesisInterface : public SynthSection, public OscillatorSection::Listener,
-                           public SampleSection::Listener, public FilterSection::Listener {
+class SynthesisInterface : public SynthSection,
+                           public OscillatorSection::Listener,
+                           public SampleSection::Listener,
+                           public FilterSection::Listener {
   public:
-    SynthesisInterface(const modulith::output_map& mono_modulations,
-                       const modulith::output_map& poly_modulations);
+    SynthesisInterface(const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations);
     virtual ~SynthesisInterface();
 
     void paintBackground(Graphics& g) override;
@@ -62,4 +63,3 @@ class SynthesisInterface : public SynthSection, public OscillatorSection::Listen
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthesisInterface)
 };
-

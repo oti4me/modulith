@@ -85,7 +85,7 @@ namespace {
 
   void menuCallback(int result, WavetableEditSection* wavetable_edit_section) {
     if (result == WavetableEditSection::kSaveAsWavetable)
-      wavetable_edit_section->saveAsWavetable(); 
+      wavetable_edit_section->saveAsWavetable();
     else if (result == WavetableEditSection::kImportWavetable)
       wavetable_edit_section->importWavetable();
     else if (result == WavetableEditSection::kExportWavetable)
@@ -125,8 +125,8 @@ String WavetableEditSection::getWavetableDataString(InputStream* input_stream) {
 }
 
 WavetableEditSection::WavetableEditSection(int index, WavetableCreator* wavetable_creator) :
-    SynthSection("oscillator " + String(index + 1)), index_(index), zoom_(8),
-    power_scale_(true), obscure_time_domain_(false), obscure_freq_amplitude_(false), obscure_freq_phase_(false),
+    SynthSection("oscillator " + String(index + 1)), index_(index), zoom_(8), power_scale_(true),
+    obscure_time_domain_(false), obscure_freq_amplitude_(false), obscure_freq_phase_(false),
     wavetable_creator_(wavetable_creator) {
   format_manager_.registerBasicFormats();
   current_overlay_ = nullptr;
@@ -268,8 +268,8 @@ void WavetableEditSection::resized() {
 
   title_bounds_ = Rectangle<int>(0, 0, getWidth(), title_width);
 
-  exit_button_->setBounds(title_bounds_.getRight() - title_width, title_bounds_.getY() + padding,
-                          title_width, title_width);
+  exit_button_->setBounds(title_bounds_.getRight() - title_width, title_bounds_.getY() + padding, title_width,
+                          title_width);
 
   Rectangle<int> edit_bounds = getFrameEditBounds();
   int widget_margin = getWidgetMargin();
@@ -291,11 +291,11 @@ void WavetableEditSection::resized() {
   int info_width = organizer_x - timeline_bounds.getX();
   wavetable_playhead_info_->setBounds(timeline_bounds.getX(), wavetable_y, info_width, playhead_height);
   wavetable_playhead_->setBounds(organizer_x, wavetable_y, organizer_width, playhead_height);
-  wavetable_component_list_->setBounds(timeline_bounds.getX(), wavetable_y + playhead_height,
-                                       info_width, timeline_bounds.getHeight() - playhead_height);
+  wavetable_component_list_->setBounds(timeline_bounds.getX(), wavetable_y + playhead_height, info_width,
+                                       timeline_bounds.getHeight() - playhead_height);
 
-  wavetable_organizer_->setBounds(organizer_x, wavetable_y + playhead_height,
-                                  organizer_width, timeline_bounds.getHeight() - playhead_height);
+  wavetable_organizer_->setBounds(organizer_x, wavetable_y + playhead_height, organizer_width,
+                                  timeline_bounds.getHeight() - playhead_height);
   wavetable_playhead_->setPadding(wavetable_organizer_->handleWidth() / 2.0f);
   wavetable_component_list_->setRowHeight(wavetable_organizer_->handleWidth());
 
@@ -303,12 +303,12 @@ void WavetableEditSection::resized() {
   int preset_selector_height = title_width * 0.6f;
   int preset_selector_buffer = (title_width - preset_selector_height) * 0.5f;
   int preset_selector_x = (getWidth() - preset_selector_width + 2 * preset_selector_height) / 2;
-  preset_selector_->setBounds(preset_selector_x, preset_selector_buffer,
-                              preset_selector_width - preset_selector_height, preset_selector_height);
+  preset_selector_->setBounds(preset_selector_x, preset_selector_buffer, preset_selector_width - preset_selector_height,
+                              preset_selector_height);
   preset_selector_->setRoundAmount(preset_selector_height / 2.0f);
-  
-  menu_button_->setBounds(preset_selector_->getRight(), preset_selector_buffer,
-                          preset_selector_height, preset_selector_height);
+
+  menu_button_->setBounds(preset_selector_->getRight(), preset_selector_buffer, preset_selector_height,
+                          preset_selector_height);
   menu_button_->setShape(Paths::menu(preset_selector_height));
 
   setOverlayPosition();
@@ -389,8 +389,8 @@ void WavetableEditSection::nextClicked() {
 void WavetableEditSection::textMouseDown(const MouseEvent& e) {
   static constexpr int kBrowserWidth = 600;
   static constexpr int kBrowserHeight = 400;
-  Rectangle<int> bounds(preset_selector_->getX(), preset_selector_->getBottom(),
-                        kBrowserWidth * size_ratio_, kBrowserHeight * size_ratio_);
+  Rectangle<int> bounds(preset_selector_->getX(), preset_selector_->getBottom(), kBrowserWidth * size_ratio_,
+                        kBrowserHeight * size_ratio_);
   bounds = getLocalArea(this, bounds);
   showPopupBrowser(this, bounds, LoadSave::getWavetableDirectories(), modulith::kWavetableExtensionsList,
                    LoadSave::kWavetableFolderName, LoadSave::kAdditionalWavetableFoldersName);
@@ -415,7 +415,7 @@ void WavetableEditSection::showPopupMenu() {
   options.addItem(kResynthesizeWavetable, "Synthesize Preset to Table");
 
   showPopupSelector(this, Point<int>(menu_button_->getX(), menu_button_->getBottom()), options,
-                                     [=](int selection) { menuCallback(selection, this); });
+                    [=](int selection) { menuCallback(selection, this); });
 }
 
 void WavetableEditSection::hideCurrentOverlay() {
@@ -596,7 +596,7 @@ void WavetableEditSection::exportWavetable() {
 void WavetableEditSection::exportToWav() {
   static constexpr int kWavetableSampleRate = 88200;
   static constexpr int kNumWaveframes = 256;
-  
+
   FileChooser save_box("Export to .wav File", File(), String("*.wav"));
   if (!save_box.browseForFileToSave(true))
     return;
@@ -609,8 +609,8 @@ void WavetableEditSection::exportToWav() {
   std::unique_ptr<FileOutputStream> file_stream = file.createOutputStream();
   WavAudioFormat wav_format;
   StringPairArray meta_data;
-  std::unique_ptr<AudioFormatWriter> writer(wav_format.createWriterFor(file_stream.get(), kWavetableSampleRate,
-                                                                       1, 16, meta_data, 0));
+  std::unique_ptr<AudioFormatWriter> writer(
+      wav_format.createWriterFor(file_stream.get(), kWavetableSampleRate, 1, 16, meta_data, 0));
 
   int total_samples = modulith::WaveFrame::kWaveformSize * kNumWaveframes;
   std::unique_ptr<float[]> buffer = std::make_unique<float[]>(total_samples);
@@ -659,7 +659,8 @@ void WavetableEditSection::loadWavetable(json& wavetable_data) {
   try {
     wavetable_creator_->jsonToState(wavetable_data);
   }
-  catch (const json::exception& e) { }
+  catch (const json::exception& e) {
+  }
   reset();
 }
 
@@ -673,8 +674,8 @@ bool WavetableEditSection::loadAudioAsWavetable(String name, InputStream* audio_
 
   FileSource::FadeStyle fade_style = getFadeStyleFromWavetableString(wavetable_string);
   clear();
-  wavetable_creator_->initFromAudioFile(sample_buffer.getReadPointer(0), sample_buffer.getNumSamples(),
-                                        sample_rate, style, fade_style);
+  wavetable_creator_->initFromAudioFile(sample_buffer.getReadPointer(0), sample_buffer.getNumSamples(), sample_rate,
+                                        style, fade_style);
   wavetable_creator_->setName(name.toStdString());
   wavetable_creator_->setAuthor(getAuthorFromWavetableString(wavetable_string).toStdString());
   reset();
@@ -695,8 +696,8 @@ void WavetableEditSection::resynthesizeToWavetable() {
 
   synth_interface->getSynth()->renderAudioForResynthesis(data.get(), total_samples, kResynthesizeNote);
   clear();
-  wavetable_creator_->initFromAudioFile(data.get(), total_samples, sample_rate,
-                                        WavetableCreator::kPitched, FileSource::kWaveBlend);
+  wavetable_creator_->initFromAudioFile(data.get(), total_samples, sample_rate, WavetableCreator::kPitched,
+                                        FileSource::kWaveBlend);
   wavetable_creator_->setName("Resynthesize");
   FileSource* file_source = dynamic_cast<FileSource*>(wavetable_creator_->getGroup(0)->getComponent(0));
   if (file_source)

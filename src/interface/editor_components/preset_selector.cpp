@@ -20,9 +20,9 @@
 #include "default_look_and_feel.h"
 #include "fonts.h"
 
-PresetSelector::PresetSelector() : SynthSection("preset_selector"),
-                                   font_height_ratio_(kDefaultFontHeightRatio),
-                                   round_amount_(0.0f), hover_(false), text_component_(false) {
+PresetSelector::PresetSelector() :
+    SynthSection("preset_selector"), font_height_ratio_(kDefaultFontHeightRatio), round_amount_(0.0f), hover_(false),
+    text_component_(false) {
   static const PathStrokeType arrow_stroke(0.05f, PathStrokeType::JointStyle::curved,
                                            PathStrokeType::EndCapStyle::rounded);
 

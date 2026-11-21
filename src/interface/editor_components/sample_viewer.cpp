@@ -20,8 +20,8 @@
 #include "synth_gui_interface.h"
 #include "synth_section.h"
 
-SampleViewer::SampleViewer() : OpenGlLineRenderer(kResolution), bottom_(kResolution),
-                               dragging_overlay_(Shaders::kColorFragment) {
+SampleViewer::SampleViewer() :
+    OpenGlLineRenderer(kResolution), bottom_(kResolution), dragging_overlay_(Shaders::kColorFragment) {
   addAndMakeVisible(bottom_);
   animate_ = false;
   active_ = true;
@@ -32,7 +32,7 @@ SampleViewer::SampleViewer() : OpenGlLineRenderer(kResolution), bottom_(kResolut
   addBottomRoundedCorners();
 
   dragging_overlay_.setTargetComponent(this);
-                                 
+
   setFill(true);
   bottom_.setFill(true);
   setLineWidth(2.0f);
@@ -44,7 +44,7 @@ SampleViewer::~SampleViewer() { }
 void SampleViewer::audioFileLoaded(const File& file) {
   for (Listener* listener : listeners_)
     listener->sampleLoaded(file);
-  
+
   setLinePositions();
 }
 
@@ -106,7 +106,7 @@ void SampleViewer::render(OpenGlWrapper& open_gl, bool animate) {
   bottom_.setBoostAmount(boost_amount);
   setFillBoostAmount(fill_boost_amount);
   bottom_.setFillBoostAmount(fill_boost_amount);
-  
+
   if (sample_ == nullptr)
     return;
 
@@ -161,7 +161,7 @@ void SampleViewer::render(OpenGlWrapper& open_gl, bool animate) {
   bottom_.setColor(line);
   setFillColors(fill.withMultipliedAlpha(1.0f - fill_fade), fill);
   bottom_.setFillColors(fill.withMultipliedAlpha(1.0f - fill_fade), fill);
-  
+
   drawLines(open_gl, false);
   bottom_.drawLines(open_gl, false);
 
@@ -173,12 +173,12 @@ void SampleViewer::render(OpenGlWrapper& open_gl, bool animate) {
     line = findColour(Skin::kWidgetPrimaryDisabled, true);
     fill = findColour(Skin::kWidgetSecondaryDisabled, true);
   }
-  
+
   setColor(line);
   bottom_.setColor(line);
   setFillColors(fill.withMultipliedAlpha(1.0f - fill_fade), fill);
   bottom_.setFillColors(fill.withMultipliedAlpha(1.0f - fill_fade), fill);
-  
+
   drawLines(open_gl, anyBoostValue());
   bottom_.drawLines(open_gl, anyBoostValue());
 

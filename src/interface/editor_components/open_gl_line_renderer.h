@@ -73,9 +73,7 @@ class OpenGlLineRenderer : public OpenGlComponent {
     void setLineVertices(bool left);
 
     force_inline void setFill(bool fill) { fill_ = fill; }
-    force_inline void setFillColor(Colour fill_color) {
-      setFillColors(fill_color, fill_color);
-    }
+    force_inline void setFillColor(Colour fill_color) { setFillColors(fill_color, fill_color); }
     force_inline void setFillColors(Colour fill_color_from, Colour fill_color_to) {
       fill_color_from_ = fill_color_from;
       fill_color_to_ = fill_color_to;
@@ -89,7 +87,8 @@ class OpenGlLineRenderer : public OpenGlComponent {
     void boostLeftRange(float start, float end, int buffer_vertices, float min);
     void boostRightRange(float start, float end, int buffer_vertices, float min);
     void boostRange(float* boosts, float start, float end, int buffer_vertices, float min);
-    void boostRange(modulith::poly_float start, modulith::poly_float end, int buffer_vertices, modulith::poly_float min);
+    void boostRange(modulith::poly_float start, modulith::poly_float end, int buffer_vertices,
+                    modulith::poly_float min);
     void decayBoosts(modulith::poly_float mult);
     void enableBackwardBoost(bool enable) { enable_backward_boost_ = enable; }
 
@@ -157,4 +156,3 @@ class OpenGlLineRenderer : public OpenGlComponent {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OpenGlLineRenderer)
 };
-

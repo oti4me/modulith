@@ -160,4 +160,3 @@ class LoadSave {
   private:
     LoadSave() { }
 };
-

@@ -36,7 +36,7 @@ void TabSelector::paint(Graphics& g) {
   int from_highlight = getTabX(selected);
   int to_highlight = getTabX(selected + 1);
   int light_height = std::max<int>(getHeight() * kLightHeightPercent, 1);
-  
+
   Colour highlight_color = findColour(Skin::kWidgetPrimary1, true);
   if (!active_)
     highlight_color = highlight_color.withSaturation(0.0f);
@@ -61,21 +61,21 @@ void TabSelector::paint(Graphics& g) {
   }
 }
 
-void TabSelector::mouseEvent(const juce::MouseEvent &e) {
+void TabSelector::mouseEvent(const juce::MouseEvent& e) {
   float x = e.getPosition().getX();
   int index = x * (getMaximum() + 1) / getWidth();
   setValue(index);
 }
 
-void TabSelector::mouseDown(const juce::MouseEvent &e) {
+void TabSelector::mouseDown(const juce::MouseEvent& e) {
   mouseEvent(e);
 }
 
-void TabSelector::mouseDrag(const juce::MouseEvent &e) {
+void TabSelector::mouseDrag(const juce::MouseEvent& e) {
   mouseEvent(e);
 }
 
-void TabSelector::mouseUp(const juce::MouseEvent &e) {
+void TabSelector::mouseUp(const juce::MouseEvent& e) {
   mouseEvent(e);
 }
 
@@ -83,4 +83,3 @@ int TabSelector::getTabX(int position) {
   int num_types = getMaximum() - getMinimum() + 1;
   return std::round(float((getWidth() + 1) * position) / num_types);
 }
-

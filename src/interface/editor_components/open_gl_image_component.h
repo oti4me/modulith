@@ -28,9 +28,7 @@ class OpenGlImageComponent : public OpenGlComponent {
     OpenGlImageComponent(String name = "");
     virtual ~OpenGlImageComponent() = default;
 
-    virtual void paintBackground(Graphics& g) override {
-      redrawImage(false);
-    }
+    virtual void paintBackground(Graphics& g) override { redrawImage(false); }
 
     virtual void paintToImage(Graphics& g) {
       Component* component = component_ ? component_ : this;
@@ -109,8 +107,10 @@ class OpenGlAutoImageComponent : public ComponentType {
     OpenGlImageComponent image_component_;
 };
 
-class OpenGlTextEditor : public OpenGlAutoImageComponent<TextEditor>, public TextEditor::Listener,
-                         public DefaultLookAndFeel::CaretMoveListener, private ComponentListener,
+class OpenGlTextEditor : public OpenGlAutoImageComponent<TextEditor>,
+                         public TextEditor::Listener,
+                         public DefaultLookAndFeel::CaretMoveListener,
+                         private ComponentListener,
                          private AsyncUpdater {
   public:
     OpenGlTextEditor(String name) : OpenGlAutoImageComponent(name) {
@@ -119,7 +119,7 @@ class OpenGlTextEditor : public OpenGlAutoImageComponent<TextEditor>, public Tex
       addListener(this);
       watchTextHolder();
     }
-  
+
     OpenGlTextEditor(String name, wchar_t password_char) : OpenGlAutoImageComponent(name, password_char) {
       monospace_ = false;
       image_component_.setComponent(this);
@@ -147,7 +147,7 @@ class OpenGlTextEditor : public OpenGlAutoImageComponent<TextEditor>, public Tex
       redoImage();
       return result;
     }
-  
+
     void textEditorTextChanged(TextEditor&) override { redoImage(); }
     void textEditorFocusLost(TextEditor&) override { redoImage(); }
 
@@ -190,9 +190,7 @@ class OpenGlTextEditor : public OpenGlAutoImageComponent<TextEditor>, public Tex
         applyFont();
     }
 
-    void setMonospace() {
-      monospace_ = true;
-    }
+    void setMonospace() { monospace_ = true; }
 
   private:
     void watchTextHolder() {
@@ -225,10 +223,9 @@ class PlainTextComponent : public OpenGlImageComponent {
       kNumFontTypes
     };
 
-    PlainTextComponent(String name, String text) : OpenGlImageComponent(name), text_(std::move(text)),
-                                                   text_size_(1.0f), font_type_(kRegular),
-                                                   justification_(Justification::centred),
-                                                   buffer_(0) {
+    PlainTextComponent(String name, String text) :
+        OpenGlImageComponent(name), text_(std::move(text)), text_size_(1.0f), font_type_(kRegular),
+        justification_(Justification::centred), buffer_(0) {
       setInterceptsMouseClicks(false, false);
     }
 
@@ -261,8 +258,8 @@ class PlainTextComponent : public OpenGlImageComponent {
 
       Component* component = component_ ? component_ : this;
 
-      g.drawFittedText(text_, buffer_, 0, component->getWidth() - 2 * buffer_,
-                       component->getHeight(), justification_, false);
+      g.drawFittedText(text_, buffer_, 0, component->getWidth() - 2 * buffer_, component->getHeight(), justification_,
+                       false);
     }
 
     void setTextSize(float size) {
@@ -270,13 +267,9 @@ class PlainTextComponent : public OpenGlImageComponent {
       redrawImage(true);
     }
 
-    void setFontType(FontType font_type) {
-      font_type_ = font_type;
-    }
+    void setFontType(FontType font_type) { font_type_ = font_type; }
 
-    void setJustification(Justification justification) {
-      justification_ = justification;
-    }
+    void setJustification(Justification justification) { justification_ = justification; }
 
     void setBuffer(int buffer) { buffer_ = buffer; }
 

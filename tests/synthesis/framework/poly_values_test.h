@@ -25,4 +25,3 @@ class PolyValuesTest : public UnitTest {
     void runFloatTests();
     void runIntTests();
 };
-

@@ -26,7 +26,7 @@ class SynthButton;
 class SynthSlider;
 class TempoSelector;
 class TextSelector;
-  
+
 class DelayFilterViewer : public OpenGlLineRenderer {
   public:
     static constexpr float kMidiDrawStart = 8.0f;
@@ -131,9 +131,7 @@ class DelayFilterViewer : public OpenGlLineRenderer {
       renderCorners(open_gl, animate);
     }
 
-    void mouseDown(const MouseEvent& e) override {
-      last_mouse_position_ = e.getPosition();
-    }
+    void mouseDown(const MouseEvent& e) override { last_mouse_position_ = e.getPosition(); }
 
     void mouseDrag(const MouseEvent& e) override {
       Point<int> delta = e.getPosition() - last_mouse_position_;
@@ -167,7 +165,10 @@ class DelaySection : public SynthSection, DelayFilterViewer::Listener {
     virtual ~DelaySection();
 
     void paintBackground(Graphics& g) override;
-    void paintBackgroundShadow(Graphics& g) override { if (isActive()) paintTabShadow(g); }
+    void paintBackgroundShadow(Graphics& g) override {
+      if (isActive())
+        paintTabShadow(g);
+    }
     void resized() override;
     void setActive(bool active) override;
     void resizeTempoControls();
@@ -198,4 +199,3 @@ class DelaySection : public SynthSection, DelayFilterViewer::Listener {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DelaySection)
 };
-

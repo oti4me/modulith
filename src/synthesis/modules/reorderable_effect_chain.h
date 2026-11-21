@@ -58,4 +58,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(ReorderableEffectChain)
   };
 } // namespace modulith
-

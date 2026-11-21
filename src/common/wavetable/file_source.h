@@ -44,12 +44,12 @@ class FileSource : public WavetableComponent {
       kVocode,
       kNumPhaseStyles
     };
-  
+
     struct SampleBuffer {
-      SampleBuffer() : size(0), sample_rate(0) { }
-      std::unique_ptr<float[]> data;
-      int size;
-      int sample_rate;
+        SampleBuffer() : size(0), sample_rate(0) { }
+        std::unique_ptr<float[]> data;
+        int size;
+        int sample_rate;
     };
 
     class FileSourceKeyframe : public WavetableKeyframe {
@@ -58,8 +58,8 @@ class FileSource : public WavetableComponent {
         virtual ~FileSourceKeyframe() { }
 
         void copy(const WavetableKeyframe* keyframe) override;
-        void interpolate(const WavetableKeyframe* from_keyframe,
-                         const WavetableKeyframe* to_keyframe, float t) override;
+        void interpolate(const WavetableKeyframe* from_keyframe, const WavetableKeyframe* to_keyframe,
+                         float t) override;
 
         float getNormalizationScale();
 
@@ -96,20 +96,16 @@ class FileSource : public WavetableComponent {
 
         float getScaledInterpolatedSample(float time);
 
-        void setInterpolateFromFrame(WaveSourceKeyframe* frame) {
-          interpolate_from_frame_ = frame;
-        }
+        void setInterpolateFromFrame(WaveSourceKeyframe* frame) { interpolate_from_frame_ = frame; }
 
-        void setInterpolateToFrame(WaveSourceKeyframe* frame) {
-          interpolate_to_frame_ = frame;
-        }
+        void setInterpolateToFrame(WaveSourceKeyframe* frame) { interpolate_to_frame_ = frame; }
 
       protected:
         SampleBuffer* sample_buffer_;
         const float* overridden_phase_;
         WaveSourceKeyframe* interpolate_from_frame_;
         WaveSourceKeyframe* interpolate_to_frame_;
-      
+
         double start_position_;
         double window_fade_;
         double window_size_;
@@ -140,7 +136,7 @@ class FileSource : public WavetableComponent {
     void setPhaseStyle(PhaseStyle phase_style);
     void writePhaseOverrideBuffer();
     double getWindowSize() { return window_size_; }
-  
+
     void loadBuffer(const float* buffer, int size, int sample_rate);
     void detectPitch(int max_period = modulith::WaveFrame::kWaveformSize);
     void detectWaveEditTable();
@@ -171,4 +167,3 @@ class FileSource : public WavetableComponent {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FileSource)
 };
-

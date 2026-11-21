@@ -187,7 +187,7 @@ void OpenGlButtonComponent::renderUiButton(OpenGlWrapper& open_gl, bool animate)
   background_.setRounding(findValue(Skin::kLabelBackgroundRounding));
   background_.setColor(active_color);
   background_.render(open_gl, animate);
-  
+
   text_.setColor(background_color_);
   if (!enabled) {
     text_.setColor(on_color_);
@@ -197,7 +197,7 @@ void OpenGlButtonComponent::renderUiButton(OpenGlWrapper& open_gl, bool animate)
     background_.setQuad(0, -1.0f + border_x, -1.0f + border_y, 2.0f - 2.0f * border_x, 2.0f - 2.0f * border_y);
     background_.setColor(body_color_);
     background_.render(open_gl, animate);
-    
+
     background_.setQuad(0, -1.0f, -1.0f, 2.0f, 2.0f);
   }
 
@@ -231,7 +231,7 @@ void OpenGlButtonComponent::incrementHover() {
 
 void OpenGlToggleButton::resized() {
   static constexpr float kUiButtonSizeMult = 0.45f;
- 
+
   ToggleButton::resized();
   SynthSection* section = findParentComponentOfClass<SynthSection>();
   getGlComponent()->setText();

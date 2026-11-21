@@ -58,7 +58,7 @@ namespace modulith {
 
     filter_state_.loadSettings(this);
     setupFilter(filter_state_);
-    
+
     poly_mask reset_mask = getResetMask(kReset);
     if (reset_mask.anyMask()) {
       reset(reset_mask);
@@ -72,23 +72,22 @@ namespace modulith {
     }
 
     if (filter_state_.style == k12Db) {
-      process12(audio_in, num_samples, current_resonance, current_drive, current_post_multiply,
-                current_low, current_band, current_high);
+      process12(audio_in, num_samples, current_resonance, current_drive, current_post_multiply, current_low,
+                current_band, current_high);
     }
     else if (filter_state_.style == kDualNotchBand) {
-      processDual(audio_in, num_samples, current_resonance, current_drive, current_post_multiply,
-                  current_low, current_high);
+      processDual(audio_in, num_samples, current_resonance, current_drive, current_post_multiply, current_low,
+                  current_high);
     }
     else {
-      process24(audio_in, num_samples, current_resonance, current_drive, current_post_multiply, 
-                current_low, current_band, current_high);
+      process24(audio_in, num_samples, current_resonance, current_drive, current_post_multiply, current_low,
+                current_band, current_high);
     }
   }
 
-  void SallenKeyFilter::process12(const poly_float* audio_in, int num_samples,
-                                  poly_float current_resonance,
-                                  poly_float current_drive, poly_float current_post_multiply, 
-                                  poly_float current_low, poly_float current_band, poly_float current_high) {
+  void SallenKeyFilter::process12(const poly_float* audio_in, int num_samples, poly_float current_resonance,
+                                  poly_float current_drive, poly_float current_post_multiply, poly_float current_low,
+                                  poly_float current_band, poly_float current_high) {
     mono_float tick_increment = 1.0f / num_samples;
     poly_float delta_resonance = (resonance_ - current_resonance) * tick_increment;
     poly_float delta_drive = (drive_ - current_drive) * tick_increment;
@@ -137,10 +136,9 @@ namespace modulith {
     }
   }
 
-  void SallenKeyFilter::process24(const poly_float* audio_in, int num_samples,
-                                  poly_float current_resonance,
-                                  poly_float current_drive, poly_float current_post_multiply, 
-                                  poly_float current_low, poly_float current_band, poly_float current_high) {
+  void SallenKeyFilter::process24(const poly_float* audio_in, int num_samples, poly_float current_resonance,
+                                  poly_float current_drive, poly_float current_post_multiply, poly_float current_low,
+                                  poly_float current_band, poly_float current_high) {
     mono_float tick_increment = 1.0f / num_samples;
     poly_float delta_resonance = (resonance_ - current_resonance) * tick_increment;
     poly_float delta_drive = (drive_ - current_drive) * tick_increment;
@@ -174,8 +172,8 @@ namespace modulith {
       poly_float stage1_feedback_mult = coefficient2 - coefficient_squared - 1.0f;
       poly_float pre_normalizer = poly_float(1.0f) / ((coefficient_squared - coefficient) + 1.0f);
       poly_float normalizer = poly_float(1.0f) / (resonance * (coefficient_squared - coefficient) + 1.0f);
-      tick24(audio_in[i], coefficient, resonance, stage1_feedback_mult, current_drive,
-             pre_normalizer, normalizer, current_low, current_band, current_high);
+      tick24(audio_in[i], coefficient, resonance, stage1_feedback_mult, current_drive, pre_normalizer, normalizer,
+             current_low, current_band, current_high);
 
       poly_float stage2_input = stage1_.getCurrentState();
 
@@ -191,10 +189,9 @@ namespace modulith {
     }
   }
 
-  void SallenKeyFilter::processDual(const poly_float* audio_in, int num_samples,
-                                    poly_float current_resonance,
-                                    poly_float current_drive, poly_float current_post_multiply, 
-                                    poly_float current_low, poly_float current_high) {
+  void SallenKeyFilter::processDual(const poly_float* audio_in, int num_samples, poly_float current_resonance,
+                                    poly_float current_drive, poly_float current_post_multiply, poly_float current_low,
+                                    poly_float current_high) {
     mono_float tick_increment = 1.0f / num_samples;
     poly_float delta_resonance = (resonance_ - current_resonance) * tick_increment;
     poly_float delta_drive = (drive_ - current_drive) * tick_increment;
@@ -221,13 +218,13 @@ namespace modulith {
       current_post_multiply += delta_post_multiply;
       current_low += delta_low;
       current_high += delta_high;
-       
+
       poly_float resonance = tuneResonance(current_resonance, coefficient2);
       poly_float stage1_feedback_mult = coefficient2 - coefficient_squared - 1.0f;
       poly_float pre_normalizer = poly_float(1.0f) / ((coefficient_squared - coefficient) + 1.0f);
       poly_float normalizer = poly_float(1.0f) / (resonance * (coefficient_squared - coefficient) + 1.0f);
-      tick24(audio_in[i], coefficient, resonance, stage1_feedback_mult, current_drive,
-             pre_normalizer, normalizer, current_low, 0.0f, current_high);
+      tick24(audio_in[i], coefficient, resonance, stage1_feedback_mult, current_drive, pre_normalizer, normalizer,
+             current_low, 0.0f, current_high);
 
       poly_float stage2_input = stage1_.getCurrentState();
       poly_float low_pass = stage2_.getCurrentState();
@@ -294,13 +291,13 @@ namespace modulith {
     post_multiply_ = poly_float(1.0f) / utils::sqrt(resonance_scale * drive_);
   }
 
-  force_inline void SallenKeyFilter::tick24(poly_float audio_in, poly_float coefficient,
-                                            poly_float resonance, poly_float stage1_feedback_mult, poly_float drive,
-                                            poly_float pre_normalizer, poly_float normalizer,
-                                            poly_float low, poly_float band, poly_float high) {
+  force_inline void SallenKeyFilter::tick24(poly_float audio_in, poly_float coefficient, poly_float resonance,
+                                            poly_float stage1_feedback_mult, poly_float drive,
+                                            poly_float pre_normalizer, poly_float normalizer, poly_float low,
+                                            poly_float band, poly_float high) {
     poly_float mult_stage2 = -coefficient + 1.0f;
-    poly_float feedback = utils::mulAdd(stage1_feedback_mult * pre_stage1_.getNextState(),
-                                        mult_stage2, pre_stage2_.getNextState());
+    poly_float feedback =
+        utils::mulAdd(stage1_feedback_mult * pre_stage1_.getNextState(), mult_stage2, pre_stage2_.getNextState());
 
     poly_float stage1_input = (audio_in - feedback) * pre_normalizer;
 
@@ -320,8 +317,8 @@ namespace modulith {
   force_inline void SallenKeyFilter::tick(poly_float audio_in, poly_float coefficient, poly_float resonance,
                                           poly_float stage1_feedback_mult, poly_float drive, poly_float normalizer) {
     poly_float mult_stage2 = -coefficient + 1.0f;
-    poly_float feedback = utils::mulAdd(stage1_feedback_mult * stage1_.getNextState(),
-                                        mult_stage2, stage2_.getNextState());
+    poly_float feedback =
+        utils::mulAdd(stage1_feedback_mult * stage1_.getNextState(), mult_stage2, stage2_.getNextState());
 
     stage1_input_ = futils::tanh((drive * audio_in - resonance * feedback) * normalizer);
 

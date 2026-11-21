@@ -63,7 +63,7 @@ class Spectrogram : public OpenGlLineRenderer {
     void setMinDb(float db) { min_db_ = db; }
     void setMaxDb(float db) { max_db_ = db; }
     void paintBackgroundLines(bool paint) { paint_background_lines_ = paint; }
-  
+
   private:
     void updateAmplitudes(int index, int offset);
     void updateAmplitudes(int index);
@@ -84,4 +84,3 @@ class Spectrogram : public OpenGlLineRenderer {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Spectrogram)
 };
-

@@ -24,7 +24,7 @@
 #include "synth_section.h"
 
 namespace {
-  template<class Comparator>
+  template <class Comparator>
   void sortFileArray(Array<File>& file_array) {
     Comparator comparator;
     file_array.sort(comparator, true);
@@ -32,7 +32,7 @@ namespace {
 } // namespace
 
 namespace {
-  template<class Comparator>
+  template <class Comparator>
   void sortSelectionArray(Array<File>& selection_array) {
     Comparator comparator;
     selection_array.sort(comparator, true);
@@ -58,7 +58,6 @@ namespace {
 
       for (const File& folder : sub_folders)
         folders.push_back(folder);
-
     }
     return true;
   }
@@ -69,9 +68,9 @@ namespace {
   }
 }
 
-PopupDisplay::PopupDisplay() : SynthSection("Popup Display"), text_("Popup Text", ""),
-                               body_(Shaders::kRoundedRectangleFragment),
-                               border_(Shaders::kRoundedRectangleBorderFragment) {
+PopupDisplay::PopupDisplay() :
+    SynthSection("Popup Display"), text_("Popup Text", ""), body_(Shaders::kRoundedRectangleFragment),
+    border_(Shaders::kRoundedRectangleBorderFragment) {
   addOpenGlComponent(&body_);
   addOpenGlComponent(&border_);
   addOpenGlComponent(&text_);
@@ -126,9 +125,9 @@ void PopupDisplay::setContent(const std::string& text, Rectangle<int> bounds,
   text_.setTextSize(height * 0.5f);
 }
 
-PopupList::PopupList() : SynthSection("Popup List"),
-                         selected_(-1), hovered_(-1), show_selected_(false), view_position_(0.0f),
-                         highlight_(Shaders::kColorFragment), hover_(Shaders::kColorFragment) {
+PopupList::PopupList() :
+    SynthSection("Popup List"), selected_(-1), hovered_(-1), show_selected_(false), view_position_(0.0f),
+    highlight_(Shaders::kColorFragment), hover_(Shaders::kColorFragment) {
   highlight_.setTargetComponent(this);
   highlight_.setAdditive(true);
 
@@ -183,7 +182,8 @@ int PopupList::getBrowseWidth() {
   int max_width = kMinWidth * size_ratio_;
   int buffer = getTextPadding() * 2 + 2;
   for (int i = 0; i < selections_.size(); ++i)
-    max_width = std::max(max_width, GlyphArrangement::getStringWidthInt(font, selections_.items[i].name) / getPixelMultiple() + buffer);
+    max_width = std::max(
+        max_width, GlyphArrangement::getStringWidthInt(font, selections_.items[i].name) / getPixelMultiple() + buffer);
 
   return max_width;
 }
@@ -371,9 +371,9 @@ int PopupList::getScrollableRange() {
   return std::max(selections_height, getHeight());
 }
 
-SelectionList::SelectionList() : SynthSection("Selection List"), favorites_option_(false),
-    num_view_selections_(0), hovered_(-1), x_area_(false), cache_position_(0), is_additional_(),
-    highlight_(Shaders::kColorFragment), hover_(Shaders::kColorFragment),
+SelectionList::SelectionList() :
+    SynthSection("Selection List"), favorites_option_(false), num_view_selections_(0), hovered_(-1), x_area_(false),
+    cache_position_(0), is_additional_(), highlight_(Shaders::kColorFragment), hover_(Shaders::kColorFragment),
     remove_additional_x_("remove_additional"), view_position_(0.0f) {
   addAndMakeVisible(browse_area_);
   addChildComponent(remove_additional_x_);
@@ -439,7 +439,7 @@ void SelectionList::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails&
   setScrollBarRange();
 }
 
-int SelectionList::getRowFromPosition(float mouse_position) {  
+int SelectionList::getRowFromPosition(float mouse_position) {
   return floorf((mouse_position + getViewPosition()) / getRowHeight());
 }
 
@@ -735,7 +735,7 @@ int SelectionList::getScrollableRange() {
 void SelectionList::selectNext() {
   if (filtered_selections_.empty())
     return;
-  
+
   int index = getSelectedIndex();
   index = (index + 1) % filtered_selections_.size();
   select(filtered_selections_[index]);
@@ -744,7 +744,7 @@ void SelectionList::selectNext() {
 void SelectionList::selectPrev() {
   if (filtered_selections_.empty())
     return;
-  
+
   int index = std::max(0, getSelectedIndex());
   index = (index - 1 + filtered_selections_.size()) % filtered_selections_.size();
   select(filtered_selections_[index]);
@@ -797,14 +797,14 @@ void SelectionList::loadBrowserCache(int start_index, int end_index) {
   Path folder = Paths::folder();
   float star_draw_width = row_height * 0.8f;
   float star_y = (row_height - star_draw_width) / 2.0f;
-  Rectangle<float> star_bounds(icon_x + (icon_width - star_draw_width) / 2.0f, star_y,
-                               star_draw_width, star_draw_width);
+  Rectangle<float> star_bounds(icon_x + (icon_width - star_draw_width) / 2.0f, star_y, star_draw_width,
+                               star_draw_width);
   star.applyTransform(star.getTransformToScaleToFit(star_bounds, true));
 
   float folder_draw_width = row_height * 0.6f;
   float folder_y = (row_height - folder_draw_width) / 2.0f;
-  Rectangle<float> folder_bounds(icon_x + (icon_width - folder_draw_width) / 2.0f, folder_y,
-                                 folder_draw_width, folder_draw_width);
+  Rectangle<float> folder_bounds(icon_x + (icon_width - folder_draw_width) / 2.0f, folder_y, folder_draw_width,
+                                 folder_draw_width);
   folder.applyTransform(folder.getTransformToScaleToFit(folder_bounds, true));
   PathStrokeType icon_stroke(1.0f, PathStrokeType::curved);
 
@@ -940,9 +940,9 @@ void SelectionList::destroyOpenGlComponents(OpenGlWrapper& open_gl) {
   SynthSection::destroyOpenGlComponents(open_gl);
 }
 
-SinglePopupSelector::SinglePopupSelector() : SynthSection("Popup Selector"),
-                                             body_(Shaders::kRoundedRectangleFragment),
-                                             border_(Shaders::kRoundedRectangleBorderFragment) {
+SinglePopupSelector::SinglePopupSelector() :
+    SynthSection("Popup Selector"), body_(Shaders::kRoundedRectangleFragment),
+    border_(Shaders::kRoundedRectangleBorderFragment) {
   callback_ = nullptr;
   cancel_ = nullptr;
   addOpenGlComponent(&body_);
@@ -987,10 +987,9 @@ void SinglePopupSelector::setPosition(Point<int> position, Rectangle<int> bounds
   setBounds(x, y, width, height);
 }
 
-DualPopupSelector::DualPopupSelector() : SynthSection("Dual Popup Selector"),
-                                         body_(Shaders::kRoundedRectangleFragment),
-                                         border_(Shaders::kRoundedRectangleBorderFragment),
-                                         divider_(Shaders::kColorFragment) {
+DualPopupSelector::DualPopupSelector() :
+    SynthSection("Dual Popup Selector"), body_(Shaders::kRoundedRectangleFragment),
+    border_(Shaders::kRoundedRectangleBorderFragment), divider_(Shaders::kColorFragment) {
   callback_ = nullptr;
 
   addOpenGlComponent(&body_);
@@ -1062,7 +1061,7 @@ void DualPopupSelector::newSelection(PopupList* list, int id, int index) {
 
     int right_selection = right_list_->getSelected();
     if (right_selection < 0 || right_selection >= right_items.size() ||
-      right_list_->getSelectionItems(right_selection).name != right_items.items[right_selection].name) {
+        right_list_->getSelectionItems(right_selection).name != right_items.items[right_selection].name) {
       right_selection = 0;
     }
 
@@ -1073,12 +1072,10 @@ void DualPopupSelector::newSelection(PopupList* list, int id, int index) {
     callback_(id);
 }
 
-PopupBrowser::PopupBrowser() : SynthSection("Popup Browser"),
-                               body_(Shaders::kRoundedRectangleFragment),
-                               border_(Shaders::kRoundedRectangleBorderFragment),
-                               horizontal_divider_(Shaders::kColorFragment),
-                               vertical_divider_(Shaders::kColorFragment),
-                               owner_(nullptr) {
+PopupBrowser::PopupBrowser() :
+    SynthSection("Popup Browser"), body_(Shaders::kRoundedRectangleFragment),
+    border_(Shaders::kRoundedRectangleBorderFragment), horizontal_divider_(Shaders::kColorFragment),
+    vertical_divider_(Shaders::kColorFragment), owner_(nullptr) {
   addKeyListener(this);
   setInterceptsMouseClicks(false, true);
 
@@ -1097,7 +1094,7 @@ PopupBrowser::PopupBrowser() : SynthSection("Popup Browser"),
   selection_list_->addListener(this);
   addSubSection(selection_list_.get());
   selection_list_->setAlwaysOnTop(true);
-                                 
+
   for (int i = 0; i < 4; ++i) {
     addAndMakeVisible(closing_areas_[i]);
     closing_areas_[i].addListener(this);
@@ -1131,13 +1128,13 @@ void PopupBrowser::resized() {
   static constexpr float kTopHeight = 38.0f;
 
   SynthSection::resized();
-  
+
   closing_areas_[0].setBounds(0, 0, passthrough_bounds_.getX(), getHeight());
-  closing_areas_[1].setBounds(passthrough_bounds_.getRight(), 0,
-                              getWidth() - passthrough_bounds_.getRight(), getHeight());
+  closing_areas_[1].setBounds(passthrough_bounds_.getRight(), 0, getWidth() - passthrough_bounds_.getRight(),
+                              getHeight());
   closing_areas_[2].setBounds(0, 0, getWidth(), passthrough_bounds_.getY());
-  closing_areas_[3].setBounds(0, passthrough_bounds_.getBottom(),
-                              getWidth(), getHeight() - passthrough_bounds_.getBottom());
+  closing_areas_[3].setBounds(0, passthrough_bounds_.getBottom(), getWidth(),
+                              getHeight() - passthrough_bounds_.getBottom());
 
   body_.setBounds(browser_bounds_);
   body_.setRounding(findValue(Skin::kBodyRounding));
@@ -1248,7 +1245,7 @@ void PopupBrowser::doubleClickedSelected(File selection) {
     setVisible(false);
 }
 
-bool PopupBrowser::keyPressed(const KeyPress &key, Component *origin) {
+bool PopupBrowser::keyPressed(const KeyPress& key, Component* origin) {
   if (!isVisible())
     return search_box_->hasKeyboardFocus(true);
 
@@ -1267,7 +1264,7 @@ bool PopupBrowser::keyPressed(const KeyPress &key, Component *origin) {
   return search_box_->hasKeyboardFocus(true);
 }
 
-bool PopupBrowser::keyStateChanged(bool is_key_down, Component *origin) {
+bool PopupBrowser::keyStateChanged(bool is_key_down, Component* origin) {
   if (is_key_down)
     return search_box_->hasKeyboardFocus(true);
   return false;

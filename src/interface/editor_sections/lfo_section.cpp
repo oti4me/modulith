@@ -28,7 +28,7 @@
 
 LfoSection::LfoSection(String name, std::string value_prepend, LineGenerator* lfo_source,
                        const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations) :
-                       SynthSection(std::move(name)), current_preset_(0) {
+    SynthSection(std::move(name)), current_preset_(0) {
   static constexpr double kTempoDragSensitivity = 0.5;
   static constexpr int kDefaultGridSizeX = 8;
   static constexpr int kDefaultGridSizeY = 1;
@@ -112,8 +112,8 @@ LfoSection::LfoSection(String name, std::string value_prepend, LineGenerator* lf
   addOpenGlComponent(smooth_mode_text_.get());
   smooth_mode_text_->setText(strings::kSmoothModeNames[0]);
 
-  smooth_mode_type_selector_ = std::make_unique<ShapeButton>("Smooth Mode", Colours::black,
-                                                             Colours::black, Colours::black);
+  smooth_mode_type_selector_ =
+      std::make_unique<ShapeButton>("Smooth Mode", Colours::black, Colours::black, Colours::black);
   addAndMakeVisible(smooth_mode_type_selector_.get());
   smooth_mode_type_selector_->addListener(this);
   smooth_mode_type_selector_->setTriggeredOnMouseDown(true);
@@ -224,8 +224,8 @@ void LfoSection::paintBackground(Graphics& g) {
 
   Colour body_text = findColour(Skin::kBodyText, true);
   g.setColour(body_text);
-  g.drawText("-", grid_label_x, widget_margin, grid_size_width, title_width - 2 * widget_margin,
-             Justification::centred, false);
+  g.drawText("-", grid_label_x, widget_margin, grid_size_width, title_width - 2 * widget_margin, Justification::centred,
+             false);
 
   transpose_tune_divider_->setColor(findColour(Skin::kLightenScreen, true));
   smooth_mode_text_->setColor(body_text);
@@ -241,8 +241,7 @@ void LfoSection::resized() {
   int slider_overlap = getSliderOverlap();
 
   int widget_margin = findValue(Skin::kWidgetMargin);
-  int wave_height = getHeight() - slider_width - widget_margin -
-                    title_width - knob_section_height + 2 * slider_overlap;
+  int wave_height = getHeight() - slider_width - widget_margin - title_width - knob_section_height + 2 * slider_overlap;
   int wave_width = getWidth() - 2 * widget_margin;
   editor_->setBounds(widget_margin, title_width, wave_width, wave_height);
   phase_->setBounds(0, editor_->getBottom() - slider_overlap + widget_margin, getWidth(), slider_width);
@@ -252,8 +251,8 @@ void LfoSection::resized() {
 
   int knob_y = getHeight() - knob_section_height;
   int text_component_width = style_width / 2 - widget_margin;
-  sync_type_->setBounds(widget_margin, knob_y + widget_margin,
-                        text_component_width, knob_section_height - 2 * widget_margin);
+  sync_type_->setBounds(widget_margin, knob_y + widget_margin, text_component_width,
+                        knob_section_height - 2 * widget_margin);
   int tempo_x = sync_type_->getRight() + widget_margin;
   placeTempoControls(tempo_x, knob_y + widget_margin, style_width - tempo_x, knob_section_height - 2 * widget_margin,
                      frequency_.get(), sync_.get());
@@ -388,20 +387,20 @@ void LfoSection::fileLoaded() {
 }
 
 void LfoSection::prevClicked() {
-  File lfo_file = LoadSave::getShiftedFile(LoadSave::kLfoFolderName, String("*.") + modulith::kLfoExtension,
-                                           "", getCurrentFile(), -1);
+  File lfo_file = LoadSave::getShiftedFile(LoadSave::kLfoFolderName, String("*.") + modulith::kLfoExtension, "",
+                                           getCurrentFile(), -1);
   if (lfo_file.exists())
     loadFile(lfo_file);
-  
+
   updatePopupBrowser(this);
 }
 
 void LfoSection::nextClicked() {
-  File lfo_file = LoadSave::getShiftedFile(LoadSave::kLfoFolderName, String("*.") + modulith::kLfoExtension,
-                                           "", getCurrentFile(), 1);
+  File lfo_file = LoadSave::getShiftedFile(LoadSave::kLfoFolderName, String("*.") + modulith::kLfoExtension, "",
+                                           getCurrentFile(), 1);
   if (lfo_file.exists())
     loadFile(lfo_file);
-  
+
   updatePopupBrowser(this);
 }
 
@@ -411,8 +410,7 @@ void LfoSection::textMouseDown(const MouseEvent& e) {
 
   int browser_width = kBrowserWidth * size_ratio_;
   int browser_height = kBrowserHeight * size_ratio_;
-  Rectangle<int> bounds(preset_selector_->getRight() - browser_width, -browser_height,
-                        browser_width, browser_height);
+  Rectangle<int> bounds(preset_selector_->getRight() - browser_width, -browser_height, browser_width, browser_height);
   bounds = getLocalArea(this, bounds);
   showPopupBrowser(this, bounds, LoadSave::getLfoDirectories(), String("*.") + modulith::kLfoExtension,
                    LoadSave::kLfoFolderName, "");

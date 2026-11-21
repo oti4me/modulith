@@ -41,11 +41,14 @@ namespace modulith {
         kNumOutputs
       };
 
-      Compressor(mono_float base_attack_ms_first, mono_float base_release_ms_first,
-                 mono_float base_attack_ms_second, mono_float base_release_ms_second);
+      Compressor(mono_float base_attack_ms_first, mono_float base_release_ms_first, mono_float base_attack_ms_second,
+                 mono_float base_release_ms_second);
       virtual ~Compressor() { }
 
-      virtual Processor* clone() const override { MODULITH_ASSERT(false); return nullptr; }
+      virtual Processor* clone() const override {
+        MODULITH_ASSERT(false);
+        return nullptr;
+      }
       virtual void process(int num_samples) override;
       virtual void processWithInput(const poly_float* audio_in, int num_samples) override;
       void processRms(const poly_float* audio_in, int num_samples);
@@ -121,7 +124,10 @@ namespace modulith {
       MultibandCompressor();
       virtual ~MultibandCompressor() { }
 
-      virtual Processor* clone() const override { MODULITH_ASSERT(false); return nullptr; }
+      virtual Processor* clone() const override {
+        MODULITH_ASSERT(false);
+        return nullptr;
+      }
       virtual void process(int num_samples) override;
       void setOversampleAmount(int oversample) override;
       virtual void processWithInput(const poly_float* audio_in, int num_samples) override;
@@ -158,4 +164,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(MultibandCompressor)
   };
 } // namespace modulith
-

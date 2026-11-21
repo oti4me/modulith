@@ -45,8 +45,8 @@ class EnvelopeEditor : public OpenGlLineRenderer, public SynthSlider::SliderList
     static constexpr int kNumSections = 4;
     static constexpr int kTotalPoints = kNumSections * kNumPointsPerSection + 1;
 
-    EnvelopeEditor(const String& prefix,
-                   const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations);
+    EnvelopeEditor(const String& prefix, const modulith::output_map& mono_modulations,
+                   const modulith::output_map& poly_modulations);
     ~EnvelopeEditor();
 
     void paintBackground(Graphics& g) override;
@@ -60,11 +60,11 @@ class EnvelopeEditor : public OpenGlLineRenderer, public SynthSlider::SliderList
       position_circle_.setBounds(getLocalBounds());
       point_circles_.setBounds(getLocalBounds());
       power_circles_.setBounds(getLocalBounds());
-      
+
       float font_height = kTimeDisplaySize * getHeight();
       for (int i = 0; i < kMaxTimesShown; ++i)
         times_[i]->setTextSize(font_height);
-      
+
       setTimePositions();
       reset_positions_ = true;
     }
@@ -111,16 +111,13 @@ class EnvelopeEditor : public OpenGlLineRenderer, public SynthSlider::SliderList
     void zoom(float amount);
 
     static std::pair<modulith::Output*, modulith::Output*> getOutputs(const modulith::output_map& mono_modulations,
-                                                                const modulith::output_map& poly_modulations,
-                                                                const String& name) {
-      return {
-        mono_modulations.at(name.toStdString()),
-        poly_modulations.at(name.toStdString())
-      };
+                                                                      const modulith::output_map& poly_modulations,
+                                                                      const String& name) {
+      return { mono_modulations.at(name.toStdString()), poly_modulations.at(name.toStdString()) };
     }
-  
+
     modulith::poly_float getOutputsTotal(std::pair<modulith::Output*, modulith::Output*> outputs,
-                                      modulith::poly_float default_value);
+                                         modulith::poly_float default_value);
     void drawPosition(OpenGlWrapper& open_gl, int index);
     std::pair<float, float> getPosition(int index);
 

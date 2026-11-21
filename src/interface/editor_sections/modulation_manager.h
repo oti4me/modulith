@@ -76,15 +76,14 @@ class ModulationAmountKnob : public SynthSlider {
       return withBypassSaturation(SynthSlider::getUnselectedColor());
     }
 
-    virtual Colour getSelectedColor() const override {
-      return withBypassSaturation(SynthSlider::getSelectedColor());
-    }
+    virtual Colour getSelectedColor() const override { return withBypassSaturation(SynthSlider::getSelectedColor()); }
 
-    virtual Colour getThumbColor() const override {
-      return withBypassSaturation(SynthSlider::getThumbColor());
-    }
+    virtual Colour getThumbColor() const override { return withBypassSaturation(SynthSlider::getThumbColor()); }
 
-    void setBypass(bool bypass) { bypass_ = bypass; setColors(); }
+    void setBypass(bool bypass) {
+      bypass_ = bypass;
+      setColors();
+    }
     void setStereo(bool stereo) { stereo_ = stereo; }
     void setBipolar(bool bipolar) { bipolar_ = bipolar; }
     bool isBypass() { return bypass_; }
@@ -107,9 +106,7 @@ class ModulationAmountKnob : public SynthSlider {
     }
     String getOriginalName() { return name_; }
 
-    force_inline bool hovering() const {
-      return hovering_;
-    }
+    force_inline bool hovering() const { return hovering_; }
 
     void addModulationAmountListener(Listener* listener) { listeners_.push_back(listener); }
 
@@ -140,7 +137,7 @@ class ModulationExpansionBox : public OpenGlQuad {
     class Listener {
       public:
         virtual ~Listener() { }
-      
+
         virtual void expansionFocusLost() = 0;
     };
 
@@ -171,8 +168,7 @@ class ModulationManager : public SynthSection,
     static constexpr float kDragImageWidthPercent = 0.018f;
 
     ModulationManager(std::map<std::string, ModulationButton*> modulation_buttons,
-                      std::map<std::string, SynthSlider*> sliders,
-                      modulith::output_map mono_modulations,
+                      std::map<std::string, SynthSlider*> sliders, modulith::output_map mono_modulations,
                       modulith::output_map poly_modulations);
     ~ModulationManager();
 
@@ -186,8 +182,8 @@ class ModulationManager : public SynthSection,
     void setModulationSliderBipolar(int index, bool bipolar);
     void setModulationSliderValues(int index, float value);
     void setModulationSliderScale(int index);
-    void setModulationValues(std::string source, std::string destination,
-                             modulith::mono_float amount, bool bipolar, bool stereo, bool bypass);
+    void setModulationValues(std::string source, std::string destination, modulith::mono_float amount, bool bipolar,
+                             bool stereo, bool bypass);
     void reset() override;
     void initAuxConnections();
 
@@ -213,9 +209,7 @@ class ModulationManager : public SynthSection,
     void endModulationMap() override;
     void modulationLostFocus(ModulationButton* source) override;
 
-    void expansionFocusLost() override {
-      hideModulationAmountCallout();
-    }
+    void expansionFocusLost() override { hideModulationAmountCallout(); }
 
     void clearModulationSource();
 
@@ -324,4 +318,3 @@ class ModulationManager : public SynthSection,
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationManager)
 };
-

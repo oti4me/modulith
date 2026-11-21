@@ -54,7 +54,7 @@ namespace modulith {
       poly_float getPeak5Amount() { return peak5_amount_; }
 
     private:
-      template <poly_float(*saturateResonance)(poly_float), poly_float(*saturateInput)(poly_float)>
+      template <poly_float (*saturateResonance)(poly_float), poly_float (*saturateInput)(poly_float)>
       void process(const poly_float* audio_in, int num_samples) {
         poly_float current_resonance = resonance_;
         poly_float current_drive = drive_;
@@ -107,14 +107,13 @@ namespace modulith {
         }
       }
 
-      template <poly_float(*saturateResonance)(poly_float), poly_float(*saturateInput)(poly_float)>
-      force_inline void tick(poly_float audio_in, poly_float coefficient,
-                             poly_float resonance, poly_float drive,
+      template <poly_float (*saturateResonance)(poly_float), poly_float (*saturateInput)(poly_float)>
+      force_inline void tick(poly_float audio_in, poly_float coefficient, poly_float resonance, poly_float drive,
                              poly_float peak1, poly_float peak3, poly_float peak5) {
-        poly_float filter_state_lows = remove_lows_stage_.tickBasic(allpass_output_,
-                                                                    utils::min(coefficient * kClearRatio, 0.9f));
-        poly_float filter_state_highs = remove_highs_stage_.tickBasic(filter_state_lows,
-                                                                      coefficient * (1.0f / kClearRatio));
+        poly_float filter_state_lows =
+            remove_lows_stage_.tickBasic(allpass_output_, utils::min(coefficient * kClearRatio, 0.9f));
+        poly_float filter_state_highs =
+            remove_highs_stage_.tickBasic(filter_state_lows, coefficient * (1.0f / kClearRatio));
         poly_float filter_state = saturateResonance(resonance * (filter_state_lows - filter_state_highs));
 
         poly_float filter_input = utils::mulAdd(drive * audio_in, invert_mult_, filter_state);
@@ -164,4 +163,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(PhaserFilter)
   };
 } // namespace modulith
-

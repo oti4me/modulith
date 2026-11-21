@@ -23,10 +23,8 @@
 #include "wavetable_component_overlay.h"
 #include "text_selector.h"
 
-class PhaseModifierOverlay : public WavetableComponentOverlay,
-                             public PhaseEditor::Listener,
-                             TextEditor::Listener {
-  public: 
+class PhaseModifierOverlay : public WavetableComponentOverlay, public PhaseEditor::Listener, TextEditor::Listener {
+  public:
     PhaseModifierOverlay();
 
     virtual void frameSelected(WavetableKeyframe* keyframe) override;
@@ -61,4 +59,3 @@ class PhaseModifierOverlay : public WavetableComponentOverlay,
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PhaseModifierOverlay)
 };
-

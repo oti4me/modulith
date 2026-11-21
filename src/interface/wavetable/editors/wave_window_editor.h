@@ -27,7 +27,7 @@ class WaveWindowEditor : public OpenGlLineRenderer {
     static constexpr float kGrabRadius = 0.05f;
     static constexpr int kPointsPerSection = 50;
     static constexpr int kTotalPoints = 4 * kPointsPerSection;
-  
+
     enum ActiveSide {
       kNone,
       kLeft,
@@ -103,4 +103,3 @@ class WaveWindowEditor : public OpenGlLineRenderer {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WaveWindowEditor)
 };
-

@@ -74,7 +74,7 @@ ReverbSection::ReverbSection(String name, const modulith::output_map& mono_modul
   size_ = std::make_unique<SynthSlider>("reverb_size");
   addSlider(size_.get());
   size_->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
-  
+
   feedback_eq_response_ = std::make_unique<EqualizerResponse>();
   feedback_eq_response_->setDbBufferRatio(kFeedbackFilterBuffer);
   feedback_eq_response_->initReverb(mono_modulations);
@@ -84,14 +84,14 @@ ReverbSection::ReverbSection(String name, const modulith::output_map& mono_modul
   addAndMakeVisible(feedback_eq_response_.get());
   addOpenGlComponent(feedback_eq_response_.get());
   feedback_eq_response_->addListener(this);
-  
+
   selected_eq_band_ = std::make_unique<TabSelector>("selected_band");
   addAndMakeVisible(selected_eq_band_.get());
   addOpenGlComponent(selected_eq_band_->getImageComponent());
   selected_eq_band_->setSliderStyle(Slider::LinearBar);
   selected_eq_band_->setRange(0, 1);
   selected_eq_band_->addListener(this);
-  selected_eq_band_->setNames({"LOW", "HIGH"});
+  selected_eq_band_->setNames({ "LOW", "HIGH" });
   selected_eq_band_->setFontHeightPercent(0.4f);
   selected_eq_band_->setScrollWheelEnabled(false);
 
@@ -109,7 +109,7 @@ void ReverbSection::paintBackground(Graphics& g) {
 
   g.setColour(findColour(Skin::kBodyText, true));
   g.setFont(Fonts::instance()->proportional_regular().withPointHeight(size_ratio_ * 10.0f));
-  
+
   drawLabelForComponent(g, TRANS("TIME"), decay_time_.get());
   drawLabelForComponent(g, TRANS("PRE LOW CUT"), low_pre_cutoff_.get());
   drawLabelForComponent(g, TRANS("PRE HIGH CUT"), high_pre_cutoff_.get());
@@ -126,8 +126,8 @@ void ReverbSection::resized() {
   int title_width = getTitleWidth();
   int widget_margin = findValue(Skin::kWidgetMargin);
   int eq_width = getHeight() - 2 * widget_margin;
-  float feedback_widget_x = (getWidth() - title_width - eq_width - 2 * widget_margin) / 5.0f +
-                            title_width + widget_margin;
+  float feedback_widget_x =
+      (getWidth() - title_width - eq_width - 2 * widget_margin) / 5.0f + title_width + widget_margin;
   int section_height = getKnobSectionHeight();
   int widget_rounding = findValue(Skin::kWidgetRoundedCorner);
   int band_height = kFeedbackFilterBuffer * 0.5f * eq_width;
@@ -180,7 +180,7 @@ void ReverbSection::highBandSelected() {
   selected_eq_band_->redoImage();
   low_cutoff_->setVisible(false);
   low_gain_->setVisible(false);
-  
+
   high_cutoff_->setVisible(true);
   high_gain_->setVisible(true);
 }
@@ -191,7 +191,7 @@ void ReverbSection::sliderValueChanged(Slider* slider) {
       lowBandSelected();
     else
       highBandSelected();
-    
+
     feedback_eq_response_->setSelectedBand(selected_eq_band_->getValue() * 2.0f);
   }
   else

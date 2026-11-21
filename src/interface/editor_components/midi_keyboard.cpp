@@ -17,16 +17,12 @@
 #include "midi_keyboard.h"
 
 const float MidiKeyboard::kBlackKeyOffsets[kNumBlackKeysPerOctave] = {
-  1.0f - 0.6f * kBlackKeyWidthRatio,
-  2.0f - 0.4f * kBlackKeyWidthRatio,
-  4.0f - 0.7f * kBlackKeyWidthRatio,
-  5.0f - 0.5f * kBlackKeyWidthRatio,
-  6.0f - 0.3f * kBlackKeyWidthRatio,
+  1.0f - 0.6f * kBlackKeyWidthRatio, 2.0f - 0.4f * kBlackKeyWidthRatio, 4.0f - 0.7f * kBlackKeyWidthRatio,
+  5.0f - 0.5f * kBlackKeyWidthRatio, 6.0f - 0.3f * kBlackKeyWidthRatio,
 };
 
-const bool MidiKeyboard::kWhiteKeys[modulith::kNotesPerOctave] = {
-  true, false, true, false, true, true, false, true, false, true, false, true
-};
+const bool MidiKeyboard::kWhiteKeys[modulith::kNotesPerOctave] = { true,  false, true,  false, true,  true,
+                                                                   false, true,  false, true,  false, true };
 
 namespace {
   int getBlackKeyOctaveOffset(int black_key_index) {
@@ -109,7 +105,7 @@ void MidiKeyboard::parentHierarchyChanged() {
 void MidiKeyboard::setColors() {
   if (findParentComponentOfClass<SynthGuiInterface>() == nullptr)
     return;
-  
+
   key_press_color_ = findColour(Skin::kWidgetPrimary1, true);
   hover_color_ = findColour(Skin::kWidgetAccent2, true);
   white_key_color_ = findColour(Skin::kWidgetSecondary1, true);
@@ -127,7 +123,7 @@ void MidiKeyboard::resized() {
   float white_key_width = 2.0f / kNumWhiteKeys;
   float black_key_width = (((int)(kBlackKeyWidthRatio * white_key_width * width / 4.0f)) * 4.0f + 2.0f) / width;
   float octave_width = kNumWhiteKeysPerOctave * white_key_width;
-  
+
   for (int i = 0; i < kNumBlackKeys; ++i) {
     int octave = i / kNumBlackKeysPerOctave;
     int index = i % kNumBlackKeysPerOctave;

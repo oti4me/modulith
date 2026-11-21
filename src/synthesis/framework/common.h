@@ -29,12 +29,12 @@
 #define UNUSED(x) ((void)x)
 
 #if !defined(force_inline)
-#if defined (_MSC_VER)
-  #define force_inline __forceinline
-  #define vector_call __vectorcall
+#if defined(_MSC_VER)
+#define force_inline __forceinline
+#define vector_call __vectorcall
 #else
-  #define force_inline inline __attribute__((always_inline))
-  #define vector_call
+#define force_inline inline __attribute__((always_inline))
+#define vector_call
 #endif
 #endif
 
@@ -80,4 +80,3 @@ namespace modulith {
     kNumVoiceEvents
   };
 } // namespace modulith
-

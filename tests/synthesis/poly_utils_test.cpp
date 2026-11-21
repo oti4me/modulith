@@ -62,7 +62,8 @@ void PolyUtilsTest::runTest() {
 
   modulith::poly_int int_one(-1, 2, 1, 10);
   modulith::poly_int int_two(3, 1, -20, 50);
-  modulith::poly_int int_combine = modulith::utils::maskLoad(int_one, int_two, modulith::poly_int::greaterThan(int_two, int_one));
+  modulith::poly_int int_combine =
+      modulith::utils::maskLoad(int_one, int_two, modulith::poly_int::greaterThan(int_two, int_one));
   expect(int_combine[0] == (unsigned int)-1);
   expect(int_combine[1] == 2);
   expect(int_combine[2] == (unsigned int)-20);

@@ -20,15 +20,11 @@
 #include "shaders.h"
 
 OpenGlMultiQuad::OpenGlMultiQuad(int max_quads, Shaders::FragmentShader shader) :
-    target_component_(nullptr), scissor_component_(nullptr), fragment_shader_(shader),
-    max_quads_(max_quads), num_quads_(max_quads), draw_when_not_visible_(false),
-    active_(true), dirty_(false), max_arc_(2.0f), thumb_amount_(0.5f), start_pos_(0.0f), 
-    current_alpha_mult_(1.0f), alpha_mult_(1.0f), additive_blending_(false),
+    target_component_(nullptr), scissor_component_(nullptr), fragment_shader_(shader), max_quads_(max_quads),
+    num_quads_(max_quads), draw_when_not_visible_(false), active_(true), dirty_(false), max_arc_(2.0f),
+    thumb_amount_(0.5f), start_pos_(0.0f), current_alpha_mult_(1.0f), alpha_mult_(1.0f), additive_blending_(false),
     current_thickness_(1.0f), thickness_(1.0f), rounding_(5.0f), shader_(nullptr) {
-  static const int triangles[] = {
-    0, 1, 2,
-    2, 3, 0
-  };
+  static const int triangles[] = { 0, 1, 2, 2, 3, 0 };
 
   data_ = std::make_unique<float[]>(max_quads_ * kNumFloatsPerQuad);
   indices_ = std::make_unique<int[]>(max_quads_ * kNumIndicesPerQuad);
@@ -129,7 +125,7 @@ void OpenGlMultiQuad::render(OpenGlWrapper& open_gl, bool animate) {
 
   if (dirty_) {
     dirty_ = false;
-    
+
     for (int i = 0; i < num_quads_; ++i)
       setDimensions(i, getQuadWidth(i), getQuadHeight(i), component->getWidth(), component->getHeight());
 
@@ -153,21 +149,21 @@ void OpenGlMultiQuad::render(OpenGlWrapper& open_gl, bool animate) {
   else
     alpha_color_mult = current_alpha_mult_;
 
-  color_uniform_->set(color_.getFloatRed(), color_.getFloatGreen(),
-                      color_.getFloatBlue(), alpha_color_mult * color_.getFloatAlpha());
+  color_uniform_->set(color_.getFloatRed(), color_.getFloatGreen(), color_.getFloatBlue(),
+                      alpha_color_mult * color_.getFloatAlpha());
 
   if (alt_color_uniform_) {
     if (alt_color_.getFloatAlpha()) {
-      alt_color_uniform_->set(alt_color_.getFloatRed(), alt_color_.getFloatGreen(),
-                              alt_color_.getFloatBlue(), alt_color_.getFloatAlpha());
+      alt_color_uniform_->set(alt_color_.getFloatRed(), alt_color_.getFloatGreen(), alt_color_.getFloatBlue(),
+                              alt_color_.getFloatAlpha());
     }
     else
       alt_color_uniform_->set(color_.getFloatRed(), color_.getFloatGreen(), color_.getFloatBlue(), 0.0f);
   }
   if (mod_color_uniform_) {
     if (mod_color_.getFloatAlpha()) {
-      mod_color_uniform_->set(mod_color_.getFloatRed(), mod_color_.getFloatGreen(),
-                              mod_color_.getFloatBlue(), mod_color_.getFloatAlpha());
+      mod_color_uniform_->set(mod_color_.getFloatRed(), mod_color_.getFloatGreen(), mod_color_.getFloatBlue(),
+                              mod_color_.getFloatAlpha());
     }
     else
       mod_color_uniform_->set(color_.getFloatRed(), color_.getFloatGreen(), color_.getFloatBlue(), 0.0f);
@@ -182,8 +178,8 @@ void OpenGlMultiQuad::render(OpenGlWrapper& open_gl, bool animate) {
   }
 
   if (thumb_color_uniform_) {
-    thumb_color_uniform_->set(thumb_color_.getFloatRed(), thumb_color_.getFloatGreen(),
-                              thumb_color_.getFloatBlue(), thumb_color_.getFloatAlpha());
+    thumb_color_uniform_->set(thumb_color_.getFloatRed(), thumb_color_.getFloatGreen(), thumb_color_.getFloatBlue(),
+                              thumb_color_.getFloatAlpha());
   }
 
   if (thumb_amount_uniform_)
@@ -204,25 +200,21 @@ void OpenGlMultiQuad::render(OpenGlWrapper& open_gl, bool animate) {
   glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer_);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices_buffer_);
 
-  glVertexAttribPointer(position_->attributeID, 2, GL_FLOAT,
-                                                   GL_FALSE, kNumFloatsPerVertex * sizeof(float), nullptr);
+  glVertexAttribPointer(position_->attributeID, 2, GL_FLOAT, GL_FALSE, kNumFloatsPerVertex * sizeof(float), nullptr);
   glEnableVertexAttribArray(position_->attributeID);
   if (dimensions_) {
-    glVertexAttribPointer(dimensions_->attributeID, 2, GL_FLOAT,
-                                                     GL_FALSE, kNumFloatsPerVertex * sizeof(float),
-                                                     (GLvoid*)(2 * sizeof(float)));
+    glVertexAttribPointer(dimensions_->attributeID, 2, GL_FLOAT, GL_FALSE, kNumFloatsPerVertex * sizeof(float),
+                          (GLvoid*)(2 * sizeof(float)));
     glEnableVertexAttribArray(dimensions_->attributeID);
   }
   if (coordinates_) {
-    glVertexAttribPointer(coordinates_->attributeID, 2, GL_FLOAT,
-                                                     GL_FALSE, kNumFloatsPerVertex * sizeof(float),
-                                                     (GLvoid*)(4 * sizeof(float)));
+    glVertexAttribPointer(coordinates_->attributeID, 2, GL_FLOAT, GL_FALSE, kNumFloatsPerVertex * sizeof(float),
+                          (GLvoid*)(4 * sizeof(float)));
     glEnableVertexAttribArray(coordinates_->attributeID);
   }
   if (shader_values_) {
-    glVertexAttribPointer(shader_values_->attributeID, 4, GL_FLOAT,
-                                                     GL_FALSE, kNumFloatsPerVertex * sizeof(float),
-                                                     (GLvoid*)(6 * sizeof(float)));
+    glVertexAttribPointer(shader_values_->attributeID, 4, GL_FLOAT, GL_FALSE, kNumFloatsPerVertex * sizeof(float),
+                          (GLvoid*)(6 * sizeof(float)));
     glEnableVertexAttribArray(shader_values_->attributeID);
   }
 

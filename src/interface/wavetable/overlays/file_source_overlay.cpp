@@ -45,15 +45,15 @@ namespace {
       return modulith::utils::clamp(trimmed.getFloatValue(), 1.0f, kMaxWindowSize);
     return sample_rate / modulith::utils::midiNoteToFrequency(note_midi);
   }
-    
+
   float positionTextToSize(String text) {
     return text.trim().getFloatValue();
   }
 }
 
-AudioFileViewer::AudioFileViewer() : SynthSection("Audio File"), top_(kResolution), bottom_(kResolution),
-                                     dragging_quad_(Shaders::kRoundedRectangleFragment), sample_rate_(0),
-                                     file_source_(nullptr) {
+AudioFileViewer::AudioFileViewer() :
+    SynthSection("Audio File"), top_(kResolution), bottom_(kResolution),
+    dragging_quad_(Shaders::kRoundedRectangleFragment), sample_rate_(0), file_source_(nullptr) {
   window_position_ = 0.0f;
   window_size_ = 1.0f;
   window_fade_ = 0.0f;
@@ -304,7 +304,7 @@ void FileSourceOverlay::frameSelected(WavetableKeyframe* keyframe) {
     current_frame_ = nullptr;
   else if (keyframe->owner() == file_source_) {
     current_frame_ = file_source_->getKeyframe(keyframe->index());
-    
+
     double start_position = current_frame_->getStartPosition();
     double window_fade = current_frame_->getWindowFade();
     double window_size = file_source_->getWindowSize();
@@ -352,8 +352,8 @@ void FileSourceOverlay::setEditBounds(Rectangle<int> bounds) {
   int normalize_width = bounds.getHeight() * kNormalizeWidthHeightRatio;
   int border_width = bounds.getHeight() * kBorderWidthHeightRatio;
   int total_width = bounds.getWidth() - 2 * border_width;
-  int audio_width = total_width - normalize_width - 2 * selector_width - window_fade_width -
-                    2 * text_box_width - 6 * padding;
+  int audio_width =
+      total_width - normalize_width - 2 * selector_width - window_fade_width - 2 * text_box_width - 6 * padding;
 
   setControlsWidth(total_width);
   WavetableComponentOverlay::setEditBounds(bounds);
@@ -378,8 +378,8 @@ void FileSourceOverlay::setEditBounds(Rectangle<int> bounds) {
   fade_style_->setBounds(window_fade_->getRight() + padding, y_title, selector_width, height_title);
   phase_style_->setBounds(fade_style_->getRight() + padding, y_title, selector_width, height_title);
   int normalize_padding = height / 6;
-  normalize_gain_->setBounds(phase_style_->getRight() + padding, y + normalize_padding,
-                             normalize_width, height - 2 * normalize_padding);
+  normalize_gain_->setBounds(phase_style_->getRight() + padding, y + normalize_padding, normalize_width,
+                             height - 2 * normalize_padding);
 
   controls_background_.clearLines();
   controls_background_.addLine(audio_width);
@@ -411,10 +411,10 @@ void FileSourceOverlay::sliderValueChanged(Slider* moved_slider) {
   }
 
   if (moved_slider == fade_style_.get())
-    file_source_->setFadeStyle((FileSource::FadeStyle)static_cast<int>(fade_style_->getValue()));
+    file_source_->setFadeStyle((FileSource::FadeStyle) static_cast<int>(fade_style_->getValue()));
 
   if (moved_slider == phase_style_.get())
-    file_source_->setPhaseStyle((FileSource::PhaseStyle)static_cast<int>(phase_style_->getValue()));
+    file_source_->setPhaseStyle((FileSource::PhaseStyle) static_cast<int>(phase_style_->getValue()));
 
   notifyChanged(moved_slider == fade_style_.get() || moved_slider == phase_style_.get());
 }
@@ -450,7 +450,7 @@ void FileSourceOverlay::loadFilePressed() {
 void FileSourceOverlay::buttonClicked(Button* clicked_button) {
   if (file_source_ == nullptr)
     return;
-  
+
   if (clicked_button == load_button_.get())
     loadFilePressed();
   else if (clicked_button == normalize_gain_.get()) {
@@ -480,7 +480,7 @@ void FileSourceOverlay::textEditorFocusLost(TextEditor& text_editor) {
 void FileSourceOverlay::positionMovedRelative(float ratio, bool mouse_up) {
   if (file_source_ == nullptr)
     return;
-  
+
   int num_samples = file_source_->buffer()->size;
   float max_position = num_samples - file_source_->getWindowSize();
   float position = 0.0f;
@@ -514,7 +514,7 @@ void FileSourceOverlay::setTextEditorVisuals(TextEditor* text_editor, float heig
 void FileSourceOverlay::loadWindowSizeText() {
   if (file_source_ == nullptr || window_size_ == nullptr)
     return;
-  
+
   float window_size = windowTextToSize(window_size_->getText(), file_source_->buffer()->sample_rate);
   if (window_size > 0.0f) {
     file_source_->setWindowSize(window_size);
@@ -532,7 +532,7 @@ void FileSourceOverlay::loadWindowSizeText() {
 void FileSourceOverlay::loadStartingPositionText() {
   if (file_source_ == nullptr || current_frame_ == nullptr)
     return;
-  
+
   clampStartingPosition();
   float position = 0.0f;
   if (start_position_)

@@ -61,8 +61,9 @@ namespace modulith {
     }
   } // namespace
 
-  Voice::Voice(AggregateVoice* parent) : voice_index_(0), voice_mask_(0), event_sample_(-1),
-      aftertouch_sample_(-1), aftertouch_(0.0f), slide_sample_(-1), slide_(0.0f), parent_(parent) {
+  Voice::Voice(AggregateVoice* parent) :
+      voice_index_(0), voice_mask_(0), event_sample_(-1), aftertouch_sample_(-1), aftertouch_(0.0f), slide_sample_(-1),
+      slide_(0.0f), parent_(parent) {
     state_.event = kVoiceOff;
     state_.midi_note = 0;
     state_.tuned_note = 0;
@@ -75,10 +76,9 @@ namespace modulith {
   }
 
   VoiceHandler::VoiceHandler(int num_outputs, int polyphony, bool control_rate) :
-      SynthModule(kNumInputs, num_outputs, control_rate), polyphony_(0), legato_(false),
-      voice_killer_(nullptr), last_num_voices_(0), last_played_note_(-1.0f),
-      sustain_(), sostenuto_(), mod_wheel_values_(), pitch_wheel_values_(), zoned_pitch_wheel_values_(),
-      pressure_values_(), slide_values_(), tuning_(nullptr),
+      SynthModule(kNumInputs, num_outputs, control_rate), polyphony_(0), legato_(false), voice_killer_(nullptr),
+      last_num_voices_(0), last_played_note_(-1.0f), sustain_(), sostenuto_(), mod_wheel_values_(),
+      pitch_wheel_values_(), zoned_pitch_wheel_values_(), pressure_values_(), slide_values_(), tuning_(nullptr),
       voice_priority_(kRoundRobin), voice_override_(kKill), total_notes_(0) {
     pressed_notes_.reserve(kMidiSize);
     all_voices_.reserve(kMaxPolyphony + kParallelVoices);
@@ -210,8 +210,8 @@ namespace modulith {
       pitch_wheel_.trigger_value = utils::maskLoad(pitch_wheel_.trigger_value, pitch_wheel, mask);
 
       mono_float pitch_wheel_percent = pitch_wheel * 0.5f + 0.5f;
-      pitch_wheel_percent_.trigger_value = utils::maskLoad(pitch_wheel_percent_.trigger_value,
-                                                           pitch_wheel_percent, mask);
+      pitch_wheel_percent_.trigger_value =
+          utils::maskLoad(pitch_wheel_percent_.trigger_value, pitch_wheel_percent, mask);
 
       mono_float local_pitch_bend = voice->state().local_pitch_bend * kLocalPitchBendRange;
       local_pitch_bend_.trigger_value = utils::maskLoad(local_pitch_bend_.trigger_value, local_pitch_bend, mask);
@@ -467,7 +467,7 @@ namespace modulith {
 
     active_voices_.clear();
   }
-  
+
   void VoiceHandler::allNotesOff(int sample) {
     pressed_notes_.clear();
 
@@ -638,11 +638,8 @@ namespace modulith {
         active_voices_.sort<voiceCompareHighestFirst>();
         pressed_notes_.sort<pressedCompareLowestFirst>();
         break;
-      case kOldest:
-        active_voices_.sort<voiceCompareNewestFirst>();
-        break;
-      default:
-        break;
+      case kOldest: active_voices_.sort<voiceCompareNewestFirst>(); break;
+      default: break;
     }
   }
 
@@ -709,8 +706,8 @@ namespace modulith {
               tuned_note = tuning_->convertMidiNote(old_note);
 
             total_notes_++;
-            new_voice->activate(old_note, tuned_note, voice->state().velocity,
-                                last_played_note_, pressed_notes_.size() + 1, total_notes_, sample, old_channel);
+            new_voice->activate(old_note, tuned_note, voice->state().velocity, last_played_note_,
+                                pressed_notes_.size() + 1, total_notes_, sample, old_channel);
             voice->setLocalPitchBend(pitch_wheel_values_[channel]);
             voice->setAftertouch(pressure_values_[channel]);
             voice->setSlide(slide_values_[channel]);

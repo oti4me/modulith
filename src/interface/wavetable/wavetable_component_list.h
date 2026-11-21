@@ -29,8 +29,8 @@ class WavetableComponentViewport : public Viewport {
   public:
     class Listener {
       public:
-      virtual ~Listener() { }
-      virtual void componentsScrolled() = 0;
+        virtual ~Listener() { }
+        virtual void componentsScrolled() = 0;
     };
 
     void addListener(Listener* listener) { listeners_.push_back(listener); }
@@ -45,8 +45,7 @@ class WavetableComponentViewport : public Viewport {
     std::vector<Listener*> listeners_;
 };
 
-class WavetableComponentList : public SynthSection, ScrollBar::Listener,
-                               public WavetableComponentViewport::Listener {
+class WavetableComponentList : public SynthSection, ScrollBar::Listener, public WavetableComponentViewport::Listener {
   public:
     static constexpr int kMaxRows = 128;
     static constexpr int kMaxSources = 16;
@@ -62,7 +61,7 @@ class WavetableComponentList : public SynthSection, ScrollBar::Listener,
     class Listener {
       public:
         virtual ~Listener() { }
-      
+
         virtual void componentAdded(WavetableComponent* component) = 0;
         virtual void componentRemoved(WavetableComponent* component) = 0;
         virtual void componentsReordered() = 0;
@@ -110,9 +109,7 @@ class WavetableComponentList : public SynthSection, ScrollBar::Listener,
     void notifyComponentsChanged();
 
     void scrollBarMoved(ScrollBar* scroll_bar, double range_start) override;
-    void scroll(const MouseEvent& e, const MouseWheelDetails& wheel) {
-      viewport_.mouseWheelMove(e, wheel);
-    }
+    void scroll(const MouseEvent& e, const MouseWheelDetails& wheel) { viewport_.mouseWheelMove(e, wheel); }
 
   protected:
     void resetGroups();

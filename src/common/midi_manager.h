@@ -29,14 +29,14 @@ class MidiInput { };
 class MidiInputCallback {
   public:
     virtual ~MidiInputCallback() { }
-    virtual void handleIncomingMidiMessage(MidiInput *source, const MidiMessage &midi_message) { }
+    virtual void handleIncomingMidiMessage(MidiInput* source, const MidiMessage& midi_message) { }
 };
 
 class MidiMessageCollector {
   public:
     void reset(int sample_rate) { }
     void removeNextBlockOfMessages(MidiBuffer& buffer, int num_samples) { }
-    void addMessageToQueue(const MidiMessage &midi_message) { }
+    void addMessageToQueue(const MidiMessage& midi_message) { }
 };
 
 #endif
@@ -86,15 +86,15 @@ class MidiManager : public MidiInputCallback {
         virtual void presetChangedThroughMidi(File preset) = 0;
     };
 
-    MidiManager(SynthBase* synth, MidiKeyboardState* keyboard_state,
-                std::map<std::string, String>* gui_state, Listener* listener = nullptr);
+    MidiManager(SynthBase* synth, MidiKeyboardState* keyboard_state, std::map<std::string, String>* gui_state,
+                Listener* listener = nullptr);
     virtual ~MidiManager();
 
     void armMidiLearn(std::string name);
     void cancelMidiLearn();
     void clearMidiLearn(const std::string& name);
     void midiInput(int control, modulith::mono_float value);
-    void processMidiMessage(const MidiMessage &midi_message, int sample_position = 0);
+    void processMidiMessage(const MidiMessage& midi_message, int sample_position = 0);
     bool isMidiMapped(const std::string& name) const;
 
     void setSampleRate(double sample_rate);
@@ -125,18 +125,18 @@ class MidiManager : public MidiInputCallback {
     void setMidiLearnMap(const midi_map& midi_learn_map) { midi_learn_map_ = midi_learn_map; }
 
     // MidiInputCallback
-    void handleIncomingMidiMessage(MidiInput *source, const MidiMessage &midi_message) override;
+    void handleIncomingMidiMessage(MidiInput* source, const MidiMessage& midi_message) override;
 
     struct PresetLoadedCallback : public CallbackMessage {
-      PresetLoadedCallback(Listener* lis, File pre) : listener(lis), preset(std::move(pre)) { }
+        PresetLoadedCallback(Listener* lis, File pre) : listener(lis), preset(std::move(pre)) { }
 
-      void messageCallback() override {
-        if (listener)
-          listener->presetChangedThroughMidi(preset);
-      }
+        void messageCallback() override {
+          if (listener)
+            listener->presetChangedThroughMidi(preset);
+        }
 
-      Listener* listener;
-      File preset;
+        Listener* listener;
+        File preset;
     };
 
   protected:
@@ -166,4 +166,3 @@ class MidiManager : public MidiInputCallback {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MidiManager)
 };
-

@@ -24,10 +24,7 @@
 #include "synth_gui_interface.h"
 
 namespace {
-  const char* kModulationStrings[] = {
-     "pitch_wheel",
-     "mod_wheel"
-  };
+  const char* kModulationStrings[] = { "pitch_wheel", "mod_wheel" };
 }
 
 ExtraModSection::ExtraModSection(String name, SynthGuiData* synth_data) : SynthSection(name) {

@@ -212,7 +212,7 @@ namespace modulith {
       }
     }
   }
-  
+
   void ModulationSum::process(int num_samples) {
     MODULITH_ASSERT(output()->buffer_size >= num_samples);
 

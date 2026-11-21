@@ -25,17 +25,14 @@ class AppLogo;
 
 class OpenGlDeviceSelector : public OpenGlAutoImageComponent<AudioDeviceSelectorComponent> {
   public:
-    OpenGlDeviceSelector(AudioDeviceManager& device_manager,
-                         int min_audio_input_channels, int max_audioInput_channels,
-                         int min_audio_output_channels, int max_audioOutput_channels,
-                         bool show_midi_input_options, bool show_midi_output_selector,
-                         bool show_channels_as_stereo_pairs, bool hide_advanced_options_with_button) :
-        OpenGlAutoImageComponent<AudioDeviceSelectorComponent>(device_manager,
-                                                               min_audio_input_channels, max_audioInput_channels,
-                                                               min_audio_output_channels, max_audioOutput_channels,
-                                                               show_midi_input_options, show_midi_output_selector,
-                                                               show_channels_as_stereo_pairs,
-                                                               hide_advanced_options_with_button) {
+    OpenGlDeviceSelector(AudioDeviceManager& device_manager, int min_audio_input_channels, int max_audioInput_channels,
+                         int min_audio_output_channels, int max_audioOutput_channels, bool show_midi_input_options,
+                         bool show_midi_output_selector, bool show_channels_as_stereo_pairs,
+                         bool hide_advanced_options_with_button) :
+        OpenGlAutoImageComponent<AudioDeviceSelectorComponent>(
+            device_manager, min_audio_input_channels, max_audioInput_channels, min_audio_output_channels,
+            max_audioOutput_channels, show_midi_input_options, show_midi_output_selector, show_channels_as_stereo_pairs,
+            hide_advanced_options_with_button) {
       setLookAndFeel(DefaultLookAndFeel::instance());
       image_component_.setComponent(this);
 
@@ -51,9 +48,7 @@ class OpenGlDeviceSelector : public OpenGlAutoImageComponent<AudioDeviceSelector
       deviceManager.addChangeListener(&device_change_watcher_);
     }
 
-    ~OpenGlDeviceSelector() override {
-      deviceManager.removeChangeListener(&device_change_watcher_);
-    }
+    ~OpenGlDeviceSelector() override { deviceManager.removeChangeListener(&device_change_watcher_); }
 
     virtual void resized() override {
       OpenGlAutoImageComponent<AudioDeviceSelectorComponent>::resized();
@@ -63,11 +58,11 @@ class OpenGlDeviceSelector : public OpenGlAutoImageComponent<AudioDeviceSelector
 
   private:
     struct DeviceChangeWatcher : public juce::ChangeListener {
-      std::function<void()> callback;
-      void changeListenerCallback(juce::ChangeBroadcaster*) override {
-        if (callback)
-          callback();
-      }
+        std::function<void()> callback;
+        void changeListenerCallback(juce::ChangeBroadcaster*) override {
+          if (callback)
+            callback();
+        }
     };
 
     DeviceChangeWatcher device_change_watcher_;
@@ -129,4 +124,3 @@ class AboutSection : public Overlay {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AboutSection)
 };
-

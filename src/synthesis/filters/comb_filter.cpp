@@ -32,11 +32,10 @@ namespace modulith {
       return utils::clamp(blend, 0.0f, 1.0f);
     }
 
-    force_inline poly_float tickComb(poly_float audio_in, Memory* memory,
-                                     OnePoleFilter<>& filter1, OnePoleFilter<>& filter2,
-                                     poly_float period, poly_float feedback, poly_float scale,
-                                     poly_float filter_coefficient, poly_float filter2_coefficient,
-                                     poly_float low_gain, poly_float high_gain) {
+    force_inline poly_float tickComb(poly_float audio_in, Memory* memory, OnePoleFilter<>& filter1,
+                                     OnePoleFilter<>& filter2, poly_float period, poly_float feedback, poly_float scale,
+                                     poly_float filter_coefficient, poly_float filter2_coefficient, poly_float low_gain,
+                                     poly_float high_gain) {
       poly_float read = memory->get(period);
       poly_float combine = utils::mulAdd(scale * audio_in, read, feedback);
 
@@ -51,11 +50,11 @@ namespace modulith {
       return result;
     }
 
-    force_inline poly_float tickPositiveFlange(poly_float audio_in, Memory* memory,
-                                               OnePoleFilter<>& filter1, OnePoleFilter<>& filter2,
-                                               poly_float period, poly_float feedback, poly_float scale,
-                                               poly_float filter_coefficient, poly_float filter2_coefficient,
-                                               poly_float low_gain, poly_float high_gain) {
+    force_inline poly_float tickPositiveFlange(poly_float audio_in, Memory* memory, OnePoleFilter<>& filter1,
+                                               OnePoleFilter<>& filter2, poly_float period, poly_float feedback,
+                                               poly_float scale, poly_float filter_coefficient,
+                                               poly_float filter2_coefficient, poly_float low_gain,
+                                               poly_float high_gain) {
       poly_float read = memory->get(period);
       poly_float low_output = filter1.tickBasic(read, filter_coefficient);
       poly_float high_output = read - low_output;
@@ -63,18 +62,18 @@ namespace modulith {
       poly_float stage2_output = filter2.tickBasic(stage1_output, filter2_coefficient);
       poly_float filter_output = stage1_output - stage2_output;
       MODULITH_ASSERT(utils::isFinite(filter_output));
-      
+
       poly_float scaled_input = audio_in * kFlangeScale;
       memory->push(scaled_input + futils::hardTanh(filter_output * feedback));
 
       return scaled_input * scale + filter_output;
     }
 
-    force_inline poly_float tickNegativeFlange(poly_float audio_in, Memory* memory,
-                                               OnePoleFilter<>& filter1, OnePoleFilter<>& filter2,
-                                               poly_float period, poly_float feedback, poly_float scale,
-                                               poly_float filter_coefficient, poly_float filter2_coefficient,
-                                               poly_float low_gain, poly_float high_gain) {
+    force_inline poly_float tickNegativeFlange(poly_float audio_in, Memory* memory, OnePoleFilter<>& filter1,
+                                               OnePoleFilter<>& filter2, poly_float period, poly_float feedback,
+                                               poly_float scale, poly_float filter_coefficient,
+                                               poly_float filter2_coefficient, poly_float low_gain,
+                                               poly_float high_gain) {
       poly_float read = memory->get(period * 0.5f);
       poly_float low_output = filter1.tickBasic(read, filter_coefficient);
       poly_float high_output = read - low_output;
@@ -118,7 +117,7 @@ namespace modulith {
   }
 
   CombFilter::~CombFilter() { }
-  
+
   void CombFilter::reset(poly_mask reset_mask) {
     mono_float max_period = max_period_[0];
     for (int i = 1; i < poly_float::kSize; ++i)
@@ -158,7 +157,7 @@ namespace modulith {
 
     poly_float blend = filter_state.pass_blend;
     poly_float min_cutoff = midi_cutoff - 4 * kNotesPerOctave;
-    
+
     FilterStyle filter_style = getFilterStyle(filter_state.style);
     if (filter_style == kBandSpread) {
       poly_float midi_blend_transpose = filter_state.transpose;
@@ -214,8 +213,8 @@ namespace modulith {
       MODULITH_ASSERT(false);
   }
 
-  template<poly_float(*tick)(poly_float, Memory*, OnePoleFilter<>&, OnePoleFilter<>&,
-                             poly_float, poly_float, poly_float, poly_float, poly_float, poly_float, poly_float)>
+  template <poly_float (*tick)(poly_float, Memory*, OnePoleFilter<>&, OnePoleFilter<>&, poly_float, poly_float,
+                               poly_float, poly_float, poly_float, poly_float, poly_float)>
   void CombFilter::processFilter(int num_samples) {
     poly_float current_feedback = feedback_;
     poly_float current_filter_coefficient = filter_coefficient_;
@@ -226,8 +225,8 @@ namespace modulith {
 
     setupFilter(filter_state_);
 
-    poly_float min_midi_cutoff = utils::min(filter_state_.midi_cutoff_buffer[0],
-                                            filter_state_.midi_cutoff_buffer[num_samples - 1]);
+    poly_float min_midi_cutoff =
+        utils::min(filter_state_.midi_cutoff_buffer[0], filter_state_.midi_cutoff_buffer[num_samples - 1]);
     poly_float min_frequency = utils::midiNoteToFrequency(min_midi_cutoff);
     float min_nyquist = getSampleRate() * kMinNyquistMult;
     max_period_ = poly_float(getSampleRate()) / utils::clamp(min_frequency, 1.0f, min_nyquist);
@@ -279,10 +278,9 @@ namespace modulith {
       current_low_gain += delta_low_gain;
       current_high_gain += delta_high_gain;
 
-      audio_out[i] = tick(audio_in[i], memory, feedback_filter_, feedback_filter2_, 
-                          period, current_feedback, current_scale,
-                          current_filter_coefficient, current_filter2_coefficient,
-                          current_low_gain, current_high_gain);
+      audio_out[i] =
+          tick(audio_in[i], memory, feedback_filter_, feedback_filter2_, period, current_feedback, current_scale,
+               current_filter_coefficient, current_filter2_coefficient, current_low_gain, current_high_gain);
     }
   }
 

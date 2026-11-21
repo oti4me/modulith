@@ -32,7 +32,7 @@ class OscillatorOptions : public SynthSection {
       oscillator_active_ = nullptr;
 
       String number(index);
-      
+
       midi_track_ = std::make_unique<SynthButton>("osc_" + number + "_midi_track");
       addButton(midi_track_.get());
       midi_track_->setLookAndFeel(TextLookAndFeel::instance());
@@ -109,52 +109,34 @@ class SpreadVisualizer : public BarRenderer {
   public:
     static constexpr int kNumSpreads = 3;
 
-    SpreadVisualizer(int index, const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations) :
+    SpreadVisualizer(int index, const modulith::output_map& mono_modulations,
+                     const modulith::output_map& poly_modulations) :
         BarRenderer(kNumSpreads * modulith::SynthOscillator::kMaxUnison) {
       setAdditiveBlending(false);
       std::string number = std::to_string(index);
 
       std::string voices_name = "osc_" + number + "_unison_voices";
-      voices_outputs_ = {
-        mono_modulations.at(voices_name),
-        poly_modulations.at(voices_name)
-      };
+      voices_outputs_ = { mono_modulations.at(voices_name), poly_modulations.at(voices_name) };
 
       std::string wave_frame_name = "osc_" + number + "_wave_frame";
-      wave_frame_outputs_ = {
-        mono_modulations.at(wave_frame_name),
-        poly_modulations.at(wave_frame_name)
-      };
+      wave_frame_outputs_ = { mono_modulations.at(wave_frame_name), poly_modulations.at(wave_frame_name) };
 
       std::string spectral_morph_name = "osc_" + number + "_spectral_morph_amount";
-      spectral_morph_outputs_ = {
-        mono_modulations.at(spectral_morph_name),
-        poly_modulations.at(spectral_morph_name)
-      };
+      spectral_morph_outputs_ = { mono_modulations.at(spectral_morph_name), poly_modulations.at(spectral_morph_name) };
 
       std::string distortion_name = "osc_" + number + "_distortion_amount";
-      distortion_outputs_ = {
-        mono_modulations.at(distortion_name),
-        poly_modulations.at(distortion_name)
-      };
+      distortion_outputs_ = { mono_modulations.at(distortion_name), poly_modulations.at(distortion_name) };
 
       std::string table_spread_name = "osc_" + number + "_frame_spread";
-      table_spread_outputs_ = {
-        mono_modulations.at(table_spread_name),
-        poly_modulations.at(table_spread_name)
-      };
+      table_spread_outputs_ = { mono_modulations.at(table_spread_name), poly_modulations.at(table_spread_name) };
 
       std::string spectral_spread_name = "osc_" + number + "_spectral_morph_spread";
-      spectral_spread_outputs_ = {
-        mono_modulations.at(spectral_spread_name),
-        poly_modulations.at(spectral_spread_name)
-      };
+      spectral_spread_outputs_ = { mono_modulations.at(spectral_spread_name),
+                                   poly_modulations.at(spectral_spread_name) };
 
       std::string distortion_spread_name = "osc_" + number + "_distortion_spread";
-      distortion_spread_outputs_ = {
-        mono_modulations.at(distortion_spread_name),
-        poly_modulations.at(distortion_spread_name)
-      };
+      distortion_spread_outputs_ = { mono_modulations.at(distortion_spread_name),
+                                     poly_modulations.at(distortion_spread_name) };
 
       voices_slider_ = nullptr;
 
@@ -176,7 +158,7 @@ class SpreadVisualizer : public BarRenderer {
     void setDistortionSpreadSlider(const SynthSlider* slider) { distortion_spread_slider_ = slider; }
 
     inline modulith::poly_float getOutputsTotal(std::pair<modulith::Output*, modulith::Output*> outputs,
-                                             modulith::poly_float default_value, bool animate) {
+                                                modulith::poly_float default_value, bool animate) {
       if (!outputs.first->owner->enabled() || !animate)
         return default_value;
       return outputs.first->trigger_value + outputs.second->trigger_value;
@@ -200,15 +182,16 @@ class SpreadVisualizer : public BarRenderer {
         return;
 
       modulith::poly_float frame = getOutputsTotal(wave_frame_outputs_, wave_frame_slider_->getValue(), animate);
-      modulith::poly_float morph = getOutputsTotal(spectral_morph_outputs_, spectral_morph_slider_->getValue(), animate);
+      modulith::poly_float morph =
+          getOutputsTotal(spectral_morph_outputs_, spectral_morph_slider_->getValue(), animate);
       modulith::poly_float distortion = getOutputsTotal(distortion_outputs_, distortion_slider_->getValue(), animate);
 
-      modulith::poly_float frame_spread = getOutputsTotal(table_spread_outputs_,
-                                                       table_spread_slider_->getValue(), animate);
-      modulith::poly_float morph_spread = getOutputsTotal(spectral_spread_outputs_,
-                                                       spectral_spread_slider_->getValue(), animate);
-      modulith::poly_float distortion_spread = getOutputsTotal(distortion_spread_outputs_,
-                                                            distortion_spread_slider_->getValue(), animate);
+      modulith::poly_float frame_spread =
+          getOutputsTotal(table_spread_outputs_, table_spread_slider_->getValue(), animate);
+      modulith::poly_float morph_spread =
+          getOutputsTotal(spectral_spread_outputs_, spectral_spread_slider_->getValue(), animate);
+      modulith::poly_float distortion_spread =
+          getOutputsTotal(distortion_spread_outputs_, distortion_spread_slider_->getValue(), animate);
 
       setColor(findColour(Skin::kWidgetSecondary1, true));
       setBarWidth(2.0f / getWidth());
@@ -283,7 +266,8 @@ class SpreadVisualizer : public BarRenderer {
 
 class OscillatorUnison : public SynthSection {
   public:
-    OscillatorUnison(int index, const modulith::output_map& mono_modulations, const modulith::output_map& poly_modulations) :
+    OscillatorUnison(int index, const modulith::output_map& mono_modulations,
+                     const modulith::output_map& poly_modulations) :
         SynthSection(String("OSC ") + String(index) + " UNISON"), index_(index) {
       createOffOverlay();
       voices_slider_ = nullptr;
@@ -378,9 +362,9 @@ class OscillatorUnison : public SynthSection {
       stack_style_->setBounds(stack_style_->getBounds().withTop(widget_margin));
 
       int knob_y2 = getHeight() - knob_section_height;
-      placeKnobsInArea(Rectangle<int>(controls_x, knob_y2, getWidth() - controls_x, knob_section_height),
-                       { stereo_spread_.get(), frame_spread_.get(),
-                         spectral_morph_spread_.get(), distortion_spread_.get() });
+      placeKnobsInArea(
+          Rectangle<int>(controls_x, knob_y2, getWidth() - controls_x, knob_section_height),
+          { stereo_spread_.get(), frame_spread_.get(), spectral_morph_spread_.get(), distortion_spread_.get() });
 
       spread_visualizer_->setBounds(frame_spread_->getX(), widget_margin,
                                     distortion_spread_->getRight() - frame_spread_->getX(), text_height);
@@ -444,8 +428,7 @@ class OscillatorUnison : public SynthSection {
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OscillatorUnison)
 };
 
-OscillatorAdvancedSection::OscillatorAdvancedSection(int index,
-                                                     const modulith::output_map& mono_modulations,
+OscillatorAdvancedSection::OscillatorAdvancedSection(int index, const modulith::output_map& mono_modulations,
                                                      const modulith::output_map& poly_modulations) :
     SynthSection(String("OSC ") + String(index)) {
   oscillator_options_ = std::make_unique<OscillatorOptions>(index);

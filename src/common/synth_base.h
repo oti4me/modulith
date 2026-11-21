@@ -125,14 +125,14 @@ class SynthBase : public MidiManager::Listener {
     Tuning* getTuning() { return &tuning_; }
 
     struct ValueChangedCallback : public CallbackMessage {
-      ValueChangedCallback(std::shared_ptr<SynthBase*> listener, std::string name, modulith::mono_float val) :
-          listener(listener), control_name(std::move(name)), value(val) { }
+        ValueChangedCallback(std::shared_ptr<SynthBase*> listener, std::string name, modulith::mono_float val) :
+            listener(listener), control_name(std::move(name)), value(val) { }
 
-      void messageCallback() override;
+        void messageCallback() override;
 
-      std::weak_ptr<SynthBase*> listener;
-      std::string control_name;
-      modulith::mono_float value;
+        std::weak_ptr<SynthBase*> listener;
+        std::string control_name;
+        modulith::mono_float value;
     };
 
   protected:
@@ -146,7 +146,7 @@ class SynthBase : public MidiManager::Listener {
     inline bool getNextModulationChange(modulith::modulation_change& change) {
       return modulation_change_queue_.try_dequeue_non_interleaved(change);
     }
-  
+
     inline void clearModulationQueue() {
       modulith::modulation_change change;
       while (modulation_change_queue_.try_dequeue_non_interleaved(change))
@@ -154,8 +154,8 @@ class SynthBase : public MidiManager::Listener {
     }
 
     void processAudio(AudioSampleBuffer* buffer, int channels, int samples, int offset);
-    void processAudioWithInput(AudioSampleBuffer* buffer, const modulith::poly_float* input_buffer,
-                               int channels, int samples, int offset);
+    void processAudioWithInput(AudioSampleBuffer* buffer, const modulith::poly_float* input_buffer, int channels,
+                               int samples, int offset);
     void writeAudio(AudioSampleBuffer* buffer, int channels, int samples, int offset);
     void processMidi(MidiBuffer& buffer, int start_sample = 0, int end_sample = 0);
     void processKeyboardEvents(MidiBuffer& buffer, int num_samples);
@@ -191,9 +191,7 @@ class SynthBase : public MidiManager::Listener {
 
 class HeadlessSynth : public SynthBase {
   public:
-    virtual const CriticalSection& getCriticalSection() override {
-      return critical_section_;
-    }
+    virtual const CriticalSection& getCriticalSection() override { return critical_section_; }
 
     virtual void pauseProcessing(bool pause) override {
       if (pause)

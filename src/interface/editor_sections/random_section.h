@@ -29,8 +29,7 @@ class TextSelector;
 
 class RandomSection : public SynthSection {
   public:
-    RandomSection(String name, std::string value_prepend,
-                  const modulith::output_map& mono_modulations,
+    RandomSection(String name, std::string value_prepend, const modulith::output_map& mono_modulations,
                   const modulith::output_map& poly_modulations);
     ~RandomSection();
 
@@ -63,4 +62,3 @@ class RandomSection : public SynthSection {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RandomSection)
 };
-

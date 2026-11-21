@@ -23,4 +23,3 @@ class EnvelopeSectionTest : public InterfaceTest {
     EnvelopeSectionTest() : InterfaceTest("Envelope Section") { }
     void runTest() override;
 };
-

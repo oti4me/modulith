@@ -23,4 +23,3 @@ class LegatoFilterTest : public ProcessorTest {
     LegatoFilterTest() : ProcessorTest("Legato Filter") { }
     void runTest() override;
 };
-

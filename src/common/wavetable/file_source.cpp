@@ -36,8 +36,7 @@ void FileSource::FileSourceKeyframe::copy(const WavetableKeyframe* keyframe) {
 }
 
 void FileSource::FileSourceKeyframe::interpolate(const WavetableKeyframe* from_keyframe,
-                                                 const WavetableKeyframe* to_keyframe,
-                                                 float t) {
+                                                 const WavetableKeyframe* to_keyframe, float t) {
   const FileSourceKeyframe* from = dynamic_cast<const FileSourceKeyframe*>(from_keyframe);
   const FileSourceKeyframe* to = dynamic_cast<const FileSourceKeyframe*>(to_keyframe);
   MODULITH_ASSERT(from);
@@ -56,7 +55,7 @@ force_inline float FileSource::FileSourceKeyframe::getScaledInterpolatedSample(f
   modulith::matrix interpolation_matrix = modulith::utils::getCatmullInterpolationMatrix(t);
   modulith::matrix value_matrix = modulith::utils::getValueMatrix(buffer, start_index);
   value_matrix.transpose();
-  
+
   return interpolation_matrix.multiplyAndSumRows(value_matrix)[0];
 }
 
@@ -221,10 +220,9 @@ void FileSource::FileSourceKeyframe::jsonToState(json data) {
   window_size_ = data["window_size"];
 }
 
-FileSource::FileSource() : compute_frame_(&sample_buffer_), overridden_phase_(),
-                           fade_style_(kWaveBlend), phase_style_(kNone),
-                           normalize_gain_(false), normalize_mult_(false),
-                           random_generator_(-modulith::kPi, modulith::kPi) {
+FileSource::FileSource() :
+    compute_frame_(&sample_buffer_), overridden_phase_(), fade_style_(kWaveBlend), phase_style_(kNone),
+    normalize_gain_(false), normalize_mult_(false), random_generator_(-modulith::kPi, modulith::kPi) {
   window_size_ = modulith::WaveFrame::kWaveformSize;
   random_seed_ = random_generator_.next() * (INT_MAX / modulith::kPi);
 }

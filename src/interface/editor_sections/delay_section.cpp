@@ -37,10 +37,10 @@ namespace {
 
 class DelayViewer : public BarRenderer {
   public:
-    DelayViewer(int num_bars, const modulith::output_map& mono_modulations) : BarRenderer(num_bars, true),
-        active_(true), feedback_slider_(nullptr), mix_slider_(nullptr),
-        tempo_slider_(nullptr), frequency_slider_(nullptr), sync_slider_(nullptr),
-      aux_tempo_slider_(nullptr), aux_frequency_slider_(nullptr), aux_sync_slider_(nullptr), style_slider_(nullptr) {
+    DelayViewer(int num_bars, const modulith::output_map& mono_modulations) :
+        BarRenderer(num_bars, true), active_(true), feedback_slider_(nullptr), mix_slider_(nullptr),
+        tempo_slider_(nullptr), frequency_slider_(nullptr), sync_slider_(nullptr), aux_tempo_slider_(nullptr),
+        aux_frequency_slider_(nullptr), aux_sync_slider_(nullptr), style_slider_(nullptr) {
       setBarWidth(0.3f);
       setScale(1.0f);
       setAdditiveBlending(false);
@@ -58,9 +58,7 @@ class DelayViewer : public BarRenderer {
       return std::max(-1.0f, std::min(1.0f, getValue(feedback_, feedback_slider_)[index]));
     }
 
-    modulith::poly_float getMix() {
-      return getValue(mix_, mix_slider_);
-    }
+    modulith::poly_float getMix() { return getValue(mix_, mix_slider_); }
 
     float getRawFrequency(int index) {
       if (index && style_slider_->getValue() != modulith::StereoDelay::kMono)
@@ -170,9 +168,7 @@ class DelayViewer : public BarRenderer {
       renderCorners(open_gl, animate);
     }
 
-    void mouseDown(const MouseEvent& e) override {
-      last_mouse_position_ = e.getPosition();
-    }
+    void mouseDown(const MouseEvent& e) override { last_mouse_position_ = e.getPosition(); }
 
     void mouseDrag(const MouseEvent& e) override {
       Point<int> delta = e.getPosition() - last_mouse_position_;
@@ -222,7 +218,7 @@ class DelayViewer : public BarRenderer {
 DelaySection::DelaySection(const String& name, const modulith::output_map& mono_modulations) : SynthSection(name) {
   static const double TEMPO_DRAG_SENSITIVITY = 0.3;
   static constexpr int kViewerResolution = 64;
-  
+
   frequency_ = std::make_unique<SynthSlider>("delay_frequency");
   addSlider(frequency_.get());
   frequency_->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
@@ -313,7 +309,7 @@ void DelaySection::paintBackground(Graphics& g) {
   int frequency_x = tempo_->getX();
   int frequency_width = std::max(sync_->getRight(), aux_sync_->getRight()) - frequency_x;
   int widget_margin = findValue(Skin::kWidgetMargin);
-  Rectangle<int> frequency_bounds(frequency_x, widget_margin, frequency_width, section_height - 2  * widget_margin);
+  Rectangle<int> frequency_bounds(frequency_x, widget_margin, frequency_width, section_height - 2 * widget_margin);
   drawTextComponentBackground(g, frequency_bounds, true);
   drawTextComponentBackground(g, style_->getBounds(), true);
 
@@ -373,8 +369,8 @@ void DelaySection::resizeTempoControls() {
   int text_control_x = style_->getX();
 
   if (style_->getValue() == modulith::StereoDelay::kMono) {
-    placeTempoControls(text_control_x, widget_margin, text_component_width,
-                       text_component_height, frequency_.get(), sync_.get());
+    placeTempoControls(text_control_x, widget_margin, text_component_width, text_component_height, frequency_.get(),
+                       sync_.get());
     tempo_->setBounds(frequency_->getBounds());
     tempo_->setModulationArea(frequency_->getModulationArea());
 
@@ -384,14 +380,13 @@ void DelaySection::resizeTempoControls() {
   }
   else {
     int width = text_component_width / 2;
-    placeTempoControls(text_control_x, widget_margin, width,
-                       text_component_height, frequency_.get(), sync_.get());
+    placeTempoControls(text_control_x, widget_margin, width, text_component_height, frequency_.get(), sync_.get());
     tempo_->setBounds(frequency_->getBounds());
     tempo_->setModulationArea(frequency_->getModulationArea());
 
     int width2 = text_component_width - width;
-    placeTempoControls(text_control_x + width, widget_margin, width2,
-                       knob_section_height - 2 * widget_margin, aux_frequency_.get(), aux_sync_.get());
+    placeTempoControls(text_control_x + width, widget_margin, width2, knob_section_height - 2 * widget_margin,
+                       aux_frequency_.get(), aux_sync_.get());
     aux_tempo_->setBounds(aux_frequency_->getBounds());
     aux_tempo_->setModulationArea(aux_frequency_->getModulationArea());
   }

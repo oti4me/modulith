@@ -31,7 +31,7 @@ class ChorusViewer : public BarRenderer {
   public:
     static constexpr int kDelays = modulith::ChorusModule::kMaxDelayPairs;
     static constexpr int kNumBars = kDelays * modulith::poly_float::kSize;
-  
+
     ChorusViewer() : BarRenderer(kNumBars, true), delays_() {
       active_ = true;
       parent_ = nullptr;
@@ -60,7 +60,7 @@ class ChorusViewer : public BarRenderer {
       static constexpr float kDelayRange = kMaxDelay - kMinDelay;
       if (delays_[0] == nullptr)
         return;
-      
+
       int num_voices = num_voices_->getValue() * modulith::poly_float::kSize;
       for (int i = 0; i < num_voices; ++i) {
         modulith::poly_float delay_frequency = delays_[i / modulith::poly_float::kSize]->value();
@@ -69,9 +69,9 @@ class ChorusViewer : public BarRenderer {
         setY(i, 0.5f);
         setBottom(i, -0.5f);
       }
-      
+
       for (int i = num_voices; i < num_points_; ++i)
-        setX(i , -2.0f);
+        setX(i, -2.0f);
 
       BarRenderer::render(open_gl, animate);
     }
@@ -88,7 +88,7 @@ class ChorusViewer : public BarRenderer {
       drawBars(open_gl, animate);
       renderCorners(open_gl, animate);
     }
-  
+
     void setActive(bool active) { active_ = active; }
     void setNumVoicesSlider(SynthSlider* num_voices) { num_voices_ = num_voices; }
 
@@ -156,11 +156,11 @@ ChorusSection::ChorusSection(const String& name, const modulith::output_map& mon
   filter_spread_ = std::make_unique<SynthSlider>("chorus_spread");
   addSlider(filter_spread_.get());
   filter_spread_->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
-  
+
   chorus_viewer_ = std::make_unique<ChorusViewer>();
   addOpenGlComponent(chorus_viewer_.get());
   chorus_viewer_->setNumVoicesSlider(voices_.get());
-  
+
   filter_viewer_ = std::make_unique<DelayFilterViewer>("chorus", kViewerResolution, mono_modulations);
   filter_viewer_->setCutoffSlider(filter_cutoff_.get());
   filter_viewer_->setSpreadSlider(filter_spread_.get());
@@ -177,9 +177,9 @@ ChorusSection::~ChorusSection() = default;
 
 void ChorusSection::paintBackground(Graphics& g) {
   SynthSection::paintBackground(g);
-  
-  Rectangle<int> frequency_bounds(tempo_->getX(), tempo_->getY(),
-                                  sync_->getRight() - tempo_->getX(), tempo_->getHeight());
+
+  Rectangle<int> frequency_bounds(tempo_->getX(), tempo_->getY(), sync_->getRight() - tempo_->getX(),
+                                  tempo_->getHeight());
   drawTextComponentBackground(g, frequency_bounds, true);
   drawTextComponentBackground(g, voices_->getBounds(), true);
 
@@ -201,16 +201,16 @@ void ChorusSection::resized() {
   int widget_margin = findValue(Skin::kWidgetMargin);
   int title_width = getTitleWidth();
   int section_height = getKnobSectionHeight();
-  
+
   Rectangle<int> bounds = getLocalBounds().withLeft(title_width);
   Rectangle<int> delay_area = getDividedAreaBuffered(bounds, 3, 0, widget_margin);
   Rectangle<int> knobs_area = getDividedAreaBuffered(bounds, 3, 2, widget_margin);
 
   placeKnobsInArea(Rectangle<int>(delay_area.getX(), 0, delay_area.getWidth(), section_height),
-                   { voices_.get(), tempo_.get()});
+                   { voices_.get(), tempo_.get() });
   voices_->setBounds(voices_->getBounds().withTop(widget_margin));
-  placeTempoControls(tempo_->getX(), widget_margin, tempo_->getWidth(),
-                     section_height - 2 * widget_margin, frequency_.get(), sync_.get());
+  placeTempoControls(tempo_->getX(), widget_margin, tempo_->getWidth(), section_height - 2 * widget_margin,
+                     frequency_.get(), sync_.get());
   tempo_->setBounds(frequency_->getBounds());
   tempo_->setModulationArea(frequency_->getModulationArea());
 
@@ -226,7 +226,7 @@ void ChorusSection::resized() {
   filter_viewer_->setBounds(widget_x, filter_y, viewer_width, getHeight() - filter_y - widget_margin);
 
   placeKnobsInArea(Rectangle<int>(knobs_area.getX(), 0, knobs_area.getWidth(), section_height),
-                   { feedback_.get(),  dry_wet_.get() });
+                   { feedback_.get(), dry_wet_.get() });
 
   int knob_y2 = section_height - widget_margin;
   placeKnobsInArea(Rectangle<int>(knobs_area.getX(), knob_y2, knobs_area.getWidth(), section_height),

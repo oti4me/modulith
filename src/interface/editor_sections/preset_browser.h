@@ -107,7 +107,7 @@ class PresetList : public SynthSection, public TextEditor::Listener, ScrollBar::
     class AuthorAscendingComparator {
       public:
         AuthorAscendingComparator(PresetInfoCache* preset_cache) : cache_(preset_cache) { }
-        
+
         int compareElements(File first, File second) {
           String first_author = cache_->getAuthor(first);
           String second_author = cache_->getAuthor(second);
@@ -149,7 +149,7 @@ class PresetList : public SynthSection, public TextEditor::Listener, ScrollBar::
     class StyleDescendingComparator {
       public:
         StyleDescendingComparator(PresetInfoCache* preset_cache) : cache_(preset_cache) { }
-        
+
         int compareElements(File first, File second) {
           String first_style = cache_->getStyle(first);
           String second_style = cache_->getStyle(second);
@@ -178,13 +178,9 @@ class PresetList : public SynthSection, public TextEditor::Listener, ScrollBar::
 
     class FavoriteComparator {
       public:
-        FavoriteComparator() {
-          favorites_ = LoadSave::getFavorites();
-        }
+        FavoriteComparator() { favorites_ = LoadSave::getFavorites(); }
 
-        bool isFavorite(const File& file) {
-          return favorites_.count(file.getFullPathName().toStdString());
-        }
+        bool isFavorite(const File& file) { return favorites_.count(file.getFullPathName().toStdString()); }
 
         int compare(File first, File second) {
           if (isFavorite(first)) {
@@ -203,16 +199,12 @@ class PresetList : public SynthSection, public TextEditor::Listener, ScrollBar::
 
     class FavoriteAscendingComparator : public FavoriteComparator {
       public:
-        int compareElements(File first, File second) {
-          return compare(first, second);
-        }
+        int compareElements(File first, File second) { return compare(first, second); }
     };
 
     class FavoriteDescendingComparator : public FavoriteComparator {
       public:
-        int compareElements(File first, File second) {
-          return compare(second, first);
-        }
+        int compareElements(File first, File second) { return compare(second, first); }
     };
 
     PresetList();
@@ -252,9 +244,7 @@ class PresetList : public SynthSection, public TextEditor::Listener, ScrollBar::
     void initOpenGlComponents(OpenGlWrapper& open_gl) override;
     void renderOpenGlComponents(OpenGlWrapper& open_gl, bool animate) override;
     void destroyOpenGlComponents(OpenGlWrapper& open_gl) override;
-    void addListener(Listener* listener) {
-      listeners_.push_back(listener);
-    }
+    void addListener(Listener* listener) { listeners_.push_back(listener); }
     void setCurrentFolder(const File& folder) {
       current_folder_ = folder;
       reloadPresets();
@@ -328,8 +318,8 @@ class PresetBrowser : public SynthSection,
     void paintBackgroundShadow(Graphics& g) override;
     void resized() override;
     void buttonClicked(Button* clicked_button) override;
-    bool keyPressed(const KeyPress &key, Component *origin) override;
-    bool keyStateChanged(bool is_key_down, Component *origin) override;
+    bool keyPressed(const KeyPress& key, Component* origin) override;
+    bool keyStateChanged(bool is_key_down, Component* origin) override;
     void visibilityChanged() override;
 
     Rectangle<int> getSearchRect();

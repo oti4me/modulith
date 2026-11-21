@@ -24,7 +24,8 @@
 #include "synth_section.h"
 
 class SynthPresetSelector : public SynthSection,
-                            public PresetBrowser::Listener, public BankExporter::Listener,
+                            public PresetBrowser::Listener,
+                            public BankExporter::Listener,
                             public PresetSelector::Listener {
   public:
     class Listener {
@@ -57,7 +58,7 @@ class SynthPresetSelector : public SynthSection,
     ~SynthPresetSelector();
 
     void resized() override;
-    void paintBackground(Graphics& g) override { selector_ ->paintBackground(g); }
+    void paintBackground(Graphics& g) override { selector_->paintBackground(g); }
     void buttonClicked(Button* buttonThatWasClicked) override;
     void newPresetSelected(File preset) override;
     void deleteRequested(File preset) override;
@@ -126,4 +127,3 @@ class SynthPresetSelector : public SynthSection,
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthPresetSelector)
 };
-

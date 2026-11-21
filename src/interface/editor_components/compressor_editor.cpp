@@ -38,8 +38,8 @@ namespace {
     return getOpenGlYForDb(db);
   }
 
-  void setQuadIfRatioMatch(OpenGlMultiQuad& quads, float ratio, float ratio_match,
-                           int index, float x, float y, float w, float h) {
+  void setQuadIfRatioMatch(OpenGlMultiQuad& quads, float ratio, float ratio_match, int index, float x, float y, float w,
+                           float h) {
     if (ratio == ratio_match || (ratio > 0.0f && ratio_match > 0.0f) || (ratio < 0.0f && ratio_match < 0.0f))
       quads.setQuad(index, x, y, w, h);
     else
@@ -62,11 +62,10 @@ namespace {
   }
 } // namespace
 
-CompressorEditor::CompressorEditor() : hover_quad_(Shaders::kColorFragment),
-                                       input_dbs_(kNumChannels, Shaders::kColorFragment),
-                                       output_dbs_(kNumChannels, Shaders::kRoundedRectangleFragment),
-                                       thresholds_(kNumChannels, Shaders::kColorFragment),
-                                       ratio_lines_(kTotalRatioLines, Shaders::kFadeSquareFragment) {
+CompressorEditor::CompressorEditor() :
+    hover_quad_(Shaders::kColorFragment), input_dbs_(kNumChannels, Shaders::kColorFragment),
+    output_dbs_(kNumChannels, Shaders::kRoundedRectangleFragment), thresholds_(kNumChannels, Shaders::kColorFragment),
+    ratio_lines_(kTotalRatioLines, Shaders::kFadeSquareFragment) {
   addRoundedCorners();
   addAndMakeVisible(hover_quad_);
   addAndMakeVisible(input_dbs_);
@@ -151,26 +150,13 @@ void CompressorEditor::mouseDown(const MouseEvent& e) {
 void CompressorEditor::mouseDoubleClick(const MouseEvent& e) {
   if (isRatio(hover_)) {
     switch (hover_) {
-      case kLowUpperRatio:
-        setLowUpperRatio(0.0f);
-        break;
-      case kBandUpperRatio:
-        setBandUpperRatio(0.0f);
-        break;
-      case kHighUpperRatio:
-        setHighUpperRatio(0.0f);
-        break;
-      case kLowLowerRatio:
-        setLowLowerRatio(0.0f);
-        break;
-      case kBandLowerRatio:
-        setBandLowerRatio(0.0f);
-        break;
-      case kHighLowerRatio:
-        setHighLowerRatio(0.0f);
-        break;
-      default:
-        break;
+      case kLowUpperRatio: setLowUpperRatio(0.0f); break;
+      case kBandUpperRatio: setBandUpperRatio(0.0f); break;
+      case kHighUpperRatio: setHighUpperRatio(0.0f); break;
+      case kLowLowerRatio: setLowLowerRatio(0.0f); break;
+      case kBandLowerRatio: setBandLowerRatio(0.0f); break;
+      case kHighLowerRatio: setHighLowerRatio(0.0f); break;
+      default: break;
     }
   }
 }
@@ -204,44 +190,19 @@ void CompressorEditor::mouseDrag(const MouseEvent& e) {
   }
   else {
     switch (hover_) {
-      case kLowUpperThreshold:
-        setLowUpperThreshold(low_upper_threshold_ + delta_db_value, true);
-        break;
-      case kLowUpperRatio:
-        setLowUpperRatio(low_upper_ratio_ + delta_ratio);
-        break;
-      case kBandUpperThreshold:
-        setBandUpperThreshold(band_upper_threshold_ + delta_db_value, true);
-        break;
-      case kBandUpperRatio:
-        setBandUpperRatio(band_upper_ratio_ + delta_ratio);
-        break;
-      case kHighUpperThreshold:
-        setHighUpperThreshold(high_upper_threshold_ + delta_db_value, true);
-        break;
-      case kHighUpperRatio:
-        setHighUpperRatio(high_upper_ratio_ + delta_ratio);
-        break;
-      case kLowLowerThreshold:
-        setLowLowerThreshold(low_lower_threshold_ + delta_db_value, true);
-        break;
-      case kLowLowerRatio:
-        setLowLowerRatio(low_lower_ratio_ - delta_ratio);
-        break;
-      case kBandLowerThreshold:
-        setBandLowerThreshold(band_lower_threshold_ + delta_db_value, true);
-        break;
-      case kBandLowerRatio:
-        setBandLowerRatio(band_lower_ratio_ - delta_ratio);
-        break;
-      case kHighLowerThreshold:
-        setHighLowerThreshold(high_lower_threshold_ + delta_db_value, true);
-        break;
-      case kHighLowerRatio:
-        setHighLowerRatio(high_lower_ratio_ - delta_ratio);
-        break;
-      default:
-        break;
+      case kLowUpperThreshold: setLowUpperThreshold(low_upper_threshold_ + delta_db_value, true); break;
+      case kLowUpperRatio: setLowUpperRatio(low_upper_ratio_ + delta_ratio); break;
+      case kBandUpperThreshold: setBandUpperThreshold(band_upper_threshold_ + delta_db_value, true); break;
+      case kBandUpperRatio: setBandUpperRatio(band_upper_ratio_ + delta_ratio); break;
+      case kHighUpperThreshold: setHighUpperThreshold(high_upper_threshold_ + delta_db_value, true); break;
+      case kHighUpperRatio: setHighUpperRatio(high_upper_ratio_ + delta_ratio); break;
+      case kLowLowerThreshold: setLowLowerThreshold(low_lower_threshold_ + delta_db_value, true); break;
+      case kLowLowerRatio: setLowLowerRatio(low_lower_ratio_ - delta_ratio); break;
+      case kBandLowerThreshold: setBandLowerThreshold(band_lower_threshold_ + delta_db_value, true); break;
+      case kBandLowerRatio: setBandLowerRatio(band_lower_ratio_ - delta_ratio); break;
+      case kHighLowerThreshold: setHighLowerThreshold(high_lower_threshold_ + delta_db_value, true); break;
+      case kHighLowerRatio: setHighLowerRatio(high_lower_ratio_ - delta_ratio); break;
+      default: break;
     }
   }
 }
@@ -292,8 +253,8 @@ void CompressorEditor::render(OpenGlWrapper& open_gl, bool animate) {
   renderCorners(open_gl, animate);
 }
 
-void CompressorEditor::setThresholdPositions(int low_start, int low_end, int band_start, int band_end,
-                                             int high_start, int high_end, float ratio_match) {
+void CompressorEditor::setThresholdPositions(int low_start, int low_end, int band_start, int band_end, int high_start,
+                                             int high_end, float ratio_match) {
   thresholds_.setColor(getColorForRatio(ratio_match));
   float width = getWidth();
 
@@ -304,22 +265,22 @@ void CompressorEditor::setThresholdPositions(int low_start, int low_end, int ban
   float high_start_x = high_start * 2.0f / width - 1.0f;
   float high_width = (high_end - high_start) * 2.0f / width;
 
-  setQuadIfRatioMatch(thresholds_, -low_lower_ratio_, ratio_match, 0,
-                      low_start_x, -1.0f, low_width, getOpenGlYForDb(low_lower_threshold_) + 1.0f);
-  setQuadIfRatioMatch(thresholds_, low_upper_ratio_, ratio_match, 1,
-                      low_start_x, 1.0f, low_width, getOpenGlYForDb(low_upper_threshold_) - 1.0f);
-  setQuadIfRatioMatch(thresholds_, -band_lower_ratio_, ratio_match, 2,
-                      band_start_x, -1.0f, band_width, getOpenGlYForDb(band_lower_threshold_) + 1.0f);
-  setQuadIfRatioMatch(thresholds_, band_upper_ratio_, ratio_match, 3,
-                      band_start_x, 1.0f, band_width, getOpenGlYForDb(band_upper_threshold_) - 1.0f);
-  setQuadIfRatioMatch(thresholds_, -high_lower_ratio_, ratio_match, 4,
-                      high_start_x, -1.0f, high_width, getOpenGlYForDb(high_lower_threshold_) + 1.0f);
-  setQuadIfRatioMatch(thresholds_, high_upper_ratio_, ratio_match, 5,
-                      high_start_x, 1.0f, high_width, getOpenGlYForDb(high_upper_threshold_) - 1.0f);
+  setQuadIfRatioMatch(thresholds_, -low_lower_ratio_, ratio_match, 0, low_start_x, -1.0f, low_width,
+                      getOpenGlYForDb(low_lower_threshold_) + 1.0f);
+  setQuadIfRatioMatch(thresholds_, low_upper_ratio_, ratio_match, 1, low_start_x, 1.0f, low_width,
+                      getOpenGlYForDb(low_upper_threshold_) - 1.0f);
+  setQuadIfRatioMatch(thresholds_, -band_lower_ratio_, ratio_match, 2, band_start_x, -1.0f, band_width,
+                      getOpenGlYForDb(band_lower_threshold_) + 1.0f);
+  setQuadIfRatioMatch(thresholds_, band_upper_ratio_, ratio_match, 3, band_start_x, 1.0f, band_width,
+                      getOpenGlYForDb(band_upper_threshold_) - 1.0f);
+  setQuadIfRatioMatch(thresholds_, -high_lower_ratio_, ratio_match, 4, high_start_x, -1.0f, high_width,
+                      getOpenGlYForDb(high_lower_threshold_) + 1.0f);
+  setQuadIfRatioMatch(thresholds_, high_upper_ratio_, ratio_match, 5, high_start_x, 1.0f, high_width,
+                      getOpenGlYForDb(high_upper_threshold_) - 1.0f);
 }
 
-void CompressorEditor::setRatioLines(int start_index, int start_x, int end_x,
-                                     float threshold, float ratio, bool upper, bool hover) {
+void CompressorEditor::setRatioLines(int start_index, int start_x, int end_x, float threshold, float ratio, bool upper,
+                                     bool hover) {
 
   float db_position = kDbLineSections * (threshold - kMinDb) / (kMaxDb - kMinDb);
   int db_index = db_position;
@@ -339,31 +300,30 @@ void CompressorEditor::setRatioLines(int start_index, int start_x, int end_x,
   float db = db_index * (kMaxDb - kMinDb) / kDbLineSections + kMinDb;
   for (int i = 0; i < kRatioDbLines; ++i) {
     float adjusted_db = getCompressedDb(db, threshold, ratio, threshold, ratio);
-    ratio_lines_.setQuad(start_index + i, x, getOpenGlYForDb(adjusted_db) - ratio_height * 0.5f,
-                         ratio_width, ratio_height);
+    ratio_lines_.setQuad(start_index + i, x, getOpenGlYForDb(adjusted_db) - ratio_height * 0.5f, ratio_width,
+                         ratio_height);
     ratio_lines_.setShaderValue(start_index + i, (kRatioDbLines - i) * mult / kRatioDbLines);
     db += db_change;
   }
 }
 
-void CompressorEditor::setRatioLinePositions(int low_start, int low_end, int band_start, int band_end,
-                                             int high_start, int high_end) {
-  setRatioLines(0, low_start, low_end, low_upper_threshold_, low_upper_ratio_,
-                true, hover_ == kLowUpperRatio);
-  setRatioLines(kRatioDbLines, low_start, low_end, low_lower_threshold_, low_lower_ratio_,
-                false, hover_ == kLowLowerRatio);
-  setRatioLines(2 * kRatioDbLines, band_start, band_end, band_upper_threshold_, band_upper_ratio_,
-                true, hover_ == kBandUpperRatio);
-  setRatioLines(3 * kRatioDbLines, band_start, band_end, band_lower_threshold_, band_lower_ratio_,
-                false, hover_ == kBandLowerRatio);
-  setRatioLines(4 * kRatioDbLines, high_start, high_end, high_upper_threshold_, high_upper_ratio_,
-                true, hover_ == kHighUpperRatio);
-  setRatioLines(5 * kRatioDbLines, high_start, high_end, high_lower_threshold_, high_lower_ratio_,
-                false, hover_ == kHighLowerRatio);
+void CompressorEditor::setRatioLinePositions(int low_start, int low_end, int band_start, int band_end, int high_start,
+                                             int high_end) {
+  setRatioLines(0, low_start, low_end, low_upper_threshold_, low_upper_ratio_, true, hover_ == kLowUpperRatio);
+  setRatioLines(kRatioDbLines, low_start, low_end, low_lower_threshold_, low_lower_ratio_, false,
+                hover_ == kLowLowerRatio);
+  setRatioLines(2 * kRatioDbLines, band_start, band_end, band_upper_threshold_, band_upper_ratio_, true,
+                hover_ == kBandUpperRatio);
+  setRatioLines(3 * kRatioDbLines, band_start, band_end, band_lower_threshold_, band_lower_ratio_, false,
+                hover_ == kBandLowerRatio);
+  setRatioLines(4 * kRatioDbLines, high_start, high_end, high_upper_threshold_, high_upper_ratio_, true,
+                hover_ == kHighUpperRatio);
+  setRatioLines(5 * kRatioDbLines, high_start, high_end, high_lower_threshold_, high_lower_ratio_, false,
+                hover_ == kHighLowerRatio);
 }
 
-void CompressorEditor::renderHover(OpenGlWrapper& open_gl, int low_start, int low_end,
-                                   int band_start, int band_end, int high_start, int high_end) {
+void CompressorEditor::renderHover(OpenGlWrapper& open_gl, int low_start, int low_end, int band_start, int band_end,
+                                   int high_start, int high_end) {
   if (hover_ == kNone)
     return;
 
@@ -380,31 +340,30 @@ void CompressorEditor::renderHover(OpenGlWrapper& open_gl, int low_start, int lo
 
   switch (hover_) {
     case kLowUpperThreshold:
-      hover_quad_.setQuad(0, low_start_x, getOpenGlYForDb(low_upper_threshold_) - 0.5f * threshold_height,
-                          low_width, threshold_height);
+      hover_quad_.setQuad(0, low_start_x, getOpenGlYForDb(low_upper_threshold_) - 0.5f * threshold_height, low_width,
+                          threshold_height);
       break;
     case kBandUpperThreshold:
-      hover_quad_.setQuad(0, band_start_x, getOpenGlYForDb(band_upper_threshold_) - 0.5f * threshold_height,
-                          band_width, threshold_height);
+      hover_quad_.setQuad(0, band_start_x, getOpenGlYForDb(band_upper_threshold_) - 0.5f * threshold_height, band_width,
+                          threshold_height);
       break;
     case kHighUpperThreshold:
-      hover_quad_.setQuad(0, high_start_x, getOpenGlYForDb(high_upper_threshold_) - 0.5f * threshold_height,
-                          high_width, threshold_height);
+      hover_quad_.setQuad(0, high_start_x, getOpenGlYForDb(high_upper_threshold_) - 0.5f * threshold_height, high_width,
+                          threshold_height);
       break;
     case kLowLowerThreshold:
-      hover_quad_.setQuad(0, low_start_x, getOpenGlYForDb(low_lower_threshold_) - 0.5f * threshold_height,
-                          low_width, threshold_height);
+      hover_quad_.setQuad(0, low_start_x, getOpenGlYForDb(low_lower_threshold_) - 0.5f * threshold_height, low_width,
+                          threshold_height);
       break;
     case kBandLowerThreshold:
-      hover_quad_.setQuad(0, band_start_x, getOpenGlYForDb(band_lower_threshold_) - 0.5f * threshold_height,
-                          band_width, threshold_height);
+      hover_quad_.setQuad(0, band_start_x, getOpenGlYForDb(band_lower_threshold_) - 0.5f * threshold_height, band_width,
+                          threshold_height);
       break;
     case kHighLowerThreshold:
-      hover_quad_.setQuad(0, high_start_x, getOpenGlYForDb(high_lower_threshold_) - 0.5f * threshold_height,
-                          high_width, threshold_height);
+      hover_quad_.setQuad(0, high_start_x, getOpenGlYForDb(high_lower_threshold_) - 0.5f * threshold_height, high_width,
+                          threshold_height);
       break;
-    default:
-      return;
+    default: return;
   }
 
   if (isRatio(hover_))
@@ -417,8 +376,8 @@ void CompressorEditor::renderHover(OpenGlWrapper& open_gl, int low_start, int lo
 
 void CompressorEditor::renderCompressor(OpenGlWrapper& open_gl, bool animate) {
   static constexpr float kOutputBarHeight = 2.2f;
-  if (low_input_ms_ == nullptr || band_input_ms_ == nullptr || high_input_ms_ == nullptr ||
-      low_output_ms_ == nullptr || band_output_ms_ == nullptr || high_output_ms_ == nullptr) {
+  if (low_input_ms_ == nullptr || band_input_ms_ == nullptr || high_input_ms_ == nullptr || low_output_ms_ == nullptr ||
+      band_output_ms_ == nullptr || high_output_ms_ == nullptr) {
     return;
   }
 
@@ -515,7 +474,7 @@ void CompressorEditor::destroy(OpenGlWrapper& open_gl) {
   input_dbs_.destroy(open_gl);
   output_dbs_.destroy(open_gl);
   thresholds_.destroy(open_gl);
-  ratio_lines_.destroy(open_gl);  
+  ratio_lines_.destroy(open_gl);
 }
 
 void CompressorEditor::setAllValues(modulith::control_map& controls) {
@@ -551,7 +510,7 @@ void CompressorEditor::setBandUpperThreshold(float db, bool clamp) {
   band_upper_threshold_ = db;
   db = modulith::utils::clamp(db, kMinEditDb, kMaxEditDb);
   SynthBase* synth = parent_->getSynth();
-  
+
   if (clamp)
     band_upper_threshold_ = db;
   synth->valueChangedInternal("compressor_band_upper_threshold", db);
@@ -565,7 +524,7 @@ void CompressorEditor::setHighUpperThreshold(float db, bool clamp) {
   high_upper_threshold_ = db;
   db = modulith::utils::clamp(db, kMinEditDb, kMaxEditDb);
   SynthBase* synth = parent_->getSynth();
-  
+
   if (clamp)
     high_upper_threshold_ = db;
   synth->valueChangedInternal("compressor_high_upper_threshold", db);
@@ -603,7 +562,7 @@ void CompressorEditor::setBandLowerThreshold(float db, bool clamp) {
   section_parent_->showPopupDisplay(this, formatString(band_lower_threshold_, " dB"), BubbleComponent::below, true);
 }
 
-void CompressorEditor::setHighLowerThreshold(float db, bool clamp ) {
+void CompressorEditor::setHighLowerThreshold(float db, bool clamp) {
   high_lower_threshold_ = db;
   db = modulith::utils::clamp(db, kMinEditDb, kMaxEditDb);
   SynthBase* synth = parent_->getSynth();
@@ -703,8 +662,8 @@ float CompressorEditor::getYForDb(float db) {
   return getHeight() * (1.0f - getOpenGlYForDb(modulith::utils::clamp(db, kMinDb, kMaxDb))) * 0.5f;
 }
 
-float CompressorEditor::getCompressedDb(float input_db, float upper_threshold, float upper_ratio,
-                                        float lower_threshold, float lower_ratio) {
+float CompressorEditor::getCompressedDb(float input_db, float upper_threshold, float upper_ratio, float lower_threshold,
+                                        float lower_ratio) {
   if (input_db < lower_threshold)
     return modulith::utils::interpolate(input_db, lower_threshold, lower_ratio);
   if (input_db > upper_threshold)

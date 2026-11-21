@@ -53,4 +53,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(SampleModule)
   };
 } // namespace modulith
-

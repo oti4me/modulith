@@ -54,8 +54,10 @@ class LogoSection : public SynthSection {
     std::unique_ptr<LogoButton> logo_button_;
 };
 
-class HeaderSection : public SynthSection, public SaveSection::Listener,
-                      public SynthPresetSelector::Listener, public LogoSection::Listener {
+class HeaderSection : public SynthSection,
+                      public SaveSection::Listener,
+                      public SynthPresetSelector::Listener,
+                      public LogoSection::Listener {
   public:
     class Listener {
       public:
@@ -98,8 +100,8 @@ class HeaderSection : public SynthSection, public SaveSection::Listener,
 
     void notifyChange();
     void notifyFresh();
-  
-    void setSaveSection(SaveSection* save_section) { 
+
+    void setSaveSection(SaveSection* save_section) {
       synth_preset_selector_->setSaveSection(save_section);
       save_section->addSaveListener(this);
     }
@@ -107,7 +109,10 @@ class HeaderSection : public SynthSection, public SaveSection::Listener,
     void setBrowser(PresetBrowser* browser) { synth_preset_selector_->setBrowser(browser); }
     void setBankExporter(BankExporter* exporter) { synth_preset_selector_->setBankExporter(exporter); }
     void addListener(Listener* listener) { listeners_.push_back(listener); }
-    void setTabOffset(int offset) { tab_offset_ = offset; repaint(); }
+    void setTabOffset(int offset) {
+      tab_offset_ = offset;
+      repaint();
+    }
 
   private:
     std::vector<Listener*> listeners_;
@@ -126,4 +131,3 @@ class HeaderSection : public SynthSection, public SaveSection::Listener,
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HeaderSection)
 };
-

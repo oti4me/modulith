@@ -37,7 +37,7 @@ namespace modulith {
 
       FormantFilter(int style = 0);
       virtual ~FormantFilter() { }
-      
+
       void reset(poly_mask reset_mask) override;
       void hardReset() override;
       void init() override;
@@ -55,4 +55,3 @@ namespace modulith {
       JUCE_LEAK_DETECTOR(FormantFilter)
   };
 } // namespace modulith
-

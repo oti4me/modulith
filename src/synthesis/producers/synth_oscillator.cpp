@@ -53,7 +53,7 @@ namespace modulith {
     constexpr mono_float kMajorThirdMult = 1.25992104989f;
     constexpr mono_float kMinorThirdMult = 1.189207115f;
     constexpr mono_float kNoMidiTrackDefault = 48.0f;
-    
+
     const poly_float kFmPhaseMult = kPhaseMult / 8.0f;
     const poly_int kMaxFmModulation = 48;
 
@@ -69,8 +69,8 @@ namespace modulith {
       return utils::toInt((floored_phase / distortion) * kPhaseMult) - distortion_phase;
     }
 
-    force_inline poly_int bendPhase(poly_int phase, poly_float distortion, poly_int distortion_phase,
-                                    const poly_float*, int) {
+    force_inline poly_int bendPhase(poly_int phase, poly_float distortion, poly_int distortion_phase, const poly_float*,
+                                    int) {
       poly_float float_phase = utils::toFloat(phase - distortion_phase) * (1.0f / kPhaseMult) + 0.5f;
 
       poly_float distortion_offset = (distortion - distortion * distortion) * 2.0f;
@@ -115,23 +115,23 @@ namespace modulith {
       poly_float clamped_phase = utils::clamp(distorted_phase, INT_MIN, INT_MAX);
       return utils::toInt(clamped_phase);
     }
-    
-    force_inline poly_int fmPhase(poly_int phase, poly_float distortion, poly_int,
-                                  const poly_float* modulation, int i) {
+
+    force_inline poly_int fmPhase(poly_int phase, poly_float distortion, poly_int, const poly_float* modulation,
+                                  int i) {
       poly_float phase_offset = modulation[i] * distortion;
       return phase + utils::toInt(phase_offset * kFmPhaseMult) * kMaxFmModulation;
     }
 
-    force_inline poly_int fmPhaseLeft(poly_int phase, poly_float distortion, poly_int,
-                                      const poly_float* modulation, int i) {
+    force_inline poly_int fmPhaseLeft(poly_int phase, poly_float distortion, poly_int, const poly_float* modulation,
+                                      int i) {
       poly_float mod = modulation[i] & constants::kFirstMask;
       mod += utils::swapVoices(mod);
       poly_float phase_offset = mod * distortion;
       return phase + utils::toInt(phase_offset * kFmPhaseMult) * kMaxFmModulation;
     }
-    
-    force_inline poly_int fmPhaseRight(poly_int phase, poly_float distortion, poly_int,
-                                       const poly_float* modulation, int i) {
+
+    force_inline poly_int fmPhaseRight(poly_int phase, poly_float distortion, poly_int, const poly_float* modulation,
+                                       int i) {
       poly_float mod = modulation[i] & constants::kSecondMask;
       mod += utils::swapVoices(mod);
       poly_float phase_offset = mod * distortion;
@@ -155,15 +155,15 @@ namespace modulith {
       return utils::interpolate(1.0f, modulation[i], distortion);
     }
 
-    force_inline poly_float rmWindowLeft(poly_int, poly_int, poly_float distortion,
-                                         const poly_float* modulation, int i) {
+    force_inline poly_float rmWindowLeft(poly_int, poly_int, poly_float distortion, const poly_float* modulation,
+                                         int i) {
       poly_float mod = modulation[i] & constants::kFirstMask;
       mod += utils::swapVoices(mod);
       return utils::interpolate(1.0f, mod, distortion);
     }
 
-    force_inline poly_float rmWindowRight(poly_int, poly_int, poly_float distortion, 
-                                          const poly_float* modulation, int i) {
+    force_inline poly_float rmWindowRight(poly_int, poly_int, poly_float distortion, const poly_float* modulation,
+                                          int i) {
       poly_float mod = modulation[i] & constants::kSecondMask;
       mod += utils::swapVoices(mod);
       return utils::interpolate(1.0f, mod, distortion);
@@ -224,15 +224,14 @@ namespace modulith {
       return interpolation_matrix.multiplyAndSumRows(value_matrix);
     }
 
-    force_inline poly_float interpolateBuffers(const mono_float* const* buffers,
-                                               const mono_float* const*,
+    force_inline poly_float interpolateBuffers(const mono_float* const* buffers, const mono_float* const*,
                                                const poly_int indices, poly_float) {
       return interpolateBuffers(buffers, indices);
     }
 
     force_inline poly_float interpolateMultipleBuffers(const mono_float* const* buffers_from,
-                                                       const mono_float* const* buffers_to,
-                                                       const poly_int indices, poly_float buffer_t) {
+                                                       const mono_float* const* buffers_to, const poly_int indices,
+                                                       poly_float buffer_t) {
       poly_int start_indices = utils::shiftRight<kIntermediateBits>(indices);
       poly_float t = getInterpolationValues(indices);
       matrix interpolation_matrix = utils::getCatmullInterpolationMatrix(t);
@@ -243,9 +242,8 @@ namespace modulith {
     }
 
     force_inline poly_float interpolateShepardBuffers(const mono_float* const* buffers_from,
-                                                      const mono_float* const* buffers_to,
-                                                      const poly_int indices, poly_float buffer_t,
-                                                      poly_mask double_mask, poly_mask half_mask) {
+                                                      const mono_float* const* buffers_to, const poly_int indices,
+                                                      poly_float buffer_t, poly_mask double_mask, poly_mask half_mask) {
       poly_int adjusted_indices = utils::maskLoad(indices, indices * 2, double_mask);
       adjusted_indices = utils::maskLoad(adjusted_indices, utils::shiftRight<1>(adjusted_indices), half_mask);
       poly_float from = interpolateBuffers(buffers_from, adjusted_indices);
@@ -285,10 +283,9 @@ namespace modulith {
       return phase;
     }
 
-    template<poly_int(*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
-             poly_float(*window)(poly_int, poly_int, poly_float, const poly_float*, int),
-             poly_float(*interpolate)(const mono_float* const*, const mono_float* const*,
-                                      const poly_int, poly_float)>
+    template <poly_int (*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
+              poly_float (*window)(poly_int, poly_int, poly_float, const poly_float*, int),
+              poly_float (*interpolate)(const mono_float* const*, const mono_float* const*, const poly_int, poly_float)>
     poly_int processDetuned(const SynthOscillator::VoiceBlock& voice_block, poly_float* audio_out) {
       const mono_float* const* from_buffers = voice_block.from_buffers;
       const mono_float* const* to_buffers = voice_block.to_buffers;
@@ -323,8 +320,8 @@ namespace modulith {
         poly_int adjusted_phase = phase + phase_buffer[i];
         current_distortion += distortion_inc;
         current_dist_phase += delta_dist_phase;
-        poly_int distorted_phase = phaseDistort(adjusted_phase, current_distortion,
-                                                current_dist_phase, modulation_buffer, i);
+        poly_int distorted_phase =
+            phaseDistort(adjusted_phase, current_distortion, current_dist_phase, modulation_buffer, i);
         poly_float result = interpolate(from_buffers, to_buffers, distorted_phase + current_dist_phase, t);
         audio_out[i] += window(adjusted_phase, distorted_phase, current_distortion, modulation_buffer, i) * result;
         t += t_inc;
@@ -333,8 +330,8 @@ namespace modulith {
       return phase;
     }
 
-    template<poly_int(*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
-             poly_float(*window)(poly_int, poly_int, poly_float, const poly_float*, int)>
+    template <poly_int (*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
+              poly_float (*window)(poly_int, poly_int, poly_float, const poly_float*, int)>
     force_inline poly_int processDetuned(const SynthOscillator::VoiceBlock& voice_block, poly_float* audio_out) {
       if (voice_block.isStatic())
         return processDetuned<phaseDistort, window, interpolateBuffers>(voice_block, audio_out);
@@ -374,8 +371,8 @@ namespace modulith {
 
         current_center_amplitude += delta_center_amplitude;
         current_detuned_amplitude += delta_detuned_amplitude;
-        poly_float read = interpolateShepardBuffers(from_buffers, to_buffers, adjusted_phase,
-                                                    t, double_mask, half_mask);
+        poly_float read =
+            interpolateShepardBuffers(from_buffers, to_buffers, adjusted_phase, t, double_mask, half_mask);
         audio_out[i] = current_center_amplitude * read + current_detuned_amplitude * audio_out[i];
         t += t_inc;
       }
@@ -383,10 +380,9 @@ namespace modulith {
       return phase;
     }
 
-    template<poly_int(*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
-             poly_float(*window)(poly_int, poly_int, poly_float, const poly_float*, int),
-             poly_float(*interpolate)(const mono_float* const*, const mono_float* const*,
-                                      const poly_int, poly_float)>
+    template <poly_int (*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
+              poly_float (*window)(poly_int, poly_int, poly_float, const poly_float*, int),
+              poly_float (*interpolate)(const mono_float* const*, const mono_float* const*, const poly_int, poly_float)>
     poly_int processCenter(const SynthOscillator::VoiceBlock& voice_block, poly_float* audio_out,
                            poly_float current_center_amplitude, poly_float delta_center_amplitude,
                            poly_float current_detuned_amplitude, poly_float delta_detuned_amplitude) {
@@ -426,8 +422,8 @@ namespace modulith {
         current_dist_phase += delta_dist_phase;
         current_center_amplitude += delta_center_amplitude;
         current_detuned_amplitude += delta_detuned_amplitude;
-        poly_int distorted_phase = phaseDistort(adjusted_phase, current_distortion,
-                                                current_dist_phase, modulation_buffer, i);
+        poly_int distorted_phase =
+            phaseDistort(adjusted_phase, current_distortion, current_dist_phase, modulation_buffer, i);
         poly_float mult = window(adjusted_phase, distorted_phase, current_distortion, modulation_buffer, i);
         poly_float read = mult * interpolate(from_buffers, to_buffers, distorted_phase + current_dist_phase, t);
         poly_float center_value = current_center_amplitude * read;
@@ -440,37 +436,33 @@ namespace modulith {
       return phase;
     }
 
-    template<poly_int(*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
-             poly_float(*window)(poly_int, poly_int, poly_float, const poly_float*, int)>
+    template <poly_int (*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
+              poly_float (*window)(poly_int, poly_int, poly_float, const poly_float*, int)>
     force_inline poly_int processCenter(const SynthOscillator::VoiceBlock& voice_block, poly_float* audio_out,
                                         poly_float current_center_amplitude, poly_float delta_center_amplitude,
                                         poly_float current_detuned_amplitude, poly_float delta_detuned_amplitude) {
       if (voice_block.isStatic()) {
         return processCenter<phaseDistort, window, interpolateBuffers>(
-            voice_block, audio_out,
-            current_center_amplitude, delta_center_amplitude,
-            current_detuned_amplitude, delta_detuned_amplitude);
+            voice_block, audio_out, current_center_amplitude, delta_center_amplitude, current_detuned_amplitude,
+            delta_detuned_amplitude);
       }
       if (voice_block.shepard_double_mask.anyMask() || voice_block.shepard_half_mask.anyMask()) {
-        return processCenterShepard(
-            voice_block, audio_out,
-            current_center_amplitude, delta_center_amplitude,
-            current_detuned_amplitude, delta_detuned_amplitude);
+        return processCenterShepard(voice_block, audio_out, current_center_amplitude, delta_center_amplitude,
+                                    current_detuned_amplitude, delta_detuned_amplitude);
       }
       return processCenter<phaseDistort, window, interpolateMultipleBuffers>(
-          voice_block, audio_out,
-          current_center_amplitude, delta_center_amplitude,
-          current_detuned_amplitude, delta_detuned_amplitude);
+          voice_block, audio_out, current_center_amplitude, delta_center_amplitude, current_detuned_amplitude,
+          delta_detuned_amplitude);
     }
 
-    template<class T>
+    template <class T>
     force_inline T compactAndLoadVoice(T* values, poly_mask active_mask) {
       T one = values[0];
       T two = utils::swapVoices(values[1]);
       return utils::maskLoad(two, one, active_mask);
     }
 
-    template<class T>
+    template <class T>
     force_inline void expandAndWriteVoice(T* values, T value, poly_mask active_mask) {
       T two = utils::swapVoices(value);
       values[0] = utils::maskLoad(values[0], value, active_mask);
@@ -515,14 +507,11 @@ namespace modulith {
     { 1.0f, 3.0f, 5.0f, 7.0f, 9.0f, 11.0f, 13.0f, 15.0f }
   };
 
-  SynthOscillator::VoiceBlock::VoiceBlock() : start_sample(0), end_sample(0), total_samples(0),
-                                              phase(0), phase_inc_mult(0.0f), from_phase_inc_mult(0.0f),
-                                              shepard_double_mask(0), shepard_half_mask(0),
-                                              distortion_phase(0), last_distortion_phase(0),
-                                              distortion(0.0f), last_distortion(0.0f),
-                                              num_buffer_samples(0), current_buffer_sample(0),
-                                              smoothing_enabled(false), spectral_morph(kNoSpectralMorph),
-                                              modulation_buffer(nullptr) {
+  SynthOscillator::VoiceBlock::VoiceBlock() :
+      start_sample(0), end_sample(0), total_samples(0), phase(0), phase_inc_mult(0.0f), from_phase_inc_mult(0.0f),
+      shepard_double_mask(0), shepard_half_mask(0), distortion_phase(0), last_distortion_phase(0), distortion(0.0f),
+      last_distortion(0.0f), num_buffer_samples(0), current_buffer_sample(0), smoothing_enabled(false),
+      spectral_morph(kNoSpectralMorph), modulation_buffer(nullptr) {
     const mono_float* default_buffer = Wavetable::null_waveform();
     for (int i = 0; i < poly_int::kSize; ++i) {
       from_buffers[i] = default_buffer;
@@ -531,11 +520,10 @@ namespace modulith {
   }
 
   SynthOscillator::SynthOscillator(Wavetable* wavetable) :
-      Processor(kNumInputs, kNumOutputs), random_generator_(-1.0f, 1.0f),
-      transpose_quantize_(0), last_quantized_transpose_(0.0f), last_quantize_ratio_(1.0f),
-      unison_(1), active_oscillators_(2), wavetable_(wavetable), wavetable_version_(wavetable->getVersion()),
-      first_mod_oscillator_(nullptr), second_mod_oscillator_(nullptr), sample_(nullptr),
-      fourier_frames1_(), fourier_frames2_() {
+      Processor(kNumInputs, kNumOutputs), random_generator_(-1.0f, 1.0f), transpose_quantize_(0),
+      last_quantized_transpose_(0.0f), last_quantize_ratio_(1.0f), unison_(1), active_oscillators_(2),
+      wavetable_(wavetable), wavetable_version_(wavetable->getVersion()), first_mod_oscillator_(nullptr),
+      second_mod_oscillator_(nullptr), sample_(nullptr), fourier_frames1_(), fourier_frames2_() {
     pan_amplitude_ = 0.0f;
     center_amplitude_ = 0.0f;
     detuned_amplitude_ = 0.0f;
@@ -597,8 +585,8 @@ namespace modulith {
 
     for (int i = 0; i < kNumPolyPhase; ++i) {
       last_distortion_values_[i] = utils::maskLoad(last_distortion_values_[i], distortion_values_[i], reset_mask);
-      last_spectral_morph_values_[i] = utils::maskLoad(last_spectral_morph_values_[i],
-                                                       spectral_morph_values_[i], reset_mask);
+      last_spectral_morph_values_[i] =
+          utils::maskLoad(last_spectral_morph_values_[i], spectral_morph_values_[i], reset_mask);
       from_phase_inc_mults_[i] = utils::maskLoad(from_phase_inc_mults_[i], phase_inc_mults_[i], reset_mask);
       shepard_double_masks_[i] = shepard_double_masks_[i] & ~reset_mask;
       shepard_half_masks_[i] = shepard_half_masks_[i] & ~reset_mask;
@@ -650,8 +638,8 @@ namespace modulith {
       phase_inc_mults_[i] = utils::maskLoad(phase_inc_mults_[i], phase_inc_mults_[i] * 2.0f, double_mask);
       phase_inc_mults_[i] = utils::maskLoad(phase_inc_mults_[i], phase_inc_mults_[i] * 0.5f, half_mask);
       poly_float reset_phase_inc_mult = from_phase_inc_mults_[i] * ratio_div;
-      from_phase_inc_mults_[i] = utils::maskLoad(from_phase_inc_mults_[i], reset_phase_inc_mult,
-                                                 half_mask | double_mask);
+      from_phase_inc_mults_[i] =
+          utils::maskLoad(from_phase_inc_mults_[i], reset_phase_inc_mult, half_mask | double_mask);
 
       waiting_shepard_double_masks_[i] = double_mask;
       waiting_shepard_half_masks_[i] = half_mask;
@@ -684,8 +672,8 @@ namespace modulith {
 
         phase_inc_mults_[i] = utils::maskLoad(phase_inc_mults_[i], phase_inc_mults_[i] * 2.0f, half_mask);
         phases_[i] = utils::maskLoad(phases_[i], phases_[i] * 2, half_mask);
-        from_phase_inc_mults_[i] = utils::maskLoad(from_phase_inc_mults_[i], phase_inc_mults_[i],
-                                                   double_mask | half_mask);
+        from_phase_inc_mults_[i] =
+            utils::maskLoad(from_phase_inc_mults_[i], phase_inc_mults_[i], double_mask | half_mask);
 
         shepard_double_masks_[i] = utils::maskLoad(shepard_double_masks_[i], double_mask, new_buffer_mask);
         shepard_half_masks_[i] = utils::maskLoad(shepard_half_masks_[i], half_mask, new_buffer_mask);
@@ -699,8 +687,8 @@ namespace modulith {
         waiting_shepard_half_masks_[i] = waiting_shepard_half_masks_[i] & ~new_buffer_mask;
 
         phase_inc_mults_[i] = utils::maskLoad(phase_inc_mults_[i], phase_inc_mults_[i] * 0.5f, double_mask);
-        from_phase_inc_mults_[i] = utils::maskLoad(from_phase_inc_mults_[i],
-                                                   from_phase_inc_mults_[i] * 0.5f, double_mask);
+        from_phase_inc_mults_[i] =
+            utils::maskLoad(from_phase_inc_mults_[i], from_phase_inc_mults_[i] * 0.5f, double_mask);
         phases_[i] = utils::maskLoad(phases_[i], utils::shiftRight<1>(phases_[i]), double_mask);
 
         phase_inc_mults_[i] = utils::maskLoad(phase_inc_mults_[i], phase_inc_mults_[i] * 2.0f, half_mask);
@@ -763,8 +751,8 @@ namespace modulith {
     voice_block_.current_buffer_sample.set(index + 1, 0);
   }
 
-  template<void(*spectralMorph)(const Wavetable::WavetableData*, int, poly_float*,
-                                FourierTransform*, float, int, const poly_float*)>
+  template <void (*spectralMorph)(const Wavetable::WavetableData*, int, poly_float*, FourierTransform*, float, int,
+                                  const poly_float*)>
   void SynthOscillator::computeSpectralWaveBufferPair(int phase_update, int index, bool formant_shift,
                                                       float phase_adjustment, poly_int wave_index,
                                                       poly_float voice_increment, poly_float morph_amount) {
@@ -790,8 +778,8 @@ namespace modulith {
       int last_harmonic = std::max<int>(0, WaveFrame::kWaveformSize * futils::exp2(-bin_shift));
       last_harmonic = std::min(last_harmonic, WaveFrame::kWaveformSize / 2);
 
-      spectralMorph(wavetable_data, table_index, fourier_buffer,
-                    fourier_transform_.get(), shift, last_harmonic, RandomValues::instance()->buffer());
+      spectralMorph(wavetable_data, table_index, fourier_buffer, fourier_transform_.get(), shift, last_harmonic,
+                    RandomValues::instance()->buffer());
       wave_buffers_[buffer_index] = ((mono_float*)fourier_buffer) + poly_float::kSize - 1;
 
       if (i == index && morph_amount[i] == morph_amount[i + 1] && wave_index[i] == wave_index[i + 1]) {
@@ -801,15 +789,15 @@ namespace modulith {
       }
     }
   }
-  
-  template<void(*spectralMorph)(const Wavetable::WavetableData*, int, poly_float*,
-                                FourierTransform*, float, int, const poly_float*)>
+
+  template <void (*spectralMorph)(const Wavetable::WavetableData*, int, poly_float*, FourierTransform*, float, int,
+                                  const poly_float*)>
   void SynthOscillator::setFourierWaveBuffers(poly_float phase_inc, int index, bool formant_shift) {
     poly_float wave_frame = input(kWaveFrame)->at(0);
     poly_float frame_spread = input(kUnisonFrameSpread)->at(0);
     phase_inc = utils::max(0.0f, phase_inc);
     float phase_inc_adjustment = getPhaseIncAdjustment();
-    
+
     DistortionType distortion_type = static_cast<DistortionType>((int)input(kDistortionType)->at(0)[0]);
     poly_mask distortion_frequency_mask = 0;
     mono_float distortion_mult = 1.0f;
@@ -823,7 +811,7 @@ namespace modulith {
     poly_mask spectral_morph_mask = poly_float::notEqual(spectral_morph_values_[0], spectral_morph_values_[1]);
     poly_mask frame_spread_mask = poly_float::notEqual(frame_spread, 0.0f);
     bool spectral_unison = spectral_unison_mask.anyMask() &&
-                           (spectral_morph_mask.anyMask() || frame_spread_mask.anyMask() || spectral_morph == kVocode);
+        (spectral_morph_mask.anyMask() || frame_spread_mask.anyMask() || spectral_morph == kVocode);
 
     int num_phase_updates = active_oscillators_ / 2;
     if (spectral_unison) {
@@ -838,8 +826,8 @@ namespace modulith {
         poly_float frame = wave_frame + t * frame_spread;
         poly_int wave_index = utils::toInt(utils::clamp(frame, 0.0f, kNumOscillatorWaveFrames - 1));
 
-        computeSpectralWaveBufferPair<spectralMorph>(v, index, formant_shift, phase_inc_adjustment,
-                                                     wave_index, voice_increment, morph_amount);
+        computeSpectralWaveBufferPair<spectralMorph>(v, index, formant_shift, phase_inc_adjustment, wave_index,
+                                                     voice_increment, morph_amount);
       }
     }
     else {
@@ -850,8 +838,8 @@ namespace modulith {
       poly_float voice_increment = phase_inc * detunings_[0] * frequency_mult;
       poly_int wave_index = utils::toInt(utils::clamp(wave_frame, 0.0f, kNumOscillatorWaveFrames - 1));
 
-      computeSpectralWaveBufferPair<spectralMorph>(0, index, formant_shift, phase_inc_adjustment,
-                                                   wave_index, voice_increment, morph_amount);
+      computeSpectralWaveBufferPair<spectralMorph>(0, index, formant_shift, phase_inc_adjustment, wave_index,
+                                                   voice_increment, morph_amount);
 
       for (int v = 1; v < num_phase_updates; ++v) {
         for (int i = index; i < index + 2; ++i) {
@@ -888,8 +876,8 @@ namespace modulith {
     }
   }
 
-  void SynthOscillator::levelOutput(poly_float* audio_out, const poly_float* raw_out,
-                                    int num_samples, poly_mask reset_mask) {
+  void SynthOscillator::levelOutput(poly_float* audio_out, const poly_float* raw_out, int num_samples,
+                                    poly_mask reset_mask) {
     MODULITH_ASSERT(inputMatchesBufferSize(kAmplitude));
 
     poly_float current_pan_amplitude = pan_amplitude_;
@@ -935,8 +923,8 @@ namespace modulith {
       poly_int distortion_phase_swap = utils::swapVoices(voice_block.distortion_phase);
       voice_block.distortion_phase = utils::maskLoad(distortion_phase_swap, voice_block.distortion_phase, active_mask);
       poly_int last_distortion_phase_swap = utils::swapVoices(voice_block.last_distortion_phase);
-      voice_block.last_distortion_phase = utils::maskLoad(last_distortion_phase_swap, voice_block.last_distortion_phase,
-                                                          active_mask);
+      voice_block.last_distortion_phase =
+          utils::maskLoad(last_distortion_phase_swap, voice_block.last_distortion_phase, active_mask);
 
       int buffer_index = 2 * index * poly_float::kSize;
       compactAndLoadVoice(voice_block.from_buffers, last_buffers_ + buffer_index, active_mask);
@@ -976,7 +964,7 @@ namespace modulith {
       last_spectral_morph_values_[v] = spectral_morph_values_[v];
       spectral_morph_values_[v] = spectral_morph_amount + t * morph_spread;
     }
-    
+
     if (spectral_morph == kShepardTone) {
       for (int v = 0; v < kNumPolyPhase; ++v)
         spectral_morph_values_[v] = utils::mod(spectral_morph_values_[v] * kModMult) * (1.0f / kModMult);
@@ -1020,8 +1008,8 @@ namespace modulith {
     setDistortionValues(distortion_type, distortion_values_, kNumPolyPhase, is_spread);
   }
 
-  void SynthOscillator::setDistortionValues(DistortionType distortion_type,
-                                            poly_float* values, int num_values, bool spread) {
+  void SynthOscillator::setDistortionValues(DistortionType distortion_type, poly_float* values, int num_values,
+                                            bool spread) {
     switch (distortion_type) {
       case kFmOscillatorA:
       case kFmOscillatorB:
@@ -1071,26 +1059,17 @@ namespace modulith {
             values[i] = distortion;
         }
         break;
-      default:
-        break;
+      default: break;
     }
   }
 
-  void SynthOscillator::setSpectralMorphValues(SpectralMorph spectral_morph,
-                                               poly_float* values, int num_values, bool spread) {
+  void SynthOscillator::setSpectralMorphValues(SpectralMorph spectral_morph, poly_float* values, int num_values,
+                                               bool spread) {
     switch (spectral_morph) {
-      case kVocode:
-        setPowerDistortionValues(values, num_values, -kMaxFormantShift, spread);
-        break;
-      case kFormScale:
-        setPowerDistortionValues(values, num_values, -kMaxEvenOddFormantShift, spread);
-        break;
-      case kHarmonicScale:
-        setPowerDistortionValues(values, num_values, kMaxHarmonicScale, spread);
-        break;
-      case kInharmonicScale:
-        setPowerDistortionValues(values, num_values, kMaxInharmonicScale, spread);
-        break;
+      case kVocode: setPowerDistortionValues(values, num_values, -kMaxFormantShift, spread); break;
+      case kFormScale: setPowerDistortionValues(values, num_values, -kMaxEvenOddFormantShift, spread); break;
+      case kHarmonicScale: setPowerDistortionValues(values, num_values, kMaxHarmonicScale, spread); break;
+      case kInharmonicScale: setPowerDistortionValues(values, num_values, kMaxInharmonicScale, spread); break;
       case kSmear:
         for (int i = 0; i < num_values; ++i) {
           poly_float invert = poly_float(1.0f) - values[i];
@@ -1113,14 +1092,13 @@ namespace modulith {
         for (int i = 0; i < num_values; ++i)
           values[i] = poly_float(1.0f) - values[i];
         break;
-      default:
-        break;
+      default: break;
     }
   }
-  
+
   void SynthOscillator::runSpectralMorph(SpectralMorph morph_type, float morph_amount,
-                                         const Wavetable::WavetableData* wavetable_data,
-                                         int wavetable_index, poly_float* dest, FourierTransform* transform) {
+                                         const Wavetable::WavetableData* wavetable_data, int wavetable_index,
+                                         poly_float* dest, FourierTransform* transform) {
     int h = Wavetable::kNumHarmonics;
     switch (morph_type) {
       case kVocode:
@@ -1133,61 +1111,42 @@ namespace modulith {
       case kInharmonicScale:
         inharmonicScaleMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr);
         break;
-      case kSmear:
-        smearMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr);
-        break;
+      case kSmear: smearMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr); break;
       case kRandomAmplitudes:
-        randomAmplitudeMorph(wavetable_data, wavetable_index,
-                             dest, transform, morph_amount, h, RandomValues::instance()->buffer());
+        randomAmplitudeMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h,
+                             RandomValues::instance()->buffer());
         break;
       case kShepardTone:
         shepardMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr);
         break;
-      case kLowPass:
-        lowPassMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr);
-        break;
-      case kHighPass:
-        highPassMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr);
-        break;
+      case kLowPass: lowPassMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr); break;
+      case kHighPass: highPassMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr); break;
       case kPhaseDisperse:
         phaseMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr);
         break;
-      case kSkew:
-        wavetableSkewMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr);
-        break;
-      default:
-        passthroughMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr);
+      case kSkew: wavetableSkewMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr); break;
+      default: passthroughMorph(wavetable_data, wavetable_index, dest, transform, morph_amount, h, nullptr);
     }
   }
 
-  poly_int SynthOscillator::adjustPhase(DistortionType distortion_type, poly_int phase,
-                                        poly_float distortion_amount, poly_int distortion_phase) {
+  poly_int SynthOscillator::adjustPhase(DistortionType distortion_type, poly_int phase, poly_float distortion_amount,
+                                        poly_int distortion_phase) {
     switch (distortion_type) {
       case kSync:
-      case kFormant:
-        return syncPhase(phase, distortion_amount, distortion_phase, nullptr, 0);
-      case kQuantize:
-        return quantizePhase(phase, distortion_amount, distortion_phase, nullptr, 0);
-      case kBend:
-        return bendPhase(phase, distortion_amount, distortion_phase, nullptr, 0);
-      case kSqueeze:
-        return squeezePhase(phase, distortion_amount, distortion_phase, nullptr, 0);
-      case kPulseWidth:
-        return pulseWidthPhase(phase, distortion_amount, distortion_phase, nullptr, 0);
-      default:
-        return phase;
+      case kFormant: return syncPhase(phase, distortion_amount, distortion_phase, nullptr, 0);
+      case kQuantize: return quantizePhase(phase, distortion_amount, distortion_phase, nullptr, 0);
+      case kBend: return bendPhase(phase, distortion_amount, distortion_phase, nullptr, 0);
+      case kSqueeze: return squeezePhase(phase, distortion_amount, distortion_phase, nullptr, 0);
+      case kPulseWidth: return pulseWidthPhase(phase, distortion_amount, distortion_phase, nullptr, 0);
+      default: return phase;
     }
   }
 
-  poly_float SynthOscillator::getPhaseWindow(DistortionType distortion_type, poly_int phase,
-                                             poly_int distorted_phase) {
+  poly_float SynthOscillator::getPhaseWindow(DistortionType distortion_type, poly_int phase, poly_int distorted_phase) {
     switch (distortion_type) {
-      case kFormant:
-        return halfSinWindow(phase, distorted_phase, 0.0f, nullptr, 0);
-      case kPulseWidth:
-        return pulseWidthWindow(phase, distorted_phase, 0.0f, nullptr, 0);
-      default:
-        return 1.0f;
+      case kFormant: return halfSinWindow(phase, distorted_phase, 0.0f, nullptr, 0);
+      case kPulseWidth: return pulseWidthWindow(phase, distorted_phase, 0.0f, nullptr, 0);
+      default: return 1.0f;
     }
   }
 
@@ -1197,7 +1156,7 @@ namespace modulith {
 
   bool SynthOscillator::usesDistortionPhase(DistortionType distortion_type) {
     return distortion_type == kSync || distortion_type == kFormant || distortion_type == kQuantize ||
-           distortion_type == kBend || distortion_type == kSqueeze || distortion_type == kPulseWidth;
+        distortion_type == kBend || distortion_type == kSqueeze || distortion_type == kPulseWidth;
   }
 
   void SynthOscillator::process(int num_samples) {
@@ -1223,24 +1182,12 @@ namespace modulith {
     voice_block_.spectral_morph = spectral_morph;
 
     switch (distortion_type) {
-      case kSync:
-        processOscillators<syncPhase, passThroughWindow>(num_samples, distortion_type);
-        break;
-      case kFormant:
-        processOscillators<syncPhase, halfSinWindow>(num_samples, distortion_type);
-        break;
-      case kQuantize:
-        processOscillators<quantizePhase, passThroughWindow>(num_samples, distortion_type);
-        break;
-      case kBend:
-        processOscillators<bendPhase, passThroughWindow>(num_samples, distortion_type);
-        break;
-      case kSqueeze:
-        processOscillators<squeezePhase, passThroughWindow>(num_samples, distortion_type);
-        break;
-      case kPulseWidth:
-        processOscillators<pulseWidthPhase, pulseWidthWindow>(num_samples, distortion_type);
-        break;
+      case kSync: processOscillators<syncPhase, passThroughWindow>(num_samples, distortion_type); break;
+      case kFormant: processOscillators<syncPhase, halfSinWindow>(num_samples, distortion_type); break;
+      case kQuantize: processOscillators<quantizePhase, passThroughWindow>(num_samples, distortion_type); break;
+      case kBend: processOscillators<bendPhase, passThroughWindow>(num_samples, distortion_type); break;
+      case kSqueeze: processOscillators<squeezePhase, passThroughWindow>(num_samples, distortion_type); break;
+      case kPulseWidth: processOscillators<pulseWidthPhase, pulseWidthWindow>(num_samples, distortion_type); break;
       case kFmOscillatorA:
       case kFmOscillatorB:
       case kFmSample:
@@ -1250,7 +1197,7 @@ namespace modulith {
           voice_block_.modulation_buffer = sample_->buffer;
         else
           voice_block_.modulation_buffer = first_mod_oscillator_->buffer;
-        
+
         if (left_active && right_active)
           processOscillators<fmPhase, passThroughWindow>(num_samples, distortion_type);
         else if (left_active)
@@ -1275,9 +1222,7 @@ namespace modulith {
         else
           processOscillators<passThroughPhase, rmWindowRight>(num_samples, distortion_type);
         break;
-      default:
-        processOscillators<passThroughPhase, passThroughWindow>(num_samples, distortion_type);
-        break;
+      default: processOscillators<passThroughPhase, passThroughWindow>(num_samples, distortion_type); break;
     }
 
     wavetable_->markUnused();
@@ -1292,9 +1237,9 @@ namespace modulith {
     active_oscillators_ = new_active_oscillators;
   }
 
-  template<poly_float(*snapTranspose)(poly_float, poly_float, float*)>
-  void SynthOscillator::setPhaseIncBufferSnap(int num_samples, poly_mask reset_mask,
-                                              poly_int trigger_sample, poly_mask active_mask, float* snap_buffer) {
+  template <poly_float (*snapTranspose)(poly_float, poly_float, float*)>
+  void SynthOscillator::setPhaseIncBufferSnap(int num_samples, poly_mask reset_mask, poly_int trigger_sample,
+                                              poly_mask active_mask, float* snap_buffer) {
     bool midi_track = poly_float::notEqual(input(kMidiTrack)->at(0), 0.0f).anyMask();
     poly_float current_midi = midi_note_;
     midi_note_ = kNoMidiTrackDefault;
@@ -1335,8 +1280,8 @@ namespace modulith {
     }
   }
 
-  void SynthOscillator::setPhaseIncBuffer(int num_samples, poly_mask reset_mask, 
-                                          poly_int trigger_sample, poly_mask active_mask) {
+  void SynthOscillator::setPhaseIncBuffer(int num_samples, poly_mask reset_mask, poly_int trigger_sample,
+                                          poly_mask active_mask) {
     int transpose_quantize = static_cast<int>(input(kTransposeQuantize)->at(0)[0]);
     if (!utils::isTransposeSnapping(transpose_quantize)) {
       setPhaseIncBufferSnap<noTransposeSnap>(num_samples, reset_mask, trigger_sample, active_mask, nullptr);
@@ -1351,8 +1296,8 @@ namespace modulith {
       setPhaseIncBufferSnap<localTransposeSnap>(num_samples, reset_mask, trigger_sample, active_mask, snap_buffer);
   }
 
-  template<poly_int(*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
-           poly_float(*window)(poly_int, poly_int, poly_float, const poly_float*, int)>
+  template <poly_int (*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
+            poly_float (*window)(poly_int, poly_int, poly_float, const poly_float*, int)>
   void SynthOscillator::processOscillators(int num_samples, DistortionType distortion_type) {
     poly_mask active_voice_mask = poly_float::equal(input(kActiveVoices)->at(0), 1.0f);
     poly_float current_center_amplitude = center_amplitude_;
@@ -1437,8 +1382,8 @@ namespace modulith {
     processBlend(num_samples, reset_mask);
   }
 
-  template<poly_int(*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
-           poly_float(*window)(poly_int, poly_int, poly_float, const poly_float*, int)>
+  template <poly_int (*phaseDistort)(poly_int, poly_float, poly_int, const poly_float*, int),
+            poly_float (*window)(poly_int, poly_int, poly_float, const poly_float*, int)>
   void SynthOscillator::processChunk(poly_float current_center_amplitude, poly_float current_detuned_amplitude) {
     int active_channels = input(kActiveVoices)->at(0).sum();
     if (active_channels < 2)
@@ -1458,8 +1403,8 @@ namespace modulith {
     if (num_active_voices < 2) {
       poly_float current_detuned_swap = utils::swapVoices(current_detuned_amplitude);
       current_detuned_amplitude = utils::maskLoad(current_detuned_swap, current_detuned_amplitude, active_voice_mask);
-      current_center_amplitude = utils::maskLoad(current_detuned_amplitude,
-                                                 current_center_amplitude, active_voice_mask);
+      current_center_amplitude =
+          utils::maskLoad(current_detuned_amplitude, current_center_amplitude, active_voice_mask);
 
       poly_float detuned_swap = utils::swapVoices(detuned_amplitude);
       detuned_amplitude = utils::maskLoad(detuned_swap, detuned_amplitude, active_voice_mask);
@@ -1469,11 +1414,11 @@ namespace modulith {
       voice_block_.distortion = utils::maskLoad(distortion_swap, voice_block_.distortion, active_voice_mask);
 
       poly_float last_distortion_swap = utils::swapVoices(voice_block_.last_distortion);
-      voice_block_.last_distortion = utils::maskLoad(last_distortion_swap, voice_block_.last_distortion,
-                                                     active_voice_mask);
+      voice_block_.last_distortion =
+          utils::maskLoad(last_distortion_swap, voice_block_.last_distortion, active_voice_mask);
       poly_int swap_buffer_sample = utils::swapVoices(voice_block_.current_buffer_sample);
-      voice_block_.current_buffer_sample = utils::maskLoad(swap_buffer_sample, voice_block_.current_buffer_sample,
-                                                           active_voice_mask);
+      voice_block_.current_buffer_sample =
+          utils::maskLoad(swap_buffer_sample, voice_block_.current_buffer_sample, active_voice_mask);
     }
 
     int num_phase_updates = (poly_float::kSize - 1 + num_active_voices * active_oscillators_) / poly_float::kSize;
@@ -1494,9 +1439,9 @@ namespace modulith {
     poly_float delta_detuned_amplitude = (detuned_amplitude - current_detuned_amplitude) * sample_inc;
     current_center_amplitude += delta_center_amplitude * voice_block_.start_sample;
     current_detuned_amplitude += delta_detuned_amplitude * voice_block_.start_sample;
-    poly_int center_phase = processCenter<phaseDistort, window>(voice_block_, audio_out,
-                                                                current_center_amplitude, delta_center_amplitude,
-                                                                current_detuned_amplitude, delta_detuned_amplitude);
+    poly_int center_phase =
+        processCenter<phaseDistort, window>(voice_block_, audio_out, current_center_amplitude, delta_center_amplitude,
+                                            current_detuned_amplitude, delta_detuned_amplitude);
 
     if (num_active_voices < 2) {
       expandAndWriteVoice(phases_, center_phase, active_voice_mask);

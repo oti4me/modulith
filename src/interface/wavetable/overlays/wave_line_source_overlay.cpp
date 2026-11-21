@@ -23,7 +23,7 @@
 
 WaveLineSourceOverlay::WaveLineSourceOverlay() : WavetableComponentOverlay("LINE SOURCE"), line_source_(nullptr) {
   static constexpr int kWaveformSize = modulith::WaveFrame::kWaveformSize;
-  
+
   current_frame_ = nullptr;
   default_line_generator_ = std::make_unique<LineGenerator>(kWaveformSize);
   editor_ = std::make_unique<LineEditor>(default_line_generator_.get());
@@ -155,9 +155,7 @@ void WaveLineSourceOverlay::lineEditorScrolled(const MouseEvent& e, const MouseW
     horizontal_grid_->setValue(horizontal_grid_->getValue() - 1);
 }
 
-void WaveLineSourceOverlay::fileLoaded() {
-
-}
+void WaveLineSourceOverlay::fileLoaded() { }
 
 void WaveLineSourceOverlay::pointChanged(int index, Point<float> position, bool mouse_up) {
   if (current_frame_ == nullptr)
@@ -251,7 +249,7 @@ void WaveLineSourceOverlay::pointsRemoved(int index, int num_points_removed) {
 void WaveLineSourceOverlay::sliderValueChanged(Slider* moved_slider) {
   if (line_source_ == nullptr)
     return;
-  
+
   if (moved_slider == horizontal_grid_.get())
     editor_->setGridSizeX(horizontal_grid_->getValue());
   else if (moved_slider == vertical_grid_.get())

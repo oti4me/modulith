@@ -23,4 +23,3 @@ class SmoothValueTest : public ProcessorTest {
     SmoothValueTest() : ProcessorTest("Smooth Value") { }
     void runTest() override;
 };
-

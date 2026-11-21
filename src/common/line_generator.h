@@ -28,17 +28,22 @@ class LineGenerator {
     static constexpr int kDefaultResolution = 2048;
     static constexpr int kExtraValues = 3;
 
-    static force_inline float smoothTransition(float t) {
-      return 0.5f * sinf((t - 0.5f) * modulith::kPi) + 0.5f;
-    }
+    static force_inline float smoothTransition(float t) { return 0.5f * sinf((t - 0.5f) * modulith::kPi) + 0.5f; }
 
     LineGenerator(int resolution = kDefaultResolution);
     virtual ~LineGenerator() { }
 
-    void setLoop(bool loop) { loop_ = loop; render(); }
+    void setLoop(bool loop) {
+      loop_ = loop;
+      render();
+    }
     void setName(const std::string& name) { name_ = name; }
     void setLastBrowsedFile(const std::string& path) { last_browsed_file_ = path; }
-    void setSmooth(bool smooth) { smooth_ = smooth; checkLineIsLinear(); render(); }
+    void setSmooth(bool smooth) {
+      smooth_ = smooth;
+      checkLineIsLinear();
+      render();
+    }
     void initLinear();
     void initTriangle();
     void initSquare();
@@ -83,9 +88,7 @@ class LineGenerator {
       return powers_[index];
     }
 
-    force_inline int getNumPoints() const {
-      return num_points_;
-    }
+    force_inline int getNumPoints() const { return num_points_; }
 
     force_inline void setPoint(int index, std::pair<float, float> point) {
       MODULITH_ASSERT(index < kMaxPoints && index >= 0);
@@ -123,4 +126,3 @@ class LineGenerator {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LineGenerator)
 };
-

@@ -23,4 +23,3 @@ class FlangerSectionTest : public InterfaceTest {
     FlangerSectionTest() : InterfaceTest("Flanger Section") { }
     void runTest() override;
 };
-

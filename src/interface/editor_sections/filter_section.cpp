@@ -1,4 +1,4 @@
- /* Copyright 2013-2019 Matt Tytel
+/* Copyright 2013-2019 Matt Tytel
  *
  * vital is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -34,24 +34,15 @@ namespace {
   int getNumStyles(int int_model) {
     modulith::constants::FilterModel model = static_cast<modulith::constants::FilterModel>(int_model);
     switch (model) {
-      case modulith::constants::kAnalog:
-        return 5;
-      case modulith::constants::kDirty:
-        return 5;
-      case modulith::constants::kLadder:
-        return 5;
-      case modulith::constants::kDigital:
-        return 5;
-      case modulith::constants::kDiode:
-        return 2;
-      case modulith::constants::kFormant:
-        return 2;
-      case modulith::constants::kComb:
-        return 6;
-      case modulith::constants::kPhase:
-        return 2;
-      default:
-        return 0;
+      case modulith::constants::kAnalog: return 5;
+      case modulith::constants::kDirty: return 5;
+      case modulith::constants::kLadder: return 5;
+      case modulith::constants::kDigital: return 5;
+      case modulith::constants::kDiode: return 2;
+      case modulith::constants::kFormant: return 2;
+      case modulith::constants::kComb: return 6;
+      case modulith::constants::kPhase: return 2;
+      default: return 0;
     }
   }
 
@@ -61,10 +52,8 @@ namespace {
       case modulith::constants::kAnalog:
       case modulith::constants::kDirty:
       case modulith::constants::kLadder:
-      case modulith::constants::kDigital:
-        return strings::kFilterStyleNames[style];
-      case modulith::constants::kDiode:
-        return strings::kDiodeStyleNames[style];
+      case modulith::constants::kDigital: return strings::kFilterStyleNames[style];
+      case modulith::constants::kDiode: return strings::kDiodeStyleNames[style];
       case modulith::constants::kFormant:
         if (style == modulith::FormantFilter::kVocalTract)
           return "The Mouth";
@@ -72,20 +61,18 @@ namespace {
           return "AIUO";
         else
           return "AOIE";
-      case modulith::constants::kComb:
-        return strings::kCombStyleNames[style];
+      case modulith::constants::kComb: return strings::kCombStyleNames[style];
       case modulith::constants::kPhase:
         if (style)
           return "Negative";
         else
           return "Positive";
-      default:
-        return "";
+      default: return "";
     }
   }
 }
 
-FilterSection::FilterSection(String name, String suffix) : 
+FilterSection::FilterSection(String name, String suffix) :
     SynthSection(name), current_model_(0), current_style_(0), specify_input_(false) {
   std::string number = suffix.toStdString();
   model_name_ = "filter_" + number + "_model";
@@ -316,12 +303,12 @@ void FilterSection::positionTopBottom() {
   int slider_overlap_space = getSliderOverlapWithSpace();
   int response_width = getWidth() - slider_width + slider_overlap + slider_overlap_space - 2 * widget_margin;
   int response_y = title_width + slider_width - slider_overlap_space - slider_overlap;
-  int response_height = getHeight() - 2 * slider_width -
-                        title_width - knob_section_height + 2 * slider_overlap_space + 2 * slider_overlap;
+  int response_height = getHeight() - 2 * slider_width - title_width - knob_section_height + 2 * slider_overlap_space +
+      2 * slider_overlap;
 
   int blend_y = title_width - slider_overlap;
-  blend_->setBounds(blend_label_width - widget_margin, blend_y,
-                    getWidth() - 2 * (blend_label_width - widget_margin), slider_width);
+  blend_->setBounds(blend_label_width - widget_margin, blend_y, getWidth() - 2 * (blend_label_width - widget_margin),
+                    slider_width);
 
   filter_response_->setBounds(widget_margin, response_y, response_width, response_height);
   int resonance_x = filter_response_->getRight() - slider_overlap + widget_margin;
@@ -360,10 +347,10 @@ void FilterSection::positionLeftRight() {
   int slider_width = getSliderWidth();
   int blend_label_width = size_ratio_ * kBlendLabelWidth;
   int widget_margin = getWidgetMargin();
-  
+
   Rectangle<int> bounds = getLocalBounds().withLeft(title_width);
   Rectangle<int> widget_bounds = getDividedAreaUnbuffered(bounds, 2, 1, widget_margin);
-  
+
   int slider_overlap = getSliderOverlapWithSpace();
   int response_x = widget_bounds.getX();
   int response_area_width = getWidth() - response_x;
@@ -384,8 +371,8 @@ void FilterSection::positionLeftRight() {
   placeKnobsInArea(Rectangle<int>(title_width, knobs_y, knob_area_width, knob_section_height),
                    { drive_.get(), mix_.get(), keytrack_.get() });
 
-  preset_selector_->setBounds(title_width + widget_margin, widget_margin,
-                              knob_area_width - 2 * widget_margin, knob_section_height - 2 * widget_margin);
+  preset_selector_->setBounds(title_width + widget_margin, widget_margin, knob_area_width - 2 * widget_margin,
+                              knob_section_height - 2 * widget_margin);
 }
 
 void FilterSection::resized() {
@@ -460,7 +447,8 @@ void FilterSection::setAllValues(modulith::control_map& controls) {
 void FilterSection::prevClicked() {
   current_style_--;
   if (current_style_ < 0) {
-    current_model_ = (current_model_ + modulith::constants::kNumFilterModels - 1) % modulith::constants::kNumFilterModels;
+    current_model_ =
+        (current_model_ + modulith::constants::kNumFilterModels - 1) % modulith::constants::kNumFilterModels;
     current_style_ = getNumStyles(current_model_) - 1;
   }
   showModelKnobs();
@@ -479,7 +467,7 @@ void FilterSection::nextClicked() {
 
 void FilterSection::textMouseDown(const MouseEvent& e) {
   PopupItems options;
-  
+
   int index = 1;
   for (int i = 0; i < modulith::constants::kNumFilterModels; ++i) {
     PopupItems sub_options(strings::kFilterModelNames[i]);
@@ -495,8 +483,8 @@ void FilterSection::textMouseDown(const MouseEvent& e) {
   Point<int> position(getWidth(), preset_selector_->getY());
   if (!specify_input_)
     position = Point<int>(preset_selector_->getRight() - getDualPopupWidth(), preset_selector_->getBottom());
-  showDualPopupSelector(this, position, getDualPopupWidth(),
-                        options, [=](int selection) { setFilterSelected(selection); });
+  showDualPopupSelector(this, position, getDualPopupWidth(), options,
+                        [=](int selection) { setFilterSelected(selection); });
 }
 
 void FilterSection::setFilterSelected(int menu_id) {
@@ -593,7 +581,8 @@ Path FilterSection::getLeftMorphPath() {
     return Paths::phaser1();
   if (current_model_ == modulith::constants::kFormant)
     return Paths::leftArrow();
-  if (current_style_ == modulith::SynthFilter::kDualNotchBand || current_style_ == modulith::SynthFilter::kBandPeakNotch)
+  if (current_style_ == modulith::SynthFilter::kDualNotchBand ||
+      current_style_ == modulith::SynthFilter::kBandPeakNotch)
     return Paths::bandPass();
   if (current_model_ == modulith::constants::kComb && current_style_)
     return Paths::narrowBand();
@@ -606,7 +595,8 @@ Path FilterSection::getRightMorphPath() {
     return Paths::phaser3();
   if (current_model_ == modulith::constants::kFormant)
     return Paths::rightArrow();
-  if (current_style_ == modulith::SynthFilter::kDualNotchBand || current_style_ == modulith::SynthFilter::kBandPeakNotch)
+  if (current_style_ == modulith::SynthFilter::kDualNotchBand ||
+      current_style_ == modulith::SynthFilter::kBandPeakNotch)
     return Paths::notch();
   if (current_model_ == modulith::constants::kComb && current_style_)
     return Paths::wideBand();

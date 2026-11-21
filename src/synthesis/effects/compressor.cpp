@@ -18,7 +18,7 @@
 #include "futils.h"
 
 namespace modulith {
-  
+
   namespace {
     constexpr mono_float kRmsTime = 0.025f;
     constexpr mono_float kMaxExpandMult = 32.0f;
@@ -107,7 +107,7 @@ namespace modulith {
 
       low_enveloped_mean_squared = (sample_squared + low_enveloped_mean_squared * low_samples) * low_scale;
       low_enveloped_mean_squared = utils::min(low_enveloped_mean_squared, lower_threshold);
-      
+
       poly_float lower_mag_delta = lower_threshold / low_enveloped_mean_squared;
       poly_float lower_mult = futils::pow(lower_mag_delta, lower_ratio);
 
@@ -271,27 +271,27 @@ namespace modulith {
     bool low_enabled = enabled_bands == kMultiband || enabled_bands == kLowBand;
     bool high_enabled = enabled_bands == kMultiband || enabled_bands == kHighBand;
 
-    low_band_upper_threshold_.buffer[0] = utils::maskLoad(input(kBandUpperThreshold)->at(0),
-                                                          input(kLowUpperThreshold)->at(0), constants::kFirstMask);
-    band_high_upper_threshold_.buffer[0] = utils::maskLoad(input(kHighUpperThreshold)->at(0),
-                                                           input(kBandUpperThreshold)->at(0), constants::kFirstMask);
-    low_band_lower_threshold_.buffer[0] = utils::maskLoad(input(kBandLowerThreshold)->at(0),
-                                                          input(kLowLowerThreshold)->at(0), constants::kFirstMask);
-    band_high_lower_threshold_.buffer[0] = utils::maskLoad(input(kHighLowerThreshold)->at(0),
-                                                           input(kBandLowerThreshold)->at(0), constants::kFirstMask);
-    low_band_upper_ratio_.buffer[0] = utils::maskLoad(input(kBandUpperRatio)->at(0),
-                                                      input(kLowUpperRatio)->at(0), constants::kFirstMask);
-    band_high_upper_ratio_.buffer[0] = utils::maskLoad(input(kHighUpperRatio)->at(0),
-                                                       input(kBandUpperRatio)->at(0), constants::kFirstMask);
-    low_band_lower_ratio_.buffer[0] = utils::maskLoad(input(kBandLowerRatio)->at(0),
-                                                      input(kLowLowerRatio)->at(0), constants::kFirstMask);
-    band_high_lower_ratio_.buffer[0] = utils::maskLoad(input(kHighLowerRatio)->at(0),
-                                                       input(kBandLowerRatio)->at(0), constants::kFirstMask);
+    low_band_upper_threshold_.buffer[0] =
+        utils::maskLoad(input(kBandUpperThreshold)->at(0), input(kLowUpperThreshold)->at(0), constants::kFirstMask);
+    band_high_upper_threshold_.buffer[0] =
+        utils::maskLoad(input(kHighUpperThreshold)->at(0), input(kBandUpperThreshold)->at(0), constants::kFirstMask);
+    low_band_lower_threshold_.buffer[0] =
+        utils::maskLoad(input(kBandLowerThreshold)->at(0), input(kLowLowerThreshold)->at(0), constants::kFirstMask);
+    band_high_lower_threshold_.buffer[0] =
+        utils::maskLoad(input(kHighLowerThreshold)->at(0), input(kBandLowerThreshold)->at(0), constants::kFirstMask);
+    low_band_upper_ratio_.buffer[0] =
+        utils::maskLoad(input(kBandUpperRatio)->at(0), input(kLowUpperRatio)->at(0), constants::kFirstMask);
+    band_high_upper_ratio_.buffer[0] =
+        utils::maskLoad(input(kHighUpperRatio)->at(0), input(kBandUpperRatio)->at(0), constants::kFirstMask);
+    low_band_lower_ratio_.buffer[0] =
+        utils::maskLoad(input(kBandLowerRatio)->at(0), input(kLowLowerRatio)->at(0), constants::kFirstMask);
+    band_high_lower_ratio_.buffer[0] =
+        utils::maskLoad(input(kHighLowerRatio)->at(0), input(kBandLowerRatio)->at(0), constants::kFirstMask);
 
-    low_band_output_gain_.buffer[0] = utils::maskLoad(input(kBandOutputGain)->at(0),
-                                                      input(kLowOutputGain)->at(0), constants::kFirstMask);
-    band_high_output_gain_.buffer[0] = utils::maskLoad(input(kHighOutputGain)->at(0),
-                                                       input(kBandOutputGain)->at(0), constants::kFirstMask);
+    low_band_output_gain_.buffer[0] =
+        utils::maskLoad(input(kBandOutputGain)->at(0), input(kLowOutputGain)->at(0), constants::kFirstMask);
+    band_high_output_gain_.buffer[0] =
+        utils::maskLoad(input(kHighOutputGain)->at(0), input(kBandOutputGain)->at(0), constants::kFirstMask);
 
     if (low_enabled != was_low_enabled_ || high_enabled != was_high_enabled_) {
       low_band_filter_.reset(constants::kFullMask);

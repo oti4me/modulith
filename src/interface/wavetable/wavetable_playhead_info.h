@@ -21,16 +21,15 @@
 #include "wavetable_playhead.h"
 
 class WavetablePlayheadInfo : public Component, public WavetablePlayhead::Listener {
-  public: 
+  public:
     WavetablePlayheadInfo() : playhead_position_(0) { }
 
     void paint(Graphics& g) override;
     void resized() override;
     void playheadMoved(int position) override;
 
-  protected:  
+  protected:
     int playhead_position_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavetablePlayheadInfo)
 };
-

@@ -23,4 +23,3 @@ class TriggerRandomTest : public ProcessorTest {
     TriggerRandomTest() : ProcessorTest("Trigger Random") { }
     void runTest() override;
 };
-

@@ -43,4 +43,3 @@ class LineMapEditor : public LineEditor {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LineMapEditor)
 };
-

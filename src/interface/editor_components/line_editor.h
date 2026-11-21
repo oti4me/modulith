@@ -124,17 +124,29 @@ class LineEditor : public OpenGlLineRenderer, public TextEditor::Listener {
     float sizeRatio() const { return size_ratio_; }
 
     void setLoop(bool loop) { loop_ = loop; }
-    void setSmooth(bool smooth) { model_->setSmooth(smooth); resetPositions(); }
+    void setSmooth(bool smooth) {
+      model_->setSmooth(smooth);
+      resetPositions();
+    }
     bool getSmooth() const { return model_->smooth(); }
     void setPaint(bool paint);
     void setPaintPattern(std::vector<std::pair<float, float>> pattern) { paint_pattern_ = pattern; }
 
-    virtual void setGridSizeX(int size) { grid_size_x_ = size; setGridPositions(); }
-    virtual void setGridSizeY(int size) { grid_size_y_ = size; setGridPositions(); }
+    virtual void setGridSizeX(int size) {
+      grid_size_x_ = size;
+      setGridPositions();
+    }
+    virtual void setGridSizeY(int size) {
+      grid_size_y_ = size;
+      setGridPositions();
+    }
     int getGridSizeX() { return grid_size_x_; }
     int getGridSizeY() { return grid_size_y_; }
 
-    void setModel(LineGenerator* model) { model_ = model; resetPositions(); }
+    void setModel(LineGenerator* model) {
+      model_ = model;
+      resetPositions();
+    }
     LineGenerator* getModel() { return model_; }
     void showTextEntry();
     void hideTextEntry();
@@ -174,12 +186,9 @@ class LineEditor : public OpenGlLineRenderer, public TextEditor::Listener {
     float adjustBoostPhase(float phase);
 
     static std::pair<modulith::Output*, modulith::Output*> getOutputs(const modulith::output_map& mono_modulations,
-                                                                const modulith::output_map& poly_modulations,
-                                                                String name) {
-      return {
-        mono_modulations.at(name.toStdString()),
-        poly_modulations.at(name.toStdString())
-      };
+                                                                      const modulith::output_map& poly_modulations,
+                                                                      String name) {
+      return { mono_modulations.at(name.toStdString()), poly_modulations.at(name.toStdString()) };
     }
 
     int getHoverPoint(Point<float> position);
@@ -233,4 +242,3 @@ class LineEditor : public OpenGlLineRenderer, public TextEditor::Listener {
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LineEditor)
 };
-

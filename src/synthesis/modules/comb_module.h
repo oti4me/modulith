@@ -22,7 +22,7 @@
 
 namespace modulith {
   class CombFilter;
-  
+
   class CombModule : public SynthModule {
     public:
       static constexpr int kMaxFeedbackSamples = 25000;
@@ -50,7 +50,6 @@ namespace modulith {
     protected:
       CombFilter* comb_filter_;
 
-    JUCE_LEAK_DETECTOR(CombModule)
+      JUCE_LEAK_DETECTOR(CombModule)
   };
 } // namespace modulith
-

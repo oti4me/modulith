@@ -23,18 +23,13 @@
 #include "synth_gui_interface.h"
 
 namespace {
-  const char* kKeyboardTopModulationStrings[] = {
-    "note",
-    "velocity",
-    "lift",
-    "note_in_octave"
-  };
+  const char* kKeyboardTopModulationStrings[] = { "note", "velocity", "lift", "note_in_octave" };
 
   const char* kKeyboardBottomModulationStrings[] = {
-   "aftertouch",
-   "slide",
-   "stereo",
-   "random",
+    "aftertouch",
+    "slide",
+    "stereo",
+    "random",
   };
 }
 
@@ -42,8 +37,8 @@ ModulationInterface::ModulationInterface(SynthGuiData* synth_data) : SynthSectio
   for (int i = 0; i < modulith::kNumEnvelopes; ++i) {
     std::string string_num = std::to_string(i + 1);
     std::string prefix = "env_" + string_num;
-    envelopes_[i] = std::make_unique<EnvelopeSection>("ENVELOPE " + string_num, prefix,
-                                                      synth_data->mono_modulations, synth_data->poly_modulations);
+    envelopes_[i] = std::make_unique<EnvelopeSection>("ENVELOPE " + string_num, prefix, synth_data->mono_modulations,
+                                                      synth_data->poly_modulations);
     addSubSection(envelopes_[i].get());
     envelopes_[i]->setVisible(i == 0);
   }
@@ -78,8 +73,8 @@ ModulationInterface::ModulationInterface(SynthGuiData* synth_data) : SynthSectio
   for (int i = 0; i < modulith::kNumRandomLfos; ++i) {
     std::string string_num = std::to_string(i + 1);
     std::string prefix = "random_" + string_num;
-    random_lfos_[i] = std::make_unique<RandomSection>("RANDOM " + string_num, prefix,
-                                                      synth_data->mono_modulations, synth_data->poly_modulations);
+    random_lfos_[i] = std::make_unique<RandomSection>("RANDOM " + string_num, prefix, synth_data->mono_modulations,
+                                                      synth_data->poly_modulations);
     addSubSection(random_lfos_[i].get());
     random_lfos_[i]->setVisible(i == 0);
   }
