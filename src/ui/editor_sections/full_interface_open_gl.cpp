@@ -131,11 +131,36 @@ void FullInterface::redoBackground() {
 }
 
 void FullInterface::animate(bool animate) {
-  if (animate_ != animate)
-    open_gl_context_.setContinuousRepainting(animate);
-
   animate_ = animate;
   SynthSection::animate(animate);
+  noteUiActivity();
+}
+
+// Frame pacing (S7/P2): instead of continuous repainting at the display refresh (120 Hz on
+// ProMotion, ~35% of a core with the window idle), a 60 Hz timer requests frames: every
+// tick while the user is interacting or voices are sounding, kIdleFps otherwise, none while
+// hidden.
+void FullInterface::timerCallback() {
+  if (!isShowing())
+    return;
+
+  double now = Time::getMillisecondCounterHiRes();
+  bool active = now - last_activity_ms_ < kActiveHoldMs || (animate_ && engineIsSounding());
+  double interval = 1000.0 / (active ? kActiveFps : kIdleFps);
+  if (now - last_frame_request_ms_ + 1.0 >= interval) {
+    last_frame_request_ms_ = now;
+    open_gl_context_.triggerRepaint();
+  }
+}
+
+void FullInterface::noteUiActivity() {
+  last_activity_ms_ = Time::getMillisecondCounterHiRes();
+}
+
+bool FullInterface::engineIsSounding() const {
+  // Read from the message thread while the audio thread updates it: an occasional stale
+  // count only shifts the frame rate for one tick.
+  return synth_ != nullptr && synth_->getEngine()->getNumActiveVoices() > 0;
 }
 
 void FullInterface::newOpenGLContextCreated() {

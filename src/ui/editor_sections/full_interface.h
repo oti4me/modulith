@@ -51,7 +51,8 @@ class FullInterface : public SynthSection,
                       public EffectsInterface::Listener,
                       public ModulationMatrix::Listener,
                       public OpenGLRenderer,
-                      DragAndDropContainer {
+                      DragAndDropContainer,
+                      private Timer {
   public:
     static constexpr double kMinOpenGlVersion = 1.4;
 
@@ -197,6 +198,38 @@ class FullInterface : public SynthSection,
     SynthSection* full_screen_section_;
 
     float computeDisplayScale() const;
+
+    // Frame pacing (full_interface_open_gl.cpp).
+    static constexpr int kActiveFps = 60;
+    static constexpr int kIdleFps = 15;
+    static constexpr double kActiveHoldMs = 1000.0;
+    void timerCallback() override;
+    void noteUiActivity();
+    bool engineIsSounding() const;
+
+    // Marks UI activity for any mouse or key event inside the interface.
+    class ActivityListener : public MouseListener, public KeyListener {
+      public:
+        explicit ActivityListener(FullInterface& owner) : owner_(owner) { }
+        void mouseMove(const MouseEvent&) override { owner_.noteUiActivity(); }
+        void mouseDown(const MouseEvent&) override { owner_.noteUiActivity(); }
+        void mouseDrag(const MouseEvent&) override { owner_.noteUiActivity(); }
+        void mouseUp(const MouseEvent&) override { owner_.noteUiActivity(); }
+        void mouseExit(const MouseEvent&) override { owner_.noteUiActivity(); }
+        void mouseWheelMove(const MouseEvent&, const MouseWheelDetails&) override { owner_.noteUiActivity(); }
+        bool keyPressed(const KeyPress&, Component*) override {
+          owner_.noteUiActivity();
+          return false;
+        }
+
+      private:
+        FullInterface& owner_;
+    };
+
+    ActivityListener activity_listener_{ *this };
+    SynthBase* synth_ = nullptr;
+    double last_activity_ms_ = 0.0;
+    double last_frame_request_ms_ = 0.0;
     void captureSnapshotIfRequested();
     void applyLogicalBounds();
 

@@ -204,6 +204,34 @@ edits and UI interaction; no audio-lock use outside the audio callback.
 
 ---
 
+### P2 as built (S7, 2026-11-21)
+
+- **1. UI frame pacing (done).** JUCE's continuous repainting followed the display refresh
+  (120 fps on ProMotion) whether or not anything changed. A 60 Hz timer now requests
+  frames:
+  - 60 fps while the user interacts (mouse or key within 1 s, GUI notifications) or
+    voices sound;
+  - 15 fps otherwise;
+  - none while hidden.
+  - Vsync is on (`setSwapInterval(1)`).
+  - **Idle standalone window: 36.3% → 10.4% of a core** (M4 Max, 10 one-second samples
+    after 6 s). The rendered frame is pixel-identical. Playing halves the frame rate
+    (120 → 60 fps).
+- **3. Disabled modules (verified, no change needed):** `ProcessorRouter::process` skips
+  processors with `enabled() == false`. A disabled module's smoothing and readouts are its
+  own processors, so they are skipped too.
+- **5. Static parameter smoothing (verified, no change needed):** audio-rate `SmoothValue`
+  disables itself once settled and re-enables on `set()`. The control-rate version
+  computes one value per block.
+- **Deferred, because each changes rendered audio or needs a decision:**
+  - **2. Silence detection.** A generic "input and output silent" bypass would cut delay
+    echoes that arrive after a silent block. It needs per-effect tail lengths: delay
+    buffer content, reverb decay. Golden baselines would be regenerated.
+  - **4. Status outputs only with the editor open.**
+  - **6. Oversampling default.** Stays 2× (the upstream "recommended" setting): changing
+    it changes the init sound, and there is no Modulith factory content yet to check
+    against.
+
 ## P3 — Preset load and state
 
 1. Measure load time per preset (parse, control apply, wavetable regeneration, LFO shape

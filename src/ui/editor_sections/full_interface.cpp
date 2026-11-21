@@ -49,6 +49,7 @@ FullInterface::FullInterface(SynthGuiData* synth_data) :
     SynthSection("full_interface"), applying_logical_bounds_(false), width_(0), resized_width_(0),
     last_render_scale_(0.0f), display_scale_(1.0f), pixel_multiple_(1), setting_all_values_(false), unsupported_(false),
     animate_(true), enable_redo_background_(true), open_gl_(open_gl_context_) {
+  synth_ = synth_data->synth;
   full_screen_section_ = nullptr;
   Skin default_skin;
   setSkinValues(default_skin, true);
@@ -192,12 +193,18 @@ FullInterface::FullInterface(SynthGuiData* synth_data) :
   setOpaque(true);
   setSkinValues(default_skin, true);
 
-  open_gl_context_.setContinuousRepainting(true);
+  open_gl_context_.setContinuousRepainting(false); // frames are requested by timerCallback()
   open_gl_context_.setOpenGLVersionRequired(OpenGLContext::openGL3_2);
-  open_gl_context_.setSwapInterval(0);
+  // Vsync: render at most once per display refresh. With 0 the continuous-repaint loop
+  // ran unthrottled (about 36% of a core with the window idle; S7/P2).
+  open_gl_context_.setSwapInterval(1);
   open_gl_context_.setRenderer(this);
   open_gl_context_.setComponentPaintingEnabled(false);
   open_gl_context_.attachTo(*this);
+  addMouseListener(&activity_listener_, true);
+  addKeyListener(&activity_listener_);
+  noteUiActivity();
+  startTimerHz(kActiveFps);
 }
 
 FullInterface::FullInterface() :
@@ -207,18 +214,27 @@ FullInterface::FullInterface() :
   Skin default_skin;
   setSkinValues(default_skin, true);
 
-  open_gl_context_.setContinuousRepainting(true);
+  open_gl_context_.setContinuousRepainting(false); // frames are requested by timerCallback()
   open_gl_context_.setOpenGLVersionRequired(OpenGLContext::openGL3_2);
-  open_gl_context_.setSwapInterval(0);
+  // Vsync: render at most once per display refresh. With 0 the continuous-repaint loop
+  // ran unthrottled (about 36% of a core with the window idle; S7/P2).
+  open_gl_context_.setSwapInterval(1);
   open_gl_context_.setRenderer(this);
   open_gl_context_.setComponentPaintingEnabled(false);
   open_gl_context_.attachTo(*this);
+  addMouseListener(&activity_listener_, true);
+  addKeyListener(&activity_listener_);
+  noteUiActivity();
+  startTimerHz(kActiveFps);
 
   reset();
   setOpaque(true);
 }
 
 FullInterface::~FullInterface() {
+  stopTimer();
+  removeMouseListener(&activity_listener_);
+  removeKeyListener(&activity_listener_);
   open_gl_context_.detach();
   open_gl_context_.setRenderer(nullptr);
 }
@@ -284,6 +300,7 @@ void FullInterface::reset() {
 }
 
 void FullInterface::setAllValues(modulith::control_map& controls) {
+  noteUiActivity();
   ScopedLock lock(open_gl_critical_section_);
   setting_all_values_ = true;
   SynthSection::setAllValues(controls);
@@ -342,11 +359,13 @@ void FullInterface::setFocus() {
 }
 
 void FullInterface::notifyChange() {
+  noteUiActivity();
   if (header_)
     header_->notifyChange();
 }
 
 void FullInterface::notifyFresh() {
+  noteUiActivity();
   if (header_)
     header_->notifyFresh();
 }
