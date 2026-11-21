@@ -29,6 +29,7 @@ void ModulationManager::createModulationMeter(const modulith::Output* mono_total
   meter->setName(name);
   meter->setBounds(getLocalArea(slider, slider->getLocalBounds()));
   meter_lookup_[name] = std::move(meter);
+  meter_slots_[name] = { quads, index };
 }
 
 void ModulationManager::updateModulationMeterLocations() {

@@ -23,6 +23,13 @@
 #include "synth_slider.h"
 #include "open_gl_image_component.h"
 
+#include <map>
+#include <string>
+#include <vector>
+
+// Display text for an effect instance: "Chorus", "Chorus 2", ... (S8 dynamic FX rack).
+std::string effectDisplayName(const std::string& id, modulith::constants::Effect kind);
+
 class DraggableEffect : public SynthSection {
   public:
     class Listener {
@@ -31,7 +38,7 @@ class DraggableEffect : public SynthSection {
         virtual void effectEnabledChanged(DraggableEffect* effect, bool enabled) = 0;
     };
 
-    DraggableEffect(const String& name, int order);
+    DraggableEffect(const std::string& id, modulith::constants::Effect kind);
     void paint(Graphics& g) override;
     void paintBackground(Graphics& g) override { }
 
@@ -43,37 +50,62 @@ class DraggableEffect : public SynthSection {
     void buttonClicked(Button* clicked_button) override;
     void addListener(Listener* listener) { listeners_.push_back(listener); }
     bool enabled() const { return enable_->getToggleState(); }
-    int order() const { return order_; }
+    const std::string& id() const { return id_; }
+    modulith::constants::Effect kind() const { return kind_; }
 
     void hover(bool hover);
 
   private:
+    std::string id_;
+    modulith::constants::Effect kind_;
+    std::string display_name_;
     Path icon_;
-    int order_;
     bool hover_;
     std::unique_ptr<SynthButton> enable_;
     std::unique_ptr<OpenGlImageComponent> background_;
     std::vector<Listener*> listeners_;
 };
 
+// The effect rack as a vertical list (S8): one entry per effect instance in processing
+// order, a power button each, drag to reorder, right-click to duplicate / remove / add, and a
+// "+" slot at the end to add an effect. The list does not edit the rack itself; it asks its
+// listeners, which edit the synth and then call setEffects() with the new rack.
 class DragDropEffectOrder : public SynthSection, public DraggableEffect::Listener {
   public:
     static constexpr int kEffectPadding = 6;
+    // Rows the list is laid out for: the classic nine plus the "+" slot. More instances
+    // shrink the rows.
+    static constexpr int kMinRows = modulith::constants::kNumEffects + 1;
+
+    struct Entry {
+        std::string id;
+        modulith::constants::Effect kind;
+    };
 
     class Listener {
       public:
         virtual ~Listener() { }
         virtual void orderChanged(DragDropEffectOrder* order) = 0;
-        virtual void effectEnabledChanged(int order_index, bool enabled) = 0;
+        virtual void effectEnabledChanged(const std::string& id, bool enabled) = 0;
+        virtual void effectMoveRequested(const std::string& id, int position) = 0;
+        virtual void effectAddRequested(modulith::constants::Effect kind) = 0;
+        virtual void effectDuplicateRequested(const std::string& id) = 0;
+        virtual void effectRemoveRequested(const std::string& id) = 0;
     };
 
     DragDropEffectOrder(String name);
     virtual ~DragDropEffectOrder();
 
+    // Shows exactly `entries`, in order. Entries are matched to existing rows by id; rows are
+    // created for new ids (returned, so the caller can initialise their OpenGL resources and
+    // values) and hidden for ids that left. Rows are never deleted while the list exists.
+    std::vector<SynthSection*> setEffects(const std::vector<Entry>& entries);
+
     void resized() override;
     void paintBackground(Graphics& g) override;
 
     void renderOpenGlComponents(OpenGlWrapper& open_gl, bool animate) override;
+    void destroyOpenGlComponents(OpenGlWrapper& open_gl) override;
 
     void mouseMove(const MouseEvent& e) override;
     void mouseDown(const MouseEvent& e) override;
@@ -82,29 +114,40 @@ class DragDropEffectOrder : public SynthSection, public DraggableEffect::Listene
     void mouseExit(const MouseEvent& e) override;
 
     void effectEnabledChanged(DraggableEffect* effect, bool enabled) override;
-    void setAllValues(modulith::control_map& controls) override;
 
-    void moveEffect(int start_index, int end_index);
-    void setStationaryEffectPosition(int index);
     void addListener(Listener* listener) { listeners_.push_back(listener); }
 
-    int getEffectIndex(int index) const;
-    Component* getEffect(int index) const;
-    bool effectEnabled(int index) const;
-    int getEffectIndexFromY(float y) const;
+    int numEffects() const { return static_cast<int>(order_.size()); }
+    const std::string& getEffectId(int position) const { return order_[position]->id(); }
+    bool effectEnabled(int position) const { return order_[position]->enabled(); }
 
   private:
-    int getEffectY(int index) const;
+    enum MenuOptions {
+      kDuplicate = 1,
+      kRemove,
+      kAddBase = 100
+    };
+
+    int numRows() const { return std::max(kMinRows, numEffects() + 1); }
+    int getRowY(int row) const;
+    int getRowFromY(float y) const;
+    Rectangle<int> getAddSlotBounds() const;
+    void setStationaryEffectPosition(int position);
+    void moveEffect(int start_position, int end_position);
+    PopupItems addMenu() const;
+    void handleMenu(int result, const std::string& id);
 
     std::vector<Listener*> listeners_;
     DraggableEffect* currently_dragged_;
     DraggableEffect* currently_hovered_;
 
-    int last_dragged_index_;
+    int drag_start_position_;
+    int last_dragged_position_;
     int mouse_down_y_;
     int dragged_starting_y_;
-    std::vector<std::unique_ptr<DraggableEffect>> effect_list_;
-    int effect_order_[modulith::constants::kNumEffects];
+    std::map<std::string, std::unique_ptr<DraggableEffect>> rows_; // every row ever shown, by id
+    std::vector<DraggableEffect*> order_; // rows shown, in rack order
+    std::vector<std::unique_ptr<DraggableEffect>> retired_rows_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DragDropEffectOrder)
 };

@@ -47,6 +47,9 @@ class OpenGlMultiQuad : public OpenGlComponent {
 
     void setFragmentShader(Shaders::FragmentShader shader) { fragment_shader_ = shader; }
 
+    int getMaxQuads() const { return max_quads_; }
+    int getNumQuads() const { return num_quads_; }
+
     void setNumQuads(int num_quads) {
       MODULITH_ASSERT(num_quads <= max_quads_);
       num_quads_ = num_quads;

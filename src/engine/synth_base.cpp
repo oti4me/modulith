@@ -891,6 +891,12 @@ const modulith::StereoMemory* SynthBase::getEqualizerMemory() {
   return nullptr;
 }
 
+const modulith::StereoMemory* SynthBase::getEqualizerMemory(const std::string& id) {
+  if (engine_)
+    return engine_->getEffectRack()->getEqualizerMemory(id);
+  return nullptr;
+}
+
 modulith::ModulationConnectionBank& SynthBase::getModulationBank() {
   return engine_->getModulationBank();
 }

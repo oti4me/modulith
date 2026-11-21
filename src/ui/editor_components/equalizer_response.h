@@ -42,8 +42,8 @@ class EqualizerResponse : public OpenGlLineRenderer, SynthSlider::SliderListener
     EqualizerResponse();
     ~EqualizerResponse();
 
-    void initEq(const modulith::output_map& mono_modulations);
-    void initReverb(const modulith::output_map& mono_modulations);
+    void initEq(const modulith::output_map& mono_modulations, const std::string& prefix = "eq");
+    void initReverb(const modulith::output_map& mono_modulations, const std::string& prefix = "reverb");
 
     virtual void init(OpenGlWrapper& open_gl) override;
     virtual void render(OpenGlWrapper& open_gl, bool animate) override;

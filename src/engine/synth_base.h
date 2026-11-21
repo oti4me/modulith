@@ -134,6 +134,7 @@ class SynthBase : public MidiManager::Listener {
     const modulith::poly_float* getOscilloscopeMemory() { return oscilloscope_memory_; }
     const modulith::StereoMemory* getAudioMemory() { return audio_memory_.get(); }
     const modulith::StereoMemory* getEqualizerMemory();
+    const modulith::StereoMemory* getEqualizerMemory(const std::string& id);
     modulith::ModulationConnectionBank& getModulationBank();
     void notifyOversamplingChanged();
     void checkOversampling();

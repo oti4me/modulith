@@ -19,6 +19,7 @@
 #include "interface/compressor_section_test.cpp"
 #include "interface/delay_section_test.cpp"
 #include "interface/distortion_section_test.cpp"
+#include "interface/effects_rack_interface_test.cpp"
 #include "interface/envelope_section_test.cpp"
 #include "interface/equalizer_section_test.cpp"
 #include "interface/filter_section_test.cpp"

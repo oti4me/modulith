@@ -157,7 +157,17 @@ int runAllTests() {
   return getResult(test_runner);
 }
 
-int runTests(int argc) {
+int runTests(int argc, char* argv[]) {
+  // --only <name>: one test by name, in any category.
+  if (argc > 2 && String(argv[1]) == "--only") {
+    for (const String& category : UnitTest::getAllCategories()) {
+      for (UnitTest* test : UnitTest::getTestsInCategory(category)) {
+        if (test->getName() == String(argv[2]))
+          return runSingleTest(test);
+      }
+    }
+    return -1;
+  }
   if (argc > 1)
     return runNonGraphicalTests();
 
@@ -172,7 +182,7 @@ int main(int argc, char* argv[]) {
     // them afterwards; without this outer initialiser, the per-test initialiser shuts
     // JUCE down while those components are still alive.
     ScopedJuceInitialiser_GUI gui_initialiser;
-    result = runTests(argc);
+    result = runTests(argc, argv);
   }
 
   DeletedAtShutdown::deleteAll();

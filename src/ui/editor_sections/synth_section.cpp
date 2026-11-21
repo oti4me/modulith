@@ -488,6 +488,42 @@ void SynthSection::addSubSection(SynthSection* sub_section, bool show) {
   all_modulation_buttons_.insert(sub_mod_buttons.begin(), sub_mod_buttons.end());
 }
 
+void SynthSection::addDynamicSubSection(SynthSection* sub_section, bool show) {
+  addSubSection(sub_section, show);
+
+  std::map<std::string, SynthSlider*> sub_sliders = sub_section->getAllSliders();
+  std::map<std::string, ToggleButton*> sub_buttons = sub_section->getAllButtons();
+  std::map<std::string, ModulationButton*> sub_mod_buttons = sub_section->getAllModulationButtons();
+  // parent_ is const because sections never edit their parents otherwise.
+  for (SynthSection* ancestor = const_cast<SynthSection*>(parent_); ancestor != nullptr;
+       ancestor = const_cast<SynthSection*>(ancestor->parent_)) {
+    ancestor->all_sliders_.insert(sub_sliders.begin(), sub_sliders.end());
+    ancestor->all_buttons_.insert(sub_buttons.begin(), sub_buttons.end());
+    ancestor->all_modulation_buttons_.insert(sub_mod_buttons.begin(), sub_mod_buttons.end());
+  }
+}
+
+void SynthSection::retireDynamicSubSection(SynthSection* sub_section) {
+  sub_section->setVisible(false);
+
+  auto erase_matching = [](auto& lookup, const auto& entries) {
+    for (const auto& entry : entries) {
+      auto found = lookup.find(entry.first);
+      if (found != lookup.end() && found->second == entry.second)
+        lookup.erase(found);
+    }
+  };
+  std::map<std::string, SynthSlider*> sub_sliders = sub_section->getAllSliders();
+  std::map<std::string, ToggleButton*> sub_buttons = sub_section->getAllButtons();
+  std::map<std::string, ModulationButton*> sub_mod_buttons = sub_section->getAllModulationButtons();
+  for (SynthSection* section = this; section != nullptr; section = const_cast<SynthSection*>(section->parent_)) {
+    erase_matching(section->all_sliders_, sub_sliders);
+    erase_matching(section->all_buttons_, sub_buttons);
+    erase_matching(section->all_modulation_buttons_, sub_mod_buttons);
+  }
+  removeSubSection(sub_section);
+}
+
 void SynthSection::removeSubSection(SynthSection* section) {
   auto location = std::find(sub_sections_.begin(), sub_sections_.end(), section);
   if (location != sub_sections_.end())

@@ -65,10 +65,16 @@ modulith::mono_float SynthGuiInterface::getControlValue(const std::string& name)
 }
 
 void SynthGuiInterface::notifyModulationsChanged() {
+  if (gui_ == nullptr)
+    return;
+
   gui_->modulationChanged();
 }
 
 void SynthGuiInterface::notifyModulationValueChanged(int index) {
+  if (gui_ == nullptr)
+    return;
+
   gui_->modulationValueChanged(index);
 }
 

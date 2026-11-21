@@ -88,10 +88,11 @@ namespace modulith {
 
       int getNumParameters() const { return static_cast<int>(details_list_.size()); }
 
+      // Also covers numbered effect instances (getDetails() derives them).
       mono_float getParameterRange(const std::string& name) const {
-        auto details = details_lookup_.find(name);
-        MODULITH_ASSERT(details != details_lookup_.end());
-        return details->second.max - details->second.min;
+        MODULITH_ASSERT(isParameter(name));
+        const ValueDetails& details = getDetails(name);
+        return details.max - details.min;
       }
 
       std::map<std::string, ValueDetails> getAllDetails() const { return details_lookup_; }

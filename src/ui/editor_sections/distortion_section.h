@@ -33,7 +33,7 @@ class DistortionFilterResponse : public OpenGlLineRenderer {
     static constexpr int kResolution = 256;
     static constexpr int kDefaultVisualSampleRate = 200000;
 
-    DistortionFilterResponse(const modulith::output_map& mono_modulations);
+    DistortionFilterResponse(const modulith::output_map& mono_modulations, const std::string& prefix = "distortion");
     virtual ~DistortionFilterResponse();
 
     void init(OpenGlWrapper& open_gl) override;
@@ -100,6 +100,8 @@ class DistortionFilterResponse : public OpenGlLineRenderer {
     GLuint line_buffer_;
     GLuint response_buffer_;
 
+    std::string prefix_; // parameter-name prefix: classic name or "<classic>_<n>" (S8)
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DistortionFilterResponse)
 };
 
@@ -107,7 +109,8 @@ class DistortionSection : public SynthSection {
   public:
     static constexpr int kViewerResolution = 124;
 
-    DistortionSection(String name, const modulith::output_map& mono_modulations);
+    DistortionSection(String name, const modulith::output_map& mono_modulations,
+                      const std::string& prefix = "distortion");
     virtual ~DistortionSection();
 
     void paintBackground(Graphics& g) override;
@@ -132,6 +135,8 @@ class DistortionSection : public SynthSection {
     std::unique_ptr<SynthSlider> filter_blend_;
     std::unique_ptr<DistortionViewer> distortion_viewer_;
     std::unique_ptr<DistortionFilterResponse> filter_response_;
+
+    std::string prefix_; // parameter-name prefix: classic name or "<classic>_<n>" (S8)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DistortionSection)
 };

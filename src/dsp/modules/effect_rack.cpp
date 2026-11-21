@@ -361,4 +361,11 @@ namespace modulith {
     legacy_order_ = false;
   }
 
+  const StereoMemory* EffectRack::getEqualizerMemory(const std::string& id) {
+    int index = findInstance(id);
+    if (index < 0 || instances_[index].kind != constants::kEq)
+      return nullptr;
+    return static_cast<EqualizerModule*>(instances_[index].module)->getAudioMemory();
+  }
+
 } // namespace modulith

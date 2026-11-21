@@ -179,7 +179,11 @@ void FullInterface::newOpenGLContextCreated() {
   last_render_scale_ = open_gl_context_.getRenderingScale();
 
   background_.init(open_gl_);
-  initOpenGlComponents(open_gl_);
+  {
+    ScopedLock lock(open_gl_critical_section_);
+    pending_open_gl_init_.clear(); // the full initialisation below covers them
+    initOpenGlComponents(open_gl_);
+  }
 }
 
 void FullInterface::renderOpenGL() {
@@ -193,6 +197,10 @@ void FullInterface::renderOpenGL() {
   }
 
   ScopedLock lock(open_gl_critical_section_);
+  for (SynthSection* section : pending_open_gl_init_)
+    section->initOpenGlComponents(open_gl_);
+  pending_open_gl_init_.clear();
+
   open_gl_.display_scale = display_scale_;
   background_.render(open_gl_);
   // The section-only constructor (used by interface tests) has no modulation manager.

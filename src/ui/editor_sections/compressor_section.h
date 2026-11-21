@@ -26,7 +26,7 @@ class SynthSlider;
 
 class CompressorSection : public SynthSection {
   public:
-    CompressorSection(const String& name);
+    CompressorSection(const String& name, const std::string& prefix = "compressor");
     ~CompressorSection();
 
     void paintBackground(Graphics& g) override;
@@ -51,6 +51,8 @@ class CompressorSection : public SynthSection {
     std::unique_ptr<SynthSlider> high_gain_;
     std::unique_ptr<TextSelector> enabled_bands_;
     std::unique_ptr<CompressorEditor> compressor_editor_;
+
+    std::string prefix_; // parameter-name prefix: classic name or "<classic>_<n>" (S8)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CompressorSection)
 };

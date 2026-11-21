@@ -24,17 +24,15 @@
 #include "synth_constants.h"
 #include "synth_section.h"
 
+#include <string>
+#include <vector>
+
 class EffectsContainer;
-class ChorusSection;
-class CompressorSection;
-class DelaySection;
-class DistortionSection;
-class DragDropEffectOrder;
-class EqualizerSection;
-class FilterSection;
-class FlangerSection;
-class PhaserSection;
-class ReverbSection;
+class SynthBase;
+
+namespace modulith {
+  class SynthModule;
+}
 
 class EffectsViewport : public Viewport {
   public:
@@ -56,27 +54,51 @@ class EffectsViewport : public Viewport {
     std::vector<Listener*> listeners_;
 };
 
+// The effects tab (S8 dynamic FX rack): the rack list on the left and one panel per effect
+// instance, both built from the engine's EffectRack. Add / duplicate / remove / reorder go
+// through SynthBase, then syncWithRack() rebuilds the view. Panels are matched to instances
+// by id and engine module; a panel whose instance left (or was rebuilt) is retired: hidden,
+// unregistered, and kept until the interface is destroyed.
 class EffectsInterface : public SynthSection,
                          public DragDropEffectOrder::Listener,
                          public ScrollBar::Listener,
                          EffectsViewport::Listener {
   public:
+    // Modulation meter headroom for panels added at runtime (rotary and linear each).
+    static constexpr int kExtraModulationMeters = 640;
+
     class Listener {
       public:
         virtual ~Listener() { }
         virtual void effectsMoved() = 0;
+        // Sections created after construction: they need OpenGL initialisation and
+        // modulation registration. Called with the render lock held.
+        virtual void effectSectionsAdded(const std::vector<SynthSection*>& sections) { }
+        // Panels retired: unregister their sliders. Called with the render lock held.
+        virtual void effectSectionsRetired(const std::vector<SynthSection*>& sections) { }
     };
 
-    EffectsInterface(const modulith::output_map& mono_modulations);
+    EffectsInterface(SynthBase* synth, const modulith::output_map& mono_modulations);
     virtual ~EffectsInterface();
 
     void paintBackground(Graphics& g) override;
     void paintChildrenShadows(Graphics& g) override { }
     void resized() override;
     void redoBackgroundImage();
+    void setAllValues(modulith::control_map& controls) override;
+
+    // Rebuilds the list and panels from the engine's rack. Message thread.
+    void syncWithRack();
+    // The lock the whole interface renders under; structural changes take it.
+    void setRenderLock(CriticalSection* lock) { render_lock_ = lock; }
+    Viewport* getViewport() { return &viewport_; }
 
     void orderChanged(DragDropEffectOrder* order) override;
-    void effectEnabledChanged(int order_index, bool enabled) override;
+    void effectEnabledChanged(const std::string& id, bool enabled) override;
+    void effectMoveRequested(const std::string& id, int position) override;
+    void effectAddRequested(modulith::constants::Effect kind) override;
+    void effectDuplicateRequested(const std::string& id) override;
+    void effectRemoveRequested(const std::string& id) override;
 
     void setFocus() { grabKeyboardFocus(); }
     void setEffectPositions();
@@ -98,25 +120,39 @@ class EffectsInterface : public SynthSection,
     }
 
   private:
+    struct Panel {
+        std::string id;
+        modulith::constants::Effect kind;
+        const modulith::SynthModule* module; // engine module the panel was built for
+        std::unique_ptr<SynthSection> section;
+    };
+
+    struct RackEntry {
+        std::string id;
+        modulith::constants::Effect kind;
+        const modulith::SynthModule* module;
+    };
+
+    std::vector<RackEntry> currentRack() const;
+    Panel* findPanel(const std::string& id);
+    std::unique_ptr<SynthSection> createSection(modulith::constants::Effect kind, const std::string& id,
+                                                const modulith::output_map& mono_modulations);
+    void rackEdited();
+    CriticalSection& renderLock() { return render_lock_ ? *render_lock_ : open_gl_critical_section_; }
+
     std::vector<Listener*> listeners_;
+    SynthBase* synth_;
+    modulith::output_map initial_mono_modulations_; // used when there is no synth (tests)
     EffectsViewport viewport_;
     std::unique_ptr<EffectsContainer> container_;
     OpenGlImage background_;
     CriticalSection open_gl_critical_section_;
+    CriticalSection* render_lock_;
 
-    std::unique_ptr<ChorusSection> chorus_section_;
-    std::unique_ptr<CompressorSection> compressor_section_;
-    std::unique_ptr<DelaySection> delay_section_;
-    std::unique_ptr<DistortionSection> distortion_section_;
-    std::unique_ptr<EqualizerSection> equalizer_section_;
-    std::unique_ptr<FlangerSection> flanger_section_;
-    std::unique_ptr<PhaserSection> phaser_section_;
-    std::unique_ptr<ReverbSection> reverb_section_;
-    std::unique_ptr<FilterSection> filter_section_;
+    std::vector<Panel> panels_; // live panels, one per rack instance
+    std::vector<Panel> retired_panels_; // hidden, never shown again
     std::unique_ptr<DragDropEffectOrder> effect_order_;
     std::unique_ptr<OpenGlScrollBar> scroll_bar_;
-
-    SynthSection* effects_list_[modulith::constants::kNumEffects];
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectsInterface)
 };

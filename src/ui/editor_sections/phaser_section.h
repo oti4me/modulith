@@ -33,7 +33,7 @@ class PhaserResponse : public OpenGlLineRenderer {
     static constexpr int kResolution = 256;
     static constexpr int kDefaultVisualSampleRate = 200000;
 
-    PhaserResponse(const modulith::output_map& mono_modulations);
+    PhaserResponse(const modulith::output_map& mono_modulations, const std::string& prefix = "phaser");
     virtual ~PhaserResponse();
 
     void init(OpenGlWrapper& open_gl) override;
@@ -111,12 +111,14 @@ class PhaserResponse : public OpenGlLineRenderer {
     GLuint line_buffer_;
     GLuint response_buffer_;
 
+    std::string prefix_; // parameter-name prefix: classic name or "<classic>_<n>" (S8)
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PhaserResponse)
 };
 
 class PhaserSection : public SynthSection {
   public:
-    PhaserSection(String name, const modulith::output_map& mono_modulations);
+    PhaserSection(String name, const modulith::output_map& mono_modulations, const std::string& prefix = "phaser");
     virtual ~PhaserSection();
 
     void paintBackground(Graphics& g) override;
@@ -140,6 +142,8 @@ class PhaserSection : public SynthSection {
     std::unique_ptr<SynthSlider> blend_;
 
     std::unique_ptr<PhaserResponse> phaser_response_;
+
+    std::string prefix_; // parameter-name prefix: classic name or "<classic>_<n>" (S8)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PhaserSection)
 };

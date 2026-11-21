@@ -24,6 +24,7 @@
 #include "synth_strings.h"
 #include "text_look_and_feel.h"
 #include "utils.h"
+#include "effect_rack.h"
 
 namespace {
   Path getPathForEffect(String effect) {
@@ -37,7 +38,7 @@ namespace {
       return Paths::distortion();
     if (effect == "eq")
       return Paths::equalizer();
-    if (effect == "filter")
+    if (effect == "filter_fx")
       return Paths::effectsFilter();
     if (effect == "flanger")
       return Paths::flanger();
@@ -50,19 +51,29 @@ namespace {
   }
 }
 
-DraggableEffect::DraggableEffect(const String& name, int order) : SynthSection(name), order_(order), hover_(false) {
+std::string effectDisplayName(const std::string& id, modulith::constants::Effect kind) {
+  static const char* kNames[] = { "Chorus", "Compressor", "Delay",  "Distortion", "EQ",
+                                  "Filter", "Flanger",    "Phaser", "Reverb" };
+  static_assert(sizeof(kNames) / sizeof(kNames[0]) == modulith::constants::kNumEffects);
+  std::string name = kNames[kind];
+  std::string prefix = modulith::EffectRack::classicPrefix(kind);
+  if (id.size() > prefix.size() + 1 && id.compare(0, prefix.size() + 1, prefix + "_") == 0)
+    name += " " + id.substr(prefix.size() + 1);
+  return name;
+}
+
+DraggableEffect::DraggableEffect(const std::string& id, modulith::constants::Effect kind) :
+    SynthSection(id), id_(id), kind_(kind), display_name_(effectDisplayName(id, kind)), hover_(false) {
   setInterceptsMouseClicks(false, true);
 
-  StringArray tokens;
-  tokens.addTokens(getName(), "_", "");
-  icon_ = getPathForEffect(tokens[0].toLowerCase());
+  icon_ = getPathForEffect(modulith::EffectRack::classicPrefix(kind));
 
   background_ = std::make_unique<OpenGlImageComponent>("background");
   addOpenGlComponent(background_.get());
   background_->setComponent(this);
   background_->paintEntireComponent(false);
 
-  enable_ = std::make_unique<SynthButton>(name + "_on");
+  enable_ = std::make_unique<SynthButton>(id + "_on");
   enable_->setPowerButton();
   addButton(enable_.get());
   enable_->setButtonText("");
@@ -90,11 +101,7 @@ void DraggableEffect::paint(Graphics& g) {
 
   g.setFont(Fonts::instance()->proportional_regular().withPointHeight(size_ratio_ * 12.0f));
   float text_x = getWidth() * kLeftPadding;
-  StringArray tokens;
-  tokens.addTokens(getName(), "_", "");
-  String text = tokens[0];
-  text = text.substring(0, 1).toUpperCase() + text.substring(1);
-  g.drawText(text, text_x, 0, getWidth() - text_x, getHeight(), Justification::centredLeft, true);
+  g.drawText(display_name_, text_x, 0, getWidth() - text_x, getHeight(), Justification::centredLeft, true);
 
   float icon_width = kIconSize * getHeight();
   float icon_x = getWidth() / 2.0f + (getWidth() / 2.0f - icon_width) / 2.0f;
@@ -144,29 +151,53 @@ void DraggableEffect::hover(bool hover) {
 DragDropEffectOrder::DragDropEffectOrder(String name) : SynthSection(name) {
   currently_dragged_ = nullptr;
   currently_hovered_ = nullptr;
-  last_dragged_index_ = 0;
+  drag_start_position_ = -1;
+  last_dragged_position_ = -1;
   mouse_down_y_ = 0;
   dragged_starting_y_ = 0;
-  for (int i = 0; i < modulith::constants::kNumEffects; ++i) {
-    effect_order_[i] = i;
-    effect_list_.push_back(std::make_unique<DraggableEffect>(strings::kEffectOrder[i], i));
-    addSubSection(effect_list_[i].get());
-    effect_list_[i]->addListener(this);
-    effect_list_[i]->setSkinOverride(static_cast<Skin::SectionOverride>(Skin::kAllEffects + 1 + i));
-  }
 }
 
 DragDropEffectOrder::~DragDropEffectOrder() { }
 
-void DragDropEffectOrder::resized() {
-  float padding = size_ratio_ * kEffectPadding;
-
-  for (int i = 0; i < modulith::constants::kNumEffects; ++i) {
-    Component* effect = getEffect(i);
-    int from_y = getEffectY(i);
-    int to_y = getEffectY(i + 1);
-    effect->setBounds(0, from_y, getWidth(), to_y - from_y - padding);
+std::vector<SynthSection*> DragDropEffectOrder::setEffects(const std::vector<Entry>& entries) {
+  std::vector<SynthSection*> created;
+  if (currently_hovered_) {
+    currently_hovered_->hover(false);
+    currently_hovered_ = nullptr;
   }
+  currently_dragged_ = nullptr;
+
+  order_.clear();
+  for (const Entry& entry : entries) {
+    auto found = rows_.find(entry.id);
+    if (found == rows_.end() || found->second->kind() != entry.kind) {
+      if (found != rows_.end()) { // same id, other type: keep the old row as a hidden child
+        retireDynamicSubSection(found->second.get());
+        retired_rows_.push_back(std::move(found->second));
+      }
+      auto row = std::make_unique<DraggableEffect>(entry.id, entry.kind);
+      row->addListener(this);
+      row->setSkinOverride(static_cast<Skin::SectionOverride>(Skin::kAllEffects + 1 + entry.kind));
+      addDynamicSubSection(row.get());
+      created.push_back(row.get());
+      found = rows_.insert_or_assign(entry.id, std::move(row)).first;
+    }
+    found->second->setVisible(true);
+    order_.push_back(found->second.get());
+  }
+  for (auto& row : rows_) {
+    if (std::find(order_.begin(), order_.end(), row.second.get()) == order_.end())
+      row.second->setVisible(false);
+  }
+
+  for (int i = 0; i < numEffects(); ++i)
+    setStationaryEffectPosition(i);
+  return created;
+}
+
+void DragDropEffectOrder::resized() {
+  for (int i = 0; i < numEffects(); ++i)
+    setStationaryEffectPosition(i);
 }
 
 void DragDropEffectOrder::paintBackground(Graphics& g) {
@@ -174,7 +205,15 @@ void DragDropEffectOrder::paintBackground(Graphics& g) {
   g.setColour(findColour(Skin::kLightenScreen, true));
   int width = getWidth() * kConnectionWidth;
   int center = getWidth() / 2.0f + findValue(Skin::kWidgetRoundedCorner);
-  g.fillRect(center - width / 2, 0, width, getHeight());
+  int add_top = getAddSlotBounds().getY();
+  g.fillRect(center - width / 2, 0, width, add_top);
+
+  // "+" slot after the last effect.
+  Rectangle<float> add_bounds = getAddSlotBounds().toFloat().reduced(0.5f);
+  float rounding = findValue(Skin::kBodyRounding);
+  g.drawRoundedRectangle(add_bounds, rounding, 1.0f);
+  g.setFont(Fonts::instance()->proportional_regular().withPointHeight(size_ratio_ * 12.0f));
+  g.drawText("+  Add effect", add_bounds, Justification::centred, false);
 }
 
 void DragDropEffectOrder::renderOpenGlComponents(OpenGlWrapper& open_gl, bool animate) {
@@ -185,9 +224,15 @@ void DragDropEffectOrder::renderOpenGlComponents(OpenGlWrapper& open_gl, bool an
     current->renderOpenGlComponents(open_gl, animate);
 }
 
+void DragDropEffectOrder::destroyOpenGlComponents(OpenGlWrapper& open_gl) {
+  for (auto& row : retired_rows_) // no longer sub-sections, see retireDynamicSubSection()
+    row->destroyOpenGlComponents(open_gl);
+  SynthSection::destroyOpenGlComponents(open_gl);
+}
+
 void DragDropEffectOrder::mouseMove(const MouseEvent& e) {
-  int current_index = getEffectIndexFromY(e.y);
-  DraggableEffect* hover = effect_list_[effect_order_[current_index]].get();
+  int row = getRowFromY(e.y);
+  DraggableEffect* hover = row < numEffects() ? order_[row] : nullptr;
   if (hover != currently_hovered_) {
     if (currently_hovered_)
       currently_hovered_->hover(false);
@@ -197,12 +242,57 @@ void DragDropEffectOrder::mouseMove(const MouseEvent& e) {
   }
 }
 
-void DragDropEffectOrder::mouseDown(const MouseEvent& e) {
-  mouse_down_y_ = e.y;
-  last_dragged_index_ = getEffectIndexFromY(e.y);
-  currently_dragged_ = effect_list_[effect_order_[last_dragged_index_]].get();
-  dragged_starting_y_ = currently_dragged_->getY();
+PopupItems DragDropEffectOrder::addMenu() const {
+  PopupItems options;
+  for (int i = 0; i < modulith::constants::kNumEffects; ++i) {
+    auto kind = static_cast<modulith::constants::Effect>(i);
+    options.addItem(kAddBase + i, "Add " + effectDisplayName(modulith::EffectRack::classicPrefix(kind), kind));
+  }
+  return options;
+}
 
+void DragDropEffectOrder::handleMenu(int result, const std::string& id) {
+  if (result == kDuplicate) {
+    for (Listener* listener : listeners_)
+      listener->effectDuplicateRequested(id);
+  }
+  else if (result == kRemove) {
+    for (Listener* listener : listeners_)
+      listener->effectRemoveRequested(id);
+  }
+  else if (result >= kAddBase && result < kAddBase + modulith::constants::kNumEffects) {
+    for (Listener* listener : listeners_)
+      listener->effectAddRequested(static_cast<modulith::constants::Effect>(result - kAddBase));
+  }
+}
+
+void DragDropEffectOrder::mouseDown(const MouseEvent& e) {
+  currently_dragged_ = nullptr;
+  int row = getRowFromY(e.y);
+
+  if (row >= numEffects()) {
+    if (getAddSlotBounds().contains(e.getPosition()))
+      showPopupSelector(this, e.getPosition(), addMenu(), [this](int result) { handleMenu(result, ""); });
+    return;
+  }
+
+  if (e.mods.isPopupMenu()) {
+    std::string id = order_[row]->id();
+    PopupItems options;
+    options.addItem(kDuplicate, "Duplicate");
+    options.addItem(kRemove, "Remove");
+    options.addItem(-1, "");
+    for (const PopupItems& item : addMenu().items)
+      options.addItem(item);
+    showPopupSelector(this, e.getPosition(), options, [this, id](int result) { handleMenu(result, id); });
+    return;
+  }
+
+  mouse_down_y_ = e.y;
+  drag_start_position_ = row;
+  last_dragged_position_ = row;
+  currently_dragged_ = order_[row];
+  dragged_starting_y_ = currently_dragged_->getY();
   currently_dragged_->setAlwaysOnTop(true);
 }
 
@@ -211,23 +301,32 @@ void DragDropEffectOrder::mouseDrag(const MouseEvent& e) {
     return;
 
   int delta_y = e.y - mouse_down_y_;
-  int clamped_y =
-      modulith::utils::iclamp(dragged_starting_y_ + delta_y, 0, getHeight() - currently_dragged_->getHeight());
+  int max_y = std::max(0, getAddSlotBounds().getY() - currently_dragged_->getHeight());
+  int clamped_y = modulith::utils::iclamp(dragged_starting_y_ + delta_y, 0, max_y);
   currently_dragged_->setTopLeftPosition(currently_dragged_->getX(), clamped_y);
 
-  int next_index = getEffectIndexFromY(e.y);
-  if (next_index != last_dragged_index_) {
-    moveEffect(last_dragged_index_, next_index);
-    last_dragged_index_ = next_index;
+  int next_position = std::min(getRowFromY(e.y), numEffects() - 1);
+  if (next_position != last_dragged_position_) {
+    moveEffect(last_dragged_position_, next_position);
+    last_dragged_position_ = next_position;
   }
 }
 
 void DragDropEffectOrder::mouseUp(const MouseEvent& e) {
-  if (currently_dragged_)
-    currently_dragged_->setAlwaysOnTop(false);
+  if (currently_dragged_ == nullptr)
+    return;
 
+  DraggableEffect* dragged = currently_dragged_;
+  dragged->setAlwaysOnTop(false);
   currently_dragged_ = nullptr;
-  setStationaryEffectPosition(last_dragged_index_);
+  setStationaryEffectPosition(last_dragged_position_);
+
+  if (last_dragged_position_ != drag_start_position_) {
+    std::string id = dragged->id();
+    int position = last_dragged_position_;
+    for (Listener* listener : listeners_)
+      listener->effectMoveRequested(id, position);
+  }
 }
 
 void DragDropEffectOrder::mouseExit(const MouseEvent& e) {
@@ -239,73 +338,49 @@ void DragDropEffectOrder::mouseExit(const MouseEvent& e) {
 
 void DragDropEffectOrder::effectEnabledChanged(DraggableEffect* effect, bool enabled) {
   for (Listener* listener : listeners_)
-    listener->effectEnabledChanged(effect->order(), enabled);
+    listener->effectEnabledChanged(effect->id(), enabled);
 }
 
-void DragDropEffectOrder::setAllValues(modulith::control_map& controls) {
-  SynthSection::setAllValues(controls);
-  float order = controls[getName().toStdString()]->value();
-  modulith::utils::decodeFloatToOrder(effect_order_, order, modulith::constants::kNumEffects);
-
-  for (int i = 0; i < modulith::constants::kNumEffects; ++i)
-    setStationaryEffectPosition(i);
-
-  for (Listener* listener : listeners_)
-    listener->orderChanged(this);
-}
-
-void DragDropEffectOrder::moveEffect(int start_index, int end_index) {
-  int delta_index = end_index - start_index;
-  if (delta_index == 0)
+// Visual reorder while dragging; the rack is edited once, on mouse up.
+void DragDropEffectOrder::moveEffect(int start_position, int end_position) {
+  if (start_position == end_position || start_position < 0 || end_position < 0)
     return;
 
-  int moving = effect_order_[start_index];
-
-  int direction = delta_index / abs(delta_index);
-  for (int i = start_index; i != end_index; i += direction) {
-    effect_order_[i] = effect_order_[i + direction];
-    setStationaryEffectPosition(i);
+  DraggableEffect* moving = order_[start_position];
+  order_.erase(order_.begin() + start_position);
+  order_.insert(order_.begin() + end_position, moving);
+  for (int i = 0; i < numEffects(); ++i) {
+    if (order_[i] != currently_dragged_)
+      setStationaryEffectPosition(i);
   }
-
-  effect_order_[end_index] = moving;
-
-  float order = modulith::utils::encodeOrderToFloat(effect_order_, modulith::constants::kNumEffects);
-  SynthGuiInterface* parent = findParentComponentOfClass<SynthGuiInterface>();
-  if (parent)
-    parent->getSynth()->valueChangedInternal(getName().toStdString(), order);
 
   for (Listener* listener : listeners_)
     listener->orderChanged(this);
 }
 
-void DragDropEffectOrder::setStationaryEffectPosition(int index) {
+void DragDropEffectOrder::setStationaryEffectPosition(int position) {
+  if (position < 0 || position >= numEffects())
+    return;
   float padding = size_ratio_ * kEffectPadding;
-  Component* effect = getEffect(index);
-  int from_y = getEffectY(index);
-  int to_y = getEffectY(index + 1);
-  effect->setBounds(0, from_y, getWidth(), to_y - from_y - padding);
+  int from_y = getRowY(position);
+  int to_y = getRowY(position + 1);
+  order_[position]->setBounds(0, from_y, getWidth(), to_y - from_y - padding);
 }
 
-int DragDropEffectOrder::getEffectIndex(int index) const {
-  int i = modulith::utils::iclamp(index, 0, modulith::constants::kNumEffects - 1);
-  return effect_order_[i];
-}
-
-Component* DragDropEffectOrder::getEffect(int index) const {
-  return effect_list_[getEffectIndex(index)].get();
-}
-
-bool DragDropEffectOrder::effectEnabled(int index) const {
-  return effect_list_[getEffectIndex(index)]->enabled();
-}
-
-int DragDropEffectOrder::getEffectIndexFromY(float y) const {
+Rectangle<int> DragDropEffectOrder::getAddSlotBounds() const {
   float padding = size_ratio_ * kEffectPadding;
-  int index = modulith::constants::kNumEffects * (y + padding / 2.0f) / (getHeight() + padding);
-  return modulith::utils::iclamp(index, 0, modulith::constants::kNumEffects - 1);
+  int from_y = getRowY(numEffects());
+  int to_y = getRowY(numEffects() + 1);
+  return Rectangle<int>(0, from_y, getWidth(), std::max(1, static_cast<int>(to_y - from_y - padding)));
 }
 
-int DragDropEffectOrder::getEffectY(int index) const {
+int DragDropEffectOrder::getRowFromY(float y) const {
+  float padding = size_ratio_ * kEffectPadding;
+  int row = numRows() * (y + padding / 2.0f) / (getHeight() + padding);
+  return modulith::utils::iclamp(row, 0, numRows() - 1);
+}
+
+int DragDropEffectOrder::getRowY(int row) const {
   int padding = size_ratio_ * kEffectPadding;
-  return std::round((1.0f * index * (getHeight() + padding)) / modulith::constants::kNumEffects);
+  return std::round((1.0f * row * (getHeight() + padding)) / numRows());
 }

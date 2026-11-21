@@ -20,12 +20,17 @@
 #include "compressor_section.h"
 #include "delay_section.h"
 #include "distortion_section.h"
+#include "effect_rack.h"
 #include "equalizer_section.h"
 #include "full_interface.h"
 #include "filter_section.h"
 #include "flanger_section.h"
 #include "phaser_section.h"
 #include "reverb_section.h"
+#include "sound_engine.h"
+#include "synth_base.h"
+#include "synth_gui_interface.h"
+#include "utils.h"
 
 class EffectsContainer : public SynthSection {
   public:
@@ -37,7 +42,8 @@ class EffectsContainer : public SynthSection {
     }
 };
 
-EffectsInterface::EffectsInterface(const modulith::output_map& mono_modulations) : SynthSection("effects") {
+EffectsInterface::EffectsInterface(SynthBase* synth, const modulith::output_map& mono_modulations) :
+    SynthSection("effects"), synth_(synth), initial_mono_modulations_(mono_modulations), render_lock_(nullptr) {
   container_ = std::make_unique<EffectsContainer>("container");
 
   addAndMakeVisible(viewport_);
@@ -45,48 +51,24 @@ EffectsInterface::EffectsInterface(const modulith::output_map& mono_modulations)
   viewport_.addListener(this);
   viewport_.setScrollBarsShown(false, false, true, false);
 
-  chorus_section_ = std::make_unique<ChorusSection>("CHORUS", mono_modulations);
-  container_->addSubSection(chorus_section_.get());
-
-  compressor_section_ = std::make_unique<CompressorSection>("COMPRESSOR");
-  container_->addSubSection(compressor_section_.get());
-
-  delay_section_ = std::make_unique<DelaySection>("DELAY", mono_modulations);
-  container_->addSubSection(delay_section_.get());
-
-  distortion_section_ = std::make_unique<DistortionSection>("DISTORTION", mono_modulations);
-  container_->addSubSection(distortion_section_.get());
-
-  equalizer_section_ = std::make_unique<EqualizerSection>("EQ", mono_modulations);
-  container_->addSubSection(equalizer_section_.get());
-
-  flanger_section_ = std::make_unique<FlangerSection>("FLANGER", mono_modulations);
-  container_->addSubSection(flanger_section_.get());
-
-  phaser_section_ = std::make_unique<PhaserSection>("PHASER", mono_modulations);
-  container_->addSubSection(phaser_section_.get());
-
-  reverb_section_ = std::make_unique<ReverbSection>("REVERB", mono_modulations);
-  container_->addSubSection(reverb_section_.get());
-
-  filter_section_ = std::make_unique<FilterSection>("fx", mono_modulations);
-  container_->addSubSection(filter_section_.get());
-
   effect_order_ = std::make_unique<DragDropEffectOrder>("effect_chain_order");
   addSubSection(effect_order_.get());
   effect_order_->addListener(this);
 
   addSubSection(container_.get(), false);
 
-  effects_list_[0] = chorus_section_.get();
-  effects_list_[1] = compressor_section_.get();
-  effects_list_[2] = delay_section_.get();
-  effects_list_[3] = distortion_section_.get();
-  effects_list_[4] = equalizer_section_.get();
-  effects_list_[5] = filter_section_.get();
-  effects_list_[6] = flanger_section_.get();
-  effects_list_[7] = phaser_section_.get();
-  effects_list_[8] = reverb_section_.get();
+  // Initial rack: rows first, so a row's power button wins the "<id>_on" lookup over the
+  // panel's (as with the fixed nine).
+  std::vector<RackEntry> rack = currentRack();
+  std::vector<DragDropEffectOrder::Entry> entries;
+  for (const RackEntry& entry : rack)
+    entries.push_back({ entry.id, entry.kind });
+  effect_order_->setEffects(entries);
+  for (const RackEntry& entry : rack) {
+    Panel panel{ entry.id, entry.kind, entry.module, createSection(entry.kind, entry.id, mono_modulations) };
+    container_->addDynamicSubSection(panel.section.get());
+    panels_.push_back(std::move(panel));
+  }
 
   scroll_bar_ = std::make_unique<OpenGlScrollBar>();
   scroll_bar_->setShrinkLeft(true);
@@ -99,15 +81,234 @@ EffectsInterface::EffectsInterface(const modulith::output_map& mono_modulations)
 }
 
 EffectsInterface::~EffectsInterface() {
-  chorus_section_ = nullptr;
-  compressor_section_ = nullptr;
-  delay_section_ = nullptr;
-  distortion_section_ = nullptr;
-  equalizer_section_ = nullptr;
-  flanger_section_ = nullptr;
-  phaser_section_ = nullptr;
-  reverb_section_ = nullptr;
+  panels_.clear();
+  retired_panels_.clear();
   effect_order_ = nullptr;
+}
+
+std::vector<EffectsInterface::RackEntry> EffectsInterface::currentRack() const {
+  std::vector<RackEntry> rack;
+  if (synth_ == nullptr) {
+    for (int i = 0; i < modulith::constants::kNumEffects; ++i) {
+      auto kind = static_cast<modulith::constants::Effect>(i);
+      rack.push_back({ modulith::EffectRack::classicPrefix(kind), kind, nullptr });
+    }
+    return rack;
+  }
+
+  modulith::EffectRack* effects = synth_->getEngine()->getEffectRack();
+  const auto& instances = effects->instances();
+  if (effects->usesLegacyOrder()) {
+    // Classic nine, ordered by the legacy order parameter (the rack decodes it on the audio
+    // thread, which may not have run since a preset load).
+    int order[modulith::constants::kNumEffects];
+    float encoded = 0.0f;
+    auto control = synth_->getControls().find("effect_chain_order");
+    if (control != synth_->getControls().end())
+      encoded = control->second->value();
+    modulith::utils::decodeFloatToOrder(order, encoded, modulith::constants::kNumEffects);
+    for (int i = 0; i < modulith::constants::kNumEffects; ++i) {
+      auto kind = static_cast<modulith::constants::Effect>(order[i]);
+      const modulith::SynthModule* module = effects->getEffect(kind);
+      rack.push_back({ modulith::EffectRack::classicPrefix(kind), kind, module });
+    }
+    return rack;
+  }
+
+  for (int index : effects->order()) {
+    const modulith::EffectInstance& instance = instances[index];
+    rack.push_back({ instance.id, instance.kind, instance.module });
+  }
+  return rack;
+}
+
+EffectsInterface::Panel* EffectsInterface::findPanel(const std::string& id) {
+  for (Panel& panel : panels_) {
+    if (panel.id == id)
+      return &panel;
+  }
+  return nullptr;
+}
+
+std::unique_ptr<SynthSection> EffectsInterface::createSection(modulith::constants::Effect kind, const std::string& id,
+                                                              const modulith::output_map& mono_modulations) {
+  using namespace modulith::constants;
+  std::string title = effectDisplayName(id, kind);
+  String heading = String(title).toUpperCase();
+  switch (kind) {
+    case kChorus: return std::make_unique<ChorusSection>(heading, mono_modulations, id);
+    case kCompressor: return std::make_unique<CompressorSection>(heading, id);
+    case kDelay: return std::make_unique<DelaySection>(heading, mono_modulations, id);
+    case kDistortion: return std::make_unique<DistortionSection>(heading, mono_modulations, id);
+    case kEq: return std::make_unique<EqualizerSection>(heading, mono_modulations, id);
+    case kFlanger: return std::make_unique<FlangerSection>(heading, mono_modulations, id);
+    case kPhaser: return std::make_unique<PhaserSection>(heading, mono_modulations, id);
+    case kReverb: return std::make_unique<ReverbSection>(heading, mono_modulations, id);
+    case kFilterFx:
+    default: {
+      // FilterSection builds "filter_<suffix>_*" names: "fx" for the classic instance.
+      std::string suffix = id.substr(std::string("filter_").size());
+      auto section = std::make_unique<FilterSection>(suffix, mono_modulations);
+      if (title != "Filter")
+        section->setName(heading);
+      return section;
+    }
+  }
+}
+
+void EffectsInterface::setAllValues(modulith::control_map& controls) {
+  syncWithRack();
+  SynthSection::setAllValues(controls);
+}
+
+void EffectsInterface::syncWithRack() {
+  if (synth_ == nullptr)
+    return;
+
+  ScopedLock lock(renderLock());
+  std::vector<RackEntry> rack = currentRack();
+
+  // Retire panels whose instance left the rack or was rebuilt (new engine module): their
+  // viewers and meters point into the old module.
+  std::vector<SynthSection*> retired;
+  for (auto panel = panels_.begin(); panel != panels_.end();) {
+    bool keep = false;
+    for (const RackEntry& entry : rack)
+      keep = keep || (entry.id == panel->id && entry.module == panel->module && entry.kind == panel->kind);
+    if (keep) {
+      ++panel;
+      continue;
+    }
+    container_->retireDynamicSubSection(panel->section.get());
+    retired.push_back(panel->section.get());
+    retired_panels_.push_back(std::move(*panel));
+    panel = panels_.erase(panel);
+  }
+  if (!retired.empty()) {
+    for (Listener* listener : listeners_)
+      listener->effectSectionsRetired(retired);
+  }
+
+  std::vector<DragDropEffectOrder::Entry> entries;
+  for (const RackEntry& entry : rack)
+    entries.push_back({ entry.id, entry.kind });
+  std::vector<SynthSection*> added = effect_order_->setEffects(entries);
+
+  modulith::output_map& mono_modulations = synth_->getEngine()->getMonoModulations();
+  for (const RackEntry& entry : rack) {
+    if (findPanel(entry.id))
+      continue;
+    Panel panel{ entry.id, entry.kind, entry.module, createSection(entry.kind, entry.id, mono_modulations) };
+    container_->addDynamicSubSection(panel.section.get());
+    panel.section->setSizeRatio(size_ratio_);
+    added.push_back(panel.section.get());
+    panels_.push_back(std::move(panel));
+  }
+
+  if (!added.empty()) {
+    modulith::control_map& controls = synth_->getControls();
+    for (SynthSection* section : added)
+      section->setAllValues(controls);
+    for (Listener* listener : listeners_)
+      listener->effectSectionsAdded(added);
+  }
+
+  effect_order_->resized();
+  setEffectPositions();
+  for (Panel& panel : panels_)
+    panel.section->repaintBackground();
+}
+
+void EffectsInterface::rackEdited() {
+  syncWithRack();
+  FullInterface* full_interface = findParentComponentOfClass<FullInterface>();
+  if (full_interface)
+    full_interface->modulationChanged(); // removal disconnects modulations into the instance
+}
+
+void EffectsInterface::effectMoveRequested(const std::string& id, int position) {
+  if (synth_ && synth_->moveEffect(id, position))
+    rackEdited();
+}
+
+void EffectsInterface::effectAddRequested(modulith::constants::Effect kind) {
+  if (synth_ == nullptr)
+    return;
+  std::string id = synth_->addEffect(kind);
+  if (id.empty())
+    return;
+  synth_->valueChangedInternal(id + "_on", 1.0f); // a new effect starts switched on
+  rackEdited();
+}
+
+void EffectsInterface::effectDuplicateRequested(const std::string& id) {
+  if (synth_ && !synth_->duplicateEffect(id).empty())
+    rackEdited();
+}
+
+void EffectsInterface::effectRemoveRequested(const std::string& id) {
+  if (synth_ && synth_->removeEffect(id))
+    rackEdited();
+}
+
+void EffectsInterface::orderChanged(DragDropEffectOrder* order) {
+  ScopedLock lock(renderLock());
+
+  setEffectPositions();
+  repaintBackground();
+}
+
+void EffectsInterface::effectEnabledChanged(const std::string& id, bool enabled) {
+  ScopedLock lock(renderLock());
+
+  Panel* panel = findPanel(id);
+  if (enabled && panel && panel->section->activator())
+    panel->section->activator()->setToggleState(true, sendNotification);
+
+  setEffectPositions();
+  repaintBackground();
+}
+
+void EffectsInterface::setEffectPositions() {
+  if (getWidth() <= 0 || getHeight() <= 0)
+    return;
+
+  int padding = getPadding();
+  int large_padding = findValue(Skin::kLargePadding);
+  int shadow_width = getComponentShadowWidth();
+  int start_x = effect_order_->getRight() + large_padding;
+  int effect_width = getWidth() - start_x - large_padding;
+  int knob_section_height = getKnobSectionHeight();
+  int widget_margin = findValue(Skin::kWidgetMargin);
+  int effect_height = 2 * knob_section_height - widget_margin;
+  int y = 0;
+
+  Point<int> position = viewport_.getViewPosition();
+
+  for (Panel& panel : panels_)
+    panel.section->setVisible(false);
+
+  for (int i = 0; i < effect_order_->numEffects(); ++i) {
+    Panel* panel = findPanel(effect_order_->getEffectId(i));
+    if (panel == nullptr)
+      continue;
+    bool enabled = effect_order_->effectEnabled(i);
+    panel->section->setVisible(enabled);
+    if (enabled) {
+      panel->section->setBounds(shadow_width, y, effect_width, effect_height);
+      y += effect_height + padding;
+    }
+  }
+
+  container_->setBounds(0, 0, viewport_.getWidth(), std::max(0, y - padding));
+  viewport_.setViewPosition(position);
+
+  for (Listener* listener : listeners_)
+    listener->effectsMoved();
+
+  container_->setScrollWheelEnabled(container_->getHeight() <= viewport_.getHeight());
+  setScrollBarRange();
+  repaintBackground();
 }
 
 void EffectsInterface::paintBackground(Graphics& g) {
@@ -136,7 +337,7 @@ void EffectsInterface::redoBackgroundImage() {
 void EffectsInterface::resized() {
   static constexpr float kEffectOrderWidthPercent = 0.2f;
 
-  ScopedLock lock(open_gl_critical_section_);
+  ScopedLock lock(renderLock());
 
   int order_width = getWidth() * kEffectOrderWidthPercent;
   effect_order_->setBounds(0, 0, order_width, getHeight());
@@ -154,66 +355,13 @@ void EffectsInterface::resized() {
   SynthSection::resized();
 }
 
-void EffectsInterface::orderChanged(DragDropEffectOrder* order) {
-  ScopedLock lock(open_gl_critical_section_);
-
-  setEffectPositions();
-  repaintBackground();
-}
-
-void EffectsInterface::effectEnabledChanged(int order_index, bool enabled) {
-  ScopedLock lock(open_gl_critical_section_);
-
-  if (enabled)
-    effects_list_[order_index]->activator()->setToggleState(true, sendNotification);
-
-  setEffectPositions();
-  repaintBackground();
-}
-
-void EffectsInterface::setEffectPositions() {
-  if (getWidth() <= 0 || getHeight() <= 0)
-    return;
-
-  int padding = getPadding();
-  int large_padding = findValue(Skin::kLargePadding);
-  int shadow_width = getComponentShadowWidth();
-  int start_x = effect_order_->getRight() + large_padding;
-  int effect_width = getWidth() - start_x - large_padding;
-  int knob_section_height = getKnobSectionHeight();
-  int widget_margin = findValue(Skin::kWidgetMargin);
-  int effect_height = 2 * knob_section_height - widget_margin;
-  int y = 0;
-
-  Point<int> position = viewport_.getViewPosition();
-
-  for (int i = 0; i < modulith::constants::kNumEffects; ++i) {
-    bool enabled = effect_order_->effectEnabled(i);
-    effects_list_[effect_order_->getEffectIndex(i)]->setVisible(enabled);
-    if (enabled) {
-      effects_list_[effect_order_->getEffectIndex(i)]->setBounds(shadow_width, y, effect_width, effect_height);
-      y += effect_height + padding;
-    }
-  }
-
-  container_->setBounds(0, 0, viewport_.getWidth(), y - padding);
-  viewport_.setViewPosition(position);
-
-  for (Listener* listener : listeners_)
-    listener->effectsMoved();
-
-  container_->setScrollWheelEnabled(container_->getHeight() <= viewport_.getHeight());
-  setScrollBarRange();
-  repaintBackground();
-}
-
 void EffectsInterface::initOpenGlComponents(OpenGlWrapper& open_gl) {
   background_.init(open_gl);
   SynthSection::initOpenGlComponents(open_gl);
 }
 
 void EffectsInterface::renderOpenGlComponents(OpenGlWrapper& open_gl, bool animate) {
-  ScopedLock lock(open_gl_critical_section_);
+  ScopedLock lock(renderLock());
 
   OpenGlComponent::setViewPort(&viewport_, open_gl);
 
@@ -236,6 +384,8 @@ void EffectsInterface::renderOpenGlComponents(OpenGlWrapper& open_gl, bool anima
 
 void EffectsInterface::destroyOpenGlComponents(OpenGlWrapper& open_gl) {
   background_.destroy(open_gl);
+  for (Panel& panel : retired_panels_) // no longer sub-sections, see retireDynamicSubSection()
+    panel.section->destroyOpenGlComponents(open_gl);
   SynthSection::destroyOpenGlComponents(open_gl);
 }
 

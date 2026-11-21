@@ -75,6 +75,8 @@ namespace modulith {
       bool usesLegacyOrder() const { return legacy_order_; }
 
       const StereoMemory* getEqualizerMemory() { return equalizer_memory_; }
+      // Spectrum memory of a specific EQ instance (UI, S8 step 4); nullptr if `id` is not an EQ.
+      const StereoMemory* getEqualizerMemory(const std::string& id);
 
       // Structural edits (S8). Message thread only, with audio paused by the caller
       // (SynthBase does both). The first edit switches from the legacy order parameter to

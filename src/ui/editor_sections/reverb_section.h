@@ -27,7 +27,7 @@ class ReverbSection : public SynthSection, public EqualizerResponse::Listener {
   public:
     static constexpr float kFeedbackFilterBuffer = 0.4f;
 
-    ReverbSection(String name, const modulith::output_map& mono_modulations);
+    ReverbSection(String name, const modulith::output_map& mono_modulations, const std::string& prefix = "reverb");
     ~ReverbSection();
 
     void paintBackground(Graphics& g) override;
@@ -59,6 +59,8 @@ class ReverbSection : public SynthSection, public EqualizerResponse::Listener {
     std::unique_ptr<SynthSlider> size_;
     std::unique_ptr<SynthSlider> delay_;
     std::unique_ptr<SynthSlider> dry_wet_;
+
+    std::string prefix_; // parameter-name prefix: classic name or "<classic>_<n>" (S8)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ReverbSection)
 };

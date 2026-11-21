@@ -161,7 +161,7 @@ class DelayFilterViewer : public OpenGlLineRenderer {
 
 class DelaySection : public SynthSection, DelayFilterViewer::Listener {
   public:
-    DelaySection(const String& name, const modulith::output_map& mono_modulations);
+    DelaySection(const String& name, const modulith::output_map& mono_modulations, const std::string& prefix = "delay");
     virtual ~DelaySection();
 
     void paintBackground(Graphics& g) override;
@@ -196,6 +196,8 @@ class DelaySection : public SynthSection, DelayFilterViewer::Listener {
 
     std::unique_ptr<DelayFilterViewer> delay_filter_viewer_;
     std::unique_ptr<DelayViewer> delay_viewer_;
+
+    std::string prefix_; // parameter-name prefix: classic name or "<classic>_<n>" (S8)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DelaySection)
 };

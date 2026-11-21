@@ -58,6 +58,26 @@ Each phase ends shippable: old presets load and sound the same, the synth plays.
   vector of panels created from a section factory; "+ Add effect" menu; remove button;
   drag to reorder (generalize `drag_drop_effect_order`); duplicate.
 - `ModulationManager`: register/unregister effect sliders at runtime.
+- **As built (S8 step 4):**
+  - Effect sections take the instance prefix (`ChorusSection(…, "chorus_2")`, including
+    their viewers, the compressor editor and the EQ response). `EffectsInterface` builds
+    one panel per rack instance and matches panels to instances by id and engine module.
+    A panel whose instance was removed or rebuilt (for example by a preset load) is
+    retired: it is hidden, its controls are unregistered, and it is kept until the
+    interface closes, because its viewers point into the old module.
+  - The rack list (`DragDropEffectOrder`) has one row per instance. Right-click gives
+    Duplicate / Remove / Add, and a "+ Add effect" slot sits under the last row. A drag
+    commits one `moveEffect` on drop. A new effect starts switched on.
+  - Sections added after construction: `SynthSection::addDynamicSubSection` /
+    `retireDynamicSubSection` keep every ancestor's control lookups in step. `FullInterface`
+    initialises their OpenGL resources on the GL thread before the next frame, under the
+    render lock, and registers their sliders with `ModulationManager`.
+    `ModulationManager::addModulationDestinations` / `removeModulationDestinations`
+    reuse meter slots, with headroom for the effects viewport.
+  - The EQ spectrum is per instance (`SynthBase::getEqualizerMemory(id)`).
+  - Not yet: modulation-matrix destination menus list only the classic parameters (extra
+    instances are modulated by drag and drop); retired panels are freed only when the
+    interface closes (M6 deferred deletion).
 
 ### Exit criteria
 - Can add 2+ instances of the same effect, reorder, remove; all modulatable.

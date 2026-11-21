@@ -40,7 +40,7 @@ Release                                                          S15
 | S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☑ Done (2026-11-21) |
 | S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ☑ Done (2026-11-21) |
 | S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☑ Done (2026-11-21) |
-| S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ◐ D-006 legacy support, engine steps 1–3 done; UI next |
+| S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ◐ D-006 legacy support, steps 1–4 done; host automation next |
 | S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☐ |
 | S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ☐ |
 | S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ☐ |
@@ -258,6 +258,22 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
       There are now 72 cases, all bit-exact, and the RT check is clean.
     - Engine tests: v2 contents, save → load restores order and values and renders
       identically, v1/Init give the classic rack, and newer formats are rejected.
+  - **Step 4, effects UI from the rack (2026-11-21):**
+    - The effects tab is built from the rack. There is one list row and one panel per
+      instance ("Reverb 2"), with "+ Add effect", right-click Duplicate / Remove / Add,
+      and drag to reorder. New panels are created at runtime and become modulation
+      destinations. The EQ spectrum is per instance. Details are in
+      [05 §M1 UI](05-modular-roadmap.md#ui).
+    - Two engine fixes found along the way:
+      - `ParameterRegistry::getParameterRange` ignored numbered instances, so connecting
+        a modulation to one asserted.
+      - `SynthGuiInterface` modulation notifications did not check for a missing GUI.
+    - Tests:
+      - an interface test drives edits through the real `FullInterface` (registration,
+        values, modulation, retirement, preset load, 200 random edits) and then runs
+        edits while the window renders;
+      - an engine test modulates a numbered instance.
+      - Golden output is unchanged.
 
 ### S14 — Performance pass 2
 - **Exit:** a stress patch (e.g. 16 generators, 32 effects, 32 modulators, 32 voices)

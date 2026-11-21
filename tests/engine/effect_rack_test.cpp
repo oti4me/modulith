@@ -44,7 +44,11 @@ namespace {
         utils::RandomGenerator::next_seed_ = 0;
       }
   };
-  struct SeededSynth : SeedReset, HeadlessSynth { };
+  struct SeededSynth : SeedReset, HeadlessSynth {
+      // Modulation edits are queued for the audio callback; renderLeft() drives the engine
+      // directly, so apply them by hand.
+      void applyModulationChanges() { processModulationChanges(); }
+  };
 
   std::vector<float> renderLeft(SynthBase& synth, int blocks = 200) {
     SoundEngine* engine = synth.getEngine();
@@ -284,4 +288,29 @@ TEST_CASE("Presets from a newer format are rejected", "[effects][preset]") {
   json state = PresetSerializer::stateToJson(&synth);
   state["format"] = PresetMigrations::kPresetFormat + 1;
   CHECK_FALSE(loadJson(synth, state));
+}
+
+TEST_CASE("Numbered instances can be modulated and change the sound", "[effects]") {
+  auto setUp = [](SynthBase& synth) {
+    std::string id = synth.addEffect(constants::kChorus);
+    synth.getControls()[id + "_on"]->set(1.0f);
+    synth.getControls()[id + "_dry_wet"]->set(0.0f);
+    return id;
+  };
+  SeededSynth dry;
+  setUp(dry);
+  std::vector<float> unmodulated = renderLeft(dry);
+
+  SeededSynth modulated;
+  std::string id = setUp(modulated);
+  REQUIRE(modulated.connectModulation("macro_control_1", id + "_dry_wet"));
+  modulated.applyModulationChanges();
+  CHECK(modulated.getNumModulations(id + "_dry_wet") == 1);
+  modulated.getControls()["macro_control_1"]->set(1.0f);
+  modulated.getControls()["modulation_1_amount"]->set(1.0f);
+  CHECK(renderLeft(modulated) != unmodulated);
+
+  REQUIRE(modulated.removeEffect(id));
+  modulated.applyModulationChanges();
+  CHECK(modulated.getNumModulations(id + "_dry_wet") == 0);
 }

@@ -191,7 +191,8 @@ void ModulationAmountKnob::setSource(const std::string& name) {
 
 ModulationManager::ModulationManager(std::map<std::string, ModulationButton*> modulation_buttons,
                                      std::map<std::string, SynthSlider*> sliders, modulith::output_map mono_modulations,
-                                     modulith::output_map poly_modulations) :
+                                     modulith::output_map poly_modulations,
+                                     std::map<Viewport*, int> extra_meter_capacity) :
     SynthSection("modulation_manager"), drag_quad_(Shaders::kRingFragment),
     current_modulator_quad_(Shaders::kRoundedRectangleBorderFragment),
     editing_rotary_amount_quad_(Shaders::kRotaryModulationFragment),
@@ -256,27 +257,35 @@ ModulationManager::ModulationManager(std::map<std::string, ModulationButton*> mo
     }
   }
 
+  for (auto& extra : extra_meter_capacity) {
+    num_rotary_meters[extra.first] += 0; // make sure both groups exist for dynamic viewports
+    num_linear_meters[extra.first] += 0;
+  }
+  std::map<Viewport*, int> rotary_totals = num_rotary_meters;
+  std::map<Viewport*, int> linear_totals = num_linear_meters;
+
   for (auto& rotary_meters : num_rotary_meters) {
-    rotary_destinations_[rotary_meters.first] =
-        std::make_unique<OpenGlMultiQuad>(rotary_meters.second, Shaders::kCircleFragment);
+    int capacity = rotary_meters.second + extra_meter_capacity[rotary_meters.first];
+    rotary_destinations_[rotary_meters.first] = std::make_unique<OpenGlMultiQuad>(capacity, Shaders::kCircleFragment);
     rotary_destinations_[rotary_meters.first]->setTargetComponent(this);
     rotary_destinations_[rotary_meters.first]->setScissorComponent(rotary_meters.first);
     rotary_destinations_[rotary_meters.first]->setAlpha(0.0f, true);
 
     rotary_meters_[rotary_meters.first] =
-        std::make_unique<OpenGlMultiQuad>(rotary_meters.second, Shaders::kRotaryModulationFragment);
+        std::make_unique<OpenGlMultiQuad>(capacity, Shaders::kRotaryModulationFragment);
     rotary_meters_[rotary_meters.first]->setTargetComponent(this);
     rotary_meters_[rotary_meters.first]->setScissorComponent(rotary_meters.first);
   }
   for (auto& linear_meters : num_linear_meters) {
+    int capacity = linear_meters.second + extra_meter_capacity[linear_meters.first];
     linear_destinations_[linear_meters.first] =
-        std::make_unique<OpenGlMultiQuad>(linear_meters.second, Shaders::kRoundedRectangleFragment);
+        std::make_unique<OpenGlMultiQuad>(capacity, Shaders::kRoundedRectangleFragment);
     linear_destinations_[linear_meters.first]->setTargetComponent(this);
     linear_destinations_[linear_meters.first]->setScissorComponent(linear_meters.first);
     linear_destinations_[linear_meters.first]->setAlpha(0.0f, true);
 
     linear_meters_[linear_meters.first] =
-        std::make_unique<OpenGlMultiQuad>(linear_meters.second, Shaders::kLinearModulationFragment);
+        std::make_unique<OpenGlMultiQuad>(capacity, Shaders::kLinearModulationFragment);
     linear_meters_[linear_meters.first]->setTargetComponent(this);
     linear_meters_[linear_meters.first]->setScissorComponent(linear_meters.first);
   }
@@ -305,6 +314,15 @@ ModulationManager::ModulationManager(std::map<std::string, ModulationButton*> mo
 
     slider.second->addSliderListener(this);
     createModulationSlider(name, slider.second, poly_total != nullptr);
+  }
+
+  for (auto& total : rotary_totals) {
+    meter_counts_[rotary_meters_[total.first].get()] = total.second;
+    rotary_meters_[total.first]->setNumQuads(total.second);
+  }
+  for (auto& total : linear_totals) {
+    meter_counts_[linear_meters_[total.first].get()] = total.second;
+    linear_meters_[total.first]->setNumQuads(total.second);
   }
 
   addChildComponent(modulation_destinations_.get());

@@ -70,7 +70,8 @@ FullInterface::FullInterface(SynthGuiData* synth_data) :
     addSubSection(synthesis_interface_.get());
   }
 
-  effects_interface_ = std::make_unique<EffectsInterface>(synth_data->mono_modulations);
+  effects_interface_ = std::make_unique<EffectsInterface>(synth_data->synth, synth_data->mono_modulations);
+  effects_interface_->setRenderLock(&open_gl_critical_section_);
   addSubSection(effects_interface_.get());
   effects_interface_->setVisible(false);
   effects_interface_->addListener(this);
@@ -276,8 +277,11 @@ void FullInterface::createModulationSliders(const modulith::output_map& mono_mod
       modulatable_sliders[destination.first] = all_sliders[destination.first];
   }
 
+  std::map<Viewport*, int> extra_meter_capacity;
+  if (effects_interface_)
+    extra_meter_capacity[effects_interface_->getViewport()] = EffectsInterface::kExtraModulationMeters;
   modulation_manager_ = std::make_unique<ModulationManager>(getAllModulationButtons(), modulatable_sliders,
-                                                            mono_modulations, poly_modulations);
+                                                            mono_modulations, poly_modulations, extra_meter_capacity);
   modulation_manager_->setOpaque(false);
   addSubSection(modulation_manager_.get());
 }
@@ -347,6 +351,30 @@ void FullInterface::bankImported() {
 
 void FullInterface::effectsMoved() {
   modulation_manager_->setVisibleMeterBounds();
+}
+
+void FullInterface::effectSectionsAdded(const std::vector<SynthSection*>& sections) {
+  ScopedLock lock(open_gl_critical_section_);
+  pending_open_gl_init_.insert(pending_open_gl_init_.end(), sections.begin(), sections.end());
+
+  if (modulation_manager_ == nullptr || synth_ == nullptr)
+    return;
+  std::map<std::string, SynthSlider*> sliders;
+  for (SynthSection* section : sections) {
+    std::map<std::string, SynthSlider*> section_sliders = section->getAllSliders();
+    sliders.insert(section_sliders.begin(), section_sliders.end());
+  }
+  modulation_manager_->addModulationDestinations(sliders, synth_->getEngine()->getMonoModulations(),
+                                                 synth_->getEngine()->getPolyModulations());
+  modulation_manager_->setVisibleMeterBounds();
+}
+
+void FullInterface::effectSectionsRetired(const std::vector<SynthSection*>& sections) {
+  ScopedLock lock(open_gl_critical_section_);
+  if (modulation_manager_ == nullptr)
+    return;
+  for (SynthSection* section : sections)
+    modulation_manager_->removeModulationDestinations(section->getAllSliders());
 }
 
 void FullInterface::modulationsScrolled() {

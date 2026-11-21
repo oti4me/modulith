@@ -34,7 +34,7 @@ class FlangerResponse : public OpenGlLineRenderer {
     static constexpr int kDefaultVisualSampleRate = 200000;
     static constexpr int kCombAlternatePeriod = 2;
 
-    FlangerResponse(const modulith::output_map& mono_modulations);
+    FlangerResponse(const modulith::output_map& mono_modulations, const std::string& prefix = "flanger");
     virtual ~FlangerResponse();
 
     void init(OpenGlWrapper& open_gl) override;
@@ -103,12 +103,14 @@ class FlangerResponse : public OpenGlLineRenderer {
     GLuint line_buffer_;
     GLuint response_buffer_;
 
+    std::string prefix_; // parameter-name prefix: classic name or "<classic>_<n>" (S8)
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FlangerResponse)
 };
 
 class FlangerSection : public SynthSection {
   public:
-    FlangerSection(String name, const modulith::output_map& mono_modulations);
+    FlangerSection(String name, const modulith::output_map& mono_modulations, const std::string& prefix = "flanger");
     virtual ~FlangerSection();
 
     void paintBackground(Graphics& g) override;
@@ -131,6 +133,8 @@ class FlangerSection : public SynthSection {
     std::unique_ptr<SynthSlider> dry_wet_;
 
     std::unique_ptr<FlangerResponse> flanger_response_;
+
+    std::string prefix_; // parameter-name prefix: classic name or "<classic>_<n>" (S8)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FlangerSection)
 };

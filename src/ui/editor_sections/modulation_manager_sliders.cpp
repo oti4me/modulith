@@ -31,6 +31,82 @@ void ModulationManager::createModulationSlider(std::string name, SynthSlider* sl
   all_destinations_.push_back(std::move(destination));
 }
 
+void ModulationManager::addModulationDestinations(const std::map<std::string, SynthSlider*>& sliders,
+                                                  const modulith::output_map& mono_modulations,
+                                                  const modulith::output_map& poly_modulations) {
+  for (const auto& entry : sliders) {
+    const std::string& name = entry.first;
+    SynthSlider* slider = entry.second;
+    auto mono = mono_modulations.find(name);
+    if (mono == mono_modulations.end() || mono->second == nullptr || meter_lookup_.count(name))
+      continue;
+
+    bool rotary = slider->isRotary() && !slider->isTextOrCurve();
+    Viewport* viewport = slider->findParentComponentOfClass<Viewport>();
+    auto& groups = rotary ? rotary_meters_ : linear_meters_;
+    auto group = groups.find(viewport);
+    if (group == groups.end())
+      continue; // viewport without headroom: no meter or drag target for this slider
+    OpenGlMultiQuad* quads = group->second.get();
+
+    int index = -1;
+    std::vector<int>& free_indices = free_meter_indices_[quads];
+    if (!free_indices.empty()) {
+      index = free_indices.back();
+      free_indices.pop_back();
+    }
+    else if (meter_counts_[quads] < quads->getMaxQuads()) {
+      index = meter_counts_[quads]++;
+      quads->setNumQuads(meter_counts_[quads]);
+    }
+    if (index < 0)
+      continue; // headroom used up
+
+    auto poly = poly_modulations.find(name);
+    const modulith::Output* poly_total = poly == poly_modulations.end() ? nullptr : poly->second;
+    slider_model_lookup_[name] = slider;
+    createModulationMeter(mono->second, poly_total, slider, quads, index);
+    slider->addSliderListener(this);
+    createModulationSlider(name, slider, poly_total != nullptr);
+  }
+  updateModulationMeterLocations();
+}
+
+void ModulationManager::removeModulationDestinations(const std::map<std::string, SynthSlider*>& sliders) {
+  for (const auto& entry : sliders) {
+    const std::string& name = entry.first;
+    auto model = slider_model_lookup_.find(name);
+    if (model == slider_model_lookup_.end() || model->second != entry.second)
+      continue;
+
+    auto slot = meter_slots_.find(name);
+    if (slot != meter_slots_.end()) {
+      OpenGlMultiQuad* quads = slot->second.first;
+      int index = slot->second.second;
+      quads->setQuad(index, -2.0f, -2.0f, 0.0f, 0.0f);
+      quads->setCoordinates(index, -1.0f, -1.0f, 2.0f, 2.0f);
+      free_meter_indices_[quads].push_back(index);
+      meter_slots_.erase(slot);
+    }
+    meter_lookup_.erase(name);
+
+    auto destination = destination_lookup_.find(name);
+    if (destination != destination_lookup_.end()) {
+      ModulationDestination* removed = destination->second;
+      if (temporarily_set_destination_ == removed)
+        temporarily_set_destination_ = nullptr;
+      destination_lookup_.erase(destination);
+      all_destinations_.erase(
+          std::remove_if(all_destinations_.begin(), all_destinations_.end(),
+                         [removed](const std::unique_ptr<ModulationDestination>& d) { return d.get() == removed; }),
+          all_destinations_.end());
+    }
+    if (temporarily_set_synth_slider_ == entry.second)
+      temporarily_set_synth_slider_ = nullptr;
+    slider_model_lookup_.erase(model);
+  }
+}
+
 void ModulationManager::hideUnusedHoverModulations() {
   SynthGuiInterface* parent = findParentComponentOfClass<SynthGuiInterface>();
   if (parent == nullptr || changing_hover_modulation_)

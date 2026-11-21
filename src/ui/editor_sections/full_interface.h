@@ -110,6 +110,8 @@ class FullInterface : public SynthSection,
     void bankImported() override;
 
     void effectsMoved() override;
+    void effectSectionsAdded(const std::vector<SynthSection*>& sections) override;
+    void effectSectionsRetired(const std::vector<SynthSection*>& sections) override;
     void modulationsScrolled() override;
 
     void setFocus();
@@ -245,6 +247,9 @@ class FullInterface : public SynthSection,
     bool animate_;
     bool enable_redo_background_;
     CriticalSection open_gl_critical_section_;
+    // Sections created after the OpenGL context: initialised on the GL thread before the
+    // next frame (guarded by open_gl_critical_section_).
+    std::vector<SynthSection*> pending_open_gl_init_;
     OpenGLContext open_gl_context_;
     std::unique_ptr<Shaders> shaders_;
     OpenGlWrapper open_gl_;

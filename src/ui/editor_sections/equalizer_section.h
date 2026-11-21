@@ -26,7 +26,7 @@ class TabSelector;
 
 class EqualizerSection : public SynthSection, public EqualizerResponse::Listener {
   public:
-    EqualizerSection(String name, const modulith::output_map& mono_modulations);
+    EqualizerSection(String name, const modulith::output_map& mono_modulations, const std::string& prefix = "eq");
     virtual ~EqualizerSection();
 
     void paintBackground(Graphics& g) override;
@@ -71,6 +71,8 @@ class EqualizerSection : public SynthSection, public EqualizerResponse::Listener
     std::unique_ptr<SynthSlider> high_resonance_;
     std::unique_ptr<SynthSlider> high_gain_;
     std::unique_ptr<TabSelector> selected_band_;
+
+    std::string prefix_; // parameter-name prefix: classic name or "<classic>_<n>" (S8)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EqualizerSection)
 };

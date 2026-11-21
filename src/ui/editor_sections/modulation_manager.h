@@ -167,14 +167,25 @@ class ModulationManager : public SynthSection,
     static constexpr int kIndicesPerMeter = 6;
     static constexpr float kDragImageWidthPercent = 0.018f;
 
+    // extra_meter_capacity: room for destinations added later (addModulationDestinations) in
+    // the given viewports, e.g. the dynamic effects rack.
     ModulationManager(std::map<std::string, ModulationButton*> modulation_buttons,
                       std::map<std::string, SynthSlider*> sliders, modulith::output_map mono_modulations,
-                      modulith::output_map poly_modulations);
+                      modulith::output_map poly_modulations, std::map<Viewport*, int> extra_meter_capacity = {});
     ~ModulationManager();
 
     void createModulationMeter(const modulith::Output* mono_total, const modulith::Output* poly_total,
                                SynthSlider* slider, OpenGlMultiQuad* quads, int index);
     void createModulationSlider(std::string name, SynthSlider* slider, bool poly);
+
+    // Runtime destinations (S8 dynamic FX rack). Add registers sliders whose names have a mono
+    // modulation output and are not registered yet; it needs headroom in the slider's viewport
+    // (constructor). Remove drops the given sliders' meters and destinations if they are the
+    // registered ones. Message thread, with the render lock held.
+    void addModulationDestinations(const std::map<std::string, SynthSlider*>& sliders,
+                                   const modulith::output_map& mono_modulations,
+                                   const modulith::output_map& poly_modulations);
+    void removeModulationDestinations(const std::map<std::string, SynthSlider*>& sliders);
 
     void connectModulation(std::string source, std::string destination);
     void removeModulation(std::string source, std::string destination);
@@ -310,6 +321,9 @@ class ModulationManager : public SynthSection,
 
     std::vector<std::unique_ptr<ModulationDestination>> all_destinations_;
     std::map<std::string, std::unique_ptr<ModulationMeter>> meter_lookup_;
+    std::map<std::string, std::pair<OpenGlMultiQuad*, int>> meter_slots_; // name -> quads, index
+    std::map<OpenGlMultiQuad*, int> meter_counts_; // quads in use (high-water mark)
+    std::map<OpenGlMultiQuad*, std::vector<int>> free_meter_indices_;
     std::map<int, int> aux_connections_from_to_;
     std::map<int, int> aux_connections_to_from_;
     std::unique_ptr<ModulationAmountKnob> modulation_amount_sliders_[modulith::kMaxModulationConnections];

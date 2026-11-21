@@ -278,6 +278,17 @@ class SynthSection : public Component,
     void addModulationButton(ModulationButton* button, bool show = true);
     void addSubSection(SynthSection* section, bool show = true);
     void removeSubSection(SynthSection* section);
+
+    // Sub-sections created after the interface is built (S8 dynamic FX rack). addSubSection()
+    // copies a child's control lookups into this section only; ancestors flattened theirs at
+    // construction. addDynamicSubSection() also adds the child's controls to every ancestor.
+    // retireDynamicSubSection() hides the child, removes its controls from this section and
+    // every ancestor, and removes it from this section's sub-sections, so value updates,
+    // resets and rendering no longer reach it (its controls may no longer exist in the
+    // engine). It stays a hidden child component, never shown again; the owner must call its
+    // destroyOpenGlComponents() when the interface releases OpenGL.
+    void addDynamicSubSection(SynthSection* sub_section, bool show = true);
+    void retireDynamicSubSection(SynthSection* sub_section);
     virtual void setScrollWheelEnabled(bool enabled);
     ToggleButton* activator() const { return activator_; }
 

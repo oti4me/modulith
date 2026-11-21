@@ -26,7 +26,8 @@ class TempoSelector;
 
 class ChorusSection : public SynthSection, DelayFilterViewer::Listener {
   public:
-    ChorusSection(const String& name, const modulith::output_map& mono_modulations);
+    ChorusSection(const String& name, const modulith::output_map& mono_modulations,
+                  const std::string& prefix = "chorus");
     ~ChorusSection();
 
     void paintBackground(Graphics& g) override;
@@ -54,6 +55,8 @@ class ChorusSection : public SynthSection, DelayFilterViewer::Listener {
     std::unique_ptr<SynthSlider> dry_wet_;
     std::unique_ptr<SynthSlider> filter_cutoff_;
     std::unique_ptr<SynthSlider> filter_spread_;
+
+    std::string prefix_; // parameter-name prefix: classic name or "<classic>_<n>" (S8)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChorusSection)
 };

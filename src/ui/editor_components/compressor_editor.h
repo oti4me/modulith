@@ -51,7 +51,7 @@ class CompressorEditor : public OpenGlComponent, public SynthSlider::SliderListe
     static constexpr int kRatioDbLines = kDbLineSections + kExtraDbLines;
     static constexpr int kTotalRatioLines = kRatioDbLines * kNumChannels;
 
-    CompressorEditor();
+    CompressorEditor(const std::string& prefix = "compressor");
     virtual ~CompressorEditor();
 
     void paintBackground(Graphics& g) override;
@@ -166,6 +166,8 @@ class CompressorEditor : public OpenGlComponent, public SynthSlider::SliderListe
     bool active_;
     bool high_band_active_;
     bool low_band_active_;
+
+    std::string prefix_; // parameter-name prefix: classic name or "<classic>_<n>" (S8)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CompressorEditor)
 };
