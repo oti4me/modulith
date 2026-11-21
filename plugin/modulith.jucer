@@ -844,7 +844,7 @@
     <XCODE_MAC targetFolder="builds/osx" vst3Folder="../third_party/VST3_SDK"
                rtasFolder="~/SDKs/PT_80_SDK" aaxFolder="~/srcs/AAX" extraDefs="JUCE_OPENGL3=1&#10;NO_AUTH=1"
 
-               extraLinkerFlags="" bigIcon="XC7smo" postbuildCommand="if [ -f ~/Library/Audio/Plug-Ins/Components/Modulith.component ]; then&#10;  auval -v aumu Vita Tyte&#10;fi"
+               extraLinkerFlags="" bigIcon="XC7smo" postbuildCommand="if [ -f ~/Library/Audio/Plug-Ins/Components/Modulith.component ]; then&#10;  auval -v aumu Mlth Mdlt&#10;fi"
                hardenedRuntime="1" externalLibraries="gssapi_krb5" extraFrameworks="Security,GSS"
 
 

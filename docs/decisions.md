@@ -15,22 +15,28 @@ that link here.
 | [D-007](#d-007-simd-strategy) | SIMD strategy | S14 | Open (needs P0 data) |
 | [D-008](#d-008-ui-rendering-backend) | UI rendering backend | Later | Open |
 | [D-009](#d-009-performance-budgets) | Performance budgets | S7 | Open (needs P0 data) |
+| [D-010](#d-010-product-version-vs-preset-format-version) | Product version vs preset format version | S6 | Decided for now (2026-11-21) |
 
 ---
 
 ## D-001: JUCE version
 
-- **Status:** Open
-- **Context:** Vendored JUCE is 6.0.5 (2020), C++14, likely broken on current macOS SDKs.
-  The codebase is GPLv3.
+- **Status:** Open (assessment done, see [juce-upgrade.md](juce-upgrade.md))
+- **Context:** Vendored JUCE is 6.0.5 (2020) with 39 upstream patches. The latest
+  release is **9.0.6**. A trial build showed the DSP/engine code compiles unchanged
+  against 9.0.6. The UI needs about 10 mechanical fixes plus re-implementing upstream's
+  patches, chiefly a custom pixel-scaling system. The codebase is GPLv3.
 - **Options:**
-  - **JUCE 8 (latest 8.x)**: best current-SDK support, newest features (VST3 updates,
-    font/text rework, Direct2D on Windows, accessibility). Licensed **AGPLv3** or
-    commercial. AGPLv3 can be combined with GPLv3 code (GPLv3 §13), but the combined
-    plugin is then distributed under AGPL terms. The network clause has no practical
-    effect on a desktop plugin.
-  - **JUCE 7 (latest 7.0.x)**: **GPLv3**, matches the codebase's license exactly; older, fewer fixes.
-- **Recommendation:** JUCE 8, migrating via 7.0.x as an intermediate step.
+  - **JUCE 9.0.6 (latest)**: current SDK support (no deployment-target workaround),
+    native LV2, newest fixes. Licensed **AGPLv3** or commercial. AGPLv3 can be combined
+    with GPLv3 code (GPLv3 §13), but the combined plugin is then distributed under AGPL
+    terms. The network clause has no practical effect on a desktop plugin.
+  - **JUCE 7 (latest 7.0.x)**: **GPLv3**, matches the codebase's license exactly. Older,
+    and the same patch-replacement work applies.
+  - **Stay on 6.0.5**: works today with three small patches, but is stuck below macOS
+    15 deployment, has no native LV2 and gets no fixes.
+- **Recommendation:** JUCE 9.0.6 in a single hop (~2–3 weeks), following the plan in
+  [juce-upgrade.md §4](juce-upgrade.md#4-upgrade-plan-s2).
 - **Decision:** —
 - **Consequences:** —
 
@@ -123,3 +129,18 @@ that link here.
 - **Status:** Open (needs P0 baseline)
 - **Proposal:** targets in [06 §Budgets](06-performance-plan.md#budgets-and-targets).
 - **Decision:** —
+
+## D-010: Product version vs preset format version
+
+- **Status:** Decided for now (2026-11-21); revisit in S6 (F3, `load_save` split)
+- **Context:** presets store `synth_version = ProjectInfo::versionString`, and
+  `LoadSave::updateFromOldVersion` runs every migration whose threshold is above the
+  stored version (`compareVersionStrings(version, "0.2.0") < 0`, …). If the product
+  version dropped below the upstream `1.0.6` (e.g. to `0.1.0`), Modulith would re-run
+  old migrations on its own presets and corrupt them.
+- **Decision:** keep the CMake `project(VERSION)` at **1.0.6** until the preset format
+  version is decoupled from the product version.
+- **Plan (S6/F3):** add an explicit `"format"` integer (see preset v2 in
+  [04](04-modular-architecture.md#preset-format-v2)). Migrations key off `format` (and the
+  legacy `synth_version` for old files only). The product version is then free to
+  follow its own scheme (e.g. `0.x` → `1.0` for the first Modulith release).

@@ -31,21 +31,35 @@ See [`docs/00-roadmap.md`](docs/00-roadmap.md). In short:
 
 ## Building
 
-The project still uses Projucer files. A CMake build is the first item on the roadmap.
+Requirements: CMake ≥ 3.22, Ninja, and a C++14 compiler. On macOS the Command Line
+Tools are enough; a full Xcode install is not needed.
 
-1. Get **Projucer 6.0.x** (JUCE 6.0.5 is vendored in `third_party/JUCE`).
-2. Open one of the project files:
-   - `plugin/modulith.jucer` (VST3 / AU / Standalone)
-   - `standalone/modulith.jucer`
-   - `headless/modulith.jucer` (command-line renderer)
-   - `tests/modulith.jucer` (unit tests)
-3. Exporters for Xcode, Visual Studio and Linux Makefiles are already configured.
-   Save the project to generate `builds/<exporter>/`, then build it from there.
+```bash
+cmake --preset release
+cmake --build --preset release
+ctest --preset release
+```
 
-Generated `JuceLibraryCode/` and `builds/` folders are git-ignored.
+Presets: `debug`, `release`, `relwithdebinfo`, `asan`, `tsan`, `release-universal`
+(macOS arm64 + x86_64). Outputs go to `build/<preset>/`:
 
-> JUCE 6.0.5 may not compile with recent macOS SDKs. The JUCE upgrade is stage S2 in
-> the roadmap.
+| Target | Output |
+|--------|--------|
+| `modulith_plugin_VST3` / `_AU` / `_Standalone` | `src/modulith_plugin_artefacts/<Config>/{VST3,AU,Standalone}/` |
+| `modulith_app` | standalone app, `src/modulith_app_artefacts/<Config>/Modulith.app` |
+| `modulith_headless` | command-line renderer, `src/modulith_headless_artefacts/<Config>/modulith-headless` |
+| `modulith_tests` | unit test runner (run through `ctest`) |
+
+Example: render the init patch as a C-major chord.
+
+```bash
+build/release/src/modulith_headless_artefacts/Release/modulith-headless -o chord.wav -l 2 -m C3,E3,G3
+```
+
+JUCE 6.0.5 (patched, see [`docs/juce-patches.md`](docs/juce-patches.md)) is vendored in
+`third_party/JUCE`. On macOS the deployment target must stay below 15.0 until the JUCE
+upgrade (stage S2). The legacy Projucer files (`*/modulith.jucer`) still exist and are
+removed in stage S3.
 
 ## Contributing
 

@@ -623,7 +623,9 @@ void FullInterface::renderOpenGL() {
   ScopedLock lock(open_gl_critical_section_);
   open_gl_.display_scale = display_scale_;
   background_.render(open_gl_);
-  modulation_manager_->renderMeters(open_gl_, animate_);
+  // The section-only constructor (used by interface tests) has no modulation manager.
+  if (modulation_manager_)
+    modulation_manager_->renderMeters(open_gl_, animate_);
   renderOpenGlComponents(open_gl_, animate_);
 }
 

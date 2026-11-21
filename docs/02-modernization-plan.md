@@ -84,17 +84,47 @@ added `NOTICE`, font licenses and `.gitignore` entries for generated and IDE fil
 7. If JUCE 6.0.5 fails against the macOS 27 SDK, stop and go straight to Phase B
    (record the failure in [decisions.md](decisions.md)).
 
+### As built (2026-11-21)
+
+How S1 was actually done, where it differs from the plan above:
+
+- **JUCE tooling:** the vendored `third_party/JUCE` only had `modules/`, so the 6.0.5
+  `CMakeLists.txt` and `extras/Build/` (juceaide, CMake helpers) were copied in from the
+  JUCE `6.0.5` tag, plus a `modules/CMakeLists.txt` listing only the vendored modules.
+  The vendored modules are **patched** (39 files plus an LV2 wrapper), so they were kept
+  instead of switching to clean JUCE. See [juce-patches.md](juce-patches.md).
+- **macOS 27 SDK:** JUCE 6.0.5 compiles when the deployment target is below 15.0
+  (default 10.13). Three small tooling/JUCE patches were needed (juceaide deployment
+  target, AU `Rez` SDK path, macOS version assert); see
+  [juce-patches.md §3](juce-patches.md#3-modulith-patches).
+- **Sources:** S1 compiles the existing `src/unity_build/*.cpp` files, exactly what
+  Projucer compiled, for parity. Moving to per-file sources (and enforcing include
+  hygiene that unity builds hide) happens in S6.
+- **Layout:** `cmake/ModulithTargets.cmake` holds shared settings
+  (`modulith_configure_target()`: defines, include dirs, fast-math, `-O3`, LTO);
+  `cmake/ModulithSources.cmake` holds source/include lists and `juce_add_binary_data`;
+  targets live in `src/CMakeLists.txt` and `tests/CMakeLists.txt`.
+- **Targets:** `modulith_headless`, `modulith_plugin` (VST3, AU, Standalone),
+  `modulith_app` (the custom standalone app in `src/standalone`) and `modulith_tests`
+  (CTest).
+- **Not yet:** LV2 (JUCE 6 CMake has no LV2 format; comes with the JUCE upgrade),
+  Windows/Linux verification (CI in S4), `Simd.cmake` (not needed: NEON/SSE2 are
+  compiler defaults on arm64/x86_64; Linux aarch64 gets `-march=armv8-a`).
+- **Product version** stays `1.0.6`; see
+  [D-010](decisions.md#d-010-product-version-vs-preset-format-version).
+
 **Exit criteria:** see [roadmap S1](00-roadmap.md#s1--cmake-build-alongside-projucer).
 
 ---
 
 ## Phase B — JUCE upgrade and C++20
 
-*Stage S2. Version choice: [D-001](decisions.md#d-001-juce-version).*
+*Stage S2. Version choice: [D-001](decisions.md#d-001-juce-version). Detailed assessment and plan: [juce-upgrade.md](juce-upgrade.md).*
 
-1. **Find upstream's JUCE patches.** Diff `third_party/JUCE/modules` against the upstream
-   `6.0.5` tag. Record each patch (file, purpose) in `docs/juce-patches.md`; decide per
-   patch: upstreamed already / re-apply / replace in our code.
+1. **Classify upstream's JUCE patches.** The diff against the `6.0.5` tag is already in
+   [juce-patches.diff](juce-patches.diff) and listed in
+   [juce-patches.md](juce-patches.md) (done in S1). Record the purpose of each hunk and
+   decide per patch: fixed upstream already / re-apply / replace in our code.
 2. **Pin JUCE** as a git submodule (`third_party/JUCE`) or `FetchContent` with an exact tag.
    Prefer submodule so patches (if any) live on a fork branch.
 3. **Port in two hops** to keep diffs reviewable: 6.0.5 → latest 7.0.x → target 8.x (if

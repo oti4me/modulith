@@ -33,8 +33,8 @@ Release                                                          S15
 | Stage | Name | Plan | Depends on | Status |
 |-------|------|------|------------|--------|
 | S0 | Repo hygiene, clean initial commit, rename | [02 §A0](02-modernization-plan.md#a0-repo-hygiene) | — | ☑ Done (2026-11-21) |
-| S1 | CMake build alongside Projucer | [02 §A](02-modernization-plan.md#phase-a--cmake-build-alongside-projucer) | S0 | ☐ |
-| S2 | JUCE upgrade, C++20 | [02 §B](02-modernization-plan.md#phase-b--juce-upgrade-and-c20) | S1 | ☐ |
+| S1 | CMake build alongside Projucer | [02 §A](02-modernization-plan.md#phase-a--cmake-build-alongside-projucer) | S0 | ☑ Done (2026-11-21) |
+| S2 | JUCE upgrade, C++20 | [02 §B](02-modernization-plan.md#phase-b--juce-upgrade-and-c20), [assessment](juce-upgrade.md) | S1 | ☐ (assessed) |
 | S3 | Remove dead weight | [02 §C](02-modernization-plan.md#phase-c--remove-dead-weight) | S2 | ◐ Partly done in S0 |
 | S4 | Tooling and CI | [02 §D](02-modernization-plan.md#phase-d--tooling-and-ci) | S1 (CI needs S2) | ☐ |
 | S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☐ |
@@ -69,9 +69,12 @@ history carried over):
 - **Exit (met):** clean tree, pushed to the new repository.
 
 ### S1 — CMake build alongside Projucer
-- **Exit:** `cmake --preset release && cmake --build --preset release` produces the
-  headless renderer, Standalone, VST3 and AU on macOS arm64 with Command Line Tools only;
-  `.jucer` builds still work.
+- **Exit (met 2026-11-21):** `cmake --preset release && cmake --build --preset release`
+  produces the headless renderer, Standalone (JUCE wrapper and custom app), VST3 and AU
+  on macOS arm64 with Command Line Tools only. `ctest --preset release` passes. The
+  `.jucer` files are untouched.
+- As-built notes and deviations: [02 §A "As built"](02-modernization-plan.md#as-built-2026-11-21).
+- Not verified yet: Windows/Linux builds (S4 CI), `auval`/pluginval (S4), LV2 (S2).
 
 ### S2 — JUCE upgrade, C++20
 - **Exit:** builds against the pinned JUCE version ([D-001](decisions.md#d-001-juce-version)),

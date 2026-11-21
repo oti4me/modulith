@@ -157,7 +157,9 @@ SystemStats::OperatingSystemType SystemStats::getOperatingSystemType()
         return (OperatingSystemType) (minor + MacOSX_10_7 - 7);
     }
 
-    jassert (major == 11);
+    // Modulith patch: JUCE 6.0.5 predates macOS 12+. Treat any newer major version as
+    // the newest one this JUCE knows about instead of asserting.
+    jassert (major >= 11);
     return MacOSX_11_0;
    #endif
 }

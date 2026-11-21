@@ -75,6 +75,23 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
 4. Serialization: every control round-trips; unknown keys are tolerated.
 5. Later (M2+): module add/remove at runtime, ID stability, automation-slot mapping.
 
+## Known issues with the legacy suite (found in S1)
+
+- **The interface "Stress Random Controls" tests open real windows** with an OpenGL
+  context and run the message loop. They can't run headless, so CI needs a GUI session
+  (macOS runners have one; Linux needs Xvfb). Split them into a separate CTest label so
+  they can be skipped.
+- **Intermittent debug-only abort:** `SynthSection::renderOpenGlComponents` asserts
+  `glGetError() == GL_NO_ERROR` after each component renders. In Debug builds this
+  fired intermittently on macOS 27 (the macOS GL layer is deprecated). It did not
+  reproduce in two later runs with logging in place of the assertion. Release builds
+  compile the assertion out. To do in S5: log the failing component and error code
+  instead of aborting, and find the real source.
+- **Fixed in S1:** a null `modulation_manager_` dereference on the OpenGL render
+  thread when `FullInterface` is built with the section-only test constructor
+  (`full_interface.cpp`).
+- Use the `release` test preset as the gate until the above are resolved.
+
 ## CI gates
 
 | Gate | PR | Nightly |
