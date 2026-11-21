@@ -3,5 +3,6 @@
 skip = ./third_party,./build,./.git,./.cache,*.svg,*.ttf,*.otf,*.scl,*.wav,*.flac,*.diff,./docs/juce-patches.diff,./fonts/OFL-*.txt,./default.modulithskin,./tests/golden/baseline,./benchmarks/baseline
 # Domain words and identifiers that are spelled on purpose (lowercase, comma-separated;
 # codespell rejects an empty list). shepard: the Shepard tone. doubleclick: identifiers.
-ignore-words-list = shepard,doubleclick
+# statics: C++ static objects.
+ignore-words-list = shepard,doubleclick,statics
 check-hidden = no
