@@ -20,6 +20,7 @@
 
 #include "header_section.h"
 #include "effects_interface.h"
+#include "generators_interface.h"
 #include "memory.h"
 #include "modulation_matrix.h"
 #include "open_gl_background.h"
@@ -49,6 +50,7 @@ class VoiceSection;
 class FullInterface : public SynthSection,
                       public HeaderSection::Listener,
                       public EffectsInterface::Listener,
+                      public GeneratorsInterface::Listener,
                       public ModulationMatrix::Listener,
                       public OpenGLRenderer,
                       DragAndDropContainer,
@@ -112,6 +114,10 @@ class FullInterface : public SynthSection,
     void effectsMoved() override;
     void effectSectionsAdded(const std::vector<SynthSection*>& sections) override;
     void effectSectionsRetired(const std::vector<SynthSection*>& sections) override;
+    void generatorSectionsAdded(const std::vector<SynthSection*>& sections) override { effectSectionsAdded(sections); }
+    void generatorSectionsRetired(const std::vector<SynthSection*>& sections) override {
+      effectSectionsRetired(sections);
+    }
     void modulationsScrolled() override;
 
     void setFocus();
@@ -122,6 +128,7 @@ class FullInterface : public SynthSection,
     void showWavetableEditSection(int index);
     std::string getLastBrowsedWavetable(int index);
     std::string getWavetableName(int index);
+    WavetableEditSection* wavetableEditor(int index);
     void hideWavetableEditSection();
     void loadWavetableFile(int index, const File& wavetable);
     void loadWavetable(int index, json& wavetable_data);
@@ -183,6 +190,7 @@ class FullInterface : public SynthSection,
     std::unique_ptr<ModulationInterface> modulation_interface_;
     std::unique_ptr<ExtraModSection> extra_mod_section_;
     std::unique_ptr<EffectsInterface> effects_interface_;
+    std::unique_ptr<GeneratorsInterface> generators_interface_; // "OSC+" tab (S10)
     std::unique_ptr<WavetableEditSection> wavetable_edits_[modulith::kNumOscillators];
     std::unique_ptr<KeyboardInterface> keyboard_interface_;
     std::unique_ptr<BendSection> bend_section_;

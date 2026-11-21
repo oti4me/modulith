@@ -359,6 +359,14 @@ namespace modulith {
       bps_->set(bps);
   }
 
+  void SoundEngine::refreshPolyModulationReadouts() {
+    voice_handler_->refreshPolyModulationReadouts();
+  }
+
+  ProducersModule* SoundEngine::getProducers() {
+    return voice_handler_->getProducers();
+  }
+
   Wavetable* SoundEngine::getWavetable(int index) {
     return voice_handler_->getWavetable(index);
   }

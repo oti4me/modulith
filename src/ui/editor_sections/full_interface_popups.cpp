@@ -121,8 +121,8 @@ void FullInterface::showFullScreenSection(SynthSection* full_screen) {
 }
 
 void FullInterface::showWavetableEditSection(int index) {
-  if (!wavetableEditorsInitialized())
-    return;
+  if (!wavetableEditorsInitialized() || index >= modulith::kNumOscillators)
+    return; // no editor for added oscillators yet (S10)
 
   ScopedLock lock(open_gl_critical_section_);
   for (int i = 0; i < modulith::kNumOscillators; ++i)

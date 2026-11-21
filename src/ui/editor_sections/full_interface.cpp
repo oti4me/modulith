@@ -76,6 +76,14 @@ FullInterface::FullInterface(SynthGuiData* synth_data) :
   effects_interface_->setVisible(false);
   effects_interface_->addListener(this);
 
+  if (synthesis_interface_) {
+    generators_interface_ = std::make_unique<GeneratorsInterface>(synth_data->synth);
+    generators_interface_->setRenderLock(&open_gl_critical_section_);
+    addSubSection(generators_interface_.get());
+    generators_interface_->setVisible(false);
+    generators_interface_->addListener(this);
+  }
+
   master_controls_interface_ =
       std::make_unique<MasterControlsInterface>(synth_data->mono_modulations, synth_data->poly_modulations, synth);
   addSubSection(master_controls_interface_.get());
@@ -172,6 +180,8 @@ FullInterface::FullInterface(SynthGuiData* synth_data) :
 
   master_controls_interface_->toFront(true);
   effects_interface_->toFront(true);
+  if (generators_interface_)
+    generators_interface_->toFront(true);
   modulation_interface_->toFront(true);
   extra_mod_section_->toFront(true);
   keyboard_interface_->toFront(true);
@@ -280,6 +290,8 @@ void FullInterface::createModulationSliders(const modulith::output_map& mono_mod
   std::map<Viewport*, int> extra_meter_capacity;
   if (effects_interface_)
     extra_meter_capacity[effects_interface_->getViewport()] = EffectsInterface::kExtraModulationMeters;
+  if (generators_interface_)
+    extra_meter_capacity[generators_interface_->getViewport()] = GeneratorsInterface::kExtraModulationMeters;
   modulation_manager_ = std::make_unique<ModulationManager>(getAllModulationButtons(), modulatable_sliders,
                                                             mono_modulations, poly_modulations, extra_meter_capacity);
   modulation_manager_->setOpaque(false);
@@ -297,6 +309,8 @@ void FullInterface::reset() {
   modulationChanged();
   if (effects_interface_ && effects_interface_->isVisible())
     effects_interface_->redoBackgroundImage();
+  if (generators_interface_ && generators_interface_->isVisible())
+    generators_interface_->redoBackgroundImage();
 
   setWavetableNames();
   setting_all_values_ = false;
@@ -326,6 +340,8 @@ void FullInterface::tabSelected(int index) {
     synthesis_interface_->setVisible(index == 0 && make_visible);
 
   effects_interface_->setVisible(index == 1 && make_visible);
+  if (generators_interface_)
+    generators_interface_->setVisible(index == 4 && make_visible);
   modulation_matrix_->setVisible(index == 2 && make_visible);
   master_controls_interface_->setVisible(index == 3 && make_visible);
   modulation_manager_->setModulationAmounts();
@@ -403,32 +419,69 @@ void FullInterface::externalPresetLoaded(const File& preset) {
     preset_browser_->externalPresetLoaded(preset);
 }
 
+// Classic oscillators have a wavetable editor; added ones (S10) are driven through their
+// WavetableCreator directly (no editor yet).
+WavetableEditSection* FullInterface::wavetableEditor(int index) {
+  if (index < 0 || index >= modulith::kNumOscillators)
+    return nullptr;
+  return wavetable_edits_[index].get();
+}
+
 std::string FullInterface::getLastBrowsedWavetable(int index) {
-  return wavetable_edits_[index]->getLastBrowsedWavetable();
+  WavetableEditSection* editor = wavetableEditor(index);
+  return editor ? editor->getLastBrowsedWavetable() : std::string();
 }
 
 std::string FullInterface::getWavetableName(int index) {
-  return wavetable_edits_[index]->getName();
+  if (WavetableEditSection* editor = wavetableEditor(index))
+    return editor->getName();
+  WavetableCreator* creator = synth_ ? synth_->getWavetableCreator(index) : nullptr;
+  return creator ? creator->getName() : std::string();
 }
 
 void FullInterface::loadWavetableFile(int index, const File& wavetable) {
-  if (wavetable_edits_[index])
-    wavetable_edits_[index]->loadFile(wavetable);
+  if (WavetableEditSection* editor = wavetableEditor(index)) {
+    editor->loadFile(wavetable);
+    return;
+  }
+  if (UserPaths::isJsonWavetable(wavetable)) {
+    json data = json::parse(wavetable.loadFileAsString().toStdString(), nullptr, false);
+    if (!data.is_discarded())
+      loadWavetable(index, data);
+  }
 }
 
 void FullInterface::loadWavetable(int index, json& wavetable_data) {
-  if (wavetable_edits_[index])
-    wavetable_edits_[index]->loadWavetable(wavetable_data);
+  if (WavetableEditSection* editor = wavetableEditor(index)) {
+    editor->loadWavetable(wavetable_data);
+    return;
+  }
+  WavetableCreator* creator = synth_ ? synth_->getWavetableCreator(index) : nullptr;
+  if (creator == nullptr)
+    return;
+  synth_->pauseProcessing(true);
+  creator->jsonToState(wavetable_data);
+  creator->render();
+  synth_->pauseProcessing(false);
 }
 
 void FullInterface::loadDefaultWavetable(int index) {
-  if (wavetable_edits_[index])
-    wavetable_edits_[index]->loadDefaultWavetable();
+  if (WavetableEditSection* editor = wavetableEditor(index)) {
+    editor->loadDefaultWavetable();
+    return;
+  }
+  WavetableCreator* creator = synth_ ? synth_->getWavetableCreator(index) : nullptr;
+  if (creator == nullptr)
+    return;
+  synth_->pauseProcessing(true);
+  creator->init();
+  creator->render();
+  synth_->pauseProcessing(false);
 }
 
 void FullInterface::resynthesizeToWavetable(int index) {
-  if (wavetable_edits_[index])
-    wavetable_edits_[index]->resynthesizeToWavetable();
+  if (WavetableEditSection* editor = wavetableEditor(index))
+    editor->resynthesizeToWavetable();
 }
 
 void FullInterface::saveWavetable(int index) {
@@ -454,15 +507,16 @@ void FullInterface::saveLfo(const json& data) {
 }
 
 json FullInterface::getWavetableJson(int index) {
-  if (wavetable_edits_[index])
-    return wavetable_edits_[index]->getWavetableJson();
-  return json();
+  if (WavetableEditSection* editor = wavetableEditor(index))
+    return editor->getWavetableJson();
+  WavetableCreator* creator = synth_ ? synth_->getWavetableCreator(index) : nullptr;
+  return creator ? creator->stateToJson() : json();
 }
 
 bool FullInterface::loadAudioAsWavetable(int index, const String& name, InputStream* audio_stream,
                                          WavetableCreator::AudioFileLoadStyle style) {
-  if (wavetable_edits_[index])
-    return wavetable_edits_[index]->loadAudioAsWavetable(name, audio_stream, style);
+  if (WavetableEditSection* editor = wavetableEditor(index))
+    return editor->loadAudioAsWavetable(name, audio_stream, style);
 
   delete audio_stream;
   return true;
@@ -485,6 +539,8 @@ void FullInterface::modulationValueChanged(int index) {
 }
 
 void FullInterface::toggleOscillatorZoom(int index) {
+  if (index >= modulith::kNumOscillators)
+    return; // added oscillators live in their own tab
   if (full_screen_section_)
     showFullScreenSection(nullptr);
   else

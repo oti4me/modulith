@@ -65,6 +65,10 @@ namespace modulith {
       static constexpr int kModulationConnectionChunk = 64;
       bool growModulationBank();
       Wavetable* getWavetable(int index) { return producers_->getWavetable(index); }
+      ProducersModule* getProducers() { return producers_; }
+      // Registers voice readouts for poly modulations added (or re-created) after init, e.g.
+      // an added oscillator's parameters (S10). Message thread, audio paused.
+      void refreshPolyModulationReadouts();
       Sample* getSample() { return producers_->getSample(); }
       LineGenerator* getLfoSource(int index) { return &lfo_sources_[index]; }
       Output* getDirectOutput() { return getAccumulatedOutput(direct_output_->output()); }
@@ -131,6 +135,8 @@ namespace modulith {
       Output num_voices_;
 
       output_map poly_readouts_;
+
+      output_map poly_readout_sources_; // name -> output each readout was registered for
       poly_mask last_active_voice_mask_;
 
       MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthVoiceHandler)

@@ -415,8 +415,21 @@ namespace modulith {
   void SynthVoiceHandler::setupPolyModulationReadouts() {
     output_map& poly_mods = SynthModule::getPolyModulations();
 
-    for (auto& mod : poly_mods)
+    for (auto& mod : poly_mods) {
       poly_readouts_[mod.first] = registerControlRateOutput(mod.second, mod.second->owner->enabled());
+      poly_readout_sources_[mod.first] = mod.second;
+    }
+  }
+
+  void SynthVoiceHandler::refreshPolyModulationReadouts() {
+    output_map& poly_mods = SynthModule::getPolyModulations();
+    for (auto& mod : poly_mods) {
+      auto source = poly_readout_sources_.find(mod.first);
+      if (source != poly_readout_sources_.end() && source->second == mod.second)
+        continue;
+      poly_readouts_[mod.first] = registerControlRateOutput(mod.second, mod.second->owner->enabled());
+      poly_readout_sources_[mod.first] = mod.second;
+    }
   }
 
   output_map& SynthVoiceHandler::getPolyModulations() {

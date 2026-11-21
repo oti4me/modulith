@@ -42,7 +42,7 @@ Release                                                          S15
 | S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☑ Done (2026-11-21) |
 | S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☑ Done (2026-11-21); Ableton hands-on check pending |
 | S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☑ Done (2026-11-21) |
-| S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ☐ |
+| S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ◐ Added oscillators done (engine, presets, OSC+ tab); gaps listed below |
 | S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ☐ |
 | S12 | Modular M5: dynamic modulators | [05 §M5](05-modular-roadmap.md#m5--dynamic-modulators) | S9 | ☐ |
 | S13 | Modular M6: glitch-free edits, module presets, UI polish | [05 §M6](05-modular-roadmap.md#m6--glitch-free-graph-edits-module-presets-polish) | S11, S12 | ☐ |
@@ -325,6 +325,39 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
     - Engine tests: slot assignment, presets, cleanup on effect removal, 100 connections
       saved and restored, host list order. `auval` passes and lists the slots. Golden
       output is unchanged.
+
+- **S10 progress (2026-11-21):**
+  - Wavetable oscillators can be added beyond `osc_1..3` (`osc_4` … `osc_16`) and removed
+    again, with audio paused for the edit. Each added oscillator has the full classic
+    parameter set (`osc_4_*`, details derived from `osc_1_*`), its own wavetable and
+    `WavetableCreator`, and the same destinations (Filter 1/2/both/effects/direct).
+  - `ProducersModule` keeps its oscillator list in data shared by every voice's copy, so
+    oscillators added later reach all voices. The classic three keep their processing
+    order (golden output is bit-exact), and added ones run after them.
+  - Presets list added oscillators as `gen.wavetable` modules, and `wavetables` covers
+    every slot. Init and classic presets drop added oscillators.
+  - The new "OSC+" tab lists added oscillators, with "+ Add oscillator" and right-click
+    Remove, and shows a full oscillator panel for each. Panels are modulation
+    destinations. Wavetables from the browser or a preset and the default wavetable work.
+  - Fixed along the way: the engine's merged modulation maps (sources, destinations,
+    readouts) were insert-only. A module removed and re-created under the same names (a
+    re-added effect from S8, or an oscillator) kept resolving to the old module. They are
+    now rebuilt from the current module tree on each query, and the voice handler
+    registers readouts for new outputs.
+  - Memory: about 33 MB resident per added oscillator (wavetable data plus per-voice
+    oscillator state), so at most about 430 MB for the 13 extra slots.
+  - **Not done yet (M3 items still open):**
+    - Classic `osc_1..3` cannot be removed (they can be switched off).
+    - Added oscillators take FM/RM from `osc_1` and `osc_2` only; no cross-modulation by
+      ID or topological ordering yet.
+    - Added oscillators have no wavetable editor, advanced-settings panel or audio-file
+      import.
+    - Routing is still the classic destination selector; lane routing comes with M4.
+    - Voices clone a new oscillator on their first block after the edit (v1 edit
+      strategy; M6 moves this off the audio thread).
+  - Tests: engine (parameters, sound, exact restore on removal, FM, presets, slot cap,
+    memory) and interface (panels, registration, retirement, Init, random add/remove
+    while rendering).
 
 ### S14 — Performance pass 2
 - **Exit:** a stress patch (e.g. 16 generators, 32 effects, 32 modulators, 32 voices)

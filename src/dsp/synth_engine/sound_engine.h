@@ -23,6 +23,7 @@
 class LineGenerator;
 
 namespace modulith {
+  class ProducersModule;
   class Decimator;
   class PeakMeter;
   class Sample;
@@ -65,6 +66,8 @@ namespace modulith {
 
       // The master effects lane (S8). Structural edits go through SynthBase.
       EffectRack* getEffectRack() { return effect_chain_; }
+      ProducersModule* getProducers();
+      void refreshPolyModulationReadouts();
 
       void allSoundsOff() override;
       void allNotesOff(int sample) override;

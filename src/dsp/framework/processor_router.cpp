@@ -154,6 +154,10 @@ namespace modulith {
 
   void ProcessorRouter::addIdleProcessor(Processor* processor) {
     processor->router(this);
+    // Like addProcessorRealTime(): a processor added after oversampling was set gets the
+    // router's amount (S10: modules created at runtime). At startup the amount is 1.
+    if (getOversampleAmount() > 1)
+      processor->setOversampleAmount(getOversampleAmount());
     idle_processors_[processor] = std::unique_ptr<Processor>(processor);
   }
 

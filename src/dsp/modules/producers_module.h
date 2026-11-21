@@ -46,6 +46,10 @@ namespace modulith {
         return index == 1 ? 2 : (getFirstModulationIndex(index) + 1);
       }
 
+      // S10: wavetable oscillators beyond the classic three ("osc_4", ...), up to this many
+      // in all. Index = oscillator number - 1.
+      static constexpr int kMaxOscillators = 16;
+
       ProducersModule();
       virtual ~ProducersModule() { }
 
@@ -53,7 +57,20 @@ namespace modulith {
       void init() override;
       virtual Processor* clone() const override { return new ProducersModule(*this); }
 
-      Wavetable* getWavetable(int index) { return oscillators_[index]->getWavetable(); }
+      Wavetable* getWavetable(int index) {
+        OscillatorModule* oscillator = oscillatorAt(index);
+        return oscillator ? oscillator->getWavetable() : nullptr;
+      }
+
+      // Oscillator slots (classic three plus added ones; removed ones are nullptr).
+      int numOscillatorSlots() const { return static_cast<int>(oscillators_->size()); }
+      OscillatorModule* oscillatorAt(int index) const {
+        return index >= 0 && index < numOscillatorSlots() ? (*oscillators_)[index] : nullptr;
+      }
+      // Adds "osc_<index + 1>" (index >= kNumOscillators, free slot) / removes an added one.
+      // FM sources of an added oscillator are osc_1 and osc_2. Message thread, audio paused.
+      bool addOscillator(int index);
+      bool removeOscillator(int index);
 
       Sample* getSample() { return sampler_->getSample(); }
       Output* samplePhaseOutput() { return sampler_->getPhaseOutput(); }
@@ -63,8 +80,11 @@ namespace modulith {
     protected:
       bool isFilter1On() { return filter1_on_ == nullptr || filter1_on_->value() != 0.0f; }
       bool isFilter2On() { return filter2_on_ == nullptr || filter2_on_->value() != 0.0f; }
-      OscillatorModule* oscillators_[kNumOscillators];
-      Value* oscillator_destinations_[kNumOscillators];
+      // Shared by the voices' copies of this module, so oscillators added later reach every
+      // voice. Reserved to kMaxOscillators; changed only with audio paused.
+      std::shared_ptr<std::vector<OscillatorModule*>> oscillators_;
+      std::shared_ptr<std::vector<Value*>> oscillator_destinations_;
+      std::shared_ptr<std::vector<std::unique_ptr<OscillatorModule>>> retired_;
       Value* sample_destination_;
       SampleModule* sampler_;
 

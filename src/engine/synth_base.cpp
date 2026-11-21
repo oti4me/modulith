@@ -15,6 +15,8 @@
  */
 
 #include "synth_base.h"
+
+#include "producers_module.h"
 #include "user_paths.h"
 
 #include "sample_source.h"
@@ -35,6 +37,7 @@ SynthBase::SynthBase() {
 
   mod_connections_.reserve(modulith::kMaxModulationConnections);
 
+  static_assert(std::tuple_size<decltype(wavetable_creators_)>::value == modulith::ProducersModule::kMaxOscillators);
   for (int i = 0; i < modulith::kNumOscillators; ++i) {
     modulith::Wavetable* wavetable = engine_->getWavetable(i);
     if (wavetable) {
@@ -146,6 +149,95 @@ bool SynthBase::moveEffect(const std::string& id, int position) {
   bool moved = engine_->getEffectRack()->moveEffect(id, position);
   pauseProcessing(false);
   return moved;
+}
+
+std::string SynthBase::addOscillator() {
+  modulith::ProducersModule* producers = engine_->getProducers();
+  int index = modulith::kNumOscillators;
+  while (index < modulith::ProducersModule::kMaxOscillators && producers->oscillatorAt(index))
+    index++;
+  if (index >= modulith::ProducersModule::kMaxOscillators)
+    return "";
+
+  pauseProcessing(true);
+  bool added = producers->addOscillator(index);
+  if (added && wavetable_creators_[0]) { // headless synths without wavetable support have none
+    wavetable_creators_[index] = std::make_unique<WavetableCreator>(producers->getWavetable(index));
+    wavetable_creators_[index]->init();
+  }
+  if (added)
+    engine_->refreshPolyModulationReadouts();
+  pauseProcessing(false);
+  if (!added)
+    return "";
+  controlsChanged();
+  return "osc_" + std::to_string(index + 1);
+}
+
+bool SynthBase::removeOscillator(const std::string& id) {
+  if (id.compare(0, 4, "osc_") != 0)
+    return false;
+  int index = std::atoi(id.c_str() + 4) - 1;
+  modulith::ProducersModule* producers = engine_->getProducers();
+  if (index < modulith::kNumOscillators || producers->oscillatorAt(index) == nullptr)
+    return false;
+
+  std::string prefix = id + "_";
+  std::vector<modulith::ModulationConnection*> to_disconnect;
+  for (modulith::ModulationConnection* connection : mod_connections_) {
+    if (connection->destination_name.compare(0, prefix.size(), prefix) == 0)
+      to_disconnect.push_back(connection);
+  }
+  for (modulith::ModulationConnection* connection : to_disconnect)
+    disconnectModulation(connection);
+
+  pauseProcessing(true);
+  processModulationChanges();
+  bool removed = producers->removeOscillator(index);
+  wavetable_creators_[index].reset();
+  pauseProcessing(false);
+  controlsChanged();
+  return removed;
+}
+
+std::vector<std::string> SynthBase::oscillatorIds() const {
+  std::vector<std::string> ids;
+  modulith::ProducersModule* producers = engine_->getProducers();
+  for (int i = modulith::kNumOscillators; i < producers->numOscillatorSlots(); ++i) {
+    if (producers->oscillatorAt(i))
+      ids.push_back("osc_" + std::to_string(i + 1));
+  }
+  return ids;
+}
+
+void SynthBase::applyGeneratorLayout(const json& data) {
+  std::vector<std::string> wanted;
+  if (data.count("modules") && data["modules"].is_array()) {
+    for (const json& module : data["modules"]) {
+      std::string id = module.value("id", std::string());
+      if (module.value("type", std::string()) == "gen.wavetable" && id.compare(0, 4, "osc_") == 0 &&
+          std::atoi(id.c_str() + 4) > modulith::kNumOscillators)
+        wanted.push_back(id);
+    }
+  }
+  for (const std::string& id : oscillatorIds()) {
+    if (std::find(wanted.begin(), wanted.end(), id) == wanted.end())
+      removeOscillator(id);
+  }
+  modulith::ProducersModule* producers = engine_->getProducers();
+  for (const std::string& id : wanted) {
+    int index = std::atoi(id.c_str() + 4) - 1;
+    if (index >= modulith::ProducersModule::kMaxOscillators || producers->oscillatorAt(index))
+      continue;
+    producers->addOscillator(index);
+    if (wavetable_creators_[0]) {
+      wavetable_creators_[index] = std::make_unique<WavetableCreator>(producers->getWavetable(index));
+      wavetable_creators_[index]->init();
+    }
+  }
+  if (!wanted.empty())
+    engine_->refreshPolyModulationReadouts();
+  controlsChanged();
 }
 
 std::vector<std::string> SynthBase::effectOrderIds() const {
@@ -524,6 +616,8 @@ modulith::Wavetable* SynthBase::getWavetable(int index) {
 }
 
 WavetableCreator* SynthBase::getWavetableCreator(int index) {
+  if (index < 0 || index >= static_cast<int>(wavetable_creators_.size()))
+    return nullptr;
   return wavetable_creators_[index].get();
 }
 
@@ -549,6 +643,8 @@ int SynthBase::getSampleRate() {
 
 void SynthBase::initEngine() {
   clearModulations();
+  for (const std::string& id : oscillatorIds()) // Init is the classic three
+    removeOscillator(id);
   if (getWavetableCreator(0)) {
     for (int i = 0; i < modulith::kNumOscillators; ++i)
       getWavetableCreator(i)->init();

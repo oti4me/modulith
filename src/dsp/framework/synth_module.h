@@ -69,6 +69,15 @@ namespace modulith {
       input_map poly_mod_destinations;
       output_map mono_modulation_readout;
       output_map poly_modulation_readout;
+      // Views over this module and its current sub-modules, rebuilt on every query (S10).
+      // They used to be merged into the maps above, insert-only, so a sub-module removed and
+      // re-created under the same names (an effect or oscillator re-added) kept resolving to
+      // the old module.
+      output_map all_mod_sources;
+      input_map all_mono_mod_destinations;
+      input_map all_poly_mod_destinations;
+      output_map all_mono_modulation_readouts;
+      output_map all_poly_modulation_readouts;
       std::map<std::string, ValueSwitch*> mono_modulation_switches;
       std::map<std::string, ValueSwitch*> poly_modulation_switches;
 

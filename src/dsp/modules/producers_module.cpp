@@ -19,13 +19,19 @@
 namespace modulith {
   ProducersModule::ProducersModule() :
       SynthModule(kNumInputs, kNumOutputs), sample_destination_(nullptr), filter1_on_(nullptr), filter2_on_(nullptr) {
+    oscillators_ = std::make_shared<std::vector<OscillatorModule*>>();
+    oscillator_destinations_ = std::make_shared<std::vector<Value*>>();
+    retired_ = std::make_shared<std::vector<std::unique_ptr<OscillatorModule>>>();
+    oscillators_->reserve(kMaxOscillators);
+    oscillator_destinations_->reserve(kMaxOscillators);
     for (int i = 0; i < kNumOscillators; ++i) {
       std::string number = std::to_string(i + 1);
-      oscillators_[i] = new OscillatorModule("osc_" + number);
-      addSubmodule(oscillators_[i]);
-      addProcessor(oscillators_[i]);
-      oscillators_[i]->enable(false);
-      oscillator_destinations_[i] = nullptr;
+      OscillatorModule* oscillator = new OscillatorModule("osc_" + number);
+      oscillators_->push_back(oscillator);
+      addSubmodule(oscillator);
+      addProcessor(oscillator);
+      oscillator->enable(false);
+      oscillator_destinations_->push_back(nullptr);
     }
 
     sampler_ = new SampleModule();
@@ -35,14 +41,15 @@ namespace modulith {
   }
 
   void ProducersModule::init() {
+    std::vector<OscillatorModule*>& oscillators = *oscillators_;
     for (int i = 0; i < kNumOscillators; ++i) {
       std::string number = std::to_string(i + 1);
-      oscillator_destinations_[i] = createBaseControl("osc_" + number + "_destination");
+      (*oscillator_destinations_)[i] = createBaseControl("osc_" + number + "_destination");
 
-      oscillators_[i]->useInput(input(kReset), OscillatorModule::kReset);
-      oscillators_[i]->useInput(input(kRetrigger), OscillatorModule::kRetrigger);
-      oscillators_[i]->useInput(input(kMidi), OscillatorModule::kMidi);
-      oscillators_[i]->useInput(input(kActiveVoices), OscillatorModule::kActiveVoices);
+      oscillators[i]->useInput(input(kReset), OscillatorModule::kReset);
+      oscillators[i]->useInput(input(kRetrigger), OscillatorModule::kRetrigger);
+      oscillators[i]->useInput(input(kMidi), OscillatorModule::kMidi);
+      oscillators[i]->useInput(input(kActiveVoices), OscillatorModule::kActiveVoices);
     }
 
     sample_destination_ = createBaseControl("sample_destination");
@@ -54,10 +61,55 @@ namespace modulith {
     for (int i = 0; i < kNumOscillators; ++i) {
       int index1 = getFirstModulationIndex(i);
       int index2 = getSecondModulationIndex(i);
-      oscillators_[i]->oscillator()->setFirstOscillatorOutput(oscillators_[index1]->output(OscillatorModule::kRaw));
-      oscillators_[i]->oscillator()->setSecondOscillatorOutput(oscillators_[index2]->output(OscillatorModule::kRaw));
-      oscillators_[i]->oscillator()->setSampleOutput(sampler_->output(SampleModule::kRaw));
+      oscillators[i]->oscillator()->setFirstOscillatorOutput(oscillators[index1]->output(OscillatorModule::kRaw));
+      oscillators[i]->oscillator()->setSecondOscillatorOutput(oscillators[index2]->output(OscillatorModule::kRaw));
+      oscillators[i]->oscillator()->setSampleOutput(sampler_->output(SampleModule::kRaw));
     }
+  }
+
+  bool ProducersModule::addOscillator(int index) {
+    std::vector<OscillatorModule*>& oscillators = *oscillators_;
+    if (index < kNumOscillators || index >= kMaxOscillators || oscillatorAt(index) != nullptr)
+      return false;
+    while (numOscillatorSlots() <= index) {
+      oscillators.push_back(nullptr);
+      oscillator_destinations_->push_back(nullptr);
+    }
+
+    std::string prefix = "osc_" + std::to_string(index + 1);
+    OscillatorModule* oscillator = new OscillatorModule(prefix);
+    addSubmodule(oscillator);
+    addProcessor(oscillator);
+    oscillator->useInput(input(kReset), OscillatorModule::kReset);
+    oscillator->useInput(input(kRetrigger), OscillatorModule::kRetrigger);
+    oscillator->useInput(input(kMidi), OscillatorModule::kMidi);
+    oscillator->useInput(input(kActiveVoices), OscillatorModule::kActiveVoices);
+    oscillator->init();
+    oscillator->setOversampleAmount(getOversampleAmount());
+    oscillator->setSampleRate(getSampleRate());
+    oscillator->enable(false);
+    oscillator->oscillator()->setFirstOscillatorOutput(oscillators[0]->output(OscillatorModule::kRaw));
+    oscillator->oscillator()->setSecondOscillatorOutput(oscillators[1]->output(OscillatorModule::kRaw));
+    oscillator->oscillator()->setSampleOutput(sampler_->output(SampleModule::kRaw));
+
+    (*oscillator_destinations_)[index] = createBaseControl(prefix + "_destination");
+    oscillators[index] = oscillator;
+    return true;
+  }
+
+  bool ProducersModule::removeOscillator(int index) {
+    OscillatorModule* oscillator = oscillatorAt(index);
+    if (index < kNumOscillators || oscillator == nullptr)
+      return false;
+    std::string prefix = "osc_" + std::to_string(index + 1);
+    (*oscillators_)[index] = nullptr;
+    (*oscillator_destinations_)[index] = nullptr;
+    oscillator->enable(false);
+    removeSubmodule(oscillator);
+    removeProcessor(oscillator); // releases ownership to us
+    removeBaseControl(prefix + "_destination");
+    retired_->emplace_back(oscillator); // voices' copies may still point at it until their next block
+    return true;
   }
 
   void ProducersModule::process(int num_samples) {
@@ -65,17 +117,19 @@ namespace modulith {
 
     getLocalProcessor(sampler_)->process(num_samples);
 
+    const std::vector<OscillatorModule*>& oscillators = *oscillators_;
+    const std::vector<Value*>& destinations = *oscillator_destinations_;
     SynthOscillator::DistortionType distortion_types[kNumOscillators];
     bool processed[kNumOscillators];
     for (int i = 0; i < kNumOscillators; ++i) {
-      distortion_types[i] = oscillators_[i]->getDistortionType();
+      distortion_types[i] = oscillators[i]->getDistortionType();
       processed[i] = false;
     }
 
     int num_processed = 0;
     int index = 0;
     for (int i = 0; i < kNumOscillators * kNumOscillators && num_processed < kNumOscillators; ++i) {
-      OscillatorModule* module = oscillators_[index];
+      OscillatorModule* module = oscillators[index];
       int first_source = getFirstModulationIndex(index);
       int second_source = getSecondModulationIndex(index);
       if ((!SynthOscillator::isFirstModulation(distortion_types[index]) || processed[first_source]) &&
@@ -86,6 +140,13 @@ namespace modulith {
         getLocalProcessor(module)->process(num_samples);
       }
       index = (index + 1) % kNumOscillators;
+    }
+
+    // Added oscillators: their FM sources (osc_1, osc_2) are processed by now.
+    int num_slots = static_cast<int>(oscillators.size());
+    for (int i = kNumOscillators; i < num_slots; ++i) {
+      if (oscillators[i])
+        getLocalProcessor(oscillators[i])->process(num_samples);
     }
 
     poly_float* filter1_output = output(kToFilter1)->buffer;
@@ -100,10 +161,12 @@ namespace modulith {
     bool filter1_on = isFilter1On();
     bool filter2_on = isFilter2On();
 
-    for (int i = 0; i < kNumOscillators; ++i) {
-      const poly_float* buffer = oscillators_[i]->output(OscillatorModule::kLevelled)->buffer;
+    for (int i = 0; i < num_slots; ++i) {
+      if (oscillators[i] == nullptr)
+        continue;
+      const poly_float* buffer = oscillators[i]->output(OscillatorModule::kLevelled)->buffer;
 
-      int destination = oscillator_destinations_[i]->value();
+      int destination = destinations[i]->value();
       bool raw = destination == constants::kEffects;
       bool filter1 = destination == constants::kFilter1 || destination == constants::kDualFilters;
       bool filter2 = destination == constants::kFilter2 || destination == constants::kDualFilters;

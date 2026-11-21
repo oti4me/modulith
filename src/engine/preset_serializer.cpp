@@ -19,6 +19,7 @@
 #include "midi_manager.h"
 #include "modulation_connection_processor.h"
 #include "patch_model.h"
+#include "producers_module.h"
 #include "preset_migrations.h"
 #include "sample_source.h"
 #include "sound_engine.h"
@@ -69,9 +70,10 @@ json PresetSerializer::stateToJson(SynthBase* synth) {
 
   if (synth->getWavetableCreator(0)) {
     json wavetables;
-    for (int i = 0; i < modulith::kNumOscillators; ++i) {
+    int num_slots = synth->getEngine()->getProducers()->numOscillatorSlots();
+    for (int i = 0; i < num_slots; ++i) {
       WavetableCreator* wavetable_creator = synth->getWavetableCreator(i);
-      wavetables.push_back(wavetable_creator->stateToJson());
+      wavetables.push_back(wavetable_creator ? wavetable_creator->stateToJson() : json()); // null: removed slot
     }
 
     settings_data["wavetables"] = wavetables;
@@ -236,10 +238,11 @@ void PresetSerializer::loadWavetables(SynthBase* synth, const json& wavetables) 
 
   int i = 0;
   for (const json& wavetable : wavetables) {
-    WavetableCreator* wavetable_creator = synth->getWavetableCreator(i);
+    WavetableCreator* wavetable_creator = synth->getWavetableCreator(i++);
+    if (wavetable_creator == nullptr || wavetable.is_null())
+      continue;
     wavetable_creator->jsonToState(wavetable);
     wavetable_creator->render();
-    i++;
   }
 }
 
@@ -319,6 +322,7 @@ bool PresetSerializer::jsonToState(SynthBase* synth, std::map<std::string, Strin
 
   // Rack structure first, so extra instances' controls exist when values are applied.
   synth->applyEffectLayout(data);
+  synth->applyGeneratorLayout(data);
   loadControls(synth, settings);
   loadModulations(synth, modulations);
   synth->automationSlotsFromJson(data);

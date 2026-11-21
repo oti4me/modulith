@@ -138,6 +138,15 @@ class SynthBase : public MidiManager::Listener {
     // may not have run since a preset load.
     std::vector<std::string> effectOrderIds() const;
 
+    // Dynamic generators (S10): wavetable oscillators beyond osc_1..3 ("osc_4", ...).
+    // addOscillator() returns the new id ("" when all slots are used); removeOscillator()
+    // takes an added oscillator out, disconnecting modulations into it. Message thread.
+    std::string addOscillator();
+    bool removeOscillator(const std::string& id);
+    std::vector<std::string> oscillatorIds() const; // every oscillator, slot order
+    // Preset v2: the "gen.wavetable" modules decide which added oscillators exist.
+    void applyGeneratorLayout(const json& data);
+
     // Host automation (S8 interim, until M2 automation slots): host parameters are the
     // classic parameter list. Returns the control a classic parameter currently drives: the
     // control itself, or for an effect parameter whose classic instance was removed, the same
@@ -211,7 +220,8 @@ class SynthBase : public MidiManager::Listener {
     std::unique_ptr<MidiManager> midi_manager_;
     std::unique_ptr<MidiKeyboardState> keyboard_state_;
 
-    std::unique_ptr<WavetableCreator> wavetable_creators_[modulith::kNumOscillators];
+    // One per oscillator slot (classic three plus added ones, S10).
+    std::array<std::unique_ptr<WavetableCreator>, 16> wavetable_creators_;
 
     File active_file_;
     modulith::poly_float oscilloscope_memory_[2 * modulith::kOscilloscopeMemoryResolution];

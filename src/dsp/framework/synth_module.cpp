@@ -408,52 +408,52 @@ namespace modulith {
   }
 
   output_map& SynthModule::getModulationSources() {
-    output_map& all_sources = data_->mod_sources;
+    output_map& all_sources = data_->all_mod_sources;
+    all_sources = data_->mod_sources;
     for (SynthModule* sub_module : data_->sub_modules) {
-      output_map& sub_sources = sub_module->getModulationSources();
-      all_sources.insert(sub_sources.begin(), sub_sources.end());
+      for (auto& source : sub_module->getModulationSources())
+        all_sources.insert(source);
     }
-
     return all_sources;
   }
 
   input_map& SynthModule::getMonoModulationDestinations() {
-    input_map& all_destinations = data_->mono_mod_destinations;
+    input_map& all_destinations = data_->all_mono_mod_destinations;
+    all_destinations = data_->mono_mod_destinations;
     for (SynthModule* sub_module : data_->sub_modules) {
-      input_map& sub_destinations = sub_module->getMonoModulationDestinations();
-      all_destinations.insert(sub_destinations.begin(), sub_destinations.end());
+      for (auto& destination : sub_module->getMonoModulationDestinations())
+        all_destinations.insert(destination);
     }
-
     return all_destinations;
   }
 
   input_map& SynthModule::getPolyModulationDestinations() {
-    input_map& all_destinations = data_->poly_mod_destinations;
+    input_map& all_destinations = data_->all_poly_mod_destinations;
+    all_destinations = data_->poly_mod_destinations;
     for (SynthModule* sub_module : data_->sub_modules) {
-      input_map& sub_destinations = sub_module->getPolyModulationDestinations();
-      all_destinations.insert(sub_destinations.begin(), sub_destinations.end());
+      for (auto& destination : sub_module->getPolyModulationDestinations())
+        all_destinations.insert(destination);
     }
-
     return all_destinations;
   }
 
   output_map& SynthModule::getMonoModulations() {
-    output_map& all_readouts = data_->mono_modulation_readout;
+    output_map& all_readouts = data_->all_mono_modulation_readouts;
+    all_readouts = data_->mono_modulation_readout;
     for (SynthModule* sub_module : data_->sub_modules) {
-      output_map& sub_readouts = sub_module->getMonoModulations();
-      all_readouts.insert(sub_readouts.begin(), sub_readouts.end());
+      for (auto& readout : sub_module->getMonoModulations())
+        all_readouts.insert(readout);
     }
-
     return all_readouts;
   }
 
   output_map& SynthModule::getPolyModulations() {
-    output_map& all_readouts = data_->poly_modulation_readout;
+    output_map& all_readouts = data_->all_poly_modulation_readouts;
+    all_readouts = data_->poly_modulation_readout;
     for (SynthModule* sub_module : data_->sub_modules) {
-      output_map& sub_readouts = sub_module->getPolyModulations();
-      all_readouts.insert(sub_readouts.begin(), sub_readouts.end());
+      for (auto& readout : sub_module->getPolyModulations())
+        all_readouts.insert(readout);
     }
-
     return all_readouts;
   }
 

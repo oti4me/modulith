@@ -24,6 +24,7 @@
 #include "interface/equalizer_section_test.cpp"
 #include "interface/filter_section_test.cpp"
 #include "interface/flanger_section_test.cpp"
+#include "interface/generators_interface_test.cpp"
 #include "interface/full_interface_test.cpp"
 #include "interface/interface_test.cpp"
 #include "interface/lfo_section_test.cpp"

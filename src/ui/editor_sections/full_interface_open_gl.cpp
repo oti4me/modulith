@@ -79,6 +79,8 @@ void FullInterface::repaintChildBackground(SynthSection* child) {
 
   if (effects_interface_ != nullptr && effects_interface_->isParentOf(child))
     child = effects_interface_.get();
+  if (generators_interface_ != nullptr && generators_interface_->isParentOf(child))
+    child = generators_interface_.get();
 
   background_.lock();
   Graphics g(background_image_);

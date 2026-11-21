@@ -181,6 +181,8 @@ void FullInterface::resized() {
   if (synthesis_interface_)
     synthesis_interface_->setBounds(main_bounds);
   effects_interface_->setBounds(main_bounds.withRight(main_bounds.getRight() + voice_padding));
+  if (generators_interface_)
+    generators_interface_->setBounds(main_bounds);
   modulation_matrix_->setBounds(main_bounds);
   int modulation_height = voice_height - knob_section_height - padding;
   modulation_interface_->setBounds(main_bounds.getRight() + voice_padding, main_bounds.getY(), modulation_width,

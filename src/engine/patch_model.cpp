@@ -17,6 +17,7 @@
 #include "patch_model.h"
 
 #include "effect_rack.h"
+#include "producers_module.h"
 #include "sound_engine.h"
 #include "synth_base.h"
 
@@ -27,8 +28,11 @@ void PatchModel::add(const std::string& id, const std::string& type_id, const st
 
 PatchModel PatchModel::fromSynth(SynthBase* synth) {
   PatchModel model;
-  for (int i = 1; i <= modulith::kNumOscillators; ++i)
-    model.add("osc_" + std::to_string(i), "gen.wavetable", "Osc " + std::to_string(i));
+  modulith::ProducersModule* producers = synth->getEngine()->getProducers();
+  for (int i = 0; i < producers->numOscillatorSlots(); ++i) {
+    if (producers->oscillatorAt(i))
+      model.add("osc_" + std::to_string(i + 1), "gen.wavetable", "Osc " + std::to_string(i + 1));
+  }
   model.add("sample", "gen.sampler", "Sampler");
   for (int i = 1; i <= modulith::kNumFilters; ++i)
     model.add("filter_" + std::to_string(i), "filter.classic", "Filter " + std::to_string(i));

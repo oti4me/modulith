@@ -647,11 +647,42 @@ namespace modulith {
     return false;
   }
 
+  const std::vector<ParameterRegistry::NumberedGroup>& ParameterRegistry::numberedGroups() {
+    static const std::vector<NumberedGroup> kGroups = {
+      { "osc", kNumOscillators }, { "lfo", kNumLfos }, { "env", kNumEnvelopes }, { "random", kNumRandomLfos }
+    };
+    return kGroups;
+  }
+
+  bool ParameterRegistry::splitNumberedName(const std::string& name, std::string& template_name, int& instance) {
+    for (const NumberedGroup& group : numberedGroups()) {
+      const std::string& prefix = group.prefix;
+      if (name.size() <= prefix.size() + 1 || name.compare(0, prefix.size(), prefix) != 0 || name[prefix.size()] != '_')
+        continue;
+      size_t digits_start = prefix.size() + 1;
+      size_t digits_end = digits_start;
+      while (digits_end < name.size() && name[digits_end] >= '0' && name[digits_end] <= '9')
+        digits_end++;
+      if (digits_end == digits_start || digits_end >= name.size() || name[digits_end] != '_')
+        continue;
+      instance = std::stoi(name.substr(digits_start, digits_end - digits_start));
+      if (instance <= group.classic_count)
+        continue;
+      template_name = prefix + "_1" + name.substr(digits_end);
+      return true;
+    }
+    return false;
+  }
+
   const ValueDetails* ParameterRegistry::findInstanceDetails(const std::string& name) const {
     std::string classic_name;
     int instance = 0;
-    if (!splitInstanceName(name, classic_name, instance))
-      return nullptr;
+    bool numbered = false;
+    if (!splitInstanceName(name, classic_name, instance)) {
+      if (!splitNumberedName(name, classic_name, instance))
+        return nullptr;
+      numbered = true;
+    }
     auto classic = details_lookup_.find(classic_name);
     if (classic == details_lookup_.end())
       return nullptr;
@@ -663,7 +694,14 @@ namespace modulith {
 
     ValueDetails details = classic->second;
     details.name = name;
-    details.display_name = details.display_name + " " + std::to_string(instance);
+    if (numbered) {
+      // "Osc 1 Level" -> "Osc 4 Level"
+      size_t one = details.display_name.find(" 1");
+      if (one != std::string::npos)
+        details.display_name.replace(one, 2, " " + std::to_string(instance));
+    }
+    else
+      details.display_name = details.display_name + " " + std::to_string(instance);
     return &(instance_details_[name] = details);
   }
 

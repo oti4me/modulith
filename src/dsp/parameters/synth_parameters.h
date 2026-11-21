@@ -85,6 +85,14 @@ namespace modulith {
       // Their details are the classic "chorus_<param>" with the name and display name
       // adjusted. Returns false if `name` is not such a name.
       static bool splitInstanceName(const std::string& name, std::string& classic_name, int& instance);
+      // Numbered groups beyond their classic count (S10/S12): "osc_4_level" derives from
+      // "osc_1_level" (instance 4). Classic numbers ("osc_2_level") are not instances.
+      static bool splitNumberedName(const std::string& name, std::string& template_name, int& instance);
+      struct NumberedGroup {
+          std::string prefix;
+          int classic_count;
+      };
+      static const std::vector<NumberedGroup>& numberedGroups();
 
       const ValueDetails* getDetails(int index) const { return details_list_[index]; }
 
