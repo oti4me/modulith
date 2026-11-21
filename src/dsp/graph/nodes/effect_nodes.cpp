@@ -85,6 +85,7 @@ namespace modulith::graph {
           poly_float* audio_out = out();
 
           poly_float frequency = synced(kChorusFrequency, kChorusTempo, kChorusSync);
+          last_frequency_ = frequency;
           phase_ = utils::mod(phase_ + (frequency * n) * (1.0f / sampleRate()));
 
           for (int s = 0; s < n; ++s) {
@@ -160,6 +161,12 @@ namespace modulith::graph {
         poly_float wet_ = 0.0f;
         poly_float dry_ = 0.0f;
         int last_num_voices_ = 0;
+        poly_float last_frequency_ = 0.0f;
+
+      public:
+        void correctToTime(double seconds) override {
+          phase_ = utils::getCycleOffsetFromSeconds(seconds, last_frequency_);
+        }
     };
 
     // ---------------------------------------------------------------- compressor
@@ -456,6 +463,7 @@ namespace modulith::graph {
           static constexpr float kMaxFrequency = 20000.0f;
           int n = context.num_samples;
           poly_float frequency = synced(kFlangerFrequency, kFlangerTempo, kFlangerSync);
+          last_frequency_ = frequency;
           phase_ = utils::mod(phase_ + (frequency * n) / sampleRate());
           poly_float phase_offset = value(kFlangerPhaseOffset);
           poly_float right_offset = phase_offset & constants::kRightMask;
@@ -482,6 +490,12 @@ namespace modulith::graph {
         StereoDelay* delay_ = nullptr;
         Output* delay_frequency_ = nullptr;
         poly_float phase_ = 0.0f;
+        poly_float last_frequency_ = 0.0f;
+
+      public:
+        void correctToTime(double seconds) override {
+          phase_ = utils::getCycleOffsetFromSeconds(seconds, last_frequency_);
+        }
     };
 
     // ---------------------------------------------------------------- phaser
@@ -504,6 +518,11 @@ namespace modulith::graph {
         void process(const ProcessContext& context) override {
           rate_->buffer[0] = synced(kPhaserFrequency, kPhaserTempo, kPhaserSync);
           phaser_->processWithInput(in(), context.num_samples);
+        }
+
+        void correctToTime(double seconds) override {
+          if (phaser_)
+            phaser_->correctToTime(seconds);
         }
 
       protected:

@@ -100,6 +100,9 @@ namespace modulith::graph {
 
       // Audio thread.
       virtual void process(const ProcessContext& context) = 0;
+      // Audio thread, before each block: the host song position in seconds, for tempo-synced
+      // phases (LFO sync mode, chorus, flanger, phaser), as upstream correctToTime().
+      virtual void correctToTime(double seconds) { }
       virtual void setAudioInput(int index, const Output* source) { audio_inputs_[index] = source; }
       const Output* audioInput(int index) const { return audio_inputs_[index]; }
       virtual Output* audioOutput(int index) { return owned_outputs_[index].get(); }

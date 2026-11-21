@@ -66,6 +66,8 @@ namespace modulith::patch {
       // ---- Audio thread ----
       void processBlock(AudioBuffer<float>& buffer, const MidiBuffer& midi) MODULITH_NONBLOCKING;
       void setBpm(double bpm) { engine_.setBeatsPerSecond(static_cast<mono_float>(bpm / 60.0)); }
+      // While the host transport plays: the song position, in seconds, of this block's start.
+      void setSongPosition(double seconds) { engine_.setSongPosition(seconds); }
 
     private:
       // Where a host parameter writes: an immutable snapshot, swapped atomically.

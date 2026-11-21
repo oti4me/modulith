@@ -70,6 +70,10 @@ namespace modulith::graph {
       // Per-node meters cost a clock read per node; they run only while something shows them.
       void setMetering(bool enabled) { metering_.store(enabled, std::memory_order_relaxed); }
       void setBeatsPerSecond(mono_float beats_per_second) { beats_per_second_.buffer[0] = beats_per_second; }
+      // The song position at the next block, in seconds. Between calls (transport stopped)
+      // the engine keeps counting from the last one.
+      void setSongPosition(double seconds) { song_seconds_ = seconds; }
+      double songPosition() const { return song_seconds_; }
 
       // ---- Any thread: voice settings, applied at the next block ----
       void setPolyphony(int polyphony) { polyphony_.store(polyphony, std::memory_order_relaxed); }
@@ -105,6 +109,7 @@ namespace modulith::graph {
 
       Output output_;
       cr::Output beats_per_second_;
+      double song_seconds_ = 0.0;
       std::atomic<float> cpu_load_{ 0.0f };
       std::atomic<bool> metering_{ false };
       bool measuring_ = false;

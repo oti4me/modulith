@@ -87,8 +87,13 @@ void ModulithProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   juce::ScopedNoDenormals no_denormals;
   if (auto* play_head = getPlayHead()) {
     if (auto position = play_head->getPosition()) {
-      if (auto bpm = position->getBpm(); bpm && *bpm > 0.0)
+      auto bpm = position->getBpm();
+      if (bpm && *bpm > 0.0) {
         host_.setBpm(*bpm);
+        // Tempo-synced phases follow the song (upstream behaviour); stopped, they run free.
+        if (auto ppq = position->getPpqPosition(); ppq && position->getIsPlaying())
+          host_.setSongPosition(*ppq * 60.0 / *bpm);
+      }
     }
   }
   buffer.clear();

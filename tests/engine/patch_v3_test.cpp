@@ -360,3 +360,26 @@ TEST_CASE("patch v3: tuning and MPE are part of the patch and reach the engine",
   host.engine().voices().noteOn(62, 1.0f, 0, 1);
   CHECK_THAT(host.engine().voices().lastActiveNote(), Catch::Matchers::WithinAbs(62.0f, 1e-3f));
 }
+
+TEST_CASE("patch v3: tempo-synced phases follow the song position", "[patch3]") {
+  // The phaser's sweep is placed by song time (upstream correctToTime): restating the same
+  // position changes nothing, a jump moves the sweep.
+  auto render = [](double jump) {
+    Host host;
+    REQUIRE_FALSE(host.editor->addEffect(kMasterId, "fx.phaser").empty());
+    REQUIRE(host.editor->setParam(host.editor->patch().chains[0].sources[0].id, "random_phase", 0.0f));
+    host.engine.voices().noteOn(48, 1.0f, 0, 0);
+    host.render(20);
+    CHECK_THAT(host.engine.songPosition(), Catch::Matchers::WithinAbs(20.0 * kBlock / kSampleRate, 1e-9));
+    host.engine.setSongPosition(host.engine.songPosition() + jump);
+    return host.render(20);
+  };
+  std::vector<float> steady = render(0.0);
+  std::vector<float> same = render(0.0);
+  std::vector<float> jumped = render(0.37);
+  CHECK(steady == same);
+  float difference = 0.0f;
+  for (size_t i = 0; i < steady.size(); ++i)
+    difference = std::max(difference, std::abs(steady[i] - jumped[i]));
+  CHECK(difference > 0.01f);
+}

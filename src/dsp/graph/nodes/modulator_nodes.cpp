@@ -130,7 +130,8 @@ namespace modulith::graph {
       protected:
         void build(const PrepareInfo& info) override {
           frequency_ = addControlOutput();
-          auto* lfo = addKernel(std::make_unique<SynthLfo>(shape_.get()));
+          lfo_ = addKernel(std::make_unique<SynthLfo>(shape_.get()));
+          SynthLfo* lfo = lfo_;
           lfo->plug(poly() ? static_cast<const Output*>(&voice().retrigger) : noTrigger(), SynthLfo::kNoteTrigger);
           lfo->plug(poly() ? static_cast<const Output*>(&voice().note_count) : zero(), SynthLfo::kNoteCount);
           lfo->plug(frequency_, SynthLfo::kFrequency);
@@ -151,8 +152,16 @@ namespace modulith::graph {
               paramOut(kLfoKeytrackTranspose)->buffer[0], paramOut(kLfoKeytrackTune)->buffer[0]);
         }
 
+      public:
+        // Clones share the prototype's sync time.
+        void correctToTime(double seconds) override {
+          if (lfo_)
+            lfo_->correctToTime(seconds);
+        }
+
       private:
         std::shared_ptr<LineGenerator> shape_;
+        SynthLfo* lfo_ = nullptr;
         Output* frequency_ = nullptr;
     };
 
@@ -189,7 +198,8 @@ namespace modulith::graph {
       protected:
         void build(const PrepareInfo& info) override {
           frequency_ = addControlOutput();
-          auto* random = addKernel(std::make_unique<RandomLfo>());
+          random_ = addKernel(std::make_unique<RandomLfo>());
+          RandomLfo* random = random_;
           random->plug(poly() ? static_cast<const Output*>(&voice().retrigger) : noTrigger(), RandomLfo::kReset);
           random->plug(frequency_, RandomLfo::kFrequency);
           random->plug(paramOut(kRandomStyle), RandomLfo::kStyle);
@@ -205,7 +215,14 @@ namespace modulith::graph {
               paramOut(kRandomKeytrackTranspose)->buffer[0], paramOut(kRandomKeytrackTune)->buffer[0]);
         }
 
+      public:
+        void correctToTime(double seconds) override {
+          if (random_)
+            random_->correctToTime(seconds);
+        }
+
       private:
+        RandomLfo* random_ = nullptr;
         Output* frequency_ = nullptr;
     };
 

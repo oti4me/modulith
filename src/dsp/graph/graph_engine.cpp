@@ -180,6 +180,8 @@ namespace modulith::graph {
     acquireProgram();
 
     Program* program = current_;
+    double block_seconds = song_seconds_;
+    song_seconds_ += static_cast<double>(num_samples) / sample_rate_;
     if (program == nullptr || program->output_bus < 0) {
       utils::zeroBuffer(output_.buffer, num_samples);
       return;
@@ -187,6 +189,8 @@ namespace modulith::graph {
 
     int voice_samples = num_samples * oversample_;
     beginFades(*program, voice_samples);
+    for (const std::shared_ptr<Node>& node : program->nodes)
+      node->correctToTime(block_seconds);
 
     // Meters: one block in eight is timed.
     constexpr int kMeterInterval = 8;
