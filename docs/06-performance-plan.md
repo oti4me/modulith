@@ -244,6 +244,32 @@ edits and UI interaction; no audio-lock use outside the audio callback.
 5. **JSON:** nlohmann/json is fine for load sizes here; only revisit (simdjson/glaze) if
    measurements show it matters.
 
+### P3 as built (S7, 2026-11-21)
+
+- **1. Measured.** `modulith-headless --spec <case> --bench-load N` times each phase of
+  `PresetSerializer::jsonToState` (median of N). Init-based presets, M4 Max, 20 runs:
+
+  | Phase | ms |
+  |-------|----|
+  | parse | 0.45 |
+  | migrate | 0.13 |
+  | controls | 0.13 |
+  | modulations | 0.15 |
+  | sample (decode + band-limited buffers) | 2.1 |
+  | wavetables (init table) | 0.25 |
+  | LFO shapes | 0.04 |
+  | **total** | **3.3** |
+
+  That is far inside the 150 ms "time to audible" budget.
+- **Deferred:**
+  - **2. Async wavetable generation:** worth doing only for presets with heavy (imported,
+    many-frame) wavetables. None exist to measure yet; revisit with the first factory
+    content (S15).
+  - **3. UI refresh batching:** not yet measured; needs a GUI timing harness.
+  - **4. Preset browser cache:** the browser reads only each file's header for
+    author/style (`getAuthorFromFile`), so it stays cheap until libraries are measured
+    large.
+
 ---
 
 ## P4 — DSP and voice optimization

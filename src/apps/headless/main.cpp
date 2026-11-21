@@ -16,11 +16,15 @@
 
 #include "juce_engine.h"
 #include "preset_serializer.h"
+#include "preset_migrations.h"
+#include "preset_serializer.h"
 #include "render_spec.h"
 #include "synth_base.h"
 #include "tuning.h"
 
 #include <algorithm>
+#include <chrono>
+#include <map>
 #include <cmath>
 #include <iostream>
 #include <numeric>
@@ -63,6 +67,7 @@ namespace {
                  "                               identically\n"
                  "  --bench <N>                  time N renders (after one warm-up); print JSON\n"
                  "  --bench-out <file.json>      also write the benchmark JSON to a file\n"
+                 "  --bench-load <N>             time preset loading by phase (median of N)\n"
                  "  --dump-state <file>          write the resulting preset JSON\n";
   }
 } // namespace
@@ -351,6 +356,65 @@ namespace {
     return kExitOk;
   }
 
+  // Preset load time by phase (P3): the steps PresetSerializer::jsonToState runs, timed
+  // separately on the spec's preset, N times. Parse time is measured from the JSON text.
+  int runBenchLoad(const RenderSpec& spec, int iterations) {
+    using Clock = std::chrono::steady_clock;
+    resetRandomSeed(spec.seed);
+    auto synth = std::make_unique<OfflineSynth>();
+    applySpec(*synth, spec);
+    const json state = synth->saveState();
+    const std::string text = state.dump();
+
+    const char* phases[] = { "parse",  "migrate",    "controls", "modulations",
+                             "sample", "wavetables", "lfos",     "oversampling" };
+    constexpr int kNumPhases = 8;
+    std::vector<std::vector<double>> times(kNumPhases);
+    std::map<std::string, String> save_info;
+    for (int i = 0; i < iterations; ++i) {
+      double t[kNumPhases];
+      auto start = Clock::now();
+      auto lap = [&](int phase) {
+        auto now = Clock::now();
+        t[phase] = std::chrono::duration<double, std::milli>(now - start).count();
+        start = now;
+      };
+      json data = json::parse(text);
+      lap(0);
+      data = PresetMigrations::migrate(data);
+      lap(1);
+      json& settings = data["settings"];
+      PresetSerializer::loadControls(synth.get(), settings);
+      lap(2);
+      PresetSerializer::loadModulations(synth.get(), settings["modulations"]);
+      lap(3);
+      PresetSerializer::loadSample(synth.get(), settings["sample"]);
+      lap(4);
+      PresetSerializer::loadWavetables(synth.get(), settings["wavetables"]);
+      lap(5);
+      PresetSerializer::loadLfos(synth.get(), settings["lfos"]);
+      lap(6);
+      synth->checkOversampling();
+      lap(7);
+      for (int phase = 0; phase < kNumPhases; ++phase)
+        times[phase].push_back(t[phase]);
+    }
+
+    json result;
+    result["spec"] = spec.name;
+    result["iterations"] = iterations;
+    result["preset_bytes"] = text.size();
+    double total = 0.0;
+    for (int phase = 0; phase < kNumPhases; ++phase) {
+      double median = percentile(times[phase], 0.5);
+      result["median_ms"][phases[phase]] = median;
+      total += median;
+    }
+    result["median_ms"]["total"] = total;
+    std::cout << result.dump(2) << std::endl;
+    return kExitOk;
+  }
+
   int runSpec(int argc, const char* argv[]) {
     RenderSpec spec = loadSpec(getFileArgument(argc, argv, "--spec", "--spec"));
 
@@ -370,6 +434,10 @@ namespace {
 #endif
       return kExitOk;
     }
+
+    String bench_load = getArgumentValue(argc, argv, "--bench-load", "--bench-load");
+    if (bench_load.isNotEmpty())
+      return runBenchLoad(spec, std::max(1, bench_load.getIntValue()));
 
     String bench = getArgumentValue(argc, argv, "--bench", "--bench");
     if (bench.isNotEmpty())
