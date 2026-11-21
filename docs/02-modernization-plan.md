@@ -476,8 +476,14 @@ How S1 was actually done, where it differs from the plan above:
   Saved files are unchanged today, and the product version is now free
   ([D-010](decisions.md#d-010-product-version-vs-preset-format-version)).
 - **Not done (follow-ups):**
-  - The `modulation_manager.cpp` split, which is needed for the slider registry
-    before M2 (S9).
+  - ~~The `modulation_manager.cpp` split~~ **done (2026-11-21):** one class, five files.
+    - `modulation_manager.cpp`: `ModulationAmountKnob`, construction, layout;
+    - `_connections.cpp`: connection model, amounts, auxiliary connections;
+    - `_interaction.cpp`: select, drag, hover, wheel, slider mouse callbacks;
+    - `_meters.cpp`: meters and OpenGL drawing;
+    - `_sliders.cpp`: the slider registry and placement, which M2 builds on;
+    - plus the private `modulation_manager_internal.h` for the local classes.
+    UI snapshots are pixel-identical.
   - ~~The `full_interface.cpp` split~~ **done (2026-11-21):** one class, four files:
     - `full_interface.cpp`: construction, skin, values, tabs, files;
     - `_layout.cpp`: HiDPI scaling and placement;

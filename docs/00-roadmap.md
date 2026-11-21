@@ -183,8 +183,8 @@ history carried over):
   - `load_save.cpp` is split.
   - All 66 golden cases are bit-exact against the S5 baselines throughout.
 - **Carried forward:**
-  - The `modulation_manager.cpp` split, before S9.
-  - The `full_interface.cpp` split, with the S2 UI investigation.
+  - ~~The `modulation_manager.cpp` split~~ done.
+  - ~~The `full_interface.cpp` split~~ done.
   - F4–F9, as noted under Scope.
 
 ### S7 — Performance pass 1
