@@ -223,6 +223,17 @@ PopupItems SynthSlider::createPopupMenu() {
 
   options.addItem(kManualEntry, "Enter Value");
 
+  // Automation slots (D-005): host automation for any control.
+  if (has_parameter_assignment_) {
+    SynthBase* synth = synth_interface_->getSynth();
+    int slot = synth->findAutomationSlot(getName().toStdString());
+    if (slot >= 0)
+      options.addItem(kClearAutomationSlot, "Clear Automation Slot " + std::to_string(slot + 1));
+    else if (synth->firstFreeAutomationSlot() >= 0)
+      options.addItem(kAssignAutomationSlot,
+                      "Assign to Automation Slot " + std::to_string(synth->firstFreeAutomationSlot() + 1));
+  }
+
   std::vector<modulith::ModulationConnection*> connections = getConnections();
   if (!connections.empty())
     options.addItem(-1, "");
@@ -745,6 +756,10 @@ void SynthSlider::handlePopupResult(int result) {
     setValue(getDoubleClickReturnValue());
   else if (result == kManualEntry)
     showTextEntry();
+  else if (result == kAssignAutomationSlot)
+    synth->assignAutomationSlot(synth->firstFreeAutomationSlot(), getName().toStdString());
+  else if (result == kClearAutomationSlot)
+    synth->clearAutomationSlot(synth->findAutomationSlot(getName().toStdString()));
   else if (result == kClearModulations) {
     for (modulith::ModulationConnection* connection : connections) {
       std::string source = connection->source_name;

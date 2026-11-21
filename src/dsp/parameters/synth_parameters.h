@@ -58,6 +58,10 @@ namespace modulith {
   // for host automation). Instance-based so a synth can own its registry; today every
   // engine uses classic(), the fixed upstream parameter set. Modular stages (M2) extend an
   // engine's registry with per-module parameters (S6/F7).
+  // Parameters added by Modulith (version_added >= this) are not host parameters; the host
+  // sees the classic list plus automation slots (S9, D-005).
+  constexpr int kFirstModulithParameterVersion = 0x010007;
+
   class ParameterRegistry {
     public:
       ParameterRegistry();

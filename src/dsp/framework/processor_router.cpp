@@ -26,13 +26,12 @@ namespace modulith {
 
   ProcessorRouter::ProcessorRouter(int num_inputs, int num_outputs, bool control_rate) :
       Processor(num_inputs, num_outputs, control_rate),
-      global_order_(new CircularQueue<Processor*>(kMaxModulationConnections)),
-      global_reorder_(new CircularQueue<Processor*>(kMaxModulationConnections)),
-      local_order_(kMaxModulationConnections), global_feedback_order_(new std::vector<const Feedback*>()),
-      global_changes_(new int(0)), local_changes_(0),
-      dependencies_(new CircularQueue<const Processor*>(kMaxModulationConnections)),
-      dependencies_visited_(new CircularQueue<const Processor*>(kMaxModulationConnections)),
-      dependency_inputs_(new CircularQueue<const Processor*>(kMaxModulationConnections)) { }
+      global_order_(new CircularQueue<Processor*>(kRouterQueueCapacity)),
+      global_reorder_(new CircularQueue<Processor*>(kRouterQueueCapacity)), local_order_(kRouterQueueCapacity),
+      global_feedback_order_(new std::vector<const Feedback*>()), global_changes_(new int(0)), local_changes_(0),
+      dependencies_(new CircularQueue<const Processor*>(kRouterQueueCapacity)),
+      dependencies_visited_(new CircularQueue<const Processor*>(kRouterQueueCapacity)),
+      dependency_inputs_(new CircularQueue<const Processor*>(kRouterQueueCapacity)) { }
 
   ProcessorRouter::ProcessorRouter(const ProcessorRouter& original) :
       Processor(original), global_order_(original.global_order_), global_reorder_(original.global_reorder_),

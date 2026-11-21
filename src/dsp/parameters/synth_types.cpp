@@ -53,7 +53,8 @@ namespace modulith {
 
   ModulationConnection* ModulationConnectionBank::createConnection(const std::string& from, const std::string& to) {
     int index = 1;
-    for (auto& connection : all_connections_) {
+    for (int i = 0; i < num_active_; ++i) {
+      auto& connection = all_connections_[i];
       std::string invalid_connection = "modulation_" + std::to_string(index++) + "_amount";
       if (to != invalid_connection && isConnectionAvailable(connection.get())) {
         connection->resetConnection(from, to);

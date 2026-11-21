@@ -228,6 +228,12 @@ namespace modulith {
     poly_float* dest = output()->buffer;
     int num_inputs = static_cast<int>(inputs_->size());
 
+    bool connected = false;
+    for (int i = kNumStaticInputs; i < num_inputs && !connected; ++i)
+      connected = input(i)->source != &Processor::null_source_;
+    if (!connected && zeroed_)
+      return;
+
     poly_float current_control_value = control_value_;
     control_value_ = 0.0f;
 
@@ -237,6 +243,7 @@ namespace modulith {
     }
 
     current_control_value = utils::maskLoad(current_control_value, control_value_, getResetMask(kReset));
+    poly_float start_control_value = current_control_value;
     poly_float delta_control_value = (control_value_ - current_control_value) * (1.0f / num_samples);
     for (int s = 0; s < num_samples; ++s) {
       current_control_value += delta_control_value;
@@ -257,6 +264,15 @@ namespace modulith {
     }
 
     output()->trigger_value = dest[0];
+
+    // Unconnected, and both the previous and this block's control target are zero: this
+    // block wrote exact zeros. Zero the rest of the buffer once; later blocks can skip.
+    zeroed_ = false;
+    if (!connected && utils::equal(start_control_value, 0.0f) && utils::equal(control_value_, 0.0f)) {
+      for (int s = num_samples; s < output()->buffer_size; ++s)
+        dest[s] = 0.0f;
+      zeroed_ = true;
+    }
   }
 
   void SampleAndHoldBuffer::process(int num_samples) {

@@ -54,6 +54,8 @@ namespace modulith {
       void disconnectModulation(const modulation_change& change);
       int getNumActiveVoices();
       ModulationConnectionBank& getModulationBank();
+      // Wires another chunk of modulation connections (S9). Message thread, audio paused.
+      bool growModulationBank();
       mono_float getLastActiveNote() const;
 
       void setTuning(const TuningTable* tuning);

@@ -10,7 +10,7 @@ that link here.
 | [D-002](#d-002-plugin-formats) | Plugin formats | S2 | Open |
 | [D-003](#d-003-product-name-and-plugin-identifiers) | Product name and plugin identifiers | S0 | Decided (2026-11-21) |
 | [D-004](#d-004-effects-plugin-modulithfx) | Effects plugin (ModulithFX) | S3 | Decided (2026-11-21) |
-| [D-005](#d-005-automation-slots-and-macros) | Automation slots and macros | S9 | Open |
+| [D-005](#d-005-automation-slots-and-macros) | Automation slots and macros | S9 | Decided (2026-11-21) |
 | [D-006](#d-006-backward-compatibility-guarantees) | Backward-compatibility guarantees | S8 | Decided (2026-11-21) |
 | [D-007](#d-007-simd-strategy) | SIMD strategy | S14 | Open (needs P0 data) |
 | [D-008](#d-008-ui-rendering-backend) | UI rendering backend | Later | Open |
@@ -95,7 +95,8 @@ that link here.
 
 ## D-005: Automation slots and macros
 
-- **Status:** Open
+- **Status:** Decided (2026-11-21, S9). Taken while the user was away, as the
+  non-breaking option; revisit if the user prefers slots only.
 - **Context:** Dynamic parameters cannot be host parameters directly. Phase Plant uses 64
   slots + macros.
 - **Proposal:** 128 automation slots, 16 macros (up from 4; convert old macros 1–4 to
@@ -104,7 +105,22 @@ that link here.
   `AudioProcessorValueTreeState` (stable parameter IDs, host automation, undo, state
   save/restore), replacing the hand-written `ValueBridge` for host-facing parameters.
   Internal module parameters stay in the engine's own registry.
-- **Decision:** —
+- **Decision:**
+  - **128 automation slots**, appended after the classic host parameters. A slot drives
+    any control: right-click a control and choose "Assign to Automation Slot N" or "Clear
+    Automation Slot N". The host shows the slot as "Slot N: <parameter>" (renamed through
+    `updateHostDisplay`). An unassigned slot does nothing. Assignments are saved in the
+    preset (`"automation_slots": { "3": "reverb_2_dry_wet" }`) and cleared when their
+    control goes away.
+  - **The classic per-parameter host list stays as it was** (same parameters, same
+    order), so existing DAW sessions keep their automation (D-006). Parameters that
+    Modulith adds (`version_added >= 0x010007`, e.g. `modulation_65_*`) are not host
+    parameters; slots reach them.
+  - **Macros stay at 4** for now. Raising them to 16 changes modulation sources and the
+    UI, so it is deferred to the modulator work (S12).
+  - Kept the hand-written `ValueBridge` (no `AudioProcessorValueTreeState`). Slot and
+    classic bridges each hold an atomic pointer to an immutable binding, so hosts are
+    safe on any thread.
 
 ## D-006: Backward-compatibility guarantees
 

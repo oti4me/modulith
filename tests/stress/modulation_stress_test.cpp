@@ -99,6 +99,8 @@ void ModulationStressTest::allModulations() {
   std::vector<modulith::ModulationConnection*> connections;
   turnEverythingOn(&engine);
   modulith::ModulationConnectionBank& modulation_bank = engine.getModulationBank();
+  while (engine.growModulationBank()) {
+  } // the bank wires connections in chunks (S9)
 
   int sources_size = static_cast<int>(sources.size());
   int destinations_size = static_cast<int>(destinations.size());
@@ -169,6 +171,8 @@ void ModulationStressTest::randomModulations() {
   std::vector<modulith::ModulationConnection*> connections;
   turnEverythingOn(&engine);
   modulith::ModulationConnectionBank& modulation_bank = engine.getModulationBank();
+  while (engine.growModulationBank()) {
+  }
 
   int sources_size = static_cast<int>(sources.size());
   int destinations_size = static_cast<int>(destinations.size());

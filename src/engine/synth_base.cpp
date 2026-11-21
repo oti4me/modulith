@@ -103,6 +103,7 @@ void SynthBase::controlsChanged() {
   controls_ = engine_->getControls();
   buildGuiNotificationTable();
   onControlsChanged();
+  dropStaleAutomationSlots();
 }
 
 std::string SynthBase::addEffect(modulith::constants::Effect kind) {
@@ -157,6 +158,71 @@ void SynthBase::effectLayoutToJson(json& data) {
     chain.push_back(rack->instances()[index].id);
   data["modules"] = modules;
   data["lanes"] = json::array({ { { "id", "master" }, { "chain", chain } } });
+}
+
+bool SynthBase::assignAutomationSlot(int slot, const std::string& control_name) {
+  if (slot < 0 || slot >= modulith::kNumAutomationSlots || controls_.count(control_name) == 0)
+    return false;
+  int existing = findAutomationSlot(control_name);
+  if (existing >= 0 && existing != slot)
+    automation_slots_[existing].clear(); // one slot per control
+  automation_slots_[slot] = control_name;
+  onAutomationSlotsChanged();
+  return true;
+}
+
+void SynthBase::clearAutomationSlot(int slot) {
+  if (slot < 0 || slot >= modulith::kNumAutomationSlots || automation_slots_[slot].empty())
+    return;
+  automation_slots_[slot].clear();
+  onAutomationSlotsChanged();
+}
+
+int SynthBase::findAutomationSlot(const std::string& control_name) const {
+  for (int i = 0; i < modulith::kNumAutomationSlots; ++i) {
+    if (automation_slots_[i] == control_name)
+      return i;
+  }
+  return -1;
+}
+
+int SynthBase::firstFreeAutomationSlot() const {
+  return findAutomationSlot("");
+}
+
+void SynthBase::dropStaleAutomationSlots() {
+  bool changed = false;
+  for (std::string& slot : automation_slots_) {
+    if (!slot.empty() && controls_.count(slot) == 0) {
+      slot.clear();
+      changed = true;
+    }
+  }
+  if (changed)
+    onAutomationSlotsChanged();
+}
+
+void SynthBase::automationSlotsToJson(json& data) const {
+  json slots = json::object();
+  for (int i = 0; i < modulith::kNumAutomationSlots; ++i) {
+    if (!automation_slots_[i].empty())
+      slots[std::to_string(i)] = automation_slots_[i];
+  }
+  data["automation_slots"] = slots;
+}
+
+void SynthBase::automationSlotsFromJson(const json& data) {
+  for (std::string& slot : automation_slots_)
+    slot.clear();
+  if (data.count("automation_slots") && data["automation_slots"].is_object()) {
+    for (auto& entry : data["automation_slots"].items()) {
+      int slot = std::atoi(entry.key().c_str());
+      if (slot >= 0 && slot < modulith::kNumAutomationSlots && entry.value().is_string() &&
+          controls_.count(entry.value().get<std::string>()))
+        automation_slots_[slot] = entry.value().get<std::string>();
+    }
+  }
+  onAutomationSlotsChanged();
 }
 
 std::string SynthBase::hostParameterTarget(const std::string& classic_name) const {
@@ -319,11 +385,27 @@ void SynthBase::connectModulation(modulith::ModulationConnection* connection) {
   }
 }
 
+void SynthBase::ensureModulationConnections(int count) {
+  count = std::min(count, modulith::kMaxModulationConnections);
+  if (getModulationBank().numActive() >= count)
+    return;
+  pauseProcessing(true);
+  while (getModulationBank().numActive() < count && engine_->growModulationBank()) {
+  }
+  pauseProcessing(false);
+  controlsChanged();
+}
+
 bool SynthBase::connectModulation(const std::string& source, const std::string& destination) {
   modulith::ModulationConnection* connection = getConnection(source, destination);
   bool create = connection == nullptr;
-  if (create)
+  if (create) {
     connection = getModulationBank().createConnection(source, destination);
+    if (connection == nullptr && getModulationBank().numActive() < modulith::kMaxModulationConnections) {
+      ensureModulationConnections(getModulationBank().numActive() + 1);
+      connection = getModulationBank().createConnection(source, destination);
+    }
+  }
 
   if (connection)
     connectModulation(connection);
@@ -462,6 +544,8 @@ void SynthBase::initEngine() {
 
   engine_->getEffectRack()->resetToClassic();
   controlsChanged();
+  for (int i = 0; i < modulith::kNumAutomationSlots; ++i)
+    clearAutomationSlot(i);
 
   modulith::control_map controls = engine_->getControls();
   for (auto& control : controls) {

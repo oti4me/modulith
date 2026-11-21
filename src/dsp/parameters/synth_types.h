@@ -60,8 +60,15 @@ namespace modulith {
       ModulationConnection* atIndex(int index) { return all_connections_[index].get(); }
       size_t numConnections() { return all_connections_.size(); }
 
+      // S9: all kMaxModulationConnections connection objects exist (they cost nothing until
+      // wired), but only the first numActive() are wired into the engine and handed out by
+      // createConnection(). The engine wires more in chunks when they run out.
+      int numActive() const { return num_active_; }
+      void setNumActive(int num_active) { num_active_ = num_active; }
+
     private:
       std::vector<std::unique_ptr<ModulationConnection>> all_connections_;
+      int num_active_ = 0;
 
       MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulationConnectionBank)
   };

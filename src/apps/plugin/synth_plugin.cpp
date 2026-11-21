@@ -28,8 +28,8 @@ SynthPlugin::SynthPlugin() : AudioProcessor(BusesProperties().withOutput("Output
   int num_params = parameters.getNumParameters();
   for (int i = 0; i < num_params; ++i) {
     const modulith::ValueDetails* details = parameters.getDetails(i);
-    if (controls_.count(details->name) == 0)
-      continue;
+    if (controls_.count(details->name) == 0 || details->version_added >= modulith::kFirstModulithParameterVersion)
+      continue; // Modulith-only parameters reach the host through automation slots
 
     ValueBridge* bridge = new ValueBridge(*details, getBinding(details->name, controls_[details->name]));
     bridge->setListener(this);
@@ -38,6 +38,52 @@ SynthPlugin::SynthPlugin() : AudioProcessor(BusesProperties().withOutput("Output
   }
 
   bypass_parameter_ = bridge_lookup_["bypass"];
+
+  // Automation slots go last, so the classic parameters keep their host indices.
+  for (int slot = 0; slot < modulith::kNumAutomationSlots; ++slot) {
+    slot_bridges_[slot] = new AutomationSlotBridge(slot, getSlotBinding(slot, ""));
+    slot_bridges_[slot]->setListener(this);
+    addParameter(slot_bridges_[slot]);
+  }
+}
+
+const AutomationSlotBridge::Binding* SynthPlugin::getSlotBinding(int slot, const std::string& control_name) {
+  String display = "Slot " + String(slot + 1);
+  modulith::Value* value = &unbound_value_;
+  modulith::ValueDetails details;
+  if (!control_name.empty()) {
+    auto control = controls_.find(control_name);
+    if (control == controls_.end())
+      return getSlotBinding(slot, "");
+    value = control->second;
+    details = getParameterRegistry().getDetails(control_name);
+    display += ": " + String(details.display_name);
+  }
+  for (const AutomationSlotBridge::Binding& binding : slot_bindings_) {
+    if (binding.name == control_name && binding.value == value && binding.display_name == display)
+      return &binding;
+  }
+  slot_bindings_.push_back({ control_name, value, details, display });
+  return &slot_bindings_.back();
+}
+
+void SynthPlugin::onAutomationSlotsChanged() {
+  bool changed = false;
+  for (int slot = 0; slot < modulith::kNumAutomationSlots; ++slot) {
+    if (slot_bridges_[slot] == nullptr)
+      return; // still constructing
+    const AutomationSlotBridge::Binding* binding = getSlotBinding(slot, getAutomationSlot(slot));
+    if (binding == slot_bridges_[slot]->getBinding())
+      continue;
+    slot_bridges_[slot]->setBinding(binding);
+    changed = true;
+  }
+  if (changed)
+    updateHostDisplay(ChangeDetails().withParameterInfoChanged(true));
+}
+
+void SynthPlugin::automationSlotChanged(const std::string& control_name, modulith::mono_float value) {
+  valueChangedExternal(control_name, value);
 }
 
 SynthPlugin::~SynthPlugin() {
@@ -75,19 +121,32 @@ ValueBridge* SynthPlugin::findBridgeFor(const std::string& name) {
   return bridge->second;
 }
 
+// Slots: scan the atomic bindings (any thread, no shared mutable tables).
 void SynthPlugin::beginChangeGesture(const std::string& name) {
   if (ValueBridge* bridge = findBridgeFor(name))
     bridge->beginChangeGesture();
+  for (AutomationSlotBridge* slot : slot_bridges_) {
+    if (slot && slot->getBinding()->name == name)
+      slot->beginChangeGesture();
+  }
 }
 
 void SynthPlugin::endChangeGesture(const std::string& name) {
   if (ValueBridge* bridge = findBridgeFor(name))
     bridge->endChangeGesture();
+  for (AutomationSlotBridge* slot : slot_bridges_) {
+    if (slot && slot->getBinding()->name == name)
+      slot->endChangeGesture();
+  }
 }
 
 void SynthPlugin::setValueNotifyHost(const std::string& name, modulith::mono_float value) {
   if (ValueBridge* bridge = findBridgeFor(name))
     bridge->setValueNotifyHost(bridge->convertToPluginValue(value));
+  for (AutomationSlotBridge* slot : slot_bridges_) {
+    if (slot && slot->getBinding()->name == name)
+      slot->notifyHost(value);
+  }
 }
 
 void SynthPlugin::onControlsChanged() {

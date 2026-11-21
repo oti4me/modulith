@@ -49,7 +49,7 @@ void ModulationManager::modulationDisconnected(modulith::ModulationConnection* c
 bool ModulationManager::hasFreeConnection() {
   SynthGuiInterface* parent = findParentComponentOfClass<SynthGuiInterface>();
   modulith::ModulationConnectionBank& bank = parent->getSynth()->getModulationBank();
-  for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
+  for (int i = 0; i < bank.numActive(); ++i) { // wired connections only (S9)
     modulith::ModulationConnection* connection = bank.atIndex(i);
     if (connection->source_name.empty() && connection->destination_name.empty())
       return true;
@@ -333,7 +333,7 @@ void ModulationManager::initAuxConnections() {
   aux_connections_to_from_.clear();
 
   modulith::ModulationConnectionBank& bank = parent->getSynth()->getModulationBank();
-  for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
+  for (int i = 0; i < bank.numActive(); ++i) { // wired connections only (S9)
     modulith::ModulationConnection* connection = bank.atIndex(i);
     int index = connection->modulation_processor->index();
 
@@ -392,7 +392,7 @@ void ModulationManager::setModulationAmounts() {
     return;
 
   modulith::ModulationConnectionBank& bank = parent->getSynth()->getModulationBank();
-  for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
+  for (int i = 0; i < bank.numActive(); ++i) { // wired connections only (S9)
     modulith::ModulationConnection* connection = bank.atIndex(i);
     if (aux_connections_to_from_.count(i) == 0)
       setModulationSliderValues(i, connection->modulation_processor->currentBaseValue());

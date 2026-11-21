@@ -218,6 +218,8 @@ class SynthSlider : public OpenGlSlider, public TextEditor::Listener {
       kDefaultValue,
       kManualEntry,
       kClearModulations,
+      kAssignAutomationSlot,
+      kClearAutomationSlot,
       kModulationList
     };
 

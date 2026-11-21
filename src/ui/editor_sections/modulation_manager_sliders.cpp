@@ -113,7 +113,7 @@ void ModulationManager::hideUnusedHoverModulations() {
     return;
 
   modulith::ModulationConnectionBank& bank = parent->getSynth()->getModulationBank();
-  for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
+  for (int i = 0; i < bank.numActive(); ++i) { // wired connections only (S9)
     modulith::ModulationConnection* connection = bank.atIndex(i);
     int index = connection->modulation_processor->index();
     if (connection->source_name.empty() || connection->destination_name.empty())

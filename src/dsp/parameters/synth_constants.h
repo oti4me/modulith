@@ -34,7 +34,14 @@ namespace modulith {
   constexpr int kMaxPolyphony = 33;
   constexpr int kMaxActivePolyphony = 32;
   constexpr int kLfoDataResolution = 2048;
-  constexpr int kMaxModulationConnections = 64;
+  // Modulation connections (S9: up from 64). The first 64 keep their host parameters;
+  // modulation_65_* and up are reachable from the host through automation slots only.
+  constexpr int kMaxModulationConnections = 256;
+  constexpr int kClassicModulationConnections = 64;
+  // Host automation slots (D-005): fixed host parameters, each assignable to any control.
+  constexpr int kNumAutomationSlots = 128;
+  // Initial capacity of a processor router's ordering queues (they grow when needed).
+  constexpr int kRouterQueueCapacity = 64;
 
   constexpr int kOscilloscopeMemorySampleRate = 22000;
   constexpr int kOscilloscopeMemoryResolution = 512;

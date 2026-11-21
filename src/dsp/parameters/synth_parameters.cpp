@@ -578,9 +578,15 @@ namespace modulith {
       addParameterGroup(mod_parameter_list, num_mod_parameters, modulation,
                         kModulationIdPrefix, kModulationNamePrefix);
     }
-    for (int modulation = kOldMaxModulations; modulation < kMaxModulationConnections; ++modulation) {
+    for (int modulation = kOldMaxModulations; modulation < kClassicModulationConnections; ++modulation) {
       addParameterGroup(mod_parameter_list, num_mod_parameters, modulation,
         kModulationIdPrefix, kModulationNamePrefix, kNewModulationVersion);
+    }
+    // S9: larger bank. A Modulith version number sorts these after every classic parameter,
+    // which keeps the host parameter list (classic, in sorted order) unchanged.
+    for (int modulation = kClassicModulationConnections; modulation < kMaxModulationConnections; ++modulation) {
+      addParameterGroup(mod_parameter_list, num_mod_parameters, modulation,
+        kModulationIdPrefix, kModulationNamePrefix, kFirstModulithParameterVersion);
     }
 
     details_lookup_["osc_1_on"].default_value = 1.0f;

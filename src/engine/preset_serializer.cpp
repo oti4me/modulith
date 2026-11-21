@@ -29,8 +29,15 @@
 json PresetSerializer::stateToJson(SynthBase* synth) {
   json settings_data;
   modulith::control_map& controls = synth->getControls();
-  for (auto& control : controls)
+  const modulith::ParameterRegistry& registry = synth->getParameterRegistry();
+  for (auto& control : controls) {
+    // Modulith-only parameters at their default are left out (they load as the default).
+    const modulith::ValueDetails& details = registry.getDetails(control.first);
+    if (details.version_added >= modulith::kFirstModulithParameterVersion &&
+        control.second->value() == details.default_value)
+      continue;
     settings_data[control.first] = control.second->value();
+  }
 
   modulith::Sample* sample = synth->getSample();
   if (sample)
@@ -38,7 +45,13 @@ json PresetSerializer::stateToJson(SynthBase* synth) {
 
   json modulations;
   modulith::ModulationConnectionBank& modulation_bank = synth->getModulationBank();
-  for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
+  // The classic 64 entries always (older readers expect them), more only when used.
+  int num_saved = modulith::kClassicModulationConnections;
+  for (int i = modulith::kClassicModulationConnections; i < modulith::kMaxModulationConnections; ++i) {
+    if (!modulation_bank.atIndex(i)->destination_name.empty())
+      num_saved = i + 1;
+  }
+  for (int i = 0; i < num_saved; ++i) {
     modulith::ModulationConnection* connection = modulation_bank.atIndex(i);
     json modulation_data;
     modulation_data["source"] = connection->source_name;
@@ -75,6 +88,7 @@ json PresetSerializer::stateToJson(SynthBase* synth) {
   data["synth_version"] = PresetMigrations::kFormatVersion;
   data["format"] = PresetMigrations::kPresetFormat;
   synth->effectLayoutToJson(data);
+  synth->automationSlotsToJson(data);
   data["preset_name"] = synth->getPresetName().toStdString();
   data["author"] = synth->getAuthor().toStdString();
   data["comments"] = synth->getComments().toStdString();
@@ -106,9 +120,12 @@ void PresetSerializer::loadControls(SynthBase* synth, const json& data) {
 
 void PresetSerializer::loadModulations(SynthBase* synth, const json& modulations) {
   synth->clearModulations();
+  synth->ensureModulationConnections(static_cast<int>(modulations.size()));
   modulith::ModulationConnectionBank& modulation_bank = synth->getModulationBank();
   int index = 0;
   for (const json& modulation : modulations) {
+    if (index >= modulith::kMaxModulationConnections)
+      break;
     std::string source = modulation["source"];
     std::string destination = modulation["destination"];
     modulith::ModulationConnection* connection = modulation_bank.atIndex(index);
@@ -228,6 +245,7 @@ bool PresetSerializer::jsonToState(SynthBase* synth, std::map<std::string, Strin
   synth->applyEffectLayout(data);
   loadControls(synth, settings);
   loadModulations(synth, modulations);
+  synth->automationSlotsFromJson(data);
   loadSample(synth, sample);
   loadWavetables(synth, wavetables);
   loadLfos(synth, lfos);

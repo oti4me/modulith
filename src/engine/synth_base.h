@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include <array>
+
 #include "juce_engine.h"
 #include "concurrentqueue/concurrentqueue.h"
 #include "line_generator.h"
@@ -59,6 +61,9 @@ class SynthBase : public MidiManager::Listener {
     void valueChangedExternal(const std::string& name, modulith::mono_float value);
     void valueChangedInternal(const std::string& name, modulith::mono_float value);
     bool connectModulation(const std::string& source, const std::string& destination);
+    // Makes sure at least `count` modulation connections are wired (grows the bank in chunks
+    // of 64, up to kMaxModulationConnections). Message thread.
+    void ensureModulationConnections(int count);
     void connectModulation(modulith::ModulationConnection* connection);
     void disconnectModulation(const std::string& source, const std::string& destination);
     void disconnectModulation(modulith::ModulationConnection* connection);
@@ -135,6 +140,17 @@ class SynthBase : public MidiManager::Listener {
     // parameter of the first remaining instance of that type ("chorus_mix" -> "chorus_2_mix");
     // "" if no instance of the type remains.
     std::string hostParameterTarget(const std::string& classic_name) const;
+
+    // Automation slots (D-005): kNumAutomationSlots fixed host parameters, each driving one
+    // control (or nothing). Assignments are saved in presets and cleared when the control
+    // goes away (effect removed, preset without it). Message thread.
+    bool assignAutomationSlot(int slot, const std::string& control_name);
+    void clearAutomationSlot(int slot);
+    const std::string& getAutomationSlot(int slot) const { return automation_slots_[slot]; }
+    int findAutomationSlot(const std::string& control_name) const; // -1 if not assigned
+    int firstFreeAutomationSlot() const; // -1 if all used
+    void automationSlotsToJson(json& data) const;
+    void automationSlotsFromJson(const json& data);
     void applyEffectLayout(const json& data);
     const modulith::ParameterRegistry& getParameterRegistry() const;
     MidiKeyboardState* getKeyboardState() { return keyboard_state_.get(); }
@@ -217,6 +233,9 @@ class SynthBase : public MidiManager::Listener {
     // subclasses rebind (the plugin re-points its host parameters).
     void controlsChanged();
     virtual void onControlsChanged() { }
+    // Called after any automation slot assignment changes (the plugin renames its slots).
+    virtual void onAutomationSlotsChanged() { }
+    void dropStaleAutomationSlots();
     std::map<std::string, int> gui_control_index_;
     std::vector<const std::string*> gui_control_names_;
     std::unique_ptr<PendingGuiValue[]> pending_gui_values_;
@@ -230,6 +249,8 @@ class SynthBase : public MidiManager::Listener {
     Tuning tuning_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthBase)
+  private:
+    std::array<std::string, modulith::kNumAutomationSlots> automation_slots_;
 };
 
 class HeadlessSynth : public SynthBase {

@@ -21,7 +21,7 @@ namespace modulith {
 
   ModulationConnectionProcessor::ModulationConnectionProcessor(int index) :
       SynthModule(kNumInputs, kNumOutputs), index_(index), polyphonic_(true), current_value_(nullptr),
-      bipolar_(nullptr), stereo_(nullptr) {
+      bipolar_(nullptr), stereo_(nullptr), bypass_(nullptr) {
     setControlRate(true);
 
     modulation_amount_ = 0.0f;

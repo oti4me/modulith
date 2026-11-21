@@ -58,6 +58,12 @@ namespace modulith {
 
       output_map& getPolyModulations() override;
       ModulationConnectionBank& getModulationBank() { return modulation_bank_; }
+
+      // Wires the next kModulationConnectionChunk connections (their controls, processor and
+      // readouts) into the voice graph. Message thread, audio paused. False when all
+      // kMaxModulationConnections are wired.
+      static constexpr int kModulationConnectionChunk = 64;
+      bool growModulationBank();
       Wavetable* getWavetable(int index) { return producers_->getWavetable(index); }
       Sample* getSample() { return producers_->getSample(); }
       LineGenerator* getLfoSource(int index) { return &lfo_sources_[index]; }
@@ -83,6 +89,8 @@ namespace modulith {
       void setupPolyModulationReadouts();
 
       ModulationConnectionBank modulation_bank_;
+      void wireModulationConnection(int index);
+      void createModulationReadouts(int index);
       CircularQueue<ModulationConnectionProcessor*> enabled_modulation_processors_;
       ProducersModule* producers_;
       Output* beats_per_second_;

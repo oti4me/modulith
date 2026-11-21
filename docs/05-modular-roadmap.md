@@ -108,6 +108,11 @@ Each phase ends shippable: old presets load and sound the same, the synth plays.
    `ParameterRegistry`; patch model object in `modulith_engine` (structure source of truth).
 3. **Growable modulation bank** (chunks of 64, pre-allocated off the audio thread);
    connection IDs instead of slot numbers; automatic cleanup when a module is removed.
+   **As built (S9):** up to `kMaxModulationConnections` = 256. All connection objects
+   exist from the start, but the voice handler wires (controls, processor, readouts) only
+   64 at a time: `SynthBase::ensureModulationConnections` grows the bank, with audio
+   paused, when a connection or preset needs more. Slot numbers remain the connection
+   identity (`modulation_N_*`), so classic presets keep working.
 4. **Automation slots** ([D-005](decisions.md#d-005-automation-slots-and-macros)):
    fixed pool of `ValueBridge`s; right-click assign; slot renaming via host display
    update; saved in preset. Retire per-parameter host exposure (with the legacy mapping

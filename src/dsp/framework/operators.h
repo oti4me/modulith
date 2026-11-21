@@ -154,11 +154,15 @@ namespace modulith {
         kNumStaticInputs
       };
 
-      ModulationSum(int num_inputs = 0) : Operator(num_inputs + kNumStaticInputs, 1) {
+      ModulationSum(int num_inputs = 0) : Operator(num_inputs + kNumStaticInputs, 1), zeroed_(false) {
         setPluggingStart(kNumStaticInputs);
       }
 
-      virtual Processor* clone() const override { return new ModulationSum(*this); }
+      virtual Processor* clone() const override {
+        ModulationSum* copy = new ModulationSum(*this);
+        copy->zeroed_ = false; // a clone gets its own output buffer
+        return copy;
+      }
 
       void process(int num_samples) override;
 
@@ -166,6 +170,10 @@ namespace modulith {
 
     private:
       poly_float control_value_;
+      // The whole output buffer is exact zeros and nothing feeds this sum: later blocks
+      // would write the same zeros, so they return early (S9: idle modulation connections
+      // and unmodulated controls cost almost nothing).
+      bool zeroed_;
 
       MODULITH_LEAK_DETECTOR(ModulationSum)
   };

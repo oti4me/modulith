@@ -55,16 +55,27 @@ namespace modulith {
       void initializeBaseValue(Value* base_value) { current_value_ = base_value; }
       void initializeMapping() { map_generator_->initLinear(); }
 
-      mono_float currentBaseValue() const { return current_value_->value(); }
-      void setBaseValue(mono_float value) { current_value_->set(value); }
+      // The Value pointers are null until the connection is wired into the engine (S9: the
+      // bank wires connections in chunks); unwired connections read as defaults.
+      mono_float currentBaseValue() const { return current_value_ ? current_value_->value() : 0.0f; }
+      void setBaseValue(mono_float value) {
+        if (current_value_)
+          current_value_->set(value);
+      }
 
       bool isPolyphonicModulation() const { return polyphonic_; }
       void setPolyphonicModulation(bool polyphonic) { polyphonic_ = polyphonic; }
-      bool isBipolar() const { return bipolar_->value() != 0.0f; }
-      void setBipolar(bool bipolar) { bipolar_->set(bipolar ? 1.0f : 0.0f); }
-      bool isStereo() const { return stereo_->value() != 0.0f; }
-      void setStereo(bool stereo) { stereo_->set(stereo ? 1.0f : 0.0f); }
-      bool isBypassed() const { return bypass_->value() != 0.0f; }
+      bool isBipolar() const { return bipolar_ && bipolar_->value() != 0.0f; }
+      void setBipolar(bool bipolar) {
+        if (bipolar_)
+          bipolar_->set(bipolar ? 1.0f : 0.0f);
+      }
+      bool isStereo() const { return stereo_ && stereo_->value() != 0.0f; }
+      void setStereo(bool stereo) {
+        if (stereo_)
+          stereo_->set(stereo ? 1.0f : 0.0f);
+      }
+      bool isBypassed() const { return bypass_ && bypass_->value() != 0.0f; }
       force_inline void setDestinationScale(mono_float scale) { *destination_scale_ = scale; }
       force_inline int index() const { return index_; }
 

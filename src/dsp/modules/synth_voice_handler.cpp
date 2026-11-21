@@ -76,24 +76,9 @@ namespace modulith {
 
     setVoiceKiller(amplitude_->output());
 
-    for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
-      ModulationConnectionProcessor* processor = modulation_bank_.atIndex(i)->modulation_processor.get();
-
-      processor->plug(reset(), ModulationConnectionProcessor::kReset);
-
-      std::string number = std::to_string(i + 1);
-      std::string amount_name = "modulation_" + number + "_amount";
-      Output* modulation_amount = createPolyModControl(amount_name);
-      processor->plug(modulation_amount, ModulationConnectionProcessor::kModulationAmount);
-      processor->initializeBaseValue(data_->controls[amount_name]);
-
-      Output* modulation_power = createPolyModControl("modulation_" + number + "_power");
-      processor->plug(modulation_power, ModulationConnectionProcessor::kModulationPower);
-
-      addProcessor(processor);
-      addSubmodule(processor);
-      processor->enable(false);
-    }
+    for (int i = 0; i < kModulationConnectionChunk; ++i)
+      wireModulationConnection(i);
+    modulation_bank_.setNumActive(kModulationConnectionChunk);
 
     VoiceHandler::init();
     producers_->setFilter1On(filters_module_->getFilter1OnValue());
@@ -120,20 +105,54 @@ namespace modulith {
     createStatusOutput("sample_phase", producers_->samplePhaseOutput());
     createStatusOutput("num_voices", &num_voices_);
 
-    std::string modulation_source_prefix = "modulation_source_";
-    std::string modulation_amount_prefix = "modulation_amount_";
-    for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
-      ModulationConnectionProcessor* processor = modulation_bank_.atIndex(i)->modulation_processor.get();
-      std::string number = std::to_string(i + 1);
-      Output* source_output = processor->output(ModulationConnectionProcessor::kModulationSource);
-      Output* pre_scale_output = processor->output(ModulationConnectionProcessor::kModulationPreScale);
-      createStatusOutput(modulation_source_prefix + number, source_output);
-      createStatusOutput(modulation_amount_prefix + number, pre_scale_output);
+    for (int i = 0; i < modulation_bank_.numActive(); ++i)
+      createModulationReadouts(i);
+  }
+
+  void SynthVoiceHandler::wireModulationConnection(int i) {
+    ModulationConnectionProcessor* processor = modulation_bank_.atIndex(i)->modulation_processor.get();
+
+    processor->plug(reset(), ModulationConnectionProcessor::kReset);
+
+    std::string number = std::to_string(i + 1);
+    std::string amount_name = "modulation_" + number + "_amount";
+    Output* modulation_amount = createPolyModControl(amount_name);
+    processor->plug(modulation_amount, ModulationConnectionProcessor::kModulationAmount);
+    processor->initializeBaseValue(data_->controls[amount_name]);
+
+    Output* modulation_power = createPolyModControl("modulation_" + number + "_power");
+    processor->plug(modulation_power, ModulationConnectionProcessor::kModulationPower);
+
+    addProcessor(processor);
+    addSubmodule(processor);
+    processor->enable(false);
+  }
+
+  void SynthVoiceHandler::createModulationReadouts(int index) {
+    ModulationConnectionProcessor* processor = modulation_bank_.atIndex(index)->modulation_processor.get();
+    std::string number = std::to_string(index + 1);
+    createStatusOutput("modulation_source_" + number,
+                       processor->output(ModulationConnectionProcessor::kModulationSource));
+    createStatusOutput("modulation_amount_" + number,
+                       processor->output(ModulationConnectionProcessor::kModulationPreScale));
+  }
+
+  bool SynthVoiceHandler::growModulationBank() {
+    int active = modulation_bank_.numActive();
+    if (active >= kMaxModulationConnections)
+      return false;
+    int target = std::min(active + kModulationConnectionChunk, kMaxModulationConnections);
+    for (int i = active; i < target; ++i) {
+      wireModulationConnection(i);
+      modulation_bank_.atIndex(i)->modulation_processor->init(); // creates its bipolar/stereo/bypass controls
+      createModulationReadouts(i);
     }
+    modulation_bank_.setNumActive(target);
+    return true;
   }
 
   void SynthVoiceHandler::prepareDestroy() {
-    for (int i = 0; i < modulith::kMaxModulationConnections; ++i) {
+    for (int i = 0; i < modulation_bank_.numActive(); ++i) {
       ModulationConnectionProcessor* processor = modulation_bank_.atIndex(i)->modulation_processor.get();
       removeProcessor(processor);
     }

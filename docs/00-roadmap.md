@@ -41,7 +41,7 @@ Release                                                          S15
 | S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ☑ Done (2026-11-21) |
 | S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☑ Done (2026-11-21) |
 | S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☑ Done (2026-11-21); Ableton hands-on check pending |
-| S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☐ |
+| S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ◐ D-005 slots and 256-connection bank done |
 | S10 | Modular M3: dynamic generators | [05 §M3](05-modular-roadmap.md#m3--dynamic-generators) | S9 | ☐ |
 | S11 | Modular M4: filters as modules + lanes | [05 §M4](05-modular-roadmap.md#m4--filters-as-modules-and-lanes) | S10 | ☐ |
 | S12 | Modular M5: dynamic modulators | [05 §M5](05-modular-roadmap.md#m5--dynamic-modulators) | S9 | ☐ |
@@ -287,6 +287,25 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
     - The RT check finds no audio-thread allocation or locking (72 cases).
     - Still to check by hand in Ableton: the rack UI (add, duplicate, remove, drag) and
       automating an effect parameter after removing its classic instance.
+
+- **S9 progress:**
+  - **D-005 automation slots and a larger modulation bank (2026-11-21):**
+    - 128 host automation slots after the classic parameters, assignable from any
+      control's right-click menu, renamed in the host, and saved in presets
+      ([D-005](decisions.md#d-005-automation-slots-and-macros)).
+    - Up to 256 modulation connections (was 64). The engine wires 64 at start and 64 more
+      at a time when a connection or preset needs them, so unused capacity costs nothing.
+      Connections 65+ are saved only when used, and their parameters are not host
+      parameters.
+    - `ModulationSum` returns early once it has output exact zeros with nothing
+      connected. Golden output is unchanged, and the heavy patches are 1–6% faster.
+    - Benchmark note: this Mac was in Low Power Mode (`pmset powermode 1`), so every
+      number, unchanged DSP micro-benchmarks included, is about 50% above the S5
+      baseline. All comparisons were made like-for-like on the same machine state.
+    - Presets leave out Modulith-only parameters at their defaults.
+    - Engine tests: slot assignment, presets, cleanup on effect removal, 100 connections
+      saved and restored, host list order. `auval` passes and lists the slots. Golden
+      output is unchanged.
 
 ### S14 — Performance pass 2
 - **Exit:** a stress patch (e.g. 16 generators, 32 effects, 32 modulators, 32 voices)

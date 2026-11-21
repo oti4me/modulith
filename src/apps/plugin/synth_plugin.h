@@ -16,17 +16,22 @@
 
 #pragma once
 
+#include <array>
 #include <deque>
 
 #include "juce_ui.h"
 
 #include "synth_base.h"
 #include "synth_gui_interface.h"
+#include "automation_slot_bridge.h"
 #include "value_bridge.h"
 
 class ValueBridge;
 
-class SynthPlugin : public SynthBase, public AudioProcessor, public ValueBridge::Listener {
+class SynthPlugin : public SynthBase,
+                    public AudioProcessor,
+                    public ValueBridge::Listener,
+                    public AutomationSlotBridge::Listener {
   public:
     static constexpr int kSetProgramWaitMilliseconds = 500;
 
@@ -73,6 +78,7 @@ class SynthPlugin : public SynthBase, public AudioProcessor, public ValueBridge:
     AudioProcessorParameter* getBypassParameter() const override { return bypass_parameter_; }
 
     void parameterChanged(std::string name, modulith::mono_float value) override;
+    void automationSlotChanged(const std::string& control_name, modulith::mono_float value) override;
 
   private:
     ValueBridge* bypass_parameter_;
@@ -90,6 +96,12 @@ class SynthPlugin : public SynthBase, public AudioProcessor, public ValueBridge:
     ValueBridge* findBridgeFor(const std::string& name);
 
     modulith::Value unbound_value_;
+
+    // Automation slots (D-005), appended after the classic host parameters.
+    void onAutomationSlotsChanged() override;
+    const AutomationSlotBridge::Binding* getSlotBinding(int slot, const std::string& control_name);
+    std::array<AutomationSlotBridge*, modulith::kNumAutomationSlots> slot_bridges_{};
+    std::deque<AutomationSlotBridge::Binding> slot_bindings_; // never shrinks
     std::deque<ValueBridge::Binding> bindings_; // never shrinks: bridges may point at any of them
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthPlugin)

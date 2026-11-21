@@ -206,6 +206,10 @@ namespace modulith {
     return voice_handler_->getNumActiveVoices();
   }
 
+  bool SoundEngine::growModulationBank() {
+    return voice_handler_->growModulationBank();
+  }
+
   ModulationConnectionBank& SoundEngine::getModulationBank() {
     return voice_handler_->getModulationBank();
   }
