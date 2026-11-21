@@ -19,7 +19,7 @@ Each phase ends shippable: old presets load and sound the same, the synth plays.
 
 ### Engine
 1. Introduce `EffectInstance { id, type, SynthModule* module, Value* on }`.
-2. Replace the fixed arrays in [`ReorderableEffectChain`](../src/synthesis/modules/reorderable_effect_chain.h)
+2. Replace the fixed arrays in [`ReorderableEffectChain`](../src/dsp/modules/reorderable_effect_chain.h)
    (`effects_[kNumEffects]`, `effects_on_[]`, `effect_order_[]`) with an ordered
    `std::vector<EffectInstance>` → rename to `EffectRack`.
 3. `createEffectModule(int)` becomes a factory keyed by type string (`fx.chorus`, …),
@@ -86,7 +86,7 @@ Each phase ends shippable: old presets load and sound the same, the synth plays.
 
 *Stage S10.*
 
-1. [`ProducersModule`](../src/synthesis/modules/producers_module.cpp): `oscillators_[kNumOscillators]`
+1. [`ProducersModule`](../src/dsp/modules/producers_module.cpp): `oscillators_[kNumOscillators]`
    → vector of generator instances (wavetable osc, sampler; later noise, analog, granular).
 2. **Cross-modulation by ID:** FM/RM/PM/sync source is an input port naming a generator
    ID; processing order = topological sort, recomputed on structural edit (the current
@@ -114,7 +114,7 @@ Each phase ends shippable: old presets load and sound the same, the synth plays.
 
 1. Filters (`filter.analog`, `filter.ladder`, `filter.comb`, `filter.formant`, …) become
    module types usable as **poly inserts** on a generator or as **mono effects** in a lane.
-2. Replace [`FiltersModule`](../src/synthesis/modules/filters_module.cpp) and the
+2. Replace [`FiltersModule`](../src/dsp/modules/filters_module.cpp) and the
    `SourceDestination` enum / `toggleFilter1/2` helpers. The classic serial/parallel
    filter routing is reproduced by the converter (e.g. shared "filter bus" insert stage).
 3. **N lanes:** lane list in the patch model; lane output → master or another lane

@@ -1,7 +1,7 @@
 # Hand-formatted files kept out of clang-format (SIMD wrappers and data tables).
 third_party/**
 build/**
-src/synthesis/framework/poly_values.h
-src/common/synth_parameters.cpp
-src/interface/look_and_feel/shaders.cpp
-src/interface/look_and_feel/synth_strings.h
+src/dsp/framework/poly_values.h
+src/dsp/parameters/synth_parameters.cpp
+src/ui/look_and_feel/shaders.cpp
+src/dsp/parameters/synth_strings.h

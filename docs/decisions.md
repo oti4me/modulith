@@ -85,7 +85,7 @@ that link here.
 
 - **Status:** Decided (2026-11-21)
 - **Context:** Makefile and `src/unity_build/effects.cpp` reference ModulithFX sources that
-  are not in the repo; a forked engine lives in `src/synthesis/effects_engine/`.
+  are not in the repo; a forked engine lived in `src/synthesis/effects_engine/`.
 - **Options:** (a) delete; (b) rebuild as a CMake target that uses the main engine with no
   generators (natural once M1 lanes exist — "the FX rack as a plugin").
 - **Recommendation:** delete in S3; recreate as (b) after M1 if wanted.

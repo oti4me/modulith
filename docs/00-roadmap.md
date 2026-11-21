@@ -38,7 +38,7 @@ Release                                                          S15
 | S3 | Remove dead weight | [02 §C](02-modernization-plan.md#phase-c--remove-dead-weight) | S2 | ☑ Done (2026-11-21) |
 | S4 | Tooling and CI | [02 §D](02-modernization-plan.md#phase-d--tooling-and-ci) | S1 (CI needs S2) | ◐ Implemented; first green CI run pending |
 | S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☑ Done (2026-11-21) |
-| S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ◐ F2 done (JUCE-free `modulith_dsp`); F1, F3 next |
+| S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ◐ F1, F2 done; F3 next |
 | S7 | Performance pass 1 (quick wins, RT safety) | [06 §P1–P3](06-performance-plan.md#p1--real-time-safety) | S5 | ☐ |
 | S8 | Modular M1: dynamic FX rack | [05 §M1](05-modular-roadmap.md#m1--dynamic-fx-rack-serum-2-parity) | S6 (lib split), S5 | ☐ |
 | S9 | Modular M2: registry, instance IDs, automation slots | [05 §M2](05-modular-roadmap.md#m2--generalized-module-infrastructure) | S8 | ☐ |
@@ -150,6 +150,11 @@ history carried over):
   - **F2 done (2026-11-21):** `modulith_dsp` builds and links without JUCE, has JUCE-free
     Catch2 tests, and the golden suite is bit-exact.
     Details: [02 §F2 as built](02-modernization-plan.md#f2-as-built-2026-11-21).
+  - **F1 done (2026-11-21):**
+    - Layout is `src/{dsp,engine,ui,apps}` with one CMake target per library.
+    - Layering `dsp ← engine ← ui ← apps` is enforced by a CTest/CI check.
+    - The golden suite is bit-exact.
+    - Details: [02 §F1 as built](02-modernization-plan.md#f1-as-built-2026-11-21).
 
 ### S7 — Performance pass 1
 - **Exit:** no locks/allocations on the audio thread in steady state (verified by RT-safety

@@ -112,7 +112,7 @@ regression check running.
 Known issues from the audit ([01 §6](01-current-state.md#6-threading-and-real-time-safety-observed)):
 
 1. **UI thread takes the audio lock** —
-   [`synth_section.cpp:636-642`](../src/interface/editor_sections/synth_section.cpp)
+   [`synth_section.cpp:636-642`](../src/ui/editor_sections/synth_section.cpp)
    enters `getCriticalSection()`. Replace with a message to the audio thread via the
    existing concurrent queues.
 2. **State save takes the audio lock** — `LoadSave::stateToJson(this, getCriticalSection())`.
@@ -143,7 +143,7 @@ edits and UI interaction; no audio-lock use outside the audio callback.
 
 ## P2 — Quick wins
 
-1. **UI frame rate:** [`full_interface.cpp:231-246`](../src/interface/editor_sections/full_interface.cpp)
+1. **UI frame rate:** [`full_interface.cpp:231-246`](../src/ui/editor_sections/full_interface.cpp)
    uses `setContinuousRepainting(true)` + `setSwapInterval(0)` (vsync off). Turn vsync on
    (`setSwapInterval(1)`), cap at display refresh (or a user setting: 30/60/120),
    stop continuous repaint when nothing animates, when the window is occluded/minimized,
@@ -191,7 +191,7 @@ Do these in order of measured cost (P0 tells us which matter).
 
 ### SIMD width
 - `poly_float` is 4-wide (SSE2/NEON) = 2 voices × stereo. AVX2 is blocked by a
-  `static_assert` in [`poly_values.h`](../src/synthesis/framework/poly_values.h).
+  `static_assert` in [`poly_values.h`](../src/dsp/framework/poly_values.h).
 - Option A: 8-wide AVX2 `poly_float` (4 voices per vector) with **runtime dispatch**
   (build DSP kernels twice, pick at startup) — big win for voice-heavy patches on x86.
   Large change: voice packing/`swapVoices`/masks assume 4 lanes.

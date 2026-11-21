@@ -52,7 +52,7 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
   the PR explaining why.
 
 ### Headless additions needed
-[`src/headless/main.cpp`](../src/headless/main.cpp) already renders to file. Add:
+[`src/apps/headless/main.cpp`](../src/apps/headless/main.cpp) already renders to file. Add:
 - `--spec <json>` (MIDI script, sample rate, block size, seed),
 - `--roundtrip` (load → save → load → render; must match direct render),
 - `--compare <baseline.wav>` returning a non-zero exit code on failure,
@@ -69,7 +69,7 @@ Deterministic, defined in `tests/golden/spec.json` per preset:
     each case is a separate CTest test and needs no binary preset files.
   - Unknown controls and modulation endpoints are errors, so a typo cannot silently test
     the init patch.
-  - Format reference: [`src/headless/render_spec.h`](../src/headless/render_spec.h).
+  - Format reference: [`src/apps/headless/render_spec.h`](../src/apps/headless/render_spec.h).
 - **Coverage:**
   - Oscillators: every spectral morph and phase-distortion type, unison and stack style,
     three oscillators.

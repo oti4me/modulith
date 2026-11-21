@@ -38,7 +38,7 @@ namespace modulith {
   class Wavetable;
 }
 
-class SynthGuiInterface;
+class SynthGuiCallbacks;
 
 class SynthBase : public MidiManager::Listener {
   public:
@@ -138,7 +138,7 @@ class SynthBase : public MidiManager::Listener {
   protected:
     modulith::modulation_change createModulationChange(modulith::ModulationConnection* connection);
     bool isInvalidConnection(const modulith::modulation_change& change);
-    virtual SynthGuiInterface* getGuiInterface() = 0;
+    virtual SynthGuiCallbacks* getGuiInterface() = 0;
     json saveToJson();
     bool loadFromJson(const json& state);
     modulith::ModulationConnection* getConnection(const std::string& source, const std::string& destination);
@@ -201,7 +201,7 @@ class HeadlessSynth : public SynthBase {
     }
 
   protected:
-    virtual SynthGuiInterface* getGuiInterface() override { return nullptr; }
+    virtual SynthGuiCallbacks* getGuiInterface() override { return nullptr; }
 
   private:
     CriticalSection critical_section_;

@@ -22,7 +22,7 @@
 #include "memory.h"
 #include "modulation_connection_processor.h"
 #include "startup.h"
-#include "synth_gui_interface.h"
+#include "synth_gui_callbacks.h"
 #include "synth_parameters.h"
 #include "utils.h"
 
@@ -97,7 +97,7 @@ void SynthBase::modWheelGuiChanged(modulith::mono_float value) {
 }
 
 void SynthBase::presetChangedThroughMidi(File preset) {
-  SynthGuiInterface* gui_interface = getGuiInterface();
+  SynthGuiCallbacks* gui_interface = getGuiInterface();
   if (gui_interface) {
     gui_interface->updateFullGui();
     gui_interface->notifyFresh();
@@ -370,7 +370,7 @@ bool SynthBase::loadFromFile(File preset, std::string& error) {
 
   setPresetName(preset.getFileNameWithoutExtension());
 
-  SynthGuiInterface* gui_interface = getGuiInterface();
+  SynthGuiCallbacks* gui_interface = getGuiInterface();
   if (gui_interface) {
     gui_interface->updateFullGui();
     gui_interface->notifyFresh();
@@ -555,7 +555,7 @@ bool SynthBase::saveToFile(File preset) {
 
   setPresetName(preset.getFileNameWithoutExtension());
 
-  SynthGuiInterface* gui_interface = getGuiInterface();
+  SynthGuiCallbacks* gui_interface = getGuiInterface();
   if (gui_interface)
     gui_interface->notifyFresh();
 
@@ -754,7 +754,7 @@ void SynthBase::checkOversampling() {
 
 void SynthBase::ValueChangedCallback::messageCallback() {
   if (auto synth_base = listener.lock()) {
-    SynthGuiInterface* gui_interface = (*synth_base)->getGuiInterface();
+    SynthGuiCallbacks* gui_interface = (*synth_base)->getGuiInterface();
     if (gui_interface) {
       gui_interface->updateGuiControl(control_name, value);
       if (control_name != "pitch_wheel")

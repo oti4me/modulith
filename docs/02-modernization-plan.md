@@ -26,9 +26,9 @@ scripts/                  # run-standalone.sh, run-quick.sh, install-plugins.sh
 .github/workflows/        # ci.yml (main + PRs), nightly.yml
 resources/                # fonts, icons, tunings, default.modulithskin → juce_add_binary_data
 src/
-  dsp/                    # modulith_dsp     — JUCE-free static lib (today: src/synthesis/*)
-  engine/                 # modulith_engine  — params, SynthBase, load/save, MIDI, tuning
-  ui/                     # modulith_ui      — interface/*
+  dsp/                    # modulith_dsp     — JUCE-free static lib
+  engine/                 # modulith_engine  — SynthBase, load/save, MIDI, tuning files
+  ui/                     # modulith_ui      — editor + GUI bridge
   apps/
     plugin/               # VST3 / AU / Standalone (+ CLAP, LV2 per D-002)
     headless/             # CLI renderer (golden tests, batch rendering)
@@ -42,7 +42,7 @@ docs/
 Dependency direction is enforced by CMake target links:
 `modulith_dsp ← modulith_engine ← modulith_ui ← apps`. `modulith_dsp` must never link JUCE.
 
-> The physical move from `src/synthesis` → `src/dsp` etc. happens in Phase F, after CMake
+> The physical move from `src/synthesis` → `src/dsp` etc. happened in Phase F (S6/F1), after CMake
 > is the only build. Phase A builds the existing layout as-is.
 
 ### Build conventions
@@ -150,7 +150,7 @@ How S1 was actually done, where it differs from the plan above:
   `cmake/ModulithSources.cmake` holds source/include lists and `juce_add_binary_data`;
   targets live in `src/CMakeLists.txt` and `tests/CMakeLists.txt`.
 - **Targets:** `modulith_headless`, `modulith_plugin` (VST3, AU, Standalone),
-  `modulith_app` (the custom standalone app in `src/standalone`) and `modulith_tests`
+  `modulith_app` (the custom standalone app in `src/apps/standalone`) and `modulith_tests`
   (CTest).
 - **Not yet:** LV2 (JUCE 6 CMake has no LV2 format; comes with the JUCE upgrade),
   Windows/Linux verification (CI in S4), `Simd.cmake` (not needed: NEON/SSE2 are
@@ -364,11 +364,38 @@ How S1 was actually done, where it differs from the plan above:
 - Builds on S3's per-file source lists (Phase C removes `src/unity_build/`); each library
   lists its own sources and may opt into `UNITY_BUILD`.
 
+#### F1 as built (2026-11-21)
+
+- **Layout and targets:**
+
+  | Directory | Target | Contents |
+  |-----------|--------|----------|
+  | `src/dsp/` | `modulith_dsp`, static, no JUCE | `src/synthesis/*`, plus `dsp/parameters` (parameters, constants, modulation types, display strings), `dsp/framework/fourier_transform`, `dsp/modulators/line_generator` |
+  | `src/engine/` | `modulith_engine`, INTERFACE | `SynthBase`, load/save, MIDI, tuning files, `wavetable/` creation, `SynthGuiCallbacks` |
+  | `src/ui/` | `modulith_ui`, INTERFACE | the editor and the GUI bridge (`SynthGuiInterface`, `BorderBoundsConstrainer`) |
+  | `src/apps/{plugin,standalone,headless}/` | final targets in `src/CMakeLists.txt` | entry points |
+
+  - Each library has its own `CMakeLists.txt` with its source list, include directories
+    and JUCE module links.
+  - App targets link `modulith_ui` (plugin, app, tests) or `modulith_engine` (headless).
+  - Artefact paths under `build/<preset>/src/` are unchanged.
+- **Dependency direction:** `dsp ← engine ← ui ← apps`, enforced three ways:
+  - [`cmake/CheckLayering.cmake`](../cmake/CheckLayering.cmake) is the `layering` CTest
+    test and a CI lint step. It rejects includes from a higher layer.
+  - The compiler: `modulith_dsp` has no JUCE.
+  - The headless build links the engine without JUCE GUI modules.
+  - The one engine → UI dependency (SynthBase notifying the GUI) was inverted: the engine
+    defines `SynthGuiCallbacks` and `SynthGuiInterface` implements it.
+  - `HeadlessSynth` no longer compiles a stubbed GUI interface.
+- **Result:** all 66 golden cases are bit-exact; Release and Debug tests pass.
+- **Not done:** private vs public headers within a layer (the UI can still include any
+  DSP header). Revisit when the M2 module registry defines a public DSP API.
+
 ### F2. JUCE-free DSP
 - Replace `JUCE_LEAK_DETECTOR` with `MODULITH_LEAK_DETECTOR` (no-op in release, optional
   counter in debug).
-- Remove `JuceHeader.h` from [`common.h`](../src/synthesis/framework/common.h) and
-  [`wavetable.h`](../src/synthesis/lookups/wavetable.h); replace any JUCE types used
+- Remove `JuceHeader.h` from [`common.h`](../src/dsp/framework/common.h) and
+  [`wavetable.h`](../src/dsp/lookups/wavetable.h); replace any JUCE types used
   (`String`, `ScopedPointer`, etc.) with std equivalents.
 - `modulith_dsp` builds and its unit tests run without JUCE → DSP tests compile in seconds.
 
@@ -433,7 +460,7 @@ How S1 was actually done, where it differs from the plan above:
 - Write `docs/threading.md`: which thread owns `SynthBase`, the engine graph, GUI
   state, OpenGL resources; which queues cross threads.
 - Remove UI-thread entry into the audio callback lock
-  ([`synth_section.cpp:636`](../src/interface/editor_sections/synth_section.cpp)) — see
+  ([`synth_section.cpp:636`](../src/ui/editor_sections/synth_section.cpp)) — see
   [06 §P1](06-performance-plan.md#p1--real-time-safety).
 
 ### F7. Parameter registry object

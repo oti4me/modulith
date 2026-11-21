@@ -42,6 +42,8 @@ jobs:
         run: cmake -DFORMAT_COMMAND=clang-format-18 "-DPATTERNS=src;tests;cmake" -P cmake/Lint.cmake
       - name: codespell
         run: cmake -P cmake/Spell.cmake
+      - name: Library layering
+        run: cmake -P cmake/CheckLayering.cmake
 
   build:
     name: Build and test (${{ matrix.name }})

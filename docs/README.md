@@ -32,7 +32,7 @@ synthesizer.
 - Each stage has **exit criteria**. A stage is not done until they are met and checked in
   the roadmap.
 - File references are relative links from this folder, e.g.
-  [`synth_constants.h`](../src/common/synth_constants.h). Line numbers reflect the code
+  [`synth_constants.h`](../src/dsp/parameters/synth_constants.h). Line numbers reflect the code
   at the time of writing and will drift.
 - When a decision is made, record it in [decisions.md](decisions.md) and link it from the
   doc that depended on it.

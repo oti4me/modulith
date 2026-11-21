@@ -1,10 +1,10 @@
-# ---------------------------------------------------------------------------------------
-# modulith_dsp: the synthesis engine as a plain static library (no JUCE). Every final
-# target links it through modulith_configure_target().
-# ---------------------------------------------------------------------------------------
-modulith_add_dsp_library(modulith_dsp
-  SOURCES ${MODULITH_DSP_SOURCES}
-  INCLUDE_DIRS ${MODULITH_DSP_INCLUDE_DIRS})
+# Libraries, lowest layer first. Each may include headers only from itself and the layers
+# below it (dsp <- engine <- ui <- apps); the layering CTest test checks this.
+add_subdirectory(dsp)     # modulith_dsp: static library, no JUCE
+add_subdirectory(engine)  # modulith_engine: INTERFACE (JUCE shared-code pattern)
+add_subdirectory(ui)      # modulith_ui: INTERFACE
+
+set(MODULITH_APPS "${MODULITH_SRC}/apps")
 
 # ---------------------------------------------------------------------------------------
 # Headless renderer (command line): renders presets to audio files. Basis for the
@@ -19,11 +19,10 @@ if(MODULITH_BUILD_HEADLESS)
   set_target_properties(modulith_headless PROPERTIES OUTPUT_NAME "modulith-headless")
 
   target_sources(modulith_headless PRIVATE
-    ${MODULITH_ENGINE_SOURCES}
-    "${MODULITH_SRC}/headless/main.cpp"
-    "${MODULITH_SRC}/headless/render_spec.cpp")
+    "${MODULITH_APPS}/headless/main.cpp"
+    "${MODULITH_APPS}/headless/render_spec.cpp")
   # Golden-audio renders are bit-exact only between identical builds; the fingerprint lets
-  # the compare step pick exact or tolerance mode (see src/headless/render_spec.h).
+  # the compare step pick exact or tolerance mode (see src/apps/headless/render_spec.h).
   string(TOUPPER "${CMAKE_BUILD_TYPE}" _config_upper)
   string(MD5 _flags_hash "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${_config_upper}} ${CMAKE_OSX_ARCHITECTURES}")
   string(SUBSTRING "${_flags_hash}" 0 8 _flags_hash)
@@ -35,15 +34,8 @@ if(MODULITH_BUILD_HEADLESS)
     "MODULITH_BUILD_FINGERPRINT=\"${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR} ${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION} $<CONFIG> lto=${_lto} fast-math=${MODULITH_FAST_MATH} flags=${_flags_hash}\"")
 
   modulith_configure_target(modulith_headless HEADLESS
-    EXTRA_INCLUDE_DIRS "${MODULITH_SRC}/headless" "${MODULITH_SRC}/standalone")
-  target_link_libraries(modulith_headless PRIVATE
-    modulith_resources
-    juce::juce_audio_basics
-    juce::juce_audio_formats
-    juce::juce_core
-    juce::juce_data_structures
-    juce::juce_dsp
-    juce::juce_events)
+    EXTRA_INCLUDE_DIRS "${MODULITH_APPS}/headless")
+  target_link_libraries(modulith_headless PRIVATE modulith_engine)
 endif()
 
 # ---------------------------------------------------------------------------------------
@@ -80,27 +72,11 @@ if(MODULITH_BUILD_PLUGIN)
     COPY_PLUGIN_AFTER_BUILD ${MODULITH_COPY_PLUGIN_AFTER_BUILD})
 
   target_sources(modulith_plugin PRIVATE
-    ${MODULITH_ENGINE_SOURCES}
-    ${MODULITH_INTERFACE_SOURCES}
-    ${MODULITH_PLUGIN_SOURCES})
+    "${MODULITH_APPS}/plugin/synth_editor.cpp"
+    "${MODULITH_APPS}/plugin/synth_plugin.cpp")
   modulith_configure_target(modulith_plugin GUI
-    EXTRA_INCLUDE_DIRS "${MODULITH_SRC}/plugin")
-  target_link_libraries(modulith_plugin PRIVATE
-    modulith_resources
-    juce::juce_audio_basics
-    juce::juce_audio_devices
-    juce::juce_audio_formats
-    juce::juce_audio_plugin_client
-    juce::juce_audio_processors
-    juce::juce_audio_utils
-    juce::juce_core
-    juce::juce_data_structures
-    juce::juce_dsp
-    juce::juce_events
-    juce::juce_graphics
-    juce::juce_gui_basics
-    juce::juce_gui_extra
-    juce::juce_opengl)
+    EXTRA_INCLUDE_DIRS "${MODULITH_APPS}/plugin")
+  target_link_libraries(modulith_plugin PRIVATE modulith_ui juce::juce_audio_plugin_client)
 endif()
 
 # ---------------------------------------------------------------------------------------
@@ -116,24 +92,10 @@ if(MODULITH_BUILD_STANDALONE_APP)
     HARDENED_RUNTIME_ENABLED TRUE)
 
   target_sources(modulith_app PRIVATE
-    ${MODULITH_ENGINE_SOURCES}
-    ${MODULITH_INTERFACE_SOURCES}
-    ${MODULITH_STANDALONE_SOURCES})
+    "${MODULITH_APPS}/standalone/main.cpp"
+    "${MODULITH_APPS}/standalone/synth_computer_keyboard.cpp"
+    "${MODULITH_APPS}/standalone/synth_editor.cpp")
   modulith_configure_target(modulith_app GUI
-    EXTRA_INCLUDE_DIRS "${MODULITH_SRC}/standalone")
-  target_link_libraries(modulith_app PRIVATE
-    modulith_resources
-    juce::juce_audio_basics
-    juce::juce_audio_devices
-    juce::juce_audio_formats
-    juce::juce_audio_processors
-    juce::juce_audio_utils
-    juce::juce_core
-    juce::juce_data_structures
-    juce::juce_dsp
-    juce::juce_events
-    juce::juce_graphics
-    juce::juce_gui_basics
-    juce::juce_gui_extra
-    juce::juce_opengl)
+    EXTRA_INCLUDE_DIRS "${MODULITH_APPS}/standalone")
+  target_link_libraries(modulith_app PRIVATE modulith_ui)
 endif()

@@ -19,6 +19,7 @@
 #include "JuceHeader.h"
 
 #include "synth_base.h"
+#include "synth_gui_interface.h"
 #include "value_bridge.h"
 
 class ValueBridge;

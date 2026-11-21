@@ -29,29 +29,6 @@ SynthGuiData::SynthGuiData(SynthBase* synth_base) : synth(synth_base) {
     wavetable_creators[i] = synth->getWavetableCreator(i);
 }
 
-#if HEADLESS
-
-SynthGuiInterface::SynthGuiInterface(SynthBase* synth, bool use_gui) : synth_(synth) { }
-SynthGuiInterface::~SynthGuiInterface() { }
-void SynthGuiInterface::updateFullGui() { }
-void SynthGuiInterface::updateGuiControl(const std::string& name, modulith::mono_float value) { }
-modulith::mono_float SynthGuiInterface::getControlValue(const std::string& name) {
-  return 0.0f;
-}
-void SynthGuiInterface::connectModulation(std::string source, std::string destination) { }
-void SynthGuiInterface::connectModulation(modulith::ModulationConnection* connection) { }
-void SynthGuiInterface::setModulationValues(const std::string& source, const std::string& destination,
-                                            modulith::mono_float amount, bool bipolar, bool stereo, bool bypass) { }
-void SynthGuiInterface::disconnectModulation(std::string source, std::string destination) { }
-void SynthGuiInterface::disconnectModulation(modulith::ModulationConnection* connection) { }
-void SynthGuiInterface::setFocus() { }
-void SynthGuiInterface::notifyChange() { }
-void SynthGuiInterface::notifyFresh() { }
-void SynthGuiInterface::openSaveDialog() { }
-void SynthGuiInterface::externalPresetLoaded(File preset) { }
-void SynthGuiInterface::setGuiSize(float scale) { }
-
-#else
 
 #include "default_look_and_feel.h"
 #include "full_interface.h"
@@ -218,4 +195,3 @@ void SynthGuiInterface::setGuiSize(float scale) {
   gui_->getParentComponent()->setBounds(bounds);
   gui_->redoBackground();
 }
-#endif

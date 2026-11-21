@@ -90,12 +90,14 @@ function(modulith_add_dsp_library target)
 endfunction()
 
 # modulith_configure_target(<target> [GUI] [HEADLESS] [EXTRA_INCLUDE_DIRS dirs...])
+# Settings for a final JUCE target (app, plugin, tests). Code comes from linking
+# modulith_engine (headless) or modulith_ui (everything with an editor).
 function(modulith_configure_target target)
   cmake_parse_arguments(ARG "GUI;HEADLESS" "" "EXTRA_INCLUDE_DIRS" ${ARGN})
 
   juce_generate_juce_header(${target})
 
-  target_include_directories(${target} PRIVATE ${MODULITH_INCLUDE_DIRS} ${ARG_EXTRA_INCLUDE_DIRS})
+  target_include_directories(${target} PRIVATE ${ARG_EXTRA_INCLUDE_DIRS})
 
   target_compile_definitions(${target} PRIVATE
     JUCE_WEB_BROWSER=0
@@ -134,6 +136,4 @@ function(modulith_configure_target target)
   if(MODULITH_PRECOMPILED_HEADERS)
     modulith_use_juce_pch(${target})
   endif()
-
-  target_link_libraries(${target} PRIVATE modulith_dsp)
 endfunction()

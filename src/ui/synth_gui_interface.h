@@ -18,13 +18,7 @@
 
 #include "JuceHeader.h"
 #include "synth_base.h"
-
-#if HEADLESS
-
-class FullInterface { };
-class AudioDeviceManager { };
-
-#endif
+#include "synth_gui_callbacks.h"
 
 class FullInterface;
 
@@ -39,15 +33,15 @@ struct SynthGuiData {
     SynthBase* synth;
 };
 
-class SynthGuiInterface {
+class SynthGuiInterface : public SynthGuiCallbacks {
   public:
     SynthGuiInterface(SynthBase* synth, bool use_gui = true);
     virtual ~SynthGuiInterface();
 
     virtual AudioDeviceManager* getAudioDeviceManager() { return nullptr; }
     SynthBase* getSynth() { return synth_; }
-    virtual void updateFullGui();
-    virtual void updateGuiControl(const std::string& name, modulith::mono_float value);
+    void updateFullGui() override;
+    void updateGuiControl(const std::string& name, modulith::mono_float value) override;
     modulith::mono_float getControlValue(const std::string& name);
 
     void notifyModulationsChanged();
@@ -61,8 +55,8 @@ class SynthGuiInterface {
     void disconnectModulation(modulith::ModulationConnection* connection);
 
     void setFocus();
-    void notifyChange();
-    void notifyFresh();
+    void notifyChange() override;
+    void notifyFresh() override;
     void openSaveDialog();
     void externalPresetLoaded(File preset);
     void setGuiSize(float scale);
