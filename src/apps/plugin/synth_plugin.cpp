@@ -17,7 +17,9 @@
 #include "synth_plugin.h"
 #include "synth_editor.h"
 #include "sound_engine.h"
+#include "effect_rack.h"
 #include "preset_serializer.h"
+#include "synth_parameters.h"
 
 SynthPlugin::SynthPlugin() : AudioProcessor(BusesProperties().withOutput("Output", AudioChannelSet::stereo(), true)) {
   last_seconds_time_ = 0.0;
@@ -64,6 +66,30 @@ void SynthPlugin::setValueNotifyHost(const std::string& name, modulith::mono_flo
   if (bridge_lookup_.count(name)) {
     modulith::mono_float plugin_value = bridge_lookup_[name]->convertToPluginValue(value);
     bridge_lookup_[name]->setValueNotifyHost(plugin_value);
+  }
+}
+
+void SynthPlugin::onControlsChanged() {
+  for (auto& [name, bridge] : bridge_lookup_) {
+    modulith::Value* target = nullptr;
+    auto control = controls_.find(name);
+    if (control != controls_.end())
+      target = control->second;
+    else {
+      // "chorus_mix" -> the first remaining "chorus_<n>_mix".
+      for (const std::string& prefix : modulith::ParameterRegistry::instancePrefixes()) {
+        if (name.compare(0, prefix.size() + 1, prefix + "_") != 0)
+          continue;
+        std::string suffix = name.substr(prefix.size());
+        for (int number = 2; number <= modulith::EffectRack::kMaxInstances && target == nullptr; ++number) {
+          auto instance = controls_.find(prefix + "_" + std::to_string(number) + suffix);
+          if (instance != controls_.end())
+            target = instance->second;
+        }
+        break;
+      }
+    }
+    bridge->setTarget(target ? target : &unbound_value_);
   }
 }
 

@@ -21,7 +21,8 @@
 
 namespace modulith {
 
-  DistortionModule::DistortionModule() : SynthModule(0, 1), distortion_(nullptr), filter_(nullptr), mix_(0.0f) { }
+  DistortionModule::DistortionModule(std::string prefix) :
+      SynthModule(0, 1), prefix_(std::move(prefix)), distortion_(nullptr), filter_(nullptr), mix_(0.0f) { }
 
   DistortionModule::~DistortionModule() { }
 
@@ -30,17 +31,17 @@ namespace modulith {
     distortion_->useOutput(output());
     addIdleProcessor(distortion_);
 
-    Value* distortion_type = createBaseControl("distortion_type");
-    Output* distortion_drive = createMonoModControl("distortion_drive", true, true);
-    distortion_mix_ = createMonoModControl("distortion_mix");
+    Value* distortion_type = createBaseControl(prefix_ + "_type");
+    Output* distortion_drive = createMonoModControl(prefix_ + "_drive", true, true);
+    distortion_mix_ = createMonoModControl(prefix_ + "_mix");
 
     distortion_->plug(distortion_type, Distortion::kType);
     distortion_->plug(distortion_drive, Distortion::kDrive);
 
-    filter_order_ = createBaseControl("distortion_filter_order");
-    Output* midi_cutoff = createMonoModControl("distortion_filter_cutoff", true, true);
-    Output* resonance = createMonoModControl("distortion_filter_resonance");
-    Output* blend = createMonoModControl("distortion_filter_blend");
+    filter_order_ = createBaseControl(prefix_ + "_filter_order");
+    Output* midi_cutoff = createMonoModControl(prefix_ + "_filter_cutoff", true, true);
+    Output* resonance = createMonoModControl(prefix_ + "_filter_resonance");
+    Output* blend = createMonoModControl(prefix_ + "_filter_blend");
 
     filter_ = new DigitalSvf();
     filter_->useOutput(output());

@@ -616,6 +616,51 @@ namespace modulith {
     }
   }
 
+  const std::vector<std::string>& ParameterRegistry::instancePrefixes() {
+    static const std::vector<std::string> kPrefixes = { "chorus",  "compressor", "delay",  "distortion", "eq",
+                                                        "filter_fx", "flanger",  "phaser", "reverb" };
+    return kPrefixes;
+  }
+
+  bool ParameterRegistry::splitInstanceName(const std::string& name, std::string& classic_name, int& instance) {
+    for (const std::string& prefix : instancePrefixes()) {
+      if (name.size() <= prefix.size() + 1 || name.compare(0, prefix.size(), prefix) != 0 || name[prefix.size()] != '_')
+        continue;
+      size_t digits_start = prefix.size() + 1;
+      size_t digits_end = digits_start;
+      while (digits_end < name.size() && name[digits_end] >= '0' && name[digits_end] <= '9')
+        digits_end++;
+      if (digits_end == digits_start || digits_end >= name.size() || name[digits_end] != '_')
+        continue;
+      instance = std::stoi(name.substr(digits_start, digits_end - digits_start));
+      if (instance < 2)
+        continue;
+      classic_name = prefix + name.substr(digits_end);
+      return true;
+    }
+    return false;
+  }
+
+  const ValueDetails* ParameterRegistry::findInstanceDetails(const std::string& name) const {
+    std::string classic_name;
+    int instance = 0;
+    if (!splitInstanceName(name, classic_name, instance))
+      return nullptr;
+    auto classic = details_lookup_.find(classic_name);
+    if (classic == details_lookup_.end())
+      return nullptr;
+
+    std::lock_guard<std::mutex> lock(instance_mutex_);
+    auto found = instance_details_.find(name);
+    if (found != instance_details_.end())
+      return &found->second;
+
+    ValueDetails details = classic->second;
+    details.name = name;
+    details.display_name = details.display_name + " " + std::to_string(instance);
+    return &(instance_details_[name] = details);
+  }
+
   const ParameterRegistry& ParameterRegistry::classic() {
     static const ParameterRegistry registry;
     return registry;

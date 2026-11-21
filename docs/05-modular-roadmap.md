@@ -26,6 +26,10 @@ Each phase ends shippable: old presets load and sound the same, the synth plays.
    including `FilterFxModule`.
 4. Effect parameters move from `chorus_mix` style names to `fx<N>.mix`. Each instance
    registers its controls with the `ParameterRegistry` on creation, unregisters on removal.
+   **As built (S8 step 2):** the classic instance keeps `chorus_mix`, so v1 presets and
+   host automation need no renaming. Extra instances are `chorus_2_mix`, … and the
+   registry derives their details from the classic name. M2's module IDs can generalise
+   this.
 5. Effect order is a list of instance IDs (drop the permutation float
    `effect_chain_order`).
 6. Structural edits use v1 strategy: pause → edit → resume.

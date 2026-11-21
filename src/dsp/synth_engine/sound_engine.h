@@ -61,6 +61,9 @@ namespace modulith {
       // The parameter set this engine's controls come from (S6/F7).
       const ParameterRegistry& parameters() const { return *parameters_; }
 
+      // The master effects lane (S8). Structural edits go through SynthBase.
+      EffectRack* getEffectRack() { return effect_chain_; }
+
       void allSoundsOff() override;
       void allNotesOff(int sample) override;
       void allNotesOff(int sample, int channel) override;

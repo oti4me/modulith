@@ -76,14 +76,34 @@ namespace modulith {
 
       const StereoMemory* getEqualizerMemory() { return equalizer_memory_; }
 
+      // Structural edits (S8). Message thread only, with audio paused by the caller
+      // (SynthBase does both). The first edit switches from the legacy order parameter to
+      // an explicit order.
+      //   addEffect: appends a new instance ("chorus_2", ...) with default settings, off.
+      //   duplicateEffect: adds a copy of an instance's settings right after it.
+      //   removeEffect: removes it from processing. The module is retired (disabled and
+      //     kept until the rack is destroyed) because the UI may still hold pointers into
+      //     it; M6 replaces this with deferred deletion.
+      // Return the new id / success; "" or false when the id is unknown or the rack is full.
+      std::string addEffect(constants::Effect kind);
+      std::string duplicateEffect(const std::string& id);
+      bool removeEffect(const std::string& id);
+      bool moveEffect(const std::string& id, int position);
+      int findInstance(const std::string& id) const; // index into instances(), or -1
+
+      static std::string classicPrefix(constants::Effect kind);
+
     protected:
-      SynthModule* createEffectModule(constants::Effect kind);
+      SynthModule* createEffectModule(constants::Effect kind, const std::string& prefix);
+      EffectInstance& insertInstance(constants::Effect kind, const std::string& prefix, int position);
+      void useExplicitOrder() { legacy_order_ = false; }
 
       const StereoMemory* equalizer_memory_;
       const Output* beats_per_second_;
       const Output* keytrack_;
       std::vector<EffectInstance> instances_;
       std::vector<int> order_;
+      std::vector<std::shared_ptr<SynthModule>> retired_; // shared: the rack is copyable (clone)
       bool legacy_order_;
       float last_order_;
 

@@ -17,6 +17,8 @@
 #pragma once
 
 #include "synth_module.h"
+
+#include <string>
 #include "memory.h"
 
 namespace modulith {
@@ -24,7 +26,10 @@ namespace modulith {
 
   class EqualizerModule : public SynthModule {
     public:
-      EqualizerModule();
+      EqualizerModule(std::string prefix = "eq");
+
+      // Parameter-name prefix: "eq" for the classic instance, "eq_<n>" for others (S8).
+      const std::string& prefix() const { return prefix_; }
       virtual ~EqualizerModule() { }
 
       void init() override;
@@ -50,6 +55,9 @@ namespace modulith {
       DigitalSvf* high_shelf_;
 
       std::shared_ptr<StereoMemory> audio_memory_;
+
+      std::string prefix_;
+
 
       MODULITH_LEAK_DETECTOR(EqualizerModule)
   };

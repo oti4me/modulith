@@ -110,6 +110,10 @@ namespace modulith {
 
       virtual Processor* clone() const override { return new SynthModule(*this); }
       void addSubmodule(SynthModule* module) { data_->sub_modules.push_back(module); }
+      void removeSubmodule(SynthModule* module);
+      // Removes a control created with createBaseControl (non-audio-rate, unsmoothed) and
+      // deletes its Value.
+      void removeBaseControl(const std::string& name);
 
     protected:
       // Creates a basic linear non-scaled control.

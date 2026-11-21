@@ -233,6 +233,19 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
     - Audit of plan item 8: the per-effect oscillator/sample destinations (values 5–13)
       were never routed by the DSP and are not in the UI menu, so "lane input" means
       "Effects".
+  - **Step 2, numbered instances and edits (2026-11-21):**
+    - Effect modules take a parameter-name prefix. The classic instance keeps
+      `chorus_mix` style names; extra instances use `chorus_2_mix`, `chorus_3_…`, whose
+      details `ParameterRegistry` derives from the classic ones.
+    - `SynthBase::addEffect / duplicateEffect / moveEffect / removeEffect` edit the rack
+      with audio paused (the v1 strategy). They then refresh the control map and GUI
+      table, and removal first disconnects modulations into the instance.
+    - Removed modules are retired (disabled, freed with the rack), because the UI may
+      hold pointers into them; M6 adds deferred deletion.
+    - The plugin's host parameters follow the first remaining instance of their type, or
+      a placeholder if none remains.
+    - Engine tests: instance naming, edits, and add-then-remove renders bit-identical.
+      The golden suite and RT check are unchanged.
 
 ### S14 — Performance pass 2
 - **Exit:** a stress patch (e.g. 16 generators, 32 effects, 32 modulators, 32 voices)

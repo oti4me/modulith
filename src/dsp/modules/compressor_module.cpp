@@ -20,7 +20,8 @@
 
 namespace modulith {
 
-  CompressorModule::CompressorModule() : SynthModule(0, kNumOutputs), compressor_(nullptr) { }
+  CompressorModule::CompressorModule(std::string prefix) :
+      SynthModule(0, kNumOutputs), prefix_(std::move(prefix)), compressor_(nullptr) { }
 
   CompressorModule::~CompressorModule() { }
 
@@ -35,29 +36,29 @@ namespace modulith {
     compressor_->useOutput(output(kHighOutputMeanSquared), MultibandCompressor::kHighOutputMeanSquared);
     addIdleProcessor(compressor_);
 
-    Output* compressor_attack = createMonoModControl("compressor_attack");
-    Output* compressor_release = createMonoModControl("compressor_release");
-    Output* compressor_low_gain = createMonoModControl("compressor_low_gain");
-    Output* compressor_band_gain = createMonoModControl("compressor_band_gain");
-    Output* compressor_high_gain = createMonoModControl("compressor_high_gain");
+    Output* compressor_attack = createMonoModControl(prefix_ + "_attack");
+    Output* compressor_release = createMonoModControl(prefix_ + "_release");
+    Output* compressor_low_gain = createMonoModControl(prefix_ + "_low_gain");
+    Output* compressor_band_gain = createMonoModControl(prefix_ + "_band_gain");
+    Output* compressor_high_gain = createMonoModControl(prefix_ + "_high_gain");
 
-    Value* compressor_enabled_bands = createBaseControl("compressor_enabled_bands");
+    Value* compressor_enabled_bands = createBaseControl(prefix_ + "_enabled_bands");
 
-    Value* compressor_low_upper_ratio = createBaseControl("compressor_low_upper_ratio");
-    Value* compressor_band_upper_ratio = createBaseControl("compressor_band_upper_ratio");
-    Value* compressor_high_upper_ratio = createBaseControl("compressor_high_upper_ratio");
-    Value* compressor_low_lower_ratio = createBaseControl("compressor_low_lower_ratio");
-    Value* compressor_band_lower_ratio = createBaseControl("compressor_band_lower_ratio");
-    Value* compressor_high_lower_ratio = createBaseControl("compressor_high_lower_ratio");
+    Value* compressor_low_upper_ratio = createBaseControl(prefix_ + "_low_upper_ratio");
+    Value* compressor_band_upper_ratio = createBaseControl(prefix_ + "_band_upper_ratio");
+    Value* compressor_high_upper_ratio = createBaseControl(prefix_ + "_high_upper_ratio");
+    Value* compressor_low_lower_ratio = createBaseControl(prefix_ + "_low_lower_ratio");
+    Value* compressor_band_lower_ratio = createBaseControl(prefix_ + "_band_lower_ratio");
+    Value* compressor_high_lower_ratio = createBaseControl(prefix_ + "_high_lower_ratio");
 
-    Value* compressor_low_upper_threshold = createBaseControl("compressor_low_upper_threshold");
-    Value* compressor_band_upper_threshold = createBaseControl("compressor_band_upper_threshold");
-    Value* compressor_high_upper_threshold = createBaseControl("compressor_high_upper_threshold");
-    Value* compressor_low_lower_threshold = createBaseControl("compressor_low_lower_threshold");
-    Value* compressor_band_lower_threshold = createBaseControl("compressor_band_lower_threshold");
-    Value* compressor_high_lower_threshold = createBaseControl("compressor_high_lower_threshold");
+    Value* compressor_low_upper_threshold = createBaseControl(prefix_ + "_low_upper_threshold");
+    Value* compressor_band_upper_threshold = createBaseControl(prefix_ + "_band_upper_threshold");
+    Value* compressor_high_upper_threshold = createBaseControl(prefix_ + "_high_upper_threshold");
+    Value* compressor_low_lower_threshold = createBaseControl(prefix_ + "_low_lower_threshold");
+    Value* compressor_band_lower_threshold = createBaseControl(prefix_ + "_band_lower_threshold");
+    Value* compressor_high_lower_threshold = createBaseControl(prefix_ + "_high_lower_threshold");
 
-    Output* compressor_mix = createMonoModControl("compressor_mix");
+    Output* compressor_mix = createMonoModControl(prefix_ + "_mix");
 
     compressor_->plug(compressor_mix, MultibandCompressor::kMix);
     compressor_->plug(compressor_attack, MultibandCompressor::kAttack);

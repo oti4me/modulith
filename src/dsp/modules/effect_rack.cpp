@@ -37,8 +37,8 @@ namespace modulith {
         kNumInputs
       };
 
-      FilterFxModule(const Output* keytrack) : SynthModule(kNumInputs, 1) {
-        filter_ = new FilterModule("filter_fx");
+      FilterFxModule(const Output* keytrack, const std::string& prefix = "filter_fx") : SynthModule(kNumInputs, 1) {
+        filter_ = new FilterModule(prefix);
         filter_->setCreateOnValue(false);
         filter_->setMono(true);
         addSubmodule(filter_);
@@ -93,7 +93,7 @@ namespace modulith {
     int classic_order[constants::kNumEffects];
     for (int i = 0; i < constants::kNumEffects; ++i) {
       constants::Effect kind = static_cast<constants::Effect>(i);
-      SynthModule* effect_module = createEffectModule(kind);
+      SynthModule* effect_module = createEffectModule(kind, classicPrefix(kind));
       MODULITH_ASSERT(effect_module);
 
       addSubmodule(effect_module);
@@ -113,23 +113,138 @@ namespace modulith {
     last_order_ = utils::encodeOrderToFloat(classic_order, constants::kNumEffects);
   }
 
-  SynthModule* EffectRack::createEffectModule(constants::Effect kind) {
+  std::string EffectRack::classicPrefix(constants::Effect kind) {
+    return strings::kEffectOrder[kind];
+  }
+
+  SynthModule* EffectRack::createEffectModule(constants::Effect kind, const std::string& prefix) {
     switch (kind) {
-      case constants::kChorus: return new ChorusModule(beats_per_second_);
-      case constants::kCompressor: return new CompressorModule();
-      case constants::kDelay: return new DelayModule(beats_per_second_);
-      case constants::kDistortion: return new DistortionModule();
+      case constants::kChorus: return new ChorusModule(beats_per_second_, prefix);
+      case constants::kCompressor: return new CompressorModule(prefix);
+      case constants::kDelay: return new DelayModule(beats_per_second_, prefix);
+      case constants::kDistortion: return new DistortionModule(prefix);
       case constants::kEq: {
-        EqualizerModule* eq = new EqualizerModule();
-        equalizer_memory_ = eq->getAudioMemory();
+        EqualizerModule* eq = new EqualizerModule(prefix);
+        if (equalizer_memory_ == nullptr) // the EQ display shows the first EQ
+          equalizer_memory_ = eq->getAudioMemory();
         return eq;
       }
-      case constants::kFlanger: return new FlangerModule(beats_per_second_);
-      case constants::kFilterFx: return new FilterFxModule(keytrack_);
-      case constants::kPhaser: return new PhaserModule(beats_per_second_);
-      case constants::kReverb: return new ReverbModule();
+      case constants::kFlanger: return new FlangerModule(beats_per_second_, prefix);
+      case constants::kFilterFx: return new FilterFxModule(keytrack_, prefix);
+      case constants::kPhaser: return new PhaserModule(beats_per_second_, prefix);
+      case constants::kReverb: return new ReverbModule(prefix);
       default: return nullptr;
     }
+  }
+
+  int EffectRack::findInstance(const std::string& id) const {
+    for (int i = 0; i < static_cast<int>(instances_.size()); ++i) {
+      if (instances_[i].id == id)
+        return i;
+    }
+    return -1;
+  }
+
+  EffectInstance& EffectRack::insertInstance(constants::Effect kind, const std::string& prefix, int position) {
+    SynthModule* module = createEffectModule(kind, prefix);
+    addSubmodule(module);
+    addProcessor(module);
+    module->init();
+    module->setOversampleAmount(getOversampleAmount());
+    module->setSampleRate(getSampleRate());
+    module->enable(false);
+
+    EffectInstance instance;
+    instance.id = prefix;
+    instance.type = typeName(kind);
+    instance.kind = kind;
+    instance.module = module;
+    instance.on = createBaseControl(prefix + "_on");
+    instances_.push_back(instance);
+
+    position = std::max(0, std::min(position, static_cast<int>(order_.size())));
+    order_.insert(order_.begin() + position, static_cast<int>(instances_.size()) - 1);
+    return instances_.back();
+  }
+
+  std::string EffectRack::addEffect(constants::Effect kind) {
+    if (static_cast<int>(instances_.size()) >= kMaxInstances)
+      return "";
+    useExplicitOrder();
+
+    std::string classic = classicPrefix(kind);
+    int number = 2;
+    while (findInstance(classic + "_" + std::to_string(number)) >= 0)
+      number++;
+    return insertInstance(kind, classic + "_" + std::to_string(number), static_cast<int>(order_.size())).id;
+  }
+
+  std::string EffectRack::duplicateEffect(const std::string& id) {
+    int source_index = findInstance(id);
+    if (source_index < 0)
+      return "";
+    // Copy the settings by name before addEffect can move instances_.
+    std::string source_prefix = instances_[source_index].id;
+    constants::Effect kind = instances_[source_index].kind;
+    control_map source_controls = instances_[source_index].module->getControls();
+    mono_float source_on = instances_[source_index].on->value();
+
+    std::string new_id = addEffect(kind);
+    if (new_id.empty())
+      return "";
+    EffectInstance& copy = instances_[findInstance(new_id)];
+    for (auto& control : copy.module->getControls()) {
+      std::string suffix = control.first.substr(new_id.size());
+      auto source = source_controls.find(source_prefix + suffix);
+      if (source != source_controls.end())
+        control.second->set(source->second->value());
+    }
+    copy.on->set(source_on);
+
+    // Place it right after the source.
+    int source_position = static_cast<int>(std::find(order_.begin(), order_.end(), source_index) - order_.begin());
+    moveEffect(new_id, source_position + 1);
+    return new_id;
+  }
+
+  bool EffectRack::removeEffect(const std::string& id) {
+    int index = findInstance(id);
+    if (index < 0)
+      return false;
+    useExplicitOrder();
+
+    EffectInstance instance = instances_[index];
+    instance.module->enable(false);
+    removeSubmodule(instance.module);
+    removeProcessor(instance.module); // releases ownership to us
+    removeBaseControl(instance.id + "_on");
+    retired_.emplace_back(instance.module); // takes ownership
+
+    instances_.erase(instances_.begin() + index);
+    order_.erase(std::remove(order_.begin(), order_.end(), index), order_.end());
+    for (int& position : order_) {
+      if (position > index)
+        position--;
+    }
+
+    if (instance.kind == constants::kEq) {
+      equalizer_memory_ = nullptr;
+      if (SynthModule* eq = getEffect(constants::kEq))
+        equalizer_memory_ = static_cast<EqualizerModule*>(eq)->getAudioMemory();
+    }
+    return true;
+  }
+
+  bool EffectRack::moveEffect(const std::string& id, int position) {
+    int index = findInstance(id);
+    if (index < 0)
+      return false;
+    useExplicitOrder();
+
+    order_.erase(std::remove(order_.begin(), order_.end(), index), order_.end());
+    position = std::max(0, std::min(position, static_cast<int>(order_.size())));
+    order_.insert(order_.begin() + position, index);
+    return true;
   }
 
   SynthModule* EffectRack::getEffect(constants::Effect kind) const {

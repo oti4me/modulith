@@ -21,7 +21,7 @@
 
 namespace modulith {
 
-  ReverbModule::ReverbModule() : SynthModule(0, 1), reverb_(nullptr) { }
+  ReverbModule::ReverbModule(std::string prefix) : SynthModule(0, 1), prefix_(std::move(prefix)), reverb_(nullptr) { }
 
   ReverbModule::~ReverbModule() { }
 
@@ -29,18 +29,18 @@ namespace modulith {
     reverb_ = addIdleProcessor(std::make_unique<Reverb>());
     reverb_->useOutput(output());
 
-    Output* reverb_decay_time = createMonoModControl("reverb_decay_time");
-    Output* reverb_pre_low_cutoff = createMonoModControl("reverb_pre_low_cutoff");
-    Output* reverb_pre_high_cutoff = createMonoModControl("reverb_pre_high_cutoff");
-    Output* reverb_low_shelf_cutoff = createMonoModControl("reverb_low_shelf_cutoff");
-    Output* reverb_low_shelf_gain = createMonoModControl("reverb_low_shelf_gain");
-    Output* reverb_high_shelf_cutoff = createMonoModControl("reverb_high_shelf_cutoff");
-    Output* reverb_high_shelf_gain = createMonoModControl("reverb_high_shelf_gain");
-    Output* reverb_chorus_amount = createMonoModControl("reverb_chorus_amount");
-    Output* reverb_chorus_frequency = createMonoModControl("reverb_chorus_frequency");
-    Output* reverb_size = createMonoModControl("reverb_size");
-    Output* reverb_delay = createMonoModControl("reverb_delay");
-    Output* reverb_wet = createMonoModControl("reverb_dry_wet");
+    Output* reverb_decay_time = createMonoModControl(prefix_ + "_decay_time");
+    Output* reverb_pre_low_cutoff = createMonoModControl(prefix_ + "_pre_low_cutoff");
+    Output* reverb_pre_high_cutoff = createMonoModControl(prefix_ + "_pre_high_cutoff");
+    Output* reverb_low_shelf_cutoff = createMonoModControl(prefix_ + "_low_shelf_cutoff");
+    Output* reverb_low_shelf_gain = createMonoModControl(prefix_ + "_low_shelf_gain");
+    Output* reverb_high_shelf_cutoff = createMonoModControl(prefix_ + "_high_shelf_cutoff");
+    Output* reverb_high_shelf_gain = createMonoModControl(prefix_ + "_high_shelf_gain");
+    Output* reverb_chorus_amount = createMonoModControl(prefix_ + "_chorus_amount");
+    Output* reverb_chorus_frequency = createMonoModControl(prefix_ + "_chorus_frequency");
+    Output* reverb_size = createMonoModControl(prefix_ + "_size");
+    Output* reverb_delay = createMonoModControl(prefix_ + "_delay");
+    Output* reverb_wet = createMonoModControl(prefix_ + "_dry_wet");
 
     reverb_->plug(reverb_decay_time, Reverb::kDecayTime);
     reverb_->plug(reverb_pre_low_cutoff, Reverb::kPreLowCutoff);

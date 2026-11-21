@@ -79,5 +79,11 @@ class SynthPlugin : public SynthBase, public AudioProcessor, public ValueBridge:
 
     std::map<std::string, ValueBridge*> bridge_lookup_;
 
+    // Host parameters stay the classic list (until automation slots, M2). After an FX rack
+    // edit each one follows the first instance of its effect type, or a placeholder if no
+    // instance of that type remains.
+    void onControlsChanged() override;
+    modulith::Value unbound_value_;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthPlugin)
 };

@@ -40,6 +40,9 @@ class ValueBridge : public AudioProcessorParameter {
 
     float getValue() const override { return convertToPluginValue(value_->value()); }
 
+    // Re-points the bridge after an FX rack edit (S8): message thread, audio paused.
+    void setTarget(modulith::Value* value) { value_ = value; }
+
     void setValue(float value) override {
       if (listener_ && !source_changed_) {
         source_changed_ = true;

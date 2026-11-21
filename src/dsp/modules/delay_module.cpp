@@ -21,7 +21,8 @@
 
 namespace modulith {
 
-  DelayModule::DelayModule(const Output* beats_per_second) : SynthModule(0, 1), beats_per_second_(beats_per_second) {
+  DelayModule::DelayModule(const Output* beats_per_second, std::string prefix) :
+      SynthModule(0, 1), prefix_(std::move(prefix)), beats_per_second_(beats_per_second) {
     int size = kMaxDelayTime * getSampleRate();
     delay_ = new StereoDelay(size);
     addIdleProcessor(delay_);
@@ -32,17 +33,18 @@ namespace modulith {
   void DelayModule::init() {
     delay_->useOutput(output());
 
-    Output* free_frequency = createMonoModControl("delay_frequency");
-    Output* frequency = createTempoSyncSwitch("delay", free_frequency->owner, beats_per_second_, false);
-    Output* free_frequency_aux = createMonoModControl("delay_aux_frequency");
-    Output* frequency_aux = createTempoSyncSwitch("delay_aux", free_frequency_aux->owner, beats_per_second_, false);
-    Output* feedback = createMonoModControl("delay_feedback");
-    Output* wet = createMonoModControl("delay_dry_wet");
+    Output* free_frequency = createMonoModControl(prefix_ + "_frequency");
+    Output* frequency = createTempoSyncSwitch(prefix_, free_frequency->owner, beats_per_second_, false);
+    Output* free_frequency_aux = createMonoModControl(prefix_ + "_aux_frequency");
+    Output* frequency_aux =
+        createTempoSyncSwitch(prefix_ + "_aux", free_frequency_aux->owner, beats_per_second_, false);
+    Output* feedback = createMonoModControl(prefix_ + "_feedback");
+    Output* wet = createMonoModControl(prefix_ + "_dry_wet");
 
-    Output* filter_cutoff = createMonoModControl("delay_filter_cutoff");
-    Output* filter_spread = createMonoModControl("delay_filter_spread");
+    Output* filter_cutoff = createMonoModControl(prefix_ + "_filter_cutoff");
+    Output* filter_spread = createMonoModControl(prefix_ + "_filter_spread");
 
-    Value* style = createBaseControl("delay_style");
+    Value* style = createBaseControl(prefix_ + "_style");
 
     delay_->plug(frequency, StereoDelay::kFrequency);
     delay_->plug(frequency_aux, StereoDelay::kFrequencyAux);

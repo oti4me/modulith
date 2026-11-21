@@ -53,6 +53,8 @@ namespace modulith {
       virtual void addProcessorRealTime(Processor* processor);
       virtual void addIdleProcessor(Processor* processor);
       virtual void removeProcessor(Processor* processor);
+      // Removes and deletes an idle processor added with addIdleProcessor().
+      void removeIdleProcessor(Processor* processor);
 
 #if MODULITH_PROFILE
       // Visits every processor this router runs, recursively, with its nesting depth.

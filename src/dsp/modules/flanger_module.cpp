@@ -22,9 +22,9 @@
 
 namespace modulith {
 
-  FlangerModule::FlangerModule(const Output* beats_per_second) :
-      SynthModule(0, kNumOutputs), beats_per_second_(beats_per_second), frequency_(nullptr), phase_offset_(nullptr),
-      mod_depth_(nullptr), phase_(0.0f), delay_(nullptr) { }
+  FlangerModule::FlangerModule(const Output* beats_per_second, std::string prefix) :
+      SynthModule(0, kNumOutputs), prefix_(std::move(prefix)), beats_per_second_(beats_per_second), frequency_(nullptr),
+      phase_offset_(nullptr), mod_depth_(nullptr), phase_(0.0f), delay_(nullptr) { }
 
   FlangerModule::~FlangerModule() { }
 
@@ -37,14 +37,14 @@ namespace modulith {
     phase_ = 0.0f;
     delay_->useOutput(output(kAudioOutput));
 
-    Output* free_frequency = createMonoModControl("flanger_frequency");
-    frequency_ = createTempoSyncSwitch("flanger", free_frequency->owner, beats_per_second_, false);
-    center_ = createMonoModControl("flanger_center");
-    Output* feedback = createMonoModControl("flanger_feedback");
-    Output* wet = createMonoModControl("flanger_dry_wet");
-    mod_depth_ = createMonoModControl("flanger_mod_depth");
+    Output* free_frequency = createMonoModControl(prefix_ + "_frequency");
+    frequency_ = createTempoSyncSwitch(prefix_, free_frequency->owner, beats_per_second_, false);
+    center_ = createMonoModControl(prefix_ + "_center");
+    Output* feedback = createMonoModControl(prefix_ + "_feedback");
+    Output* wet = createMonoModControl(prefix_ + "_dry_wet");
+    mod_depth_ = createMonoModControl(prefix_ + "_mod_depth");
 
-    phase_offset_ = createMonoModControl("flanger_phase_offset");
+    phase_offset_ = createMonoModControl(prefix_ + "_phase_offset");
 
     delay_->plug(&delay_frequency_, StereoDelay::kFrequency);
     delay_->plug(feedback, StereoDelay::kFeedback);

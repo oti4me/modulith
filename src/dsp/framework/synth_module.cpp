@@ -481,4 +481,17 @@ namespace modulith {
   void SynthModule::addIdleMonoProcessor(Processor* processor) {
     getMonoRouter()->addIdleProcessor(processor);
   }
+  void SynthModule::removeSubmodule(SynthModule* module) {
+    auto& modules = data_->sub_modules;
+    modules.erase(std::remove(modules.begin(), modules.end(), module), modules.end());
+  }
+
+  void SynthModule::removeBaseControl(const std::string& name) {
+    auto control = data_->controls.find(name);
+    if (control == data_->controls.end())
+      return;
+    Value* value = control->second;
+    data_->controls.erase(control);
+    getMonoRouter()->removeIdleProcessor(value);
+  }
 } // namespace modulith

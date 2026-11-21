@@ -19,6 +19,7 @@
 #include "common.h"
 
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -63,13 +64,23 @@ namespace modulith {
 
       // The built-in parameter set (constructed on first use).
       static const ParameterRegistry& classic();
-      const bool isParameter(const std::string& name) const { return details_lookup_.count(name); }
+      const bool isParameter(const std::string& name) const {
+        return details_lookup_.count(name) || findInstanceDetails(name) != nullptr;
+      }
 
       const ValueDetails& getDetails(const std::string& name) const {
         auto details = details_lookup_.find(name);
-        MODULITH_ASSERT(details != details_lookup_.end());
-        return details->second;
+        if (details != details_lookup_.end())
+          return details->second;
+        const ValueDetails* instance = findInstanceDetails(name);
+        MODULITH_ASSERT(instance != nullptr);
+        return *instance;
       }
+
+      // Extra effect instances (S8): the second chorus uses "chorus_2_<param>", and so on.
+      // Their details are the classic "chorus_<param>" with the name and display name
+      // adjusted. Returns false if `name` is not such a name.
+      static bool splitInstanceName(const std::string& name, std::string& classic_name, int& instance);
 
       const ValueDetails* getDetails(int index) const { return details_list_[index]; }
 
@@ -84,6 +95,9 @@ namespace modulith {
       }
 
       std::map<std::string, ValueDetails> getAllDetails() const { return details_lookup_; }
+
+      // Classic effect name prefixes that can have numbered instances.
+      static const std::vector<std::string>& instancePrefixes();
 
       void addParameterGroup(const ValueDetails* list, int num_parameters, int index, std::string id_prefix,
                              std::string name_prefix, int version = -1);
@@ -100,8 +114,13 @@ namespace modulith {
       static const ValueDetails mod_parameter_list[];
 
     private:
+      // Derived on first use and kept (stable addresses), guarded for concurrent lookups.
+      const ValueDetails* findInstanceDetails(const std::string& name) const;
+
       std::map<std::string, ValueDetails> details_lookup_;
       std::vector<const ValueDetails*> details_list_;
+      mutable std::mutex instance_mutex_;
+      mutable std::map<std::string, ValueDetails> instance_details_;
 
       MODULITH_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ParameterRegistry)
   };

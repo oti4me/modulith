@@ -17,6 +17,8 @@
 #pragma once
 
 #include "synth_module.h"
+
+#include <string>
 #include "delay.h"
 
 namespace modulith {
@@ -26,7 +28,10 @@ namespace modulith {
       static constexpr mono_float kMaxChorusDelay = 0.08f;
       static constexpr int kMaxDelayPairs = 4;
 
-      ChorusModule(const Output* beats_per_second);
+      ChorusModule(const Output* beats_per_second, std::string prefix = "chorus");
+
+      // Parameter-name prefix: "chorus" for the classic instance, "chorus_<n>" for others (S8).
+      const std::string& prefix() const { return prefix_; }
       virtual ~ChorusModule() { }
 
       void init() override;
@@ -62,6 +67,9 @@ namespace modulith {
 
       cr::Value delay_frequencies_[kMaxDelayPairs];
       MultiDelay* delays_[kMaxDelayPairs];
+
+      std::string prefix_;
+
 
       MODULITH_LEAK_DETECTOR(ChorusModule)
   };

@@ -21,9 +21,10 @@
 
 namespace modulith {
 
-  EqualizerModule::EqualizerModule() :
-      SynthModule(0, 1), low_mode_(nullptr), band_mode_(nullptr), high_mode_(nullptr), high_pass_(nullptr),
-      low_shelf_(nullptr), notch_(nullptr), band_shelf_(nullptr), low_pass_(nullptr), high_shelf_(nullptr) {
+  EqualizerModule::EqualizerModule(std::string prefix) :
+      SynthModule(0, 1), prefix_(std::move(prefix)), low_mode_(nullptr), band_mode_(nullptr), high_mode_(nullptr),
+      high_pass_(nullptr), low_shelf_(nullptr), notch_(nullptr), band_shelf_(nullptr), low_pass_(nullptr),
+      high_shelf_(nullptr) {
     audio_memory_ = std::make_shared<modulith::StereoMemory>(modulith::kAudioMemorySamples);
   }
 
@@ -55,21 +56,21 @@ namespace modulith {
     low_pass_->useOutput(output());
     high_shelf_->useOutput(output());
 
-    low_mode_ = createBaseControl("eq_low_mode");
-    band_mode_ = createBaseControl("eq_band_mode");
-    high_mode_ = createBaseControl("eq_high_mode");
+    low_mode_ = createBaseControl(prefix_ + "_low_mode");
+    band_mode_ = createBaseControl(prefix_ + "_band_mode");
+    high_mode_ = createBaseControl(prefix_ + "_high_mode");
 
-    Output* low_cutoff_midi = createMonoModControl("eq_low_cutoff", true, true);
-    Output* band_cutoff_midi = createMonoModControl("eq_band_cutoff", true, true);
-    Output* high_cutoff_midi = createMonoModControl("eq_high_cutoff", true, true);
+    Output* low_cutoff_midi = createMonoModControl(prefix_ + "_low_cutoff", true, true);
+    Output* band_cutoff_midi = createMonoModControl(prefix_ + "_band_cutoff", true, true);
+    Output* high_cutoff_midi = createMonoModControl(prefix_ + "_high_cutoff", true, true);
 
-    Output* low_resonance = createMonoModControl("eq_low_resonance");
-    Output* band_resonance = createMonoModControl("eq_band_resonance");
-    Output* high_resonance = createMonoModControl("eq_high_resonance");
+    Output* low_resonance = createMonoModControl(prefix_ + "_low_resonance");
+    Output* band_resonance = createMonoModControl(prefix_ + "_band_resonance");
+    Output* high_resonance = createMonoModControl(prefix_ + "_high_resonance");
 
-    Output* low_decibels = createMonoModControl("eq_low_gain");
-    Output* band_decibels = createMonoModControl("eq_band_gain");
-    Output* high_decibels = createMonoModControl("eq_high_gain");
+    Output* low_decibels = createMonoModControl(prefix_ + "_low_gain");
+    Output* band_decibels = createMonoModControl(prefix_ + "_band_gain");
+    Output* high_decibels = createMonoModControl(prefix_ + "_high_gain");
 
     high_pass_->plug(&kPass, DigitalSvf::kStyle);
     high_pass_->plug(&constants::kValueTwo, DigitalSvf::kPassBlend);

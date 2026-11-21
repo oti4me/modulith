@@ -17,6 +17,8 @@
 #pragma once
 
 #include "synth_module.h"
+
+#include <string>
 #include "delay.h"
 
 namespace modulith {
@@ -34,7 +36,10 @@ namespace modulith {
         kNumOutputs
       };
 
-      FlangerModule(const Output* beats_per_second);
+      FlangerModule(const Output* beats_per_second, std::string prefix = "flanger");
+
+      // Parameter-name prefix: "flanger" for the classic instance, "flanger_<n>" for others (S8).
+      const std::string& prefix() const { return prefix_; }
       virtual ~FlangerModule();
 
       void init() override;
@@ -64,6 +69,9 @@ namespace modulith {
 
       cr::Value delay_frequency_;
       StereoDelay* delay_;
+
+      std::string prefix_;
+
 
       MODULITH_LEAK_DETECTOR(FlangerModule)
   };

@@ -19,6 +19,8 @@
 #include "synth_constants.h"
 #include "synth_module.h"
 
+#include <string>
+
 #include "delay.h"
 
 namespace modulith {
@@ -27,7 +29,10 @@ namespace modulith {
     public:
       static constexpr mono_float kMaxDelayTime = 4.0f;
 
-      DelayModule(const Output* beats_per_second);
+      DelayModule(const Output* beats_per_second, std::string prefix = "delay");
+
+      // Parameter-name prefix: "delay" for the classic instance, "delay_<n>" for others (S8).
+      const std::string& prefix() const { return prefix_; }
       virtual ~DelayModule();
 
       virtual void init() override;
@@ -46,6 +51,9 @@ namespace modulith {
     protected:
       const Output* beats_per_second_;
       StereoDelay* delay_;
+
+      std::string prefix_;
+
 
       MODULITH_LEAK_DETECTOR(DelayModule)
   };

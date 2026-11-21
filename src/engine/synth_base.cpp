@@ -18,6 +18,7 @@
 #include "user_paths.h"
 
 #include "sample_source.h"
+#include "effect_rack.h"
 #include "sound_engine.h"
 #include "preset_serializer.h"
 #include "memory.h"
@@ -89,11 +90,61 @@ void SynthBase::modWheelMidiChanged(modulith::mono_float value) {
 }
 
 void SynthBase::buildGuiNotificationTable() {
+  gui_control_index_.clear();
+  gui_control_names_.clear();
   pending_gui_values_ = std::make_unique<PendingGuiValue[]>(controls_.size());
   for (auto& control : controls_) {
     gui_control_index_[control.first] = static_cast<int>(gui_control_names_.size());
     gui_control_names_.push_back(&control.first);
   }
+}
+
+void SynthBase::controlsChanged() {
+  controls_ = engine_->getControls();
+  buildGuiNotificationTable();
+  onControlsChanged();
+}
+
+std::string SynthBase::addEffect(modulith::constants::Effect kind) {
+  pauseProcessing(true);
+  std::string id = engine_->getEffectRack()->addEffect(kind);
+  pauseProcessing(false);
+  controlsChanged();
+  return id;
+}
+
+std::string SynthBase::duplicateEffect(const std::string& id) {
+  pauseProcessing(true);
+  std::string new_id = engine_->getEffectRack()->duplicateEffect(id);
+  pauseProcessing(false);
+  controlsChanged();
+  return new_id;
+}
+
+bool SynthBase::removeEffect(const std::string& id) {
+  // Modulations into the instance's parameters go first ("<id>_<param>").
+  std::string prefix = id + "_";
+  std::vector<modulith::ModulationConnection*> to_disconnect;
+  for (modulith::ModulationConnection* connection : mod_connections_) {
+    if (connection->destination_name.compare(0, prefix.size(), prefix) == 0)
+      to_disconnect.push_back(connection);
+  }
+  for (modulith::ModulationConnection* connection : to_disconnect)
+    disconnectModulation(connection);
+
+  pauseProcessing(true);
+  processModulationChanges();
+  bool removed = engine_->getEffectRack()->removeEffect(id);
+  pauseProcessing(false);
+  controlsChanged();
+  return removed;
+}
+
+bool SynthBase::moveEffect(const std::string& id, int position) {
+  pauseProcessing(true);
+  bool moved = engine_->getEffectRack()->moveEffect(id, position);
+  pauseProcessing(false);
+  return moved;
 }
 
 void SynthBase::notifyGui(const std::string& name, modulith::mono_float value) {

@@ -22,9 +22,9 @@
 
 namespace modulith {
 
-  ChorusModule::ChorusModule(const Output* beats_per_second) :
-      SynthModule(0, 1), beats_per_second_(beats_per_second), frequency_(nullptr), delay_time_1_(nullptr),
-      delay_time_2_(nullptr), mod_depth_(nullptr), phase_(0.0f) {
+  ChorusModule::ChorusModule(const Output* beats_per_second, std::string prefix) :
+      SynthModule(0, 1), prefix_(std::move(prefix)), beats_per_second_(beats_per_second), frequency_(nullptr),
+      delay_time_1_(nullptr), delay_time_2_(nullptr), mod_depth_(nullptr), phase_(0.0f) {
     wet_ = 0.0f;
     dry_ = 0.0f;
     last_num_voices_ = 0;
@@ -40,18 +40,18 @@ namespace modulith {
   void ChorusModule::init() {
     static const cr::Value kDelayStyle(MultiDelay::kMono);
 
-    voices_ = createBaseControl("chorus_voices");
+    voices_ = createBaseControl(prefix_ + "_voices");
 
-    Output* free_frequency = createMonoModControl("chorus_frequency");
-    frequency_ = createTempoSyncSwitch("chorus", free_frequency->owner, beats_per_second_, false);
-    Output* feedback = createMonoModControl("chorus_feedback");
-    wet_output_ = createMonoModControl("chorus_dry_wet");
-    Output* cutoff = createMonoModControl("chorus_cutoff");
-    Output* spread = createMonoModControl("chorus_spread");
-    mod_depth_ = createMonoModControl("chorus_mod_depth");
+    Output* free_frequency = createMonoModControl(prefix_ + "_frequency");
+    frequency_ = createTempoSyncSwitch(prefix_, free_frequency->owner, beats_per_second_, false);
+    Output* feedback = createMonoModControl(prefix_ + "_feedback");
+    wet_output_ = createMonoModControl(prefix_ + "_dry_wet");
+    Output* cutoff = createMonoModControl(prefix_ + "_cutoff");
+    Output* spread = createMonoModControl(prefix_ + "_spread");
+    mod_depth_ = createMonoModControl(prefix_ + "_mod_depth");
 
-    delay_time_1_ = createMonoModControl("chorus_delay_1");
-    delay_time_2_ = createMonoModControl("chorus_delay_2");
+    delay_time_1_ = createMonoModControl(prefix_ + "_delay_1");
+    delay_time_2_ = createMonoModControl(prefix_ + "_delay_2");
 
     for (int i = 0; i < kMaxDelayPairs; ++i) {
       delays_[i]->plug(&delay_frequencies_[i], MultiDelay::kFrequency);

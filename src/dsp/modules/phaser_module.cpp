@@ -20,8 +20,8 @@
 
 namespace modulith {
 
-  PhaserModule::PhaserModule(const Output* beats_per_second) :
-      SynthModule(0, kNumOutputs), beats_per_second_(beats_per_second), phaser_(nullptr) { }
+  PhaserModule::PhaserModule(const Output* beats_per_second, std::string prefix) :
+      SynthModule(0, kNumOutputs), prefix_(std::move(prefix)), beats_per_second_(beats_per_second), phaser_(nullptr) { }
 
   PhaserModule::~PhaserModule() { }
 
@@ -31,14 +31,14 @@ namespace modulith {
     phaser_->useOutput(output(kCutoffOutput), Phaser::kCutoffOutput);
     addIdleProcessor(phaser_);
 
-    Output* phaser_free_frequency = createMonoModControl("phaser_frequency");
-    Output* phaser_frequency = createTempoSyncSwitch("phaser", phaser_free_frequency->owner, beats_per_second_, false);
-    Output* phaser_feedback = createMonoModControl("phaser_feedback");
-    Output* phaser_wet = createMonoModControl("phaser_dry_wet");
-    Output* phaser_center = createMonoModControl("phaser_center", true, true);
-    Output* phaser_mod_depth = createMonoModControl("phaser_mod_depth");
-    Output* phaser_phase_offset = createMonoModControl("phaser_phase_offset");
-    Output* phaser_blend = createMonoModControl("phaser_blend");
+    Output* phaser_free_frequency = createMonoModControl(prefix_ + "_frequency");
+    Output* phaser_frequency = createTempoSyncSwitch(prefix_, phaser_free_frequency->owner, beats_per_second_, false);
+    Output* phaser_feedback = createMonoModControl(prefix_ + "_feedback");
+    Output* phaser_wet = createMonoModControl(prefix_ + "_dry_wet");
+    Output* phaser_center = createMonoModControl(prefix_ + "_center", true, true);
+    Output* phaser_mod_depth = createMonoModControl(prefix_ + "_mod_depth");
+    Output* phaser_phase_offset = createMonoModControl(prefix_ + "_phase_offset");
+    Output* phaser_blend = createMonoModControl(prefix_ + "_blend");
 
     phaser_->plug(phaser_frequency, Phaser::kRate);
     phaser_->plug(phaser_wet, Phaser::kMix);

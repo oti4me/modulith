@@ -158,6 +158,10 @@ namespace modulith {
     idle_processors_[processor] = std::unique_ptr<Processor>(processor);
   }
 
+  void ProcessorRouter::removeIdleProcessor(Processor* processor) {
+    idle_processors_.erase(processor);
+  }
+
   void ProcessorRouter::removeProcessor(Processor* processor) {
     for (int i = 0; i < processor->numInputs(); ++i)
       disconnect(processor, processor->input(i)->source);

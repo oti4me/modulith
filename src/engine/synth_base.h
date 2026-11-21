@@ -114,6 +114,15 @@ class SynthBase : public MidiManager::Listener {
 
     modulith::control_map& getControls() { return controls_; }
     modulith::SoundEngine* getEngine() { return engine_.get(); }
+
+    // FX rack edits (S8/M1). Each pauses audio, edits the rack, resumes, then refreshes the
+    // control map and the GUI. Removing an effect first disconnects modulations into it.
+    // Return the new instance id / success ("" / false if the id is unknown or the rack
+    // is full).
+    std::string addEffect(modulith::constants::Effect kind);
+    std::string duplicateEffect(const std::string& id);
+    bool removeEffect(const std::string& id);
+    bool moveEffect(const std::string& id, int position);
     const modulith::ParameterRegistry& getParameterRegistry() const;
     MidiKeyboardState* getKeyboardState() { return keyboard_state_.get(); }
     const modulith::poly_float* getOscilloscopeMemory() { return oscilloscope_memory_; }
@@ -189,6 +198,11 @@ class SynthBase : public MidiManager::Listener {
     };
     void notifyGui(const std::string& name, modulith::mono_float value);
     void buildGuiNotificationTable();
+
+    // After a structural edit: refresh controls_ and everything keyed on it, then let
+    // subclasses rebind (the plugin re-points its host parameters).
+    void controlsChanged();
+    virtual void onControlsChanged() { }
     std::map<std::string, int> gui_control_index_;
     std::vector<const std::string*> gui_control_names_;
     std::unique_ptr<PendingGuiValue[]> pending_gui_values_;

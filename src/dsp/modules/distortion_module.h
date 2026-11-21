@@ -19,6 +19,8 @@
 #include "synth_constants.h"
 #include "synth_module.h"
 
+#include <string>
+
 namespace modulith {
 
   class Distortion;
@@ -26,7 +28,10 @@ namespace modulith {
 
   class DistortionModule : public SynthModule {
     public:
-      DistortionModule();
+      DistortionModule(std::string prefix = "distortion");
+
+      // Parameter-name prefix: "distortion" for the classic instance, "distortion_<n>" for others (S8).
+      const std::string& prefix() const { return prefix_; }
       virtual ~DistortionModule();
 
       virtual void init() override;
@@ -40,6 +45,9 @@ namespace modulith {
       DigitalSvf* filter_;
       Output* distortion_mix_;
       poly_float mix_;
+
+      std::string prefix_;
+
 
       MODULITH_LEAK_DETECTOR(DistortionModule)
   };

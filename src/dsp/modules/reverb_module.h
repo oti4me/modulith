@@ -19,13 +19,18 @@
 #include "synth_constants.h"
 #include "synth_module.h"
 
+#include <string>
+
 namespace modulith {
 
   class Reverb;
 
   class ReverbModule : public SynthModule {
     public:
-      ReverbModule();
+      ReverbModule(std::string prefix = "reverb");
+
+      // Parameter-name prefix: "reverb" for the classic instance, "reverb_<n>" for others (S8).
+      const std::string& prefix() const { return prefix_; }
       virtual ~ReverbModule();
 
       void init() override;
@@ -38,6 +43,9 @@ namespace modulith {
 
     protected:
       Reverb* reverb_;
+
+      std::string prefix_;
+
 
       MODULITH_LEAK_DETECTOR(ReverbModule)
   };

@@ -19,6 +19,8 @@
 #include "synth_constants.h"
 #include "synth_module.h"
 
+#include <string>
+
 namespace modulith {
 
   class MultibandCompressor;
@@ -36,7 +38,10 @@ namespace modulith {
         kNumOutputs
       };
 
-      CompressorModule();
+      CompressorModule(std::string prefix = "compressor");
+
+      // Parameter-name prefix: "compressor" for the classic instance, "compressor_<n>" for others (S8).
+      const std::string& prefix() const { return prefix_; }
       virtual ~CompressorModule();
 
       virtual void init() override;
@@ -48,6 +53,9 @@ namespace modulith {
 
     protected:
       MultibandCompressor* compressor_;
+
+      std::string prefix_;
+
 
       MODULITH_LEAK_DETECTOR(CompressorModule)
   };

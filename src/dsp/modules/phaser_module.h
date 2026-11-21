@@ -19,6 +19,8 @@
 #include "synth_constants.h"
 #include "synth_module.h"
 
+#include <string>
+
 namespace modulith {
 
   class Phaser;
@@ -31,7 +33,10 @@ namespace modulith {
         kNumOutputs
       };
 
-      PhaserModule(const Output* beats_per_second);
+      PhaserModule(const Output* beats_per_second, std::string prefix = "phaser");
+
+      // Parameter-name prefix: "phaser" for the classic instance, "phaser_<n>" for others (S8).
+      const std::string& prefix() const { return prefix_; }
       virtual ~PhaserModule();
 
       void init() override;
@@ -46,6 +51,9 @@ namespace modulith {
     protected:
       const Output* beats_per_second_;
       Phaser* phaser_;
+
+      std::string prefix_;
+
 
       MODULITH_LEAK_DETECTOR(PhaserModule)
   };
