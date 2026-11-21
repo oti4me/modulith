@@ -131,6 +131,9 @@ LogoSection::LogoSection() : SynthSection("logo_section") {
   setSkinOverride(Skin::kLogo);
 }
 
+// Defined here, where LogoButton is a complete type.
+LogoSection::~LogoSection() = default;
+
 void LogoSection::resized() {
   int logo_padding_y = kLogoPaddingY * size_ratio_;
   int logo_height = getHeight() - 2 * logo_padding_y;
@@ -201,6 +204,9 @@ HeaderSection::HeaderSection() : SynthSection("header_section"), tab_offset_(0) 
   setSkinOverride(Skin::kHeader);
 }
 
+// Defined here, where the owned section types are complete.
+HeaderSection::~HeaderSection() = default;
+
 void HeaderSection::paintBackground(Graphics& g) {
   paintContainer(g);
 
@@ -217,15 +223,6 @@ void HeaderSection::paintBackground(Graphics& g) {
   g.setOrigin(bounds.getTopLeft());
   synth_preset_selector_->paintBackground(g);
   g.restoreState();
-
-  if (LoadSave::doesExpire()) {
-    String countdown = "Beta expires in: " + String(LoadSave::getDaysToExpire()) + " days";
-    int countdown_height = volume_section_->getY() + volume_section_->getBuffer();
-    g.setFont(Fonts::instance()->proportional_regular().withPointHeight(countdown_height / 2.0f));
-    g.setColour(findColour(Skin::kTextComponentText, true));
-    g.drawText(countdown, volume_section_->getX(), 0,
-               volume_section_->getWidth(), countdown_height, Justification::centred);
-  }
 }
 
 void HeaderSection::resized() {

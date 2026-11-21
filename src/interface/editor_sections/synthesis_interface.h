@@ -26,8 +26,7 @@
 class SynthesisInterface : public SynthSection, public OscillatorSection::Listener,
                            public SampleSection::Listener, public FilterSection::Listener {
   public:
-    SynthesisInterface(Authentication* auth,
-                       const modulith::output_map& mono_modulations,
+    SynthesisInterface(const modulith::output_map& mono_modulations,
                        const modulith::output_map& poly_modulations);
     virtual ~SynthesisInterface();
 

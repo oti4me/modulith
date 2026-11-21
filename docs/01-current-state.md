@@ -4,6 +4,11 @@ Snapshot of the upstream codebase as forked (v1.0.6 source). Use this as the "be
 picture for every plan. Names and paths below use the Modulith naming
 (`modulith::`, `*.jucer` → `modulith.jucer`).
 
+> **Since fixed:** S3 removed the Projucer projects, the root `Makefile`, `debian/`, the
+> unity build, the forked effects engine, `third_party/VST_SDK` and all account/download/
+> update/store/text-to-wavetable code; the links below point at files that no longer exist
+> and are kept as plain text.
+>
 > **Already fixed in the initial commit (S0):** Firebase SDK removed and auth compiled
 > out; generated `JuceLibraryCode/` (128 files) and `builds/` (73 files) removed;
 > upstream branding and logos replaced; signing team IDs removed. The audit below
@@ -33,17 +38,17 @@ Largest files (refactor candidates):
 
 ## 2. Build system
 
-- **Four Projucer projects**: [`plugin/modulith.jucer`](../plugin/modulith.jucer) (443 file
+- **Four Projucer projects**: `plugin/modulith.jucer` (443 file
   entries), `standalone/` (454), `headless/` (197), `tests/` (557). A new source file must
   be added to up to four `.jucer` files by hand.
 - **Generated code is committed**: 128 files under `*/JuceLibraryCode/` (including
   `BinaryData.cpp`) and 73 exporter files under `*/builds/` (Xcode, VS2017/2019, Linux
   makefiles, iOS).
-- **Root [`Makefile`](../Makefile)** is Linux-only, drives the generated Linux makefiles, and
+- **Root `Makefile`** is Linux-only, drives the generated Linux makefiles, and
   references an `effects/` project that does not exist in this repo.
-- **Broken ModulithFX target**: [`src/unity_build/effects.cpp`](../src/unity_build/effects.cpp)
+- **Broken ModulithFX target**: `src/unity_build/effects.cpp`
   includes `effects_plugin.cpp` / `effects_editor.cpp`, which are not in the repo. A forked
-  engine for it lives in [`src/synthesis/effects_engine/`](../src/synthesis/effects_engine/).
+  engine for it lives in `src/synthesis/effects_engine/`.
 - **Hand-maintained unity build** files in `src/unity_build/`.
 - **Compiler flags** (from `.jucer`): `-ffast-math -ftree-vectorize -ftree-slp-vectorize
   -funroll-loops -fvisibility=hidden`; LTO enabled only in some configs.

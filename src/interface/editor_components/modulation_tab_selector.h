@@ -20,6 +20,7 @@
 
 #include "modulation_button.h"
 #include "modulation_button.h"
+#include "synth_section.h"
 
 class SynthSection;
 

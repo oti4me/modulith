@@ -310,7 +310,6 @@ class PresetBrowser : public SynthSection,
     static constexpr int kMiddlePadding = 15;
     static constexpr int kNameFontHeight = 26;
     static constexpr int kAuthorFontHeight = 19;
-    static constexpr int kStoreHeight = 33;
     static constexpr int kCommentsFontHeight = 15;
 
     class Listener {
@@ -344,14 +343,6 @@ class PresetBrowser : public SynthSection,
       for (Listener* listener : listeners_)
         listener->newPresetSelected(preset);
       loadPresetInfo();
-
-      String author = author_text_->getText();
-      store_button_->setText("Get more presets by " + author);
-      bool visible = more_author_presets_.count(author.removeCharacters(" _.").toLowerCase().toStdString());
-      bool was_visible = store_button_->isVisible();
-      store_button_->setVisible(visible);
-      if (was_visible != visible)
-        setCommentsBounds();
     }
 
     void deleteRequested(File preset) override {
@@ -391,7 +382,6 @@ class PresetBrowser : public SynthSection,
     std::unique_ptr<PlainTextComponent> preset_text_;
     std::unique_ptr<PlainTextComponent> author_text_;
     std::unique_ptr<OpenGlToggleButton> style_buttons_[LoadSave::kNumPresetStyles];
-    std::unique_ptr<OpenGlToggleButton> store_button_;
 
     SaveSection* save_section_;
     DeleteSection* delete_section_;
@@ -400,7 +390,6 @@ class PresetBrowser : public SynthSection,
     File external_preset_;
     String author_;
     String license_;
-    std::set<std::string> more_author_presets_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PresetBrowser)
 };

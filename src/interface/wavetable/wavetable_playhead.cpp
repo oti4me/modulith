@@ -17,6 +17,7 @@
 #include "wavetable_playhead.h"
 
 #include "skin.h"
+#include "synth_section.h"
 
 WavetablePlayhead::WavetablePlayhead(int num_positions) :
     SynthSection("Playhead"), position_quad_(Shaders::kColorFragment),

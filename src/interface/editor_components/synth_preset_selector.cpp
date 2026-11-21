@@ -54,24 +54,8 @@ namespace {
       preset_selector->loadSkin();
     else if (result == SynthPresetSelector::kClearSkin)
       preset_selector->clearSkin();
-    else if (result == SynthPresetSelector::kLogOut)
-      preset_selector->signOut();
-    else if (result == SynthPresetSelector::kLogIn)
-      preset_selector->signIn();
   }
 
-  String redactEmail(const String& email) {
-    static constexpr int kLeaveCharacters = 2;
-
-    StringArray tokens;
-    tokens.addTokens(email, "@", "");
-    String beginning = tokens[0];
-    String result = beginning.substring(0, 2);
-    for (int i = kLeaveCharacters; i < beginning.length(); ++i)
-      result += "*";
-
-    return result + "@" + tokens[1];
-  }
 }
 
 SynthPresetSelector::SynthPresetSelector() : SynthSection("preset_selector"), bank_exporter_(nullptr),
@@ -206,13 +190,6 @@ void SynthPresetSelector::showPopupMenu(Component* anchor) {
   if (!hasDefaultTuning())
     options.addItem(kClearTuning, "Clear Tuning: " + getTuningName());
   
-  options.addItem(-1, "");
-  std::string logged_in_as = loggedInName();
-  if (logged_in_as.empty())
-    options.addItem(kLogIn, "Log in");
-  else
-    options.addItem(kLogOut, "Log out - " + redactEmail(logged_in_as).toStdString());
-
   if (LoadSave::getDefaultSkin().exists()) {
     options.addItem(-1, "");
     options.addItem(kClearSkin, "Load Default Skin");
@@ -328,9 +305,7 @@ void SynthPresetSelector::importBank() {
 
       ZipFile import_zip(input_stream);
       Result unzip_result = import_zip.uncompressTo(data_directory);
-      if (unzip_result == Result::ok())
-        LoadSave::markPackInstalled(result.getFileNameWithoutExtension().toStdString());
-      else
+      if (unzip_result != Result::ok())
         LoadSave::writeErrorLog("Unzipping bank failed!");
 
       for (Listener* listener : listeners_)
@@ -365,23 +340,6 @@ std::string SynthPresetSelector::getTuningName() {
 bool SynthPresetSelector::hasDefaultTuning() {
   SynthGuiInterface* parent = findParentComponentOfClass<SynthGuiInterface>();
   return parent->getSynth()->getTuning()->isDefault();
-}
-
-std::string SynthPresetSelector::loggedInName() {
-  FullInterface* full_interface = findParentComponentOfClass<FullInterface>();
-  if (full_interface)
-    return full_interface->getSignedInName();
-  return "";
-}
-
-void SynthPresetSelector::signOut() {
-  FullInterface* full_interface = findParentComponentOfClass<FullInterface>();
-  return full_interface->signOut();
-}
-
-void SynthPresetSelector::signIn() {
-  FullInterface* full_interface = findParentComponentOfClass<FullInterface>();
-  return full_interface->signIn();
 }
 
 void SynthPresetSelector::openSkinDesigner() {

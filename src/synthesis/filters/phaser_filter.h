@@ -20,6 +20,7 @@
 #include "synth_filter.h"
 
 #include "one_pole_filter.h"
+#include "futils.h"
 
 namespace modulith {
 

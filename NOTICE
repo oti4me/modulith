@@ -36,7 +36,6 @@ Third-party components
 ------------------------------------------------------------------------------
 
   third_party/JUCE              JUCE 9.0.6 (git submodule, unmodified), used under AGPLv3
-  third_party/VST_SDK           Steinberg VST3 SDK, used under GPLv3
   third_party/json              nlohmann/json, MIT License
   third_party/concurrentqueue   moodycamel::ConcurrentQueue, Simplified BSD / Boost
   third_party/kissfft           KISS FFT, BSD-3-Clause

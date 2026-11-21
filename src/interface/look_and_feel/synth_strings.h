@@ -18,6 +18,7 @@
 
 #include <string>
 #include "synth_constants.h"
+#include "operators.h"
 
 namespace strings {
   const std::string kOffOnNames[] = {

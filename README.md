@@ -63,10 +63,19 @@ Example: render the init patch as a C-major chord.
 build/release/src/modulith_headless_artefacts/Release/modulith-headless -o chord.wav -l 2 -m C3,E3,G3
 ```
 
+Install or package a build (the layout is documented in
+[`cmake/ModulithInstall.cmake`](cmake/ModulithInstall.cmake)):
+
+```bash
+cmake --install build/release --prefix ~/modulith-install
+```
+
+```bash
+cpack --config build/release/CPackConfig.cmake
+```
+
 JUCE 9.0.6 is used unmodified (see [`docs/juce-patches.md`](docs/juce-patches.md) for
-how upstream's old JUCE patches were replaced). The legacy Projucer files
-(`*/modulith.jucer`) still exist but no longer match the build; they are removed in
-stage S3.
+how upstream's old JUCE patches were replaced). CMake is the only build system.
 
 ## Contributing
 

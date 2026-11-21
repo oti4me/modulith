@@ -25,6 +25,7 @@
 #include "synth_slider.h"
 #include "tempo_selector.h"
 #include "text_look_and_feel.h"
+#include "bar_renderer.h"
 
 class ChorusViewer : public BarRenderer {
   public:

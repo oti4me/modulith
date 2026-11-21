@@ -42,6 +42,7 @@ class LogoSection : public SynthSection {
     };
 
     LogoSection();
+    ~LogoSection() override;
 
     void resized() override;
     void paintBackground(Graphics& g) override;
@@ -70,6 +71,7 @@ class HeaderSection : public SynthSection, public SaveSection::Listener,
     };
 
     HeaderSection();
+    ~HeaderSection() override;
 
     void paintBackground(Graphics& g) override;
     void resized() override;

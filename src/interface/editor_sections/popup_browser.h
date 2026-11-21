@@ -392,8 +392,6 @@ class PopupBrowser : public SynthSection,
     bool keyPressed(const KeyPress &key, Component *origin) override;
     bool keyStateChanged(bool is_key_down, Component *origin) override;
 
-    void checkNoContent();
-    void checkStoreButton();
     void loadPresets(std::vector<File> directories, const String& extensions,
                      const std::string& passthrough_name, const std::string& additional_folders_name);
 
@@ -401,7 +399,6 @@ class PopupBrowser : public SynthSection,
       owner_ = owner;
       if (owner_)
         selection_list_->setSelected(owner_->getCurrentFile());
-      checkStoreButton();
     }
     void setIgnoreBounds(Rectangle<int> bounds) { passthrough_bounds_ = bounds; resized(); }
     void setBrowserBounds(Rectangle<int> bounds) { browser_bounds_ = bounds; resized(); }
@@ -416,8 +413,6 @@ class PopupBrowser : public SynthSection,
     std::unique_ptr<SelectionList> selection_list_;
     std::unique_ptr<OpenGlTextEditor> search_box_;
     std::unique_ptr<OpenGlShapeButton> exit_button_;
-    std::unique_ptr<OpenGlToggleButton> store_button_;
-    std::unique_ptr<OpenGlToggleButton> download_button_;
     Rectangle<int> passthrough_bounds_;
     Rectangle<int> browser_bounds_;
     PopupClosingArea closing_areas_[4];
@@ -425,7 +420,6 @@ class PopupBrowser : public SynthSection,
     SynthSection* owner_;
     String extensions_;
     String author_;
-    std::set<std::string> more_author_presets_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PopupBrowser)
 };

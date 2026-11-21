@@ -17,6 +17,7 @@
 #include "reverb_module.h"
 
 #include "reverb.h"
+#include "memory.h"
 
 namespace modulith {
 

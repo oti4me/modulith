@@ -21,6 +21,7 @@
 #include "synth_section.h"
 #include "lfo_editor.h"
 #include "preset_selector.h"
+#include "synth_slider.h"
 
 class RetriggerSelector;
 class SynthSlider;

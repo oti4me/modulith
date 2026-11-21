@@ -25,13 +25,20 @@
 
 namespace {
   template<class Comparator>
+  void sortFileArray(Array<File>& file_array) {
+    Comparator comparator;
+    file_array.sort(comparator, true);
+  }
+} // namespace
+
+namespace {
+  template<class Comparator>
   void sortSelectionArray(Array<File>& selection_array) {
     Comparator comparator;
     selection_array.sort(comparator, true);
   }
 
   const std::string kAddFolderName = "Add Folder";
-  const std::string kStoreUrl = "";
   constexpr int kMaxRootFiles = 8000;
 
   bool isAcceptableRoot(const File& file) {
@@ -1102,17 +1109,6 @@ PopupBrowser::PopupBrowser() : SynthSection("Popup Browser"),
   exit_button_->addListener(this);
   exit_button_->setShape(Paths::exitX());
 
-  store_button_ = std::make_unique<OpenGlToggleButton>("Store");
-  store_button_->setUiButton(true);
-  addButton(store_button_.get());
-  store_button_->setVisible(false);
-
-  download_button_ = std::make_unique<OpenGlToggleButton>("Login");
-  download_button_->setUiButton(true);
-  download_button_->setText("Download content");
-  addButton(download_button_.get());
-  download_button_->setVisible(false);
-
 #if !defined(NO_TEXT_ENTRY)
   search_box_ = std::make_unique<OpenGlTextEditor>("Search");
   search_box_->addListener(this);
@@ -1181,14 +1177,11 @@ void PopupBrowser::resized() {
 
   int padding = getPadding();
   int text_height = top_height - 2 * padding;
-  download_button_->setBounds(x + padding, y + padding, selection_list_width - 2 * padding, text_height);
   if (search_box_) {
-    search_box_->setBounds(download_button_->getBounds());
+    search_box_->setBounds(x + padding, y + padding, selection_list_width - 2 * padding, text_height);
     search_box_->resized();
   }
 
-  int store_x = x + padding + selection_list_width;
-  store_button_->setBounds(store_x, y + padding, browser_bounds_.getRight() - store_x - top_height, text_height);
   exit_button_->setBounds(x + browser_bounds_.getWidth() - top_height, y, top_height, top_height);
 
   Image image(Image::ARGB, 1, 1, false);
@@ -1197,8 +1190,6 @@ void PopupBrowser::resized() {
 }
 
 void PopupBrowser::visibilityChanged() {
-  checkNoContent();
-  checkStoreButton();
   SynthSection::visibilityChanged();
   if (search_box_)
     search_box_->setText("");
@@ -1216,10 +1207,8 @@ void PopupBrowser::newSelection(File selection) {
     selection_list_->resetScrollPosition();
   }
   else {
-    if (owner_) {
+    if (owner_)
       owner_->loadFile(selection);
-      checkStoreButton();
-    }
   }
 }
 
@@ -1289,23 +1278,6 @@ void PopupBrowser::closingAreaClicked(PopupClosingArea* closing_area, const Mous
     setVisible(false);
 }
 
-void PopupBrowser::checkNoContent() {
-  bool has_content = LoadSave::hasDataDirectory();
-  if (search_box_)
-    search_box_->setVisible(has_content);
-  download_button_->setVisible(!has_content);
-}
-
-void PopupBrowser::checkStoreButton() {
-  if (owner_) {
-    std::string author = owner_->getFileAuthor();
-    String type = folder_list_->getPassthroughFolderName();
-    store_button_->setText("Get more " + type.toLowerCase().toStdString() + " by " + author);
-    String cleaned = String(author).removeCharacters(" _.").toLowerCase();
-    store_button_->setVisible(more_author_presets_.count(cleaned.toStdString()));
-  }
-}
-
 void PopupBrowser::loadPresets(std::vector<File> directories, const String& extensions,
                                const std::string& passthrough_name, const std::string& additional_folders_name) {
   extensions_ = extensions;
@@ -1336,36 +1308,6 @@ void PopupBrowser::loadPresets(std::vector<File> directories, const String& exte
   selection_list_->filter("");
   if (owner_)
     selection_list_->setSelected(owner_->getCurrentFile());
-
-  more_author_presets_.clear();
-  try {
-    json available = LoadSave::getAvailablePacks();
-    json available_packs = available["packs"];
-    for (auto& pack : available_packs) {
-      if (pack.count(folder_list_->getPassthroughFolderName()) == 0)
-        continue;
-
-      bool contains_files = pack[folder_list_->getPassthroughFolderName()];
-      if (!contains_files)
-        continue;
-
-      bool purchased = false;
-      if (pack.count("Purchased"))
-        purchased = pack["Purchased"];
-      if (purchased)
-        continue;
-
-      std::string author_data = pack["Author"];
-      StringArray authors;
-      authors.addTokens(author_data, ",", "");
-      for (const String& author : authors)
-        more_author_presets_.insert(author.removeCharacters(" ._").toLowerCase().toStdString());
-    }
-  }
-  catch (const json::exception& e) {
-  }
-  checkNoContent();
-  checkStoreButton();
 }
 
 void PopupBrowser::filterPresets() {
@@ -1384,18 +1326,4 @@ void PopupBrowser::textEditorEscapeKeyPressed(TextEditor& editor) {
 void PopupBrowser::buttonClicked(Button* clicked_button) {
   if (clicked_button == exit_button_.get())
     setVisible(false);
-  else if (clicked_button == download_button_.get()) {
-    FullInterface* parent = findParentComponentOfClass<FullInterface>();
-    if (parent) {
-      setVisible(false);
-      parent->startDownload();
-    }
-  }
-  else if (clicked_button == store_button_.get() && owner_) {
-    String encoded_author = URL::addEscapeChars(owner_->getFileAuthor(), true);
-    encoded_author = encoded_author.replace("+", "%2B");
-    
-    URL url(String(kStoreUrl) + encoded_author);
-    url.launchInDefaultBrowser();
-  }
 }

@@ -23,6 +23,7 @@
 #include "open_gl_multi_quad.h"
 #include "synth_slider.h"
 #include "synth_module.h"
+#include "synth_section.h"
 
 class SynthGuiInterface;
 

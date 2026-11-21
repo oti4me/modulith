@@ -35,7 +35,7 @@ Release                                                          S15
 | S0 | Repo hygiene, clean initial commit, rename | [02 §A0](02-modernization-plan.md#a0-repo-hygiene) | — | ☑ Done (2026-11-21) |
 | S1 | CMake build alongside Projucer | [02 §A](02-modernization-plan.md#phase-a--cmake-build-alongside-projucer) | S0 | ☑ Done (2026-11-21) |
 | S2 | JUCE upgrade, C++20 | [02 §B](02-modernization-plan.md#phase-b--juce-upgrade-and-c20), [assessment](juce-upgrade.md) | S1 | ◐ Implemented; manual QA pending |
-| S3 | Remove dead weight | [02 §C](02-modernization-plan.md#phase-c--remove-dead-weight) | S2 | ◐ Partly done in S0 |
+| S3 | Remove dead weight | [02 §C](02-modernization-plan.md#phase-c--remove-dead-weight) | S2 | ☑ Done (2026-11-21) |
 | S4 | Tooling and CI | [02 §D](02-modernization-plan.md#phase-d--tooling-and-ci) | S1 (CI needs S2) | ☐ |
 | S5 | Test safety net + perf baseline | [03](03-testing-strategy.md), [06 §P0](06-performance-plan.md#p0--measurement-infrastructure-and-baseline) | S2 | ☐ |
 | S6 | Code structure refactors | [02 §F](02-modernization-plan.md#phase-f--code-structure-refactors) | S5 | ☐ |
@@ -73,7 +73,7 @@ history carried over):
   produces the headless renderer, Standalone (JUCE wrapper and custom app), VST3 and AU
   on macOS arm64 with Command Line Tools only. `ctest --preset release` passes. The
   `.jucer` files are untouched.
-- As-built notes and deviations: [02 §A "As built"](02-modernization-plan.md#as-built-2026-11-21).
+- As-built notes and deviations: [02 §A "As built"](02-modernization-plan.md#s1-as-built-2026-11-21).
 - Not verified yet: Windows/Linux builds (S4 CI), `auval`/pluginval (S4), LV2 (S2).
 
 ### S2 — JUCE upgrade, C++20
@@ -96,9 +96,12 @@ history carried over):
 
 ### S3 — Remove dead weight
 - Already done in S0: Firebase SDK, `JuceLibraryCode/`, `builds/` removed; auth compiled out.
-- **Exit:** no auth/download/store code, VST_SDK, `.jucer`, root Makefile, `debian/`
-  hand-rolled packaging, or `src/unity_build/` (replaced by per-file source lists); CMake
-  is the only build.
+- **Exit (met 2026-11-21):** no auth/download/store code, VST_SDK, `.jucer`, root
+  Makefile, `debian/` hand-rolled packaging, or `src/unity_build/` (replaced by per-file
+  source lists); CMake is the only build.
+- Also: install rules + CPack, audio still bit-identical to the JUCE 6 baseline, release
+  tests pass. Linux DEB and Windows ZIP packaging wait for CI (S4). Details:
+  [02 §C "As built"](02-modernization-plan.md#s3-as-built-2026-11-21).
 
 ### S4 — Tooling and CI
 - **Exit:**

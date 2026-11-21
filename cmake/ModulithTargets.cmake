@@ -4,7 +4,6 @@
 option(MODULITH_USE_INTEL_IPP "Use Intel IPP for FFTs on Windows (requires IPP)" OFF)
 option(MODULITH_FAST_MATH "Compile with fast-math (upstream default)" ON)
 option(MODULITH_LTO "Enable link-time optimization in release builds" ON)
-set(MODULITH_BUILD_DATE "" CACHE STRING "Optional build date 'YYYY MM DD HH MM' shown in the about screen")
 
 # modulith_configure_target(<target> [GUI] [HEADLESS] [EXTRA_INCLUDE_DIRS dirs...])
 function(modulith_configure_target target)
@@ -15,7 +14,6 @@ function(modulith_configure_target target)
   target_include_directories(${target} PRIVATE ${MODULITH_INCLUDE_DIRS} ${ARG_EXTRA_INCLUDE_DIRS})
 
   target_compile_definitions(${target} PRIVATE
-    NO_AUTH=1
     JUCE_WEB_BROWSER=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
 
@@ -50,9 +48,6 @@ function(modulith_configure_target target)
   endif()
   if(ARG_HEADLESS)
     target_compile_definitions(${target} PRIVATE HEADLESS=1)
-  endif()
-  if(MODULITH_BUILD_DATE)
-    target_compile_definitions(${target} PRIVATE BUILD_DATE=${MODULITH_BUILD_DATE})
   endif()
 
   if(MSVC)

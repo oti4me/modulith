@@ -23,6 +23,7 @@
 #include "open_gl_multi_quad.h"
 #include "skin.h"
 #include "utils.h"
+#include "synth_section.h"
 
 class BarEditor : public BarRenderer {
   public:

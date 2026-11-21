@@ -21,6 +21,7 @@
 #include "open_gl_line_renderer.h"
 #include "open_gl_multi_quad.h"
 #include "synth_slider.h"
+#include "synth_section.h"
 
 class EqualizerResponse : public OpenGlLineRenderer, SynthSlider::SliderListener {
   public:

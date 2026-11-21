@@ -9,7 +9,7 @@ that link here.
 | [D-001](#d-001-juce-version) | JUCE version | S2 | Decided (2026-11-21) |
 | [D-002](#d-002-plugin-formats) | Plugin formats | S2 | Open |
 | [D-003](#d-003-product-name-and-plugin-identifiers) | Product name and plugin identifiers | S0 | Decided (2026-11-21) |
-| [D-004](#d-004-effects-plugin-modulithfx) | Effects plugin (ModulithFX) | S3 | Open |
+| [D-004](#d-004-effects-plugin-modulithfx) | Effects plugin (ModulithFX) | S3 | Decided (2026-11-21) |
 | [D-005](#d-005-automation-slots-and-macros) | Automation slots and macros | S9 | Open |
 | [D-006](#d-006-backward-compatibility-guarantees) | Backward-compatibility guarantees | S8 | Open |
 | [D-007](#d-007-simd-strategy) | SIMD strategy | S14 | Open (needs P0 data) |
@@ -81,13 +81,15 @@ that link here.
 
 ## D-004: Effects plugin (ModulithFX)
 
-- **Status:** Open
+- **Status:** Decided (2026-11-21)
 - **Context:** Makefile and `src/unity_build/effects.cpp` reference ModulithFX sources that
   are not in the repo; a forked engine lives in `src/synthesis/effects_engine/`.
 - **Options:** (a) delete; (b) rebuild as a CMake target that uses the main engine with no
   generators (natural once M1 lanes exist — "the FX rack as a plugin").
 - **Recommendation:** delete in S3; recreate as (b) after M1 if wanted.
-- **Decision:** —
+- **Decision:** deleted in S3 (forked engine and unity file removed; the plugin
+  sources were never in the repository). Recreate later as option (b), an FX-rack plugin
+  built on the main engine once M1 lanes exist, if wanted.
 
 ## D-005: Automation slots and macros
 

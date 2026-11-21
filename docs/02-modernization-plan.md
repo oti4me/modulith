@@ -129,7 +129,7 @@ added `NOTICE`, font licenses and `.gitignore` entries for generated and IDE fil
 7. If JUCE 6.0.5 fails against the macOS 27 SDK, stop and go straight to Phase B
    (record the failure in [decisions.md](decisions.md)).
 
-### As built (2026-11-21)
+### S1 as built (2026-11-21)
 
 How S1 was actually done, where it differs from the plan above:
 
@@ -190,7 +190,7 @@ How S1 was actually done, where it differs from the plan above:
    - Pin the VST3 parameter ID scheme now (JUCE 7+ can hash parameter IDs; choose
      `JUCE_FORCE_USE_LEGACY_PARAM_IDS` deliberately).
 
-### As built (2026-11-21)
+### S2 as built (2026-11-21)
 
 - JUCE 9.0.6 is a shallow git submodule; the vendored patched 6.0.5 and the S1 tooling
   patches are gone.
@@ -213,13 +213,38 @@ How S1 was actually done, where it differs from the plan above:
 | Remove | Why | Replace with |
 |--------|-----|--------------|
 | ~~`third_party/firebase_cpp_sdk/` (136 MB)~~ | Only upstream account auth | **Done in S0** |
-| `src/common/authentication.h`, `editor_sections/authentication_section.*`, `UpdateMemory`/download checker paths | Talks to upstream services (forbidden for forks) | Nothing; remove UI entry points |
-| `third_party/VST_SDK/` | JUCE bundles VST3 SDK | JUCE's copy |
-| `*/modulith.jucer` (generated `JuceLibraryCode/`, `builds/` already removed in S0) | Projucer; stale since S2 (still describe JUCE 6 and C++14) | CMake (already the only working build) |
-| Root `Makefile`, `debian/` rules that call it | Linux-only, broken targets | CMake `install()` rules + CPack (DEB/RPM/tar) |
-| `src/unity_build/` | Hand-maintained, hides missing includes | Explicit per-file source lists in CMake (fix any missing includes they expose); optional `UNITY_BUILD` per target for speed |
-| `src/synthesis/effects_engine/` + ModulithFX targets | Sources missing | Decide in [D-004](decisions.md#d-004-effects-plugin-modulithfx): restore as a CMake target sharing the engine, or delete |
+| ~~`src/common/authentication.h`, `editor_sections/authentication_section.*`, `UpdateMemory`/download checker paths~~ | Talks to upstream services (forbidden for forks) | **Done in S3** (plus download, update-check, expiry, store links and text-to-wavetable) |
+| ~~`third_party/VST_SDK/`~~ | JUCE bundles VST3 SDK | **Done in S3** |
+| ~~`*/modulith.jucer`~~ | Projucer; stale since S2 | **Done in S3**: CMake is the only build |
+| ~~Root `Makefile`, `debian/`~~ | Linux-only, broken targets | **Done in S3**: `cmake/ModulithInstall.cmake` install rules + CPack (TGZ; DEB on Linux; ZIP on Windows) |
+| ~~`src/unity_build/`~~ | Hand-maintained, hides missing includes | **Done in S3**: per-file source lists in `cmake/ModulithSources.cmake`; the missing includes it exposed are fixed |
+| ~~`src/synthesis/effects_engine/` + ModulithFX targets~~ | Sources missing | **Done in S3**: deleted ([D-004](decisions.md#d-004-effects-plugin-modulithfx)) |
 | ~~JUCE splash-screen config~~ | Not needed under GPL/AGPL JUCE | **Done in S2** (JUCE 8+ has no splash screen) |
+
+### S3 as built (2026-11-21)
+
+- **Sources:** `cmake/ModulithSources.cmake` lists every `.cpp` (grouped as common,
+  synthesis, interface, plugin, standalone). Compiling files individually exposed headers
+  that relied on the unity build's include order. About 30 headers gained the includes
+  they actually need. Two classes (`HeaderSection`, `LogoSection`) got out-of-line
+  destructors so their `std::unique_ptr` members to forward-declared types compile.
+  `popup_browser.cpp` got its own `sortFileArray` helper, which it used to borrow from
+  `preset_browser.cpp`.
+- **Online services removed:**
+  - `authentication.h`, the authentication, download, update-check and expiry overlays;
+  - the store / "get more by author" links and the available-packs bookkeeping;
+  - the beta-expiry banner and the expiry audio mute in `SynthBase`;
+  - the "check for updates" toggle;
+  - text-to-wavetable (network speech synthesis) and its settings key;
+  - the `NO_AUTH` and `BUILD_DATE` defines.
+  The browsers' search box is always visible now (it used to be replaced by "Download
+  content" until factory content was downloaded). `LoadSave::hasDataDirectory()` no
+  longer requires a downloaded `packs.json`.
+- **Kept:** the local "vocoded" wavetable import style (`WavetableCreator::kTtwt`), so
+  presets that reference it still load.
+- **Packaging:** `cmake/ModulithInstall.cmake` (install layout per platform) +
+  `packaging/linux/modulith.desktop`. Verified on macOS: staged install and a CPack TGZ.
+  DEB (Linux) and ZIP (Windows) are configured but not yet built (S4 CI).
 
 **Exit criteria:** see [roadmap S3](00-roadmap.md#s3--remove-dead-weight).
 
@@ -351,7 +376,7 @@ How S1 was actually done, where it differs from the plan above:
   modular work (M2) extends with dynamic, namespaced parameters.
 
 ### F8. Engine duplication
-- Per [D-004](decisions.md#d-004-effects-plugin-modulithfx), merge `effects_engine/` into the
+- **Done in S3:** the forked `effects_engine/` was deleted ([D-004](decisions.md#d-004-effects-plugin-modulithfx)). Was: merge `effects_engine/` into the
   main engine (a "no generators" configuration) or delete it.
 
 ### F9. Opportunistic modern C++

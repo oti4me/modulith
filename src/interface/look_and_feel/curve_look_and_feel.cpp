@@ -21,6 +21,7 @@
 #include "poly_utils.h"
 #include "futils.h"
 #include "synth_slider.h"
+#include "synth_section.h"
 
 CurveLookAndFeel::CurveLookAndFeel() { }
 

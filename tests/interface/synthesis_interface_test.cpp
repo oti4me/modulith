@@ -21,7 +21,7 @@ void SynthesisInterfaceTest::runTest() {
   modulith::SoundEngine* engine = createSynthEngine();
   MessageManager::getInstance();
   std::unique_ptr<MessageManagerLock> lock = std::make_unique<MessageManagerLock>();
-  SynthesisInterface synthesis_interface(nullptr, engine->getMonoModulations(), engine->getPolyModulations());
+  SynthesisInterface synthesis_interface(engine->getMonoModulations(), engine->getPolyModulations());
   lock.reset();
 
   runStressRandomTest(&synthesis_interface);

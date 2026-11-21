@@ -178,7 +178,6 @@ class SynthBase : public MidiManager::Listener {
     modulith::mono_float memory_reset_period_;
     modulith::mono_float memory_input_offset_;
     int memory_index_;
-    bool expired_;
 
     std::map<std::string, String> save_info_;
     modulith::control_map controls_;

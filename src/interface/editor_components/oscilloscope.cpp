@@ -21,6 +21,8 @@
 #include "skin.h"
 #include "shaders.h"
 #include "utils.h"
+#include "synth_gui_interface.h"
+#include "synth_section.h"
 
 Oscilloscope::Oscilloscope() : OpenGlLineRenderer(kResolution) {
   memory_ = nullptr;

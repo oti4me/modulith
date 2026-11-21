@@ -26,8 +26,7 @@
 #include "synth_parameters.h"
 #include "utils.h"
 
-SynthBase::SynthBase() : expired_(false) {
-  expired_ = LoadSave::isExpired();
+SynthBase::SynthBase() {
   self_reference_ = std::make_shared<SynthBase*>();
   *self_reference_ = this;
 
@@ -578,18 +577,12 @@ void SynthBase::setMpeEnabled(bool enabled) {
 }
 
 void SynthBase::processAudio(AudioSampleBuffer* buffer, int channels, int samples, int offset) {
-  if (expired_)
-    return;
-
   engine_->process(samples);
   writeAudio(buffer, channels, samples, offset);
 }
 
 void SynthBase::processAudioWithInput(AudioSampleBuffer* buffer, const modulith::poly_float* input_buffer,
                                       int channels, int samples, int offset) {
-  if (expired_)
-    return;
-
   engine_->processWithInput(input_buffer, samples);
   writeAudio(buffer, channels, samples, offset);
 }

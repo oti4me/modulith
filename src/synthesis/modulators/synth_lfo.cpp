@@ -22,6 +22,7 @@
 #include "utils.h"
 
 #include <cmath>
+#include "futils.h"
 
 namespace modulith {
   SynthLfo::SynthLfo(LineGenerator* source) : Processor(kNumInputs, kNumOutputs), source_(source) {

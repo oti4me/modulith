@@ -26,6 +26,8 @@
 #include "synth_types.h"
 #include "wavetable.h"
 #include "wavetable_creator.h"
+#include "open_gl_image_component.h"
+#include "synth_slider.h"
 
 namespace modulith {
   struct Output;
@@ -66,9 +68,7 @@ class Wavetable3d : public OpenGlComponent, public AudioFileDropSource {
       kPaste,
       kInit,
       kSave,
-      kTextToWavetable,
       kResynthesizePreset,
-      kLogIn,
       kNumMenuOptions
     };
 
@@ -87,7 +87,6 @@ class Wavetable3d : public OpenGlComponent, public AudioFileDropSource {
         virtual void loadWavetable(json& wavetable_data) = 0;
         virtual void loadDefaultWavetable() = 0;
         virtual void resynthesizeToWavetable() = 0;
-        virtual void textToWavetable() = 0;
         virtual void saveWavetable() = 0;
     };
 

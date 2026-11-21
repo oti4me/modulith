@@ -61,7 +61,7 @@ if(MODULITH_BUILD_PLUGIN)
   target_sources(modulith_plugin PRIVATE
     ${MODULITH_ENGINE_SOURCES}
     ${MODULITH_INTERFACE_SOURCES}
-    "${MODULITH_SRC}/unity_build/plugin.cpp")
+    ${MODULITH_PLUGIN_SOURCES})
   modulith_configure_target(modulith_plugin GUI
     EXTRA_INCLUDE_DIRS "${MODULITH_SRC}/plugin")
   target_link_libraries(modulith_plugin PRIVATE
@@ -97,7 +97,7 @@ if(MODULITH_BUILD_STANDALONE_APP)
   target_sources(modulith_app PRIVATE
     ${MODULITH_ENGINE_SOURCES}
     ${MODULITH_INTERFACE_SOURCES}
-    "${MODULITH_SRC}/unity_build/standalone.cpp")
+    ${MODULITH_STANDALONE_SOURCES})
   modulith_configure_target(modulith_app GUI
     EXTRA_INCLUDE_DIRS "${MODULITH_SRC}/standalone")
   target_link_libraries(modulith_app PRIVATE

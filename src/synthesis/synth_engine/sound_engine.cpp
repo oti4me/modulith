@@ -27,6 +27,7 @@
 #include "operators.h"
 #include "reorderable_effect_chain.h"
 #include "value_switch.h"
+#include "chorus_module.h"
 
 namespace modulith {
 

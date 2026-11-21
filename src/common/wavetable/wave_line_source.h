@@ -18,6 +18,7 @@
 
 #include "JuceHeader.h"
 #include "wavetable_component.h"
+#include "line_generator.h"
 
 class WaveLineSource : public WavetableComponent {
   public:

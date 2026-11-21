@@ -21,6 +21,7 @@
 #include "common.h"
 #include "open_gl_component.h"
 #include "open_gl_multi_quad.h"
+#include "synth_section.h"
 
 class OpenGlLineRenderer : public OpenGlComponent {
   public:

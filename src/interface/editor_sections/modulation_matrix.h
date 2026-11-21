@@ -23,6 +23,7 @@
 #include "preset_selector.h"
 #include "synth_section.h"
 #include "synth_constants.h"
+#include "synth_slider.h"
 
 class ModulationMatrixRow;
 class ModulationMeterReadouts;

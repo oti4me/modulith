@@ -18,6 +18,7 @@
 
 #include "default_look_and_feel.h"
 #include "utils.h"
+#include "synth_section.h"
 
 namespace {
   void barEditorCallback(int result, BarEditor* bar_editor) {

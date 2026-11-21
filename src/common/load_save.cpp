@@ -23,28 +23,8 @@
 #include "synth_constants.h"
 #include "synth_oscillator.h"
 
-#define QUOTE(x) #x
-#define STRINGIFY(x) QUOTE(x)
-
 namespace {
   const std::string kLinuxUserDataDirectory = "~/.local/share/modulith/";
-  const std::string kAvailablePacksFile = "available_packs.json";
-  const std::string kInstalledPacksFile = "packs.json";
-
-  Time getBuildTime() {
-    StringArray date_tokens;
-    date_tokens.addTokens(STRINGIFY(BUILD_DATE), true);
-    if (date_tokens.size() != 5)
-      return Time::getCompilationDate();
-
-    int year = date_tokens[0].getIntValue();
-    int month = date_tokens[1].getIntValue() - 1;
-    int day = date_tokens[2].getIntValue();
-    int hour = date_tokens[3].getIntValue();
-    int minute = date_tokens[4].getIntValue();
-
-    return Time(year, month, day, hour, minute);
-  }
 } // namespace
 
 const std::string LoadSave::kUserDirectoryName = "User";
@@ -1281,35 +1261,10 @@ void LoadSave::saveAuthor(std::string author) {
   saveJsonToConfig(data);
 }
 
-void LoadSave::savePreferredTTWTLanguage(std::string language) {
-  json data = getConfigJson();
-  data["ttwt_language"] = language;
-  saveJsonToConfig(data);
-}
-
 void LoadSave::saveVersionConfig() {
   json data = getConfigJson();
 
   data["synth_version"] = ProjectInfo::versionString;
-  saveJsonToConfig(data);
-}
-
-void LoadSave::saveContentVersion(std::string version) {
-  json data = getConfigJson();
-
-  data["content_version"] = version;
-  saveJsonToConfig(data);
-}
-
-void LoadSave::saveUpdateCheckConfig(bool check_for_updates) {
-  json data = getConfigJson();
-  data["check_for_updates"] = check_for_updates;
-  saveJsonToConfig(data);
-}
-
-void LoadSave::saveWorkOffline(bool work_offline) {
-  json data = getConfigJson();
-  data["work_offline"] = work_offline;
   saveJsonToConfig(data);
 }
 
@@ -1328,12 +1283,6 @@ void LoadSave::saveAnimateWidgets(bool animate_widgets) {
 void LoadSave::saveDisplayHzFrequency(bool hz_frequency) {
   json data = getConfigJson();
   data["hz_frequency"] = hz_frequency;
-  saveJsonToConfig(data);
-}
-
-void LoadSave::saveAuthenticated(bool authenticated) {
-  json data = getConfigJson();
-  data["authenticated"] = authenticated;
   saveJsonToConfig(data);
 }
 
@@ -1435,90 +1384,9 @@ bool LoadSave::hasDataDirectory() {
   if (data.count("data_directory")) {
     std::string path = data["data_directory"];
     File directory(path);
-    File packages = directory.getChildFile(kInstalledPacksFile);
-    return directory.exists() && directory.isDirectory() && packages.exists();
+    return directory.exists() && directory.isDirectory();
   }
   return false;
-}
-
-File LoadSave::getAvailablePacksFile() {
-  json data = getConfigJson();
-  if (data.count("data_directory") == 0)
-    return File();
-
-  std::string path = data["data_directory"];
-  File directory(path);
-  if (!directory.exists() || !directory.isDirectory())
-    return File();
-
-  return directory.getChildFile(kAvailablePacksFile);
-}
-
-json LoadSave::getAvailablePacks() {
-  File packs_file = getAvailablePacksFile();
-  if (!packs_file.exists())
-    return json();
-
-  try {
-    json parsed = json::parse(packs_file.loadFileAsString().toStdString(), nullptr, false);
-    if (parsed.is_discarded())
-      return json();
-    return parsed;
-  }
-  catch (const json::exception& e) {
-    return json();
-  }
-}
-
-File LoadSave::getInstalledPacksFile() {
-  json data = getConfigJson();
-  if (data.count("data_directory") == 0)
-    return File();
-
-  std::string path = data["data_directory"];
-  File directory(path);
-  if (!directory.exists() || !directory.isDirectory())
-    return File();
-
-  return directory.getChildFile(kInstalledPacksFile);
-}
-
-json LoadSave::getInstalledPacks() {
-  File packs_file = getInstalledPacksFile();
-  if (!packs_file.exists())
-    return json();
-
-  try {
-    json parsed = json::parse(packs_file.loadFileAsString().toStdString(), nullptr, false);
-    if (parsed.is_discarded())
-      return json();
-    return parsed;
-  }
-  catch (const json::exception& e) {
-    return json();
-  }
-}
-
-void LoadSave::saveInstalledPacks(const json& packs) {
-  File packs_file = getInstalledPacksFile();
-
-  if (!packs_file.exists())
-    packs_file.create();
-  packs_file.replaceWithText(packs.dump());
-}
-
-void LoadSave::markPackInstalled(int id) {
-  json packs = getInstalledPacks();
-  packs[std::to_string(id)] = 1;
-  saveInstalledPacks(packs);
-}
-
-void LoadSave::markPackInstalled(const std::string& name) {
-  json packs = getInstalledPacks();
-  std::string cleaned = String(name).removeCharacters(" ._").toLowerCase().toStdString();
-
-  packs[cleaned] = 1;
-  saveInstalledPacks(packs);
 }
 
 void LoadSave::saveDataDirectory(const File& data_directory) {
@@ -1540,49 +1408,6 @@ bool LoadSave::wasUpgraded() {
 
   std::string version = data["synth_version"];
   return compareVersionStrings(version, ProjectInfo::versionString) < 0;
-}
-
-bool LoadSave::isExpired() {
-  return getDaysToExpire() < 0;
-}
-
-bool LoadSave::doesExpire() {
-#ifdef EXPIRE_DAYS
-  return true;
-#else
-  return false;
-#endif
-}
-
-int LoadSave::getDaysToExpire() {
-#ifdef EXPIRE_DAYS
-  Time current_time = Time::getCurrentTime();
-  Time build_time = getBuildTime();
-
-  RelativeTime time_since_compile = current_time - build_time;
-  int days_since_compile = time_since_compile.inDays();
-  return EXPIRE_DAYS - days_since_compile;
-#else
-  return 0;
-#endif
-}
-
-bool LoadSave::shouldCheckForUpdates() {
-  json data = getConfigJson();
-
-  if (!data.count("check_for_updates"))
-    return true;
-
-  return data["check_for_updates"];
-}
-
-bool LoadSave::shouldWorkOffline() {
-  json data = getConfigJson();
-
-  if (!data.count("work_offline"))
-    return false;
-
-  return data["work_offline"];
 }
 
 std::string LoadSave::getLoadedSkin() {
@@ -1610,15 +1435,6 @@ bool LoadSave::displayHzFrequency() {
     return false;
 
   return data["hz_frequency"];
-}
-
-bool LoadSave::authenticated() {
-  json data = getConfigJson();
-
-  if (!data.count("authenticated"))
-    return false;
-
-  return data["authenticated"];
 }
 
 int LoadSave::getOversamplingAmount() {
@@ -1651,16 +1467,6 @@ String LoadSave::loadVersion() {
   return version;
 }
 
-String LoadSave::loadContentVersion() {
-  json data = getConfigJson();
-
-  if (!data.count("content_version"))
-    return "0.0";
-
-  std::string version = data["content_version"];
-  return version;
-}
-
 std::wstring LoadSave::getComputerKeyboardLayout() {
   json data = getConfigJson();
 
@@ -1672,16 +1478,6 @@ std::wstring LoadSave::getComputerKeyboardLayout() {
   }
 
   return modulith::kDefaultKeyboard;
-}
-
-std::string LoadSave::getPreferredTTWTLanguage() {
-  json data = getConfigJson();
-
-  if (!data.count("ttwt_language"))
-    return "";
-
-  std::string language = data["ttwt_language"];
-  return language;
 }
 
 std::string LoadSave::getAuthor() {

@@ -21,7 +21,7 @@ void OscillatorSectionTest::runTest() {
   modulith::SoundEngine* engine = createSynthEngine();
   MessageManager::getInstance();
   std::unique_ptr<MessageManagerLock> lock = std::make_unique<MessageManagerLock>();
-  OscillatorSection oscillator_section(nullptr, 1, engine->getMonoModulations(), engine->getPolyModulations());
+  OscillatorSection oscillator_section(1, engine->getMonoModulations(), engine->getPolyModulations());
   lock.reset();
 
   runStressRandomTest(&oscillator_section);

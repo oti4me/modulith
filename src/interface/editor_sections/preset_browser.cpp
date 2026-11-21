@@ -40,7 +40,6 @@ namespace {
     file_array.sort(comparator, true);
   }
 
-  const std::string kPresetStoreUrl = "";
 
   class FileNameFilter : public TextEditor::InputFilter {
     public:
@@ -621,10 +620,6 @@ PresetBrowser::PresetBrowser() : SynthSection("preset_browser") {
     addOpenGlComponent(style_buttons_[i]->getGlComponent());
   }
 
-  store_button_ = std::make_unique<OpenGlToggleButton>("Store");
-  addButton(store_button_.get());
-  store_button_->setUiButton(true);
-  store_button_->setVisible(false);
 
   preset_text_ = std::make_unique<PlainTextComponent>("Preset", "Preset name");
   addOpenGlComponent(preset_text_.get());
@@ -787,12 +782,6 @@ void PresetBrowser::setCommentsBounds() {
   int comments_x = info_rect.getX() + left_padding;
   int comments_y = info_rect.getY() + top_info_height + top_padding;
   int comments_height = info_rect.getBottom() - comments_y - top_padding;
-  if (store_button_->isVisible()) {
-    int store_height = kStoreHeight * size_ratio_;
-    int store_y = info_rect.getBottom() - store_height - top_padding;
-    store_button_->setBounds(comments_x, store_y, width, store_height);
-    comments_height -= store_height + top_padding / 2;
-  }
   if (comments_)
     comments_->setBounds(comments_x, comments_y, width, comments_height);
 }
@@ -805,30 +794,6 @@ void PresetBrowser::visibilityChanged() {
   if (isVisible()) {
     preset_list_->redoCache();
     folder_list_->redoCache();
-    more_author_presets_.clear();
-
-    try {
-      json available = LoadSave::getAvailablePacks();
-      json available_packs = available["packs"];
-      for (auto& pack : available_packs) {
-        if (pack.count("Presets") == 0)
-          continue;
-
-        bool purchased = false;
-        if (pack.count("Purchased"))
-          purchased = pack["Purchased"];
-        if (purchased)
-          continue;
-
-        std::string author_data = pack["Author"];
-        StringArray authors;
-        authors.addTokens(author_data, ",", "");
-        for (const String& author : authors)
-          more_author_presets_.insert(author.removeCharacters(" ._").toLowerCase().toStdString());
-      }
-    }
-    catch (const json::exception& e) {
-    }
   }
 
   loadPresetInfo();
@@ -891,15 +856,7 @@ void PresetBrowser::fileDeleted(File saved_file) {
 }
 
 void PresetBrowser::buttonClicked(Button* clicked_button) {
-  if (clicked_button == store_button_.get()) {
-    String encoded_author = URL::addEscapeChars(author_text_->getText().toStdString(), true);
-    encoded_author = encoded_author.replace("+", "%2B");
-
-    URL url(String(kPresetStoreUrl) + encoded_author);
-    url.launchInDefaultBrowser();
-  }
-  else
-    filterPresets();
+  filterPresets();
 }
 
 bool PresetBrowser::keyPressed(const KeyPress &key, Component *origin) {

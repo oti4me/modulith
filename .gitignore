@@ -34,10 +34,6 @@ Debug
 Profile
 Release
 
-# Generated Projucer output
-JuceLibraryCode/
-builds/
-
 # Editors / tools
 .cache/
 .idea/

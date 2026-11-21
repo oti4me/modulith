@@ -18,6 +18,7 @@
 
 #include "JuceHeader.h"
 #include "synth_slider.h"
+#include "synth_section.h"
 
 class TempoSelector : public SynthSlider {
   public:

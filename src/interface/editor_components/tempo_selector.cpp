@@ -19,6 +19,7 @@
 #include "paths.h"
 #include "skin.h"
 #include "default_look_and_feel.h"
+#include "synth_section.h"
 
 TempoSelector::TempoSelector(String name) : SynthSlider(name), free_slider_(nullptr),
                                             tempo_slider_(nullptr), keytrack_transpose_slider_(nullptr),

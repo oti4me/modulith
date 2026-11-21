@@ -22,6 +22,7 @@
 #include "open_gl_line_renderer.h"
 #include "synth_module.h"
 #include "synth_slider.h"
+#include "synth_section.h"
 
 class EnvelopeEditor : public OpenGlLineRenderer, public SynthSlider::SliderListener {
   public:

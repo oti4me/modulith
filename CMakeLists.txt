@@ -44,3 +44,7 @@ add_subdirectory(src)
 if(MODULITH_BUILD_TESTS)
   add_subdirectory(tests)
 endif()
+
+if(PROJECT_IS_TOP_LEVEL)
+  include(ModulithInstall)
+endif()

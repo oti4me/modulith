@@ -20,6 +20,7 @@
 #include "shaders.h"
 #include "synth_gui_interface.h"
 #include "utils.h"
+#include "synth_section.h"
 
 namespace {
   float getOpenGlYForDb(float db) {

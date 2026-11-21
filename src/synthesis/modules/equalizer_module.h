@@ -17,6 +17,7 @@
 #pragma once
 
 #include "synth_module.h"
+#include "memory.h"
 
 namespace modulith {
   class DigitalSvf;

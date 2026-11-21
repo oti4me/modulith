@@ -20,6 +20,7 @@
 #include "open_gl_line_renderer.h"
 #include "synth_section.h"
 #include "digital_svf.h"
+#include "synth_slider.h"
 
 class SynthButton;
 class SynthSlider;
