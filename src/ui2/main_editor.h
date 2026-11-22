@@ -123,6 +123,7 @@ namespace modulith::ui2 {
       std::unique_ptr<AdvancedPage> advanced_;
       void rebuildSoon();
       std::unique_ptr<juce::TextButton> add_chain_;
+      std::unique_ptr<juce::TextButton> add_effect_;
       std::unique_ptr<juce::TextButton> add_lane_;
       std::string signature_;
       int revision_ = -1;

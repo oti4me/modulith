@@ -985,6 +985,7 @@ namespace modulith::ui2 {
     collapsed_panels_.clear();
     add_modulator_ = nullptr;
     add_chain_ = nullptr;
+    add_effect_ = nullptr;
     const patch::Patch& patch = context_.patch();
 
     // ---- Generators (left) ----
@@ -1188,12 +1189,14 @@ namespace modulith::ui2 {
     std::string lane_id = selected_lane_;
     for (const patch::Module& effect : *list)
       effects->addPanel(std::make_unique<ModulePanel>(context_, effect, PanelRole::kEffect));
-    auto& add_effect = effects->addFixed(std::make_unique<FlatButton>("+ Effect"), 19);
-    add_effect.onClick = [this, lane_id, &add_effect] {
-      showAddMenu(&add_effect, {}, kEffectTypes, [this, lane_id](const std::string& type) {
+    // "+ Effect" stays visible under the lane's effects (placed in resized()).
+    add_effect_ = std::make_unique<FlatButton>("+ Effect");
+    add_effect_->onClick = [this, lane_id] {
+      showAddMenu(add_effect_.get(), {}, kEffectTypes, [this, lane_id](const std::string& type) {
         context_.check(!context_.editor().addEffect(lane_id, type).empty());
       });
     };
+    addAndMakeVisible(*add_effect_);
     {
       const patch::Lane* lane = patch.findLane(lane_id);
       const patch::Lane* output = lane ? patch.findLane(lane->output) : nullptr;
@@ -1419,7 +1422,8 @@ namespace modulith::ui2 {
     effects_view_.setVisible(!matrix);
     column_resizer_->setVisible(!matrix);
     lane_route_.setVisible(!matrix);
-    for (juce::Component* part : { static_cast<juce::Component*>(add_chain_.get()), lane_tabs_.get(),
+    for (juce::Component* part : { static_cast<juce::Component*>(add_chain_.get()),
+                                   static_cast<juce::Component*>(add_effect_.get()), lane_tabs_.get(),
                                    static_cast<juce::Component*>(lane_level_.get()),
                                    static_cast<juce::Component*>(lane_options_.get()) })
       if (part)
@@ -1449,6 +1453,8 @@ namespace modulith::ui2 {
     if (lane_tabs_)
       lane_tabs_->setBounds(row);
     lanes.removeFromTop(kPad);
+    if (add_effect_)
+      add_effect_->setBounds(lanes.removeFromBottom(20));
     effects_view_.setBounds(lanes);
     layoutCanvas();
   }
