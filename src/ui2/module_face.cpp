@@ -51,7 +51,8 @@ namespace modulith::ui2 {
     kReverb,
     kEq,
     kFilterModel,
-    kTempo
+    kTempo,
+    kKeyDots // the octave of pitch-snap keys under PITCH
   };
 
   struct FaceItem {
@@ -87,7 +88,6 @@ namespace modulith::ui2 {
       std::vector<FaceText> texts;
       std::vector<juce::Rectangle<float>> insets; // darker blocks behind groups
       std::vector<juce::Rectangle<float>> headers; // the faint boxes behind a heading and what hangs under it
-      bool key_dots = false; // the little keyboard under PITCH
   };
 
   namespace {
@@ -126,12 +126,11 @@ namespace modulith::ui2 {
                            { "distortion_amount", Style::kBigKnob, 1225, 95, 142, 142 },
                            { "distortion_type", Style::kSelector, 1172, 240, 248, 44 },
                          },
-                         { { Part::kWave, 334, 0, 543, 290 } },
+                         { { Part::kWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
                          { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 968, 16, 115, 34 }, { "PHASE", 1239, 16, 114, 34 } },
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
                          // One band per block, running the whole row.
-                         { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } },
-                         true });
+                         { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
 
         // Sampler row.
         list.push_back({ { "gen.sampler" }, Face::Chrome::kSourceStrip, 1434, 196, 65,
@@ -146,11 +145,10 @@ namespace modulith::ui2 {
                            { "loop", Style::kIconToggle, 1190, 106, 76, 54, nullptr, Format::kDefault, Icon::kLoop },
                            { "bounce", Style::kIconToggle, 1306, 106, 76, 54, nullptr, Format::kDefault, Icon::kBounce },
                          },
-                         { { Part::kSample, 340, 8, 540, 180 } },
+                         { { Part::kSample, 340, 8, 540, 180 }, { Part::kKeyDots, 150, 62, 96, 24 } },
                          { { "PITCH", 142, 16, 112, 34 } },
                          { { 63, 0, 271, 196 } },
-                         { { 69, 8, 259, 54 } },
-                         true });
+                         { { 69, 8, 259, 54 } } });
 
         // Filter (in a chain): header, response, sliders, knobs.
         FaceSpec filter = { {}, Face::Chrome::kFilterHeader, 706, 450, 55,
@@ -1063,6 +1061,117 @@ namespace modulith::ui2 {
         bool header_;
     };
 
+    // Pitch snapping: which notes of the octave the transpose may land on, as a bit per note
+    // (bit 12 snaps the played note too, not only the transpose).
+    constexpr int kSnapGlobalBit = 1 << 12;
+    constexpr int kWhiteKeys[] = { 0, 2, 4, 5, 7, 9, 11 };
+    constexpr int kBlackKeys[] = { 1, 3, -1, 6, 8, 10 }; // between the white keys; -1: no key there
+
+    // The pop-up: an octave of keys large enough to click, with the global switch and clear.
+    class KeyPicker : public juce::Component {
+      public:
+        KeyPicker(UiContext& context, std::string module_id, juce::Colour colour) :
+            context_(context), module_id_(std::move(module_id)), colour_(colour) {
+          setSize(248, 128);
+        }
+
+        int mask() const { return juce::roundToInt(paramOf(context_, module_id_, "transpose_quantize", 0.0f)); }
+        void setMask(int mask) {
+          context_.check(context_.editor().setParam(module_id_, "transpose_quantize", static_cast<float>(mask)));
+          repaint();
+        }
+        juce::Rectangle<float> key(int note) const {
+          float cell = (getWidth() - 20.0f) / 7.0f;
+          for (int i = 0; i < 7; ++i)
+            if (kWhiteKeys[i] == note)
+              return { 10.0f + cell * i + 3.0f, 56.0f, cell - 6.0f, cell - 6.0f };
+          for (int i = 0; i < 6; ++i)
+            if (kBlackKeys[i] == note)
+              return { 10.0f + cell * (i + 0.5f) + 3.0f, 24.0f, cell - 6.0f, cell - 6.0f };
+          return {};
+        }
+
+        void paint(juce::Graphics& g) override {
+          static const char* kNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+          g.fillAll(skin::kBody);
+          g.setFont(fonts::label(10.5f));
+          g.setColour(colours::kDimText);
+          g.drawText("SNAP TRANSPOSE TO THESE NOTES", 10, 4, getWidth() - 20, 16, juce::Justification::centredLeft);
+          int bits = mask();
+          for (int note = 0; note < 12; ++note) {
+            auto area = key(note);
+            bool on = (bits >> note) & 1;
+            g.setColour(on ? colour_ : juce::Colour(0x24bbbbbb));
+            g.fillRoundedRectangle(area, 5.0f);
+            g.setFont(fonts::label(11.0f));
+            g.setColour(on ? skin::kBody : skin::kBodyText);
+            g.drawText(kNames[note], area, juce::Justification::centred);
+          }
+          g.setFont(fonts::label(11.0f));
+          g.setColour((bits & kSnapGlobalBit) ? colours::kModulation : colours::kDimText);
+          g.drawText("GLOBAL SNAP", globalArea(), juce::Justification::centredLeft);
+          g.setColour((bits & ~kSnapGlobalBit) ? skin::kBodyText : colours::kDisabled);
+          g.drawText("CLEAR", clearArea(), juce::Justification::centredRight);
+        }
+
+        void mouseDown(const juce::MouseEvent& event) override {
+          int bits = mask();
+          if (globalArea().contains(event.position)) {
+            setMask(bits ^ kSnapGlobalBit);
+          } else if (clearArea().contains(event.position)) {
+            setMask(0);
+          } else {
+            for (int note = 0; note < 12; ++note)
+              if (key(note).contains(event.position))
+                setMask(bits ^ (1 << note));
+          }
+        }
+
+      private:
+        juce::Rectangle<float> globalArea() const { return { 10.0f, getHeight() - 26.0f, 120.0f, 20.0f }; }
+        juce::Rectangle<float> clearArea() const { return { getWidth() - 80.0f, getHeight() - 26.0f, 70.0f, 20.0f }; }
+        UiContext& context_;
+        std::string module_id_;
+        juce::Colour colour_;
+    };
+
+    // The dots under PITCH: lit for the notes the transpose snaps to. A click opens the keys.
+    class KeyDotsPart : public PartBase {
+      public:
+        using PartBase::PartBase;
+        void paint(juce::Graphics& g) override {
+          int bits = juce::roundToInt(param("transpose_quantize"));
+          auto area = getLocalBounds().toFloat().reduced(getWidth() * 0.06f, getHeight() * 0.14f);
+          float cell = area.getWidth() / 7.0f;
+          float dot = std::min(cell * 0.72f, area.getHeight() * 0.44f);
+          auto draw = [&](int note, float cx, float y) {
+            bool on = (bits >> note) & 1;
+            g.setColour(on ? colour_ : juce::Colour(hover_ ? 0x60bbbbbb : 0x38bbbbbb));
+            g.fillRoundedRectangle(cx - dot * 0.5f, y, dot, dot, dot * 0.25f);
+          };
+          for (int i = 0; i < 7; ++i)
+            draw(kWhiteKeys[i], area.getX() + cell * (i + 0.5f), area.getBottom() - dot);
+          for (int i = 0; i < 6; ++i)
+            if (kBlackKeys[i] >= 0)
+              draw(kBlackKeys[i], area.getX() + cell * (i + 1.0f), area.getY());
+        }
+        void mouseEnter(const juce::MouseEvent&) override {
+          hover_ = true;
+          repaint();
+        }
+        void mouseExit(const juce::MouseEvent&) override {
+          hover_ = false;
+          repaint();
+        }
+        void mouseDown(const juce::MouseEvent&) override {
+          if (context_.callOut)
+            context_.callOut(std::make_unique<KeyPicker>(context_, module_id_, colour_), *this);
+        }
+
+      private:
+        bool hover_ = false;
+    };
+
     class RandomPart : public PartBase {
       public:
         using PartBase::PartBase;
@@ -1422,6 +1531,10 @@ namespace modulith::ui2 {
           component = std::make_unique<FilterModelPart>(context, module.id, colour_, host_,
                                                         spec.chrome == Chrome::kFilterHeader);
           break;
+        case Part::kKeyDots:
+          component = std::make_unique<KeyDotsPart>(context, module.id, colour_);
+          component->setMouseCursor(juce::MouseCursor::PointingHandCursor);
+          break;
         case Part::kTempo: component = std::make_unique<TempoPart>(context, module.id, colour_, part.a, part.b, part.c); break;
         default: component = std::make_unique<EffectPart>(context, module.id, colour_, part.kind); break;
       }
@@ -1507,18 +1620,6 @@ namespace modulith::ui2 {
     for (const auto& header : spec_.headers) {
       g.setColour(juce::Colour(0x0abbbbbb));
       g.fillRoundedRectangle(scaled(header.getX(), header.getY(), header.getWidth(), header.getHeight()), 3.0f);
-    }
-    if (spec_.key_dots && !spec_.texts.empty()) {
-      // An octave of keys as dots under the first heading: five above, seven below.
-      const FaceText& heading = spec_.texts[0];
-      auto area = scaled(heading.x + 12.0f, 66.0f, heading.w - 24.0f, 17.0f);
-      float cell = area.getWidth() / 7.0f;
-      float dot = std::min(cell * 0.72f, area.getHeight() * 0.44f);
-      g.setColour(juce::Colour(0x38bbbbbb));
-      for (int i = 0; i < 7; ++i)
-        g.fillRoundedRectangle(area.getX() + cell * (i + 0.5f) - dot * 0.5f, area.getBottom() - dot, dot, dot, dot * 0.25f);
-      for (int i : { 0, 1, 3, 4, 5 })
-        g.fillRoundedRectangle(area.getX() + cell * (i + 1.0f) - dot * 0.5f, area.getY(), dot, dot, dot * 0.25f);
     }
     juce::Colour title = enabled ? skin::theme(type_).heading : colours::kDisabled;
     float strip = spec_.strip;

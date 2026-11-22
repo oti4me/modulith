@@ -368,12 +368,18 @@ namespace modulith::ui2 {
           setMouseCursor(horizontal_ ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
         }
         std::function<void(int delta)> onDrag;
+        // No marker at rest: the resize cursor says it drags, and a faint line shows on hover.
         void paint(juce::Graphics& g) override {
-          g.setColour(juce::Colour(0xff4a4c50));
-          auto grip = horizontal_ ? getLocalBounds().toFloat().withSizeKeepingCentre(2.0f, 60.0f)
-                                  : getLocalBounds().toFloat().withSizeKeepingCentre(60.0f, 2.0f);
-          g.fillRoundedRectangle(grip, 1.0f);
+          if (!isMouseOverOrDragging())
+            return;
+          g.setColour(juce::Colour(0x40bbbbbb));
+          auto line = horizontal_ ? getLocalBounds().toFloat().withSizeKeepingCentre(1.0f, getHeight() - 12.0f)
+                                  : getLocalBounds().toFloat().withSizeKeepingCentre(getWidth() - 12.0f, 1.0f);
+          g.fillRect(line);
         }
+        void mouseEnter(const juce::MouseEvent&) override { repaint(); }
+        void mouseExit(const juce::MouseEvent&) override { repaint(); }
+        void mouseUp(const juce::MouseEvent&) override { repaint(); }
         void mouseDown(const juce::MouseEvent& event) override { last_ = horizontal_ ? event.getScreenX() : event.getScreenY(); }
         void mouseDrag(const juce::MouseEvent& event) override {
           int now = horizontal_ ? event.getScreenX() : event.getScreenY();
