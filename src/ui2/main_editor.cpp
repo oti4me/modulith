@@ -20,7 +20,7 @@
 
 namespace modulith::ui2 {
   namespace {
-    constexpr int kTopBarHeight = 46;
+    constexpr int kTopBarHeight = 44;
 
     const std::vector<std::pair<std::string, juce::String>> kSourceTypes = { { "gen.wavetable", "Wavetable" },
                                                                              { "gen.sampler", "Sampler" } };
@@ -97,28 +97,29 @@ namespace modulith::ui2 {
       }
 
       int layout(int width) {
-        int y = 4;
+        constexpr int kPad = 3; // the reference skin's padding
+        int y = 0;
         for (Item& item : items_) {
           if (item.fixed > 0) {
-            item.row[0]->setBounds(4, y, width - 8, item.fixed);
-            y += item.fixed + 4;
+            item.row[0]->setBounds(0, y, width, item.fixed);
+            y += item.fixed + kPad;
             continue;
           }
           int per_row = std::max(1, item.per_row > 0 ? item.per_row : 1);
-          int cell = (width - 8 - (per_row - 1) * 4) / per_row;
+          int cell = (width - (per_row - 1) * kPad) / per_row;
           for (size_t start = 0; start < item.row.size(); start += per_row) {
             int row_height = 0;
             for (size_t i = start; i < std::min(item.row.size(), start + per_row); ++i) {
               auto* panel = static_cast<ModulePanel*>(item.row[i]);
-              int height = panel->preferredHeight(per_row == 1 ? width - 8 : cell);
-              int x = 4 + static_cast<int>(i - start) * (cell + 4);
-              panel->setBounds(x, y, per_row == 1 ? width - 8 : cell, height);
+              int height = panel->preferredHeight(per_row == 1 ? width : cell);
+              int x = static_cast<int>(i - start) * (cell + kPad);
+              panel->setBounds(x, y, per_row == 1 ? width : cell, height);
               row_height = std::max(row_height, height);
             }
-            y += row_height + 4;
+            y += row_height + kPad;
           }
         }
-        return y + 4;
+        return y;
       }
 
       void refresh() {
@@ -189,7 +190,7 @@ namespace modulith::ui2 {
             fader->setBounds(bounds.removeFromRight(std::min(bounds.getWidth() / 2, fader->preferredWidth(bounds.getHeight()))));
           int each = std::min(100, bounds.getWidth() / std::max<int>(1, static_cast<int>(buttons.size())));
           for (juce::Button* button : buttons)
-            button->setBounds(bounds.removeFromLeft(each).reduced(2, 16));
+            button->setBounds(bounds.removeFromLeft(each).reduced(2, 10));
         }
         std::vector<juce::Button*> buttons;
         ModulePanel* fader = nullptr;
@@ -564,6 +565,8 @@ namespace modulith::ui2 {
     effects_view_.setViewedComponent(&effects_canvas_, false);
     effects_view_.setScrollBarsShown(true, false);
     addAndMakeVisible(effects_view_);
+    for (juce::Viewport* view : { &main_view_, &effects_view_, &modulator_view_ })
+      view->setScrollBarThickness(6);
     strip_resizer_ = std::make_unique<StripResizer>();
     static_cast<StripResizer*>(strip_resizer_.get())->onDrag = [this](int delta) {
       modulator_height_ += delta;
@@ -785,7 +788,7 @@ namespace modulith::ui2 {
       header_owned_.push_back(std::move(add_insert));
       header_owned_.push_back(std::move(options));
       header_faders_.push_back(std::move(fader));
-      generators->addFixed(std::move(header), 64);
+      generators->addFixed(std::move(header), 50);
 
       for (const patch::Module& source : chain.sources)
         generators->addPanel(std::make_unique<ModulePanel>(context_, source, PanelRole::kSource));
@@ -879,7 +882,7 @@ namespace modulith::ui2 {
       header_faders_.push_back(std::move(fader_panel));
       for (const patch::Module& effect : *list)
         effects->addPanel(std::make_unique<ModulePanel>(context_, effect, PanelRole::kEffect));
-      effects->addFixed(std::move(footer), 64);
+      effects->addFixed(std::move(footer), 50);
     }
     effects_canvas_.addAndMakeVisible(*effects);
     columns_.push_back(std::move(effects));
@@ -969,8 +972,8 @@ namespace modulith::ui2 {
     effects_canvas_.setSize(effects_width, effects_height);
 
     // Modulator strip: every panel the strip's height.
-    int panel_height = std::max(80, modulator_view_.getMaximumVisibleHeight() - 8);
-    int x = 6;
+    int panel_height = std::max(80, modulator_view_.getMaximumVisibleHeight() - 3);
+    int x = 3;
     if (macro_group_) {
       // Sixteen macros, four by four.
       int cell_height = (panel_height - 6) / 4;
@@ -980,19 +983,19 @@ namespace modulith::ui2 {
         int row = static_cast<int>(i) / 4;
         macro_panels_[i]->setBounds(column * (cell_width + 2), row * (cell_height + 2), cell_width, cell_height);
       }
-      macro_group_->setBounds(x, 4, 4 * (cell_width + 2), panel_height);
-      x += macro_group_->getWidth() + 6;
+      macro_group_->setBounds(x, 0, 4 * (cell_width + 2), panel_height);
+      x += macro_group_->getWidth() + 1;
     }
     for (auto& panel : modulator_panels_) {
       int width = panel->preferredWidth(panel_height);
-      panel->setBounds(x, 4, width, panel_height);
-      x += width + 6;
+      panel->setBounds(x, 0, width, panel_height);
+      x += width + 3;
     }
     if (add_modulator_) {
-      add_modulator_->setBounds(x, 4, 120, 32);
+      add_modulator_->setBounds(x, 0, 120, 32);
       x += 126;
     }
-    modulator_canvas_.setSize(std::max(x, modulator_view_.getWidth()), panel_height + 8);
+    modulator_canvas_.setSize(std::max(x, modulator_view_.getWidth()), panel_height);
   }
 
   void MainEditor::resized() {
@@ -1004,12 +1007,13 @@ namespace modulith::ui2 {
       wavetable_editor_->setBounds(bounds);
     modulator_height_ = juce::jlimit(160, std::max(160, bounds.getHeight() - 240), modulator_height_);
     modulator_view_.setBounds(bounds.removeFromBottom(modulator_height_));
-    strip_resizer_->setBounds(bounds.removeFromBottom(8));
+    strip_resizer_->setBounds(bounds.removeFromBottom(6));
     auto generators = bounds.removeFromLeft(bounds.getWidth() * 52 / 100);
-    main_view_.setBounds(generators.reduced(4, 4));
-    auto effects = bounds.reduced(4, 4);
+    main_view_.setBounds(generators.withTrimmedLeft(3).withTrimmedTop(3));
+    auto effects = bounds.withTrimmedLeft(3).withTrimmedTop(3).withTrimmedRight(3);
     if (lane_tabs_)
-      lane_tabs_->setBounds(effects.removeFromTop(32));
+      lane_tabs_->setBounds(effects.removeFromTop(30));
+    effects.removeFromTop(3);
     effects_view_.setBounds(effects);
     layoutCanvas();
   }

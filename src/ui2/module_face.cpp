@@ -1364,6 +1364,8 @@ namespace modulith::ui2 {
       if (found == controls_.end() || item.h <= 0.0f)
         continue;
       ParamControl* control = found->second;
+      if (std::string(item.param) == "unison_blend")
+        control->setTickMarker(true);
       if (item.icon != Icon::kNone)
         control->setIcon(item.icon);
       else

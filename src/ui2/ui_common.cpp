@@ -302,6 +302,13 @@ namespace modulith::ui2 {
     float t = range > 0.0 ? static_cast<float>((slider.getValue() - slider.getMinimum()) / range) : 0.0f;
     juce::String thumb = slider.getProperties()["thumb"].toString();
     g.setColour(thumb.isNotEmpty() ? juce::Colour(static_cast<juce::uint32>(thumb.getHexValue64())) : colour);
+    if (slider.getProperties()["tick"].toString() == "1") {
+      // A thin grey tick (the reference's unison blend marker).
+      g.setColour(juce::Colour(0x66bbbbbb));
+      float tick_x = bounds.getX() + t * (bounds.getWidth() - 1.5f);
+      g.fillRect(juce::Rectangle<float>(tick_x, bounds.getY() + bounds.getHeight() * 0.2f, 1.5f, bounds.getHeight() * 0.6f));
+      return;
+    }
     if (vertical) {
       float length = std::max(4.0f, bounds.getHeight() * 0.06f);
       g.fillRect(bounds.withHeight(length).withY(bounds.getBottom() - length - t * (bounds.getHeight() - length)));

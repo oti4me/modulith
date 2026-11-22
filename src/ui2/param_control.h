@@ -81,6 +81,11 @@ namespace modulith::ui2 {
       // Value text for kValue (and the popup while dragging).
       void setFormatter(std::function<juce::String(float)> formatter);
       void setIcon(Icon icon);
+      // Bars: a thin grey tick instead of the coloured marker.
+      void setTickMarker(bool tick) {
+        slider_.getProperties().set("tick", tick ? "1" : "");
+        repaint();
+      }
       // Grid cells this control takes (menus and toggles are wider).
       int span() const { return kind_ == Kind::kKnob ? 1 : 2; }
 
