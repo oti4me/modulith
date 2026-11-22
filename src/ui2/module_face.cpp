@@ -86,6 +86,8 @@ namespace modulith::ui2 {
       std::vector<FacePart> parts;
       std::vector<FaceText> texts;
       std::vector<juce::Rectangle<float>> insets; // darker blocks behind groups
+      std::vector<juce::Rectangle<float>> headers; // the faint boxes behind a heading and what hangs under it
+      bool key_dots = false; // the little keyboard under PITCH
   };
 
   namespace {
@@ -107,25 +109,28 @@ namespace modulith::ui2 {
         // Oscillator row: pitch and level, the wavetable, unison and the two warps.
         list.push_back({ { "gen.wavetable" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
                          {
-                           { "transpose", Style::kValue, 75, 30, 70, 55, nullptr, Format::kWhole },
-                           { "tune", Style::kValue, 260, 30, 70, 55, nullptr, Format::kWhole },
-                           { "level", Style::kKnob, 84, 98, 112, 138, "Level" },
-                           { "pan", Style::kKnob, 213, 98, 112, 138, "Pan" },
-                           { "stack_style", Style::kSelector, 78, 244, 250, 44 },
-                           { "wave_frame", Style::kHSlider, 340, 278, 530, 10 },
-                           { "unison_voices", Style::kValue, 885, 35, 75, 50, nullptr, Format::kVoices },
-                           { "unison_detune", Style::kValue, 1075, 35, 75, 50, nullptr, Format::kWhole },
-                           { "unison_blend", Style::kHSlider, 962, 74, 110, 18 },
-                           { "phase", Style::kValue, 1150, 35, 70, 50, nullptr, Format::kWhole },
-                           { "random_phase", Style::kValue, 1335, 35, 90, 50, nullptr, Format::kWhole },
-                           { "spectral_morph_amount", Style::kBigKnob, 946, 105, 142, 142 },
-                           { "spectral_morph_type", Style::kSelector, 893, 248, 250, 44 },
-                           { "distortion_amount", Style::kBigKnob, 1211, 105, 142, 142 },
-                           { "distortion_type", Style::kSelector, 1158, 248, 250, 44 },
+                           // Positions measured from the reference panel (1410 x 280 px, scaled to these units).
+                           { "transpose", Style::kValue, 68, 12, 70, 50, nullptr, Format::kWhole },
+                           { "tune", Style::kValue, 259, 12, 70, 50, nullptr, Format::kWhole },
+                           { "level", Style::kKnob, 70, 94, 120, 122, "Level" },
+                           { "pan", Style::kKnob, 206, 94, 120, 122, "Pan" },
+                           { "stack_style", Style::kSelector, 76, 236, 246, 44 },
+                           { "wave_frame", Style::kVSlider, 879, 0, 11, 290 },
+                           { "unison_voices", Style::kValue, 891, 12, 78, 50, nullptr, Format::kVoices },
+                           { "unison_detune", Style::kValue, 1083, 12, 78, 50, nullptr, Format::kWhole },
+                           { "unison_blend", Style::kHSlider, 968, 63, 115, 17 },
+                           { "phase", Style::kValue, 1161, 12, 78, 50, nullptr, Format::kWhole },
+                           { "random_phase", Style::kValue, 1353, 12, 78, 50, nullptr, Format::kWhole },
+                           { "spectral_morph_amount", Style::kBigKnob, 954, 95, 142, 142 },
+                           { "spectral_morph_type", Style::kSelector, 901, 240, 248, 44 },
+                           { "distortion_amount", Style::kBigKnob, 1225, 95, 142, 142 },
+                           { "distortion_type", Style::kSelector, 1172, 240, 248, 44 },
                          },
-                         { { Part::kWave, 340, 4, 530, 268 } },
-                         { { "PITCH", 155, 34, 100, 34 }, { "UNISON", 962, 34, 110, 34 }, { "PHASE", 1225, 34, 105, 34 } },
-                         { { 68, 4, 266, 282 }, { 878, 4, 552, 282 } } });
+                         { { Part::kWave, 334, 0, 543, 290 } },
+                         { { "PITCH", 142, 20, 112, 34 }, { "UNISON", 968, 20, 115, 34 }, { "PHASE", 1239, 20, 114, 34 } },
+                         { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 142, 10, 112, 74 }, { 968, 10, 115, 72 }, { 1239, 10, 114, 54 } },
+                         true });
 
         // Sampler row.
         list.push_back({ { "gen.sampler" }, Face::Chrome::kSourceStrip, 1434, 132, 65,
@@ -414,13 +419,18 @@ namespace modulith::ui2 {
       {
         juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(region);
-        // Many thin layers give a smooth fade from the line (fill fade 1).
-        float reach = area.getHeight() * 0.3f;
-        constexpr int kLayers = 7;
-        for (int i = kLayers; i >= 1; --i) {
-          g.setColour(g_fill_colour.withMultipliedAlpha(g_fill_boost * 0.75f / kLayers));
-          g.strokePath(curve, juce::PathStrokeType(reach * i / kLayers * 2.0f, juce::PathStrokeType::curved,
-                                                   juce::PathStrokeType::rounded));
+        // The fill is strongest far from the baseline and fades to nothing at it, on both sides.
+        juce::Colour strong = g_fill_colour.withMultipliedAlpha(std::min(1.0f, g_fill_boost * 0.8f));
+        juce::Colour none = strong.withAlpha(0.0f);
+        auto above = area.withBottom(baseline);
+        auto below = area.withTop(baseline);
+        if (above.getHeight() > 0.5f) {
+          g.setGradientFill(juce::ColourGradient(strong, 0.0f, above.getY(), none, 0.0f, baseline, false));
+          g.fillRect(above);
+        }
+        if (below.getHeight() > 0.5f) {
+          g.setGradientFill(juce::ColourGradient(none, 0.0f, baseline, strong, 0.0f, below.getBottom(), false));
+          g.fillRect(below);
         }
       }
       g.setColour(colour);
@@ -518,7 +528,7 @@ namespace modulith::ui2 {
 
           graph::Node* node = context_.host().builder().node(module_id_);
           Wavetable* wavetable = node ? graph::nodeWavetable(*node) : nullptr;
-          auto plot = bounds.withTrimmedTop(bounds.getHeight() * 0.14f).withTrimmedBottom(bounds.getHeight() * 0.08f);
+          auto plot = bounds.withTrimmedTop(bounds.getHeight() * 0.2f).withTrimmedBottom(bounds.getHeight() * 0.2f);
           if (wavetable) {
             int num_frames = std::max(1, wavetable->getAllData()->num_frames);
             float position = param("wave_frame") / std::max(1.0f, specMax("wave_frame"));
@@ -1491,8 +1501,21 @@ namespace modulith::ui2 {
     auto area = bounds_.toFloat();
     g.setColour(skin::kBody);
     g.fillRect(area);
-    for (const auto& inset : spec_.insets) {
-      (void)inset;
+    for (const auto& header : spec_.headers) {
+      g.setColour(juce::Colour(0x0abbbbbb));
+      g.fillRoundedRectangle(scaled(header.getX(), header.getY(), header.getWidth(), header.getHeight()), 3.0f);
+    }
+    if (spec_.key_dots && !spec_.headers.empty()) {
+      // An octave of keys as dots: five above, seven below.
+      auto box = spec_.headers[0];
+      auto area = scaled(box.getX() + 12.0f, box.getBottom() - 24.0f, box.getWidth() - 24.0f, 17.0f);
+      float cell = area.getWidth() / 7.0f;
+      float dot = std::min(cell * 0.72f, area.getHeight() * 0.44f);
+      g.setColour(juce::Colour(0x38bbbbbb));
+      for (int i = 0; i < 7; ++i)
+        g.fillRoundedRectangle(area.getX() + cell * (i + 0.5f) - dot * 0.5f, area.getBottom() - dot, dot, dot, dot * 0.25f);
+      for (int i : { 0, 1, 3, 4, 5 })
+        g.fillRoundedRectangle(area.getX() + cell * (i + 1.0f) - dot * 0.5f, area.getY(), dot, dot, dot * 0.25f);
     }
     juce::Colour title = enabled ? skin::theme(type_).heading : colours::kDisabled;
     float strip = spec_.strip;
