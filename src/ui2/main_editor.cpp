@@ -23,7 +23,9 @@ namespace modulith::ui2 {
     constexpr int kTopBarHeight = 44;
 
     const std::vector<std::pair<std::string, juce::String>> kSourceTypes = { { "gen.wavetable", "Wavetable" },
-                                                                             { "gen.sampler", "Sampler" } };
+                                                                             { "gen.analog", "Analog" },
+                                                                             { "gen.sampler", "Sampler" },
+                                                                             { "gen.noise", "Noise" } };
     const std::vector<std::pair<std::string, juce::String>> kInsertTypes = {
       { "filter.analog", "Analog Filter" },   { "filter.ladder", "Ladder Filter" },
       { "filter.digital", "Digital Filter" }, { "filter.diode", "Diode Filter" },

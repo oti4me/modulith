@@ -132,6 +132,8 @@ namespace modulith::ui2 {
     static const std::map<std::string, juce::String> labels = {
       { "gen.wavetable", "Wavetable" },
       { "gen.sampler", "Sampler" },
+      { "gen.analog", "Analog" },
+      { "gen.noise", "Noise" },
       { "filter.analog", "Analog Filter" },
       { "filter.dirty", "Dirty Filter" },
       { "filter.ladder", "Ladder Filter" },

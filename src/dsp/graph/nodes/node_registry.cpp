@@ -25,6 +25,8 @@ namespace modulith::graph {
         std::vector<const NodeType*> all = {
           &wavetableOscillatorType(),
           &samplerType(),
+          &analogOscillatorType(),
+          &noiseType(),
           &voicePitchType(),
           &envelopeType(),
           &lfoType(Polyphony::kPoly),

@@ -52,6 +52,8 @@ int main(int argc, char* argv[]) {
   args.removeString("--play");
   bool menu_look = args.contains("--menu");
   args.removeString("--menu");
+  bool generators = args.contains("--generators");
+  args.removeString("--generators");
   bool reopen = args.contains("--reopen");
   args.removeString("--reopen");
   if (args.isEmpty()) {
@@ -96,6 +98,17 @@ int main(int argc, char* argv[]) {
         editor.addEffect(patch.lanes[0].id, type);
       editor.addModulator("mod.random");
     }
+  }
+  if (generators) {
+    // The newer generator types, set as the design shows them.
+    std::string chain = editor.addChain("gen.analog");
+    const modulith::patch::Chain* added = editor.patch().findChain(chain);
+    std::string analog = added->sources[0].id;
+    editor.setParam(analog, "shape", 2.0f);
+    editor.setParam(analog, "sync", 0.25f);
+    editor.setParam(analog, "sub_level", 0.4f);
+    std::string noise = editor.addSource(chain, "gen.noise");
+    editor.setParam(noise, "colour", -0.5f);
   }
   host.prepare(48000.0);
   host.idle();

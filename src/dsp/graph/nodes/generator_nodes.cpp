@@ -17,6 +17,9 @@
 // Generators and the voice pitch node. Parameter wiring mirrors the upstream
 // OscillatorModule, SampleModule and SynthVoiceHandler pitch chain.
 
+#include "analog_oscillator.h"
+#include "noise_generator.h"
+#include "synth_parameters.h"
 #include "node_library.h"
 #include "node_params.h"
 
@@ -238,6 +241,158 @@ namespace modulith::graph {
         SamplerNode* primary_ = nullptr;
     };
 
+    // ---------------------------------------------------------------- shared by the newer generators
+    // Parameters the upstream tables do not have carry their own display details.
+    ParamSpec custom(const ValueDetails& details, ParamRate rate = ParamRate::kControl) {
+      ParamSpec spec;
+      spec.name = details.name;
+      spec.min = details.min;
+      spec.max = details.max;
+      spec.default_value = details.default_value;
+      spec.rate = rate;
+      spec.details = &details;
+      return spec;
+    }
+
+    ValueDetails makeDetails(const char* name, mono_float min, mono_float max, mono_float value, mono_float multiply,
+                             const char* units, const char* display, const std::string* names = nullptr) {
+      ValueDetails details;
+      details.name = name;
+      details.min = min;
+      details.max = max;
+      details.default_value = value;
+      details.display_multiply = multiply;
+      details.value_scale = names || (max - min == 1.0f && multiply == 0.0f) ? ValueDetails::kIndexed : ValueDetails::kLinear;
+      if (multiply == 0.0f)
+        details.display_multiply = 1.0f;
+      details.display_units = units;
+      details.display_name = display;
+      details.string_lookup = names;
+      return details;
+    }
+
+    // ---------------------------------------------------------------- classic (analogue) oscillator
+    enum AnalogParam {
+      kAnalogTranspose,
+      kAnalogTune,
+      kAnalogLevel,
+      kAnalogPan,
+      kAnalogTransposeQuantize,
+      kAnalogUnisonVoices,
+      kAnalogDetunePower,
+      kAnalogStereoSpread,
+      kAnalogPhase,
+      kAnalogRandomPhase,
+      kAnalogShape,
+      kAnalogWidth,
+      kAnalogSync,
+      kAnalogSubLevel,
+      kAnalogSubOctave,
+      kAnalogSubShape,
+      kAnalogUnisonDetune
+    };
+
+    const std::vector<ParamSpec>& analogParams() {
+      static const std::string kShapes[] = { "Saw", "Pulse", "Dual Saw", "Triangle", "Sine" };
+      static const std::string kSubOctaves[] = { "-1 Oct", "-2 Oct", "-3 Oct" };
+      static const std::string kSubShapes[] = { "Square", "Sine", "Triangle" };
+      static const ValueDetails shape = makeDetails("shape", 0, 4, 0, 1, "", "Shape", kShapes);
+      static const ValueDetails width = makeDetails("width", 0, 1, 0.5f, 100, "%", "Width");
+      static const ValueDetails sync = makeDetails("sync", 0, 1, 0, AnalogOscillator::kMaxSyncSemitones, " semitones", "Sync");
+      static const ValueDetails sub_level = makeDetails("sub_level", 0, 1, 0, 100, "%", "Sub");
+      static const ValueDetails sub_octave = makeDetails("sub_octave", 0, 2, 0, 1, "", "Sub Octave", kSubOctaves);
+      static const ValueDetails sub_shape = makeDetails("sub_shape", 0, 2, 0, 1, "", "Sub Shape", kSubShapes);
+      static const ValueDetails detune = makeDetails("unison_detune", 0, 1, 0.2f, 100, "%", "Detune");
+      static const std::vector<ParamSpec> params = [] {
+        std::vector<ParamSpec> all = buildParams(
+            "sample", { control("transpose"), control("tune"), audio("level", true), control("pan"),
+                        plain("transpose_quantize") });
+        std::vector<ParamSpec> unison = buildParams(
+            "osc_1", { plain("unison_voices"), plain("detune_power"), plain("stereo_spread"), plain("phase"),
+                       plain("random_phase") });
+        all.insert(all.end(), unison.begin(), unison.end());
+        for (const ValueDetails* details : { &shape, &width, &sync, &sub_level, &sub_octave, &sub_shape, &detune })
+          all.push_back(custom(*details));
+        return all;
+      }();
+      return params;
+    }
+
+    class AnalogOscillatorNode : public KernelNode {
+      public:
+        using KernelNode::KernelNode;
+
+        void setAudioInput(int index, const Output* source) override {
+          if (index == kGeneratorPitch && source == Node::silence())
+            source = &voice().note;
+          KernelNode::setAudioInput(index, source);
+        }
+
+      protected:
+        void build(const PrepareInfo& info) override {
+          auto* oscillator = addKernel(std::make_unique<AnalogOscillator>());
+          oscillator->plug(&voice().reset, AnalogOscillator::kReset);
+          bindAudioInput(kGeneratorPitch, oscillator, AnalogOscillator::kMidi);
+          static constexpr int kInputs[] = { AnalogOscillator::kTranspose,     AnalogOscillator::kTune,
+                                             AnalogOscillator::kLevel,         AnalogOscillator::kPan,
+                                             AnalogOscillator::kTransposeQuantize, AnalogOscillator::kUnisonVoices,
+                                             AnalogOscillator::kDetunePower,   AnalogOscillator::kStereoSpread,
+                                             AnalogOscillator::kPhase,         AnalogOscillator::kRandomPhase,
+                                             AnalogOscillator::kShape,         AnalogOscillator::kWidth,
+                                             AnalogOscillator::kSync,          AnalogOscillator::kSubLevel,
+                                             AnalogOscillator::kSubOctave,     AnalogOscillator::kSubShape,
+                                             AnalogOscillator::kUnisonDetune };
+          for (int p = 0; p < static_cast<int>(std::size(kInputs)); ++p)
+            oscillator->plug(paramOut(p), kInputs[p]);
+          setAudioOutput(kGeneratorLevelled, oscillator->output(AnalogOscillator::kLevelled));
+          setAudioOutput(kGeneratorRaw, oscillator->output(AnalogOscillator::kRaw));
+        }
+    };
+
+    // ---------------------------------------------------------------- noise
+    const std::vector<ParamSpec>& noiseParams() {
+      static const std::string kTypes[] = { "Coloured", "Stepped", "Smooth" };
+      static const ValueDetails type = makeDetails("type", 0, 2, 0, 1, "", "Type", kTypes);
+      static const ValueDetails colour = makeDetails("colour", -1, 1, 0, NoiseGenerator::kMaxSlope, " dB/oct", "Colour");
+      static const ValueDetails stereo = makeDetails("stereo", 0, 1, 1, 100, "%", "Stereo");
+      static const ValueDetails same_seed = makeDetails("same_seed", 0, 1, 0, 0, "", "Same Seed");
+      static const std::vector<ParamSpec> params = [] {
+        std::vector<ParamSpec> all = buildParams(
+            "sample", { control("transpose"), control("tune"), audio("level", true), control("pan"),
+                        plain("transpose_quantize") });
+        for (const ValueDetails* details : { &type, &colour, &stereo, &same_seed })
+          all.push_back(custom(*details));
+        return all;
+      }();
+      return params;
+    }
+
+    class NoiseNode : public KernelNode {
+      public:
+        using KernelNode::KernelNode;
+
+        void setAudioInput(int index, const Output* source) override {
+          if (index == kGeneratorPitch && source == Node::silence())
+            source = &voice().note;
+          KernelNode::setAudioInput(index, source);
+        }
+
+      protected:
+        void build(const PrepareInfo& info) override {
+          auto* noise = addKernel(std::make_unique<NoiseGenerator>());
+          noise->plug(&voice().reset, NoiseGenerator::kReset);
+          bindAudioInput(kGeneratorPitch, noise, NoiseGenerator::kMidi);
+          static constexpr int kInputs[] = { NoiseGenerator::kTranspose, NoiseGenerator::kTune,   NoiseGenerator::kLevel,
+                                             NoiseGenerator::kPan,       NoiseGenerator::kTransposeQuantize,
+                                             NoiseGenerator::kType,      NoiseGenerator::kColour, NoiseGenerator::kStereo,
+                                             NoiseGenerator::kSameSeed };
+          for (int p = 0; p < static_cast<int>(std::size(kInputs)); ++p)
+            noise->plug(paramOut(p), kInputs[p]);
+          setAudioOutput(kGeneratorLevelled, noise->output(NoiseGenerator::kLevelled));
+          setAudioOutput(kGeneratorRaw, noise->output(NoiseGenerator::kRaw));
+        }
+    };
+
     // ---------------------------------------------------------------- voice pitch
     enum VoiceParam {
       kPortamentoTime,
@@ -309,6 +464,18 @@ namespace modulith::graph {
   const NodeType& samplerType() {
     static const NodeType type = { "gen.sampler", Polyphony::kPoly,    samplerParams(), 1, 2, 0,
                                    kNoFlags,      &create<SamplerNode> };
+    return type;
+  }
+
+  const NodeType& analogOscillatorType() {
+    static const NodeType type = { "gen.analog", Polyphony::kPoly,               analogParams(), 1, 2, 0,
+                                   kNoFlags,     &create<AnalogOscillatorNode> };
+    return type;
+  }
+
+  const NodeType& noiseType() {
+    static const NodeType type = { "gen.noise", Polyphony::kPoly,  noiseParams(), 1, 2, 0,
+                                   kNoFlags,    &create<NoiseNode> };
     return type;
   }
 

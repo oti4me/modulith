@@ -60,7 +60,7 @@ namespace modulith::patch {
     }
 
     bool isGenerator(const std::string& type) {
-      return type == "gen.wavetable" || type == "gen.sampler";
+      return type.rfind("gen.", 0) == 0 && graph::findNodeType(type) != nullptr;
     }
   } // namespace
 

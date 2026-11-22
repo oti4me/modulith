@@ -17,7 +17,9 @@
 #include "module_face.h"
 
 #include "line_generator.h"
+#include "analog_oscillator.h"
 #include "fourier_transform.h"
+#include "noise_generator.h"
 #include "sample_source.h"
 #include "synth_oscillator.h"
 #include "synth_parameters.h"
@@ -54,7 +56,9 @@ namespace modulith::ui2 {
     kEq,
     kFilterModel,
     kTempo,
-    kKeyDots // the octave of pitch-snap keys under PITCH
+    kKeyDots, // the octave of pitch-snap keys under PITCH
+    kAnalogWave, // the classic oscillator's wave, as it sounds
+    kNoise // the noise generator's spectrum or trace
   };
 
   struct FaceItem {
@@ -155,6 +159,49 @@ namespace modulith::ui2 {
                            { "bounce", Style::kIconToggle, 1306, 106, 76, 54, nullptr, Format::kDefault, Icon::kBounce },
                          },
                          { { Part::kSample, 340, 8, 540, 180 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 } },
+                         { { 63, 0, 271, 196 } },
+                         { { 69, 8, 259, 54 } } });
+
+        // Classic (analogue) oscillator: the wavetable oscillator's frame with a shape selector,
+        // the wave as it sounds, and width, sync and sub in place of the two warps.
+        list.push_back({ { "gen.analog" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+                         {
+                           { "transpose", Style::kValue, 68, 19, 70, 50, nullptr, Format::kWhole },
+                           { "tune", Style::kValue, 259, 19, 70, 50, nullptr, Format::kWhole },
+                           { "level", Style::kKnob, 65, 90, 131, 137, "Level" },
+                           { "pan", Style::kKnob, 201, 90, 131, 137, "Pan" },
+                           { "shape", Style::kSelector, 76, 236, 246, 44 },
+                           { "unison_voices", Style::kValue, 891, 19, 78, 50, nullptr, Format::kVoices },
+                           { "unison_detune", Style::kValue, 1083, 19, 78, 50, nullptr, Format::kWhole },
+                           { "detune_power", Style::kHSlider, 968, 66, 115, 15 },
+                           { "phase", Style::kValue, 1161, 19, 78, 50, nullptr, Format::kWhole },
+                           { "random_phase", Style::kValue, 1353, 19, 78, 50, nullptr, Format::kWhole },
+                           { "width", Style::kKnob, 896, 90, 150, 150, "Width" },
+                           { "sync", Style::kKnob, 1061, 90, 150, 150, "Sync" },
+                           { "sub_level", Style::kKnob, 1226, 90, 150, 150, "Sub" },
+                           // Two small switches under Sub: how far down, and its shape.
+                           { "sub_octave", Style::kChoiceText, 1178, 246, 116, 34 },
+                           { "sub_shape", Style::kChoiceText, 1302, 246, 122, 34 },
+                         },
+                         { { Part::kAnalogWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 968, 16, 115, 34 }, { "PHASE", 1239, 16, 114, 34 } },
+                         { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
+
+        // Noise generator: the sampler's row with the noise's kind, spectrum and colour.
+        list.push_back({ { "gen.noise" }, Face::Chrome::kSourceStrip, 1434, 196, 65,
+                         {
+                           { "transpose", Style::kValue, 68, 19, 70, 50, nullptr, Format::kWhole },
+                           { "tune", Style::kValue, 259, 19, 70, 50, nullptr, Format::kWhole },
+                           { "type", Style::kSelector, 76, 128, 246, 44 },
+                           { "colour", Style::kKnob, 900, 22, 124, 132, "Colour" },
+                           { "stereo", Style::kKnob, 1031, 22, 124, 132, "Stereo" },
+                           { "level", Style::kKnob, 1162, 22, 124, 132, "Level" },
+                           { "pan", Style::kKnob, 1293, 22, 124, 132, "Pan" },
+                           { "same_seed", Style::kTextToggle, 900, 156, 200, 30 },
+                         },
+                         { { Part::kNoise, 340, 8, 540, 180 }, { Part::kKeyDots, 150, 62, 96, 24 } },
                          { { "PITCH", 142, 16, 112, 34 } },
                          { { 63, 0, 271, 196 } },
                          { { 69, 8, 259, 54 } } });
@@ -1552,6 +1599,142 @@ namespace modulith::ui2 {
         bool hover_ = false;
     };
 
+    // The classic oscillator's wave over two cycles, as it sounds: shape, width and sync
+    // applied, the sub-oscillator faint behind it.
+    class AnalogWavePart : public PartBase {
+      public:
+        using PartBase::PartBase;
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(theme_.widget);
+          g.fillRect(bounds);
+          auto plot = bounds.reduced(0.0f, bounds.getHeight() * 0.2f);
+          g.setColour(juce::Colour(0x14bbbbbb));
+          g.fillRect(plot.getX(), plot.getCentreY(), plot.getWidth(), 1.0f);
+          int shape = juce::jlimit(0, AnalogOscillator::kNumShapes - 1, juce::roundToInt(param("shape")));
+          float width = juce::jlimit(0.02f, 0.98f, param("width", 0.5f));
+          float sync = juce::jlimit(0.0f, 1.0f, param("sync"));
+          float ratio = std::pow(2.0f, sync * AnalogOscillator::kMaxSyncSemitones / 12.0f);
+          float sub_level = juce::jlimit(0.0f, 1.0f, param("sub_level"));
+          int points = std::max(64, juce::roundToInt(plot.getWidth() * 2.0f));
+          float half = plot.getHeight() * 0.42f;
+          if (sub_level > 0.005f) {
+            int sub_shape = juce::roundToInt(param("sub_shape"));
+            int octaves = juce::jlimit(0, 2, juce::roundToInt(param("sub_octave"))) + 1;
+            juce::Path sub;
+            for (int i = 0; i <= points; ++i) {
+              float cycle = 2.0f * i / points / static_cast<float>(1 << octaves);
+              float t = cycle - std::floor(cycle);
+              float value = sub_shape == AnalogOscillator::kSubSquare ? (t < 0.5f ? 1.0f : -1.0f)
+                            : sub_shape == AnalogOscillator::kSubSine ? std::sin(juce::MathConstants<float>::twoPi * t)
+                                                                      : 4.0f * std::abs(t - 0.5f) - 1.0f;
+              float x = plot.getX() + plot.getWidth() * i / points;
+              float y = plot.getCentreY() - value * half * sub_level;
+              if (i == 0)
+                sub.startNewSubPath(x, y);
+              else
+                sub.lineTo(x, y);
+            }
+            g.setColour(juce::Colour(0x38bbbbbb));
+            g.strokePath(sub, juce::PathStrokeType(1.0f));
+          }
+          // Two cycles across, drawn to fill the height whatever the shape's own peak is (a
+          // dual saw only reaches half scale).
+          auto sample = [&](int i) {
+            float master = 2.0f * i / points;
+            float cycle = master - std::floor(master);
+            float slave = cycle * ratio;
+            return AnalogOscillator::naive(shape, slave - std::floor(slave), width);
+          };
+          float peak = 0.05f;
+          for (int i = 0; i <= points; ++i)
+            peak = std::max(peak, std::abs(sample(i)));
+          juce::Path wave;
+          for (int i = 0; i <= points; ++i) {
+            float value = sample(i) / peak;
+            float x = plot.getX() + plot.getWidth() * i / points;
+            float y = plot.getCentreY() - value * half;
+            if (i == 0)
+              wave.startNewSubPath(x, y);
+            else
+              wave.lineTo(x, y);
+          }
+          glowCurve(g, wave, plot, colour_, plot.getCentreY());
+        }
+    };
+
+    // The noise generator's display. Coloured noise: its spectrum from low to high, tilted by
+    // the colour, with the slope written in the corner. Keytracked kinds: a stretch of the
+    // levels they step or glide between.
+    class NoisePart : public PartBase {
+      public:
+        using PartBase::PartBase;
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(theme_.widget);
+          g.fillRoundedRectangle(bounds, 3.0f);
+          auto plot = bounds.reduced(2.0f, bounds.getHeight() * 0.12f);
+          int type = juce::jlimit(0, NoiseGenerator::kNumTypes - 1, juce::roundToInt(param("type")));
+          float slope = juce::jlimit(-1.0f, 1.0f, param("colour")) * NoiseGenerator::kMaxSlope;
+          std::mt19937 random(static_cast<unsigned>(std::hash<std::string>{}(module_id_)));
+          std::uniform_real_distribution<float> next(-1.0f, 1.0f);
+          juce::Path path;
+          if (type == NoiseGenerator::kColoured) {
+            // Ten octaves across; the tilt is the slope over them, on a 72 dB scale.
+            int points = std::max(32, juce::roundToInt(plot.getWidth() / 2.0f));
+            for (int i = 0; i <= points; ++i) {
+              float t = static_cast<float>(i) / points;
+              float db = slope * 10.0f * (t - 0.5f) + next(random) * 3.5f;
+              float x = plot.getX() + plot.getWidth() * t;
+              float y = plot.getCentreY() - juce::jlimit(-36.0f, 36.0f, db) / 72.0f * plot.getHeight();
+              if (i == 0)
+                path.startNewSubPath(x, y);
+              else
+                path.lineTo(x, y);
+            }
+            fillCurve(g, path, plot, colour_, bounds.getBottom());
+            // The slope itself, dashed, and its figure.
+            g.setColour(juce::Colour(0x59bbbbbb));
+            float rise = slope * 10.0f / 72.0f * plot.getHeight();
+            float dashes[] = { 3.0f, 3.0f };
+            g.drawDashedLine(juce::Line<float>(plot.getX(), plot.getCentreY() + rise * 0.5f, plot.getRight(),
+                                               plot.getCentreY() - rise * 0.5f),
+                             dashes, 2, 1.0f);
+            g.setFont(fonts::label(10.0f));
+            g.setColour(juce::Colour(0xff9a9ca0));
+            juce::String figure = (slope < -0.05f ? juce::String::fromUTF8("\xe2\x88\x92") : slope > 0.05f ? juce::String("+") : juce::String()) +
+                juce::String(std::abs(slope), 1) + " DB / OCT";
+            g.drawText(figure, bounds.reduced(8.0f, 4.0f), juce::Justification::topRight);
+            return;
+          }
+          // Stepped or smooth: sixteen random levels.
+          const int steps = 16;
+          std::vector<float> levels(steps + 1);
+          for (float& level : levels)
+            level = next(random);
+          for (int i = 0; i <= 256; ++i) {
+            float position = static_cast<float>(i) / 256.0f * steps;
+            int index = std::min(steps - 1, static_cast<int>(position));
+            float fraction = position - index;
+            float value = levels[static_cast<size_t>(index)];
+            if (type == NoiseGenerator::kSmooth) {
+              float blend = 0.5f - 0.5f * std::cos(juce::MathConstants<float>::pi * fraction);
+              value += (levels[static_cast<size_t>(index + 1)] - value) * blend;
+            }
+            float x = plot.getX() + plot.getWidth() * i / 256.0f;
+            float y = plot.getCentreY() - value * plot.getHeight() * 0.42f;
+            if (i == 0)
+              path.startNewSubPath(x, y);
+            else
+              path.lineTo(x, y);
+          }
+          g.setColour(colour_);
+          g.strokePath(path, juce::PathStrokeType(1.3f));
+        }
+    };
+
     class RandomPart : public PartBase {
       public:
         using PartBase::PartBase;
@@ -2030,6 +2213,8 @@ namespace modulith::ui2 {
           component = std::make_unique<FilterModelPart>(context, module.id, colour_, host_,
                                                         spec.chrome == Chrome::kFilterHeader);
           break;
+        case Part::kAnalogWave: component = std::make_unique<AnalogWavePart>(context, module.id, colour_); break;
+        case Part::kNoise: component = std::make_unique<NoisePart>(context, module.id, colour_); break;
         case Part::kKeyDots:
           component = std::make_unique<KeyDotsPart>(context, module.id, colour_);
           component->setMouseCursor(juce::MouseCursor::PointingHandCursor);

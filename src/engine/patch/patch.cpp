@@ -42,6 +42,8 @@ namespace modulith::patch {
       static const std::map<std::string, std::string> names = {
         { "gen.wavetable", "Oscillator" },
         { "gen.sampler", "Sampler" },
+        { "gen.analog", "Analog" },
+        { "gen.noise", "Noise" },
         { "voice.pitch", "Voice" },
         { "mod.envelope", "Envelope" },
         { "mod.lfo", "LFO" },
@@ -238,6 +240,10 @@ namespace modulith::patch {
       return "osc";
     if (type == "gen.sampler")
       return "smp";
+    if (type == "gen.analog")
+      return "ana";
+    if (type == "gen.noise")
+      return "noi";
     if (type.rfind("filter.", 0) == 0)
       return "flt";
     if (type.rfind("insert.", 0) == 0)
@@ -581,13 +587,13 @@ namespace modulith::patch {
       if (chain.sources.size() > kMaxChainSources)
         return fail(error, "chain " + chain.id + " has more than 8 sources");
       for (const Module& source : chain.sources) {
-        if (source.type != "gen.wavetable" && source.type != "gen.sampler")
+        if (source.type.rfind("gen.", 0) != 0 || !graph::findNodeType(source.type))
           return fail(error, source.id + " is not a generator");
         for (const std::string* fm : { &source.fm_a, &source.fm_b, &source.fm_sample }) {
           if (fm->empty())
             continue;
           const Module* fm_source = patch.findModule(*fm);
-          if (!fm_source || (fm_source->type != "gen.wavetable" && fm_source->type != "gen.sampler"))
+          if (!fm_source || fm_source->type.rfind("gen.", 0) != 0)
             return fail(error, source.id + " has an FM source that is not a generator: " + *fm);
         }
       }

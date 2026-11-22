@@ -45,6 +45,8 @@ namespace modulith::graph {
   const NodeType& wavetableOscillatorType();
   // Audio inputs: 0 pitch. Outputs: 0 levelled, 1 raw.
   const NodeType& samplerType();
+  const NodeType& analogOscillatorType(); // gen.analog: the classic oscillator
+  const NodeType& noiseType(); // gen.noise
 
   enum GeneratorInput {
     kGeneratorPitch,

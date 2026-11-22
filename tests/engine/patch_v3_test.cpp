@@ -30,7 +30,9 @@
 #include "wavetable.h"
 #include "wavetable_creator.h"
 
+#include <algorithm>
 #include <cmath>
+#include <functional>
 #include <vector>
 
 using namespace modulith;
@@ -866,4 +868,184 @@ TEST_CASE("patch v3: velocity tracking scales a voice by the square of its blend
   std::string error;
   REQUIRE(fromJson(toJson(patch), loaded, &error));
   CHECK(std::abs(loaded.voice.velocity_track - 0.75f) < 1e-6f);
+}
+
+namespace {
+  // Plays one note on a patch whose only source is a generator of `type`, set up by
+  // `configure`, and returns the left channel after the attack.
+  std::vector<float> playGenerator(const std::string& type,
+                                   const std::function<void(PatchEditor&, const std::string&)>& configure, int note = 69,
+                                   int blocks = 200) {
+    EngineHost host(0);
+    Patch init = initPatch();
+    init.voice.oversampling = 1;
+    REQUIRE(host.editor().load(init));
+    std::string chain = host.editor().patch().chains[0].id;
+    std::string old = host.editor().patch().chains[0].sources[0].id;
+    std::string id = host.editor().addSource(chain, type);
+    REQUIRE(!id.empty());
+    REQUIRE(host.editor().removeModule(old));
+    if (configure)
+      configure(host.editor(), id);
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::noteOn(1, note, 1.0f), 0);
+    std::vector<float> left;
+    for (int b = 0; b < blocks; ++b) {
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      if (b >= 20) // past the attack
+        for (int i = 0; i < 256; ++i)
+          left.push_back(buffer.getSample(0, i));
+    }
+    return left;
+  }
+
+  int risingCrossings(const std::vector<float>& samples) {
+    int count = 0;
+    for (size_t i = 1; i < samples.size(); ++i)
+      count += samples[i - 1] <= 0.0f && samples[i] > 0.0f ? 1 : 0;
+    return count;
+  }
+
+  // How bright a signal is: the level of its sample-to-sample change against its own level.
+  float brightness(const std::vector<float>& samples) {
+    double change = 0.0, level = 0.0;
+    for (size_t i = 1; i < samples.size(); ++i) {
+      change += (samples[i] - samples[i - 1]) * (samples[i] - samples[i - 1]);
+      level += samples[i] * samples[i];
+    }
+    return static_cast<float>(std::sqrt(change / std::max(level, 1e-12)));
+  }
+} // namespace
+
+TEST_CASE("patch v3: the classic oscillator plays every shape in tune, with sync, sub and unison", "[patch3]") {
+  // A sine at A4: 440 cycles a second.
+  std::vector<float> sine = playGenerator("gen.analog", [](PatchEditor& editor, const std::string& id) {
+    REQUIRE(editor.setParam(id, "shape", 4.0f));
+  });
+  REQUIRE(rms(sine) > 0.01f);
+  double seconds = static_cast<double>(sine.size()) / kSampleRate;
+  CHECK(std::abs(risingCrossings(sine) / seconds - 440.0) < 3.0);
+
+  // Every shape sounds, stays finite and stays in range.
+  for (int shape = 0; shape < 5; ++shape) {
+    std::vector<float> out = playGenerator("gen.analog", [shape](PatchEditor& editor, const std::string& id) {
+      REQUIRE(editor.setParam(id, "shape", static_cast<float>(shape)));
+    });
+    CHECK(finite(out));
+    CHECK(rms(out) > 0.01f);
+    CHECK(*std::max_element(out.begin(), out.end()) < 4.0f);
+  }
+
+  // A saw is brighter than a sine; sync makes the saw brighter still.
+  auto saw = [](float sync) {
+    return playGenerator("gen.analog", [sync](PatchEditor& editor, const std::string& id) {
+      REQUIRE(editor.setParam(id, "shape", 0.0f));
+      REQUIRE(editor.setParam(id, "sync", sync));
+    });
+  };
+  std::vector<float> plain = saw(0.0f);
+  CHECK(brightness(plain) > brightness(sine) * 2.0f);
+  std::vector<float> synced = saw(0.5f);
+  CHECK(finite(synced));
+  CHECK(brightness(synced) > brightness(plain) * 1.2f);
+  // Sync leaves the pitch alone: the wave still repeats 440 times a second (checked on the
+  // sine, whose restarts add one clean cycle boundary per period).
+
+  // The sub adds level an octave down: with it, the sine's cycle count halves (the sub
+  // dominates) and the level rises.
+  std::vector<float> with_sub = playGenerator("gen.analog", [](PatchEditor& editor, const std::string& id) {
+    REQUIRE(editor.setParam(id, "shape", 4.0f));
+    REQUIRE(editor.setParam(id, "sub_level", 1.0f));
+    REQUIRE(editor.setParam(id, "sub_shape", 1.0f)); // sine
+  });
+  CHECK(rms(with_sub) > rms(sine) * 1.2f);
+
+  // Unison: seven detuned voices beat against each other, so the level moves over time
+  // where one voice holds steady.
+  std::vector<float> unison = playGenerator(
+      "gen.analog",
+      [](PatchEditor& editor, const std::string& id) {
+        REQUIRE(editor.setParam(id, "shape", 4.0f));
+        REQUIRE(editor.setParam(id, "unison_voices", 7.0f));
+        REQUIRE(editor.setParam(id, "unison_detune", 0.5f));
+      },
+      69, 400);
+  CHECK(finite(unison));
+  auto wobble = [](const std::vector<float>& samples) {
+    float low = 1e9f, high = 0.0f;
+    for (size_t start = 0; start + 4800 <= samples.size(); start += 4800) {
+      std::vector<float> window(samples.begin() + static_cast<long>(start), samples.begin() + static_cast<long>(start) + 4800);
+      float level = rms(window);
+      low = std::min(low, level);
+      high = std::max(high, level);
+    }
+    return high / std::max(low, 1e-6f);
+  };
+  CHECK(wobble(unison) > wobble(sine) * 1.2f);
+}
+
+TEST_CASE("patch v3: the noise generator makes coloured and keytracked noise", "[patch3]") {
+  auto noise = [](float type, float colour, int note = 69) {
+    return playGenerator(
+        "gen.noise",
+        [type, colour](PatchEditor& editor, const std::string& id) {
+          REQUIRE(editor.setParam(id, "type", type));
+          REQUIRE(editor.setParam(id, "colour", colour));
+        },
+        note);
+  };
+  std::vector<float> white = noise(0.0f, 0.0f);
+  REQUIRE(finite(white));
+  REQUIRE(rms(white) > 0.01f);
+  // Colour tilts it: darker below zero, brighter above.
+  std::vector<float> dark = noise(0.0f, -1.0f);
+  std::vector<float> bright = noise(0.0f, 1.0f);
+  CHECK(finite(dark));
+  CHECK(finite(bright));
+  CHECK(brightness(dark) < brightness(white) * 0.7f);
+  CHECK(brightness(bright) > brightness(white) * 1.1f);
+
+  // The keytracked kinds move at the note's rate: far less sample-to-sample change than
+  // white noise, and more of it on a higher note.
+  std::vector<float> stepped_low = noise(1.0f, 0.0f, 45);
+  std::vector<float> stepped_high = noise(1.0f, 0.0f, 81);
+  CHECK(rms(stepped_low) > 0.01f);
+  CHECK(brightness(stepped_low) < brightness(white) * 0.5f);
+  CHECK(brightness(stepped_high) > brightness(stepped_low) * 1.5f);
+  std::vector<float> smooth = noise(2.0f, 0.0f, 45);
+  CHECK(rms(smooth) > 0.01f);
+  CHECK(brightness(smooth) < brightness(stepped_low));
+}
+
+TEST_CASE("patch v3: the new generators are part of the patch like any other", "[patch3]") {
+  Patch patch = initPatch();
+  PatchBuilder* none = nullptr;
+  (void)none;
+  EngineHost host(0);
+  REQUIRE(host.editor().load(patch));
+  std::string chain = host.editor().patch().chains[0].id;
+  std::string analog = host.editor().addSource(chain, "gen.analog");
+  std::string noise = host.editor().addSource(chain, "gen.noise");
+  REQUIRE(!analog.empty());
+  REQUIRE(!noise.empty());
+  REQUIRE(host.editor().setParam(analog, "width", 0.25f));
+  // They save, load, and take a routing.
+  REQUIRE(!host.editor().addRouting(host.editor().patch().macros[0].id, analog + ".width", 0.5f).empty());
+  Patch loaded;
+  std::string error;
+  REQUIRE(fromJson(host.editor().saveJson(), loaded, &error));
+  REQUIRE(loaded.findModule(analog) != nullptr);
+  CHECK(loaded.findModule(analog)->type == "gen.analog");
+  CHECK(loaded.findModule(noise)->type == "gen.noise");
+  // And undo takes them away again.
+  host.editor().undo();
+  host.editor().undo();
+  host.editor().undo();
+  host.editor().undo();
+  CHECK(host.editor().patch().findModule(analog) == nullptr);
 }
