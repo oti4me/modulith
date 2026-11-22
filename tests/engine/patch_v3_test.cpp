@@ -829,3 +829,41 @@ TEST_CASE("patch v3: every modulator can be removed in one step", "[patch3]") {
   CHECK(editor.patch().modulators.size() == modulators);
   CHECK(editor.patch().routings.size() == routings);
 }
+
+TEST_CASE("patch v3: velocity tracking scales a voice by the square of its blend to velocity", "[patch3]") {
+  // The level of a note played at half velocity, for a tracking amount.
+  auto level = [](float track) {
+    EngineHost host(0);
+    Patch init = initPatch();
+    init.voice.oversampling = 1;
+    init.voice.velocity_track = track;
+    REQUIRE(host.editor().load(init));
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 512);
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::noteOn(1, 60, 0.5f), 0);
+    buffer.clear();
+    host.processBlock(buffer, midi);
+    midi.clear();
+    for (int i = 0; i < 20; ++i)
+      host.processBlock(buffer, midi);
+    return buffer.getRMSLevel(0, 0, 512);
+  };
+  float untracked = level(0.0f);
+  REQUIRE(untracked > 0.01f);
+  // Full tracking: gain is velocity squared.
+  float velocity = MidiMessage::noteOn(1, 60, 0.5f).getFloatVelocity();
+  float expected = untracked * velocity * velocity;
+  CHECK(std::abs(level(1.0f) - expected) < expected * 0.05f);
+  // Reversed: softer notes come out louder than untracked.
+  CHECK(level(-1.0f) > untracked * 1.5f);
+
+  // It is part of the patch.
+  Patch patch = initPatch();
+  patch.voice.velocity_track = 0.75f;
+  Patch loaded;
+  std::string error;
+  REQUIRE(fromJson(toJson(patch), loaded, &error));
+  CHECK(std::abs(loaded.voice.velocity_track - 0.75f) < 1e-6f);
+}

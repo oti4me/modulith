@@ -99,6 +99,8 @@ namespace modulith::graph {
       void setLegato(bool legato) { legato_.store(legato, std::memory_order_relaxed); }
       void setVoicePriority(int priority) { priority_.store(priority, std::memory_order_relaxed); }
       void setVoiceOverride(int override_mode) { override_.store(override_mode, std::memory_order_relaxed); }
+      // Velocity tracking, -1 to 1 (see VoiceSettings); read once a block.
+      void setVelocityTrack(mono_float track) { velocity_track_.store(track, std::memory_order_relaxed); }
 
     private:
       void acquireProgram();
@@ -159,6 +161,7 @@ namespace modulith::graph {
       cr::Output beats_per_second_;
       double song_seconds_ = 0.0;
       std::atomic<float> cpu_load_{ 0.0f };
+      std::atomic<mono_float> velocity_track_{ 0.0f };
       std::atomic<bool> metering_{ false };
       std::atomic<bool> live_values_{ false };
       bool publishing_ = false; // this block's copy of live_values_

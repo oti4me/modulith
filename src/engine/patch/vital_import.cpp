@@ -154,6 +154,7 @@ namespace modulith::patch {
           int oversampling = std::clamp(static_cast<int>(std::lround(value("oversampling", 1.0f))), 0, 3);
           voice.oversampling = 1 << oversampling;
           voice.mpe = on("mpe_enabled");
+          voice.velocity_track = value("velocity_track", 0.0f);
           // Master volume: upstream shows sqrt(value) - 80 dB; its default is about -6 dB.
           float db = std::sqrt(std::max(0.0f, value("volume", 5473.0404f))) - 80.0f;
           float gain = std::clamp(std::pow(10.0f, (db + 6.02f) / 20.0f), 0.0f, 2.0f);

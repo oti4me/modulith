@@ -337,6 +337,8 @@ namespace modulith::patch {
     voice["oversampling"] = patch.voice.oversampling;
     if (patch.voice.mpe)
       voice["mpe"] = true;
+    if (patch.voice.velocity_track != 0.0f)
+      voice["velocity_track"] = patch.voice.velocity_track;
     if (!patch.voice.tuning.is_null())
       voice["tuning"] = patch.voice.tuning;
     voice["pitch"] = moduleJson(patch.voice.pitch);
@@ -440,6 +442,7 @@ namespace modulith::patch {
       result.voice.override_mode = voice.value("override", 0);
       result.voice.oversampling = voice.value("oversampling", 2);
       result.voice.mpe = voice.value("mpe", false);
+      result.voice.velocity_track = std::min(1.0f, std::max(-1.0f, voice.value("velocity_track", 0.0f)));
       if (voice.count("tuning") && voice.at("tuning").is_object())
         result.voice.tuning = voice.at("tuning");
       if (!readModule(voice.at("pitch"), result.voice.pitch, error))

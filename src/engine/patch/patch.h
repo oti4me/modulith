@@ -98,6 +98,9 @@ namespace modulith::patch {
       int priority = 4; // VoiceAllocator::kRoundRobin
       int override_mode = 0; // VoiceAllocator::kKill
       int oversampling = 2; // 1, 2, 4 or 8
+      // How much a note's velocity sets its loudness: 0 ignores it, 1 follows it fully, below
+      // 0 turns it around (softer notes louder). The voice's gain is the square of the blend.
+      float velocity_track = 0.0f;
       bool mpe = false; // MIDI channel 1 is the MPE lower zone's master, 2-16 its members
       json tuning; // Tuning state (scale, keyboard map, reference); null = 12-TET
   };

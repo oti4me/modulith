@@ -385,6 +385,24 @@ namespace modulith::ui2 {
         };
         add(voices_, 22, "Voices");
 
+        // How much velocity sets loudness, -100% to 100%.
+        velocity_.setSliderStyle(juce::Slider::LinearBarVertical);
+        velocity_.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
+        velocity_.getProperties().set("style", "value");
+        velocity_.setRange(-100.0, 100.0, 1.0);
+        velocity_.setDoubleClickReturnValue(true, 0.0);
+        velocity_.textFromValueFunction = [](double value) { return juce::String(juce::roundToInt(value)) + "%"; };
+        velocity_.setTooltip("How much a note's velocity sets its loudness");
+        velocity_.onValueChange = [this] {
+          patch::VoiceSettings voice = context_.patch().voice;
+          float value = static_cast<float>(velocity_.getValue() / 100.0);
+          if (std::abs(voice.velocity_track - value) < 0.0005f)
+            return;
+          voice.velocity_track = value;
+          context_.check(context_.editor().setVoice(voice));
+        };
+        add(velocity_, 22, "Vel Trk");
+
         addParam("pitch_bend_range", ParamControl::Style::kValue, 22, "Bend");
         addParam("portamento_time", ParamControl::Style::kKnob, 64, "", "Glide");
         addParam("portamento_slope", ParamControl::Style::kKnob, 64, "", "Slope");
@@ -453,6 +471,7 @@ namespace modulith::ui2 {
       void refresh() {
         const patch::Patch& patch = context_.patch();
         voices_.setValue(patch.voice.polyphony, juce::dontSendNotification);
+        velocity_.setValue(std::round(patch.voice.velocity_track * 100.0f), juce::dontSendNotification);
         legato_.setToggleState(patch.voice.legato, juce::dontSendNotification);
         mpe_.setToggleState(patch.voice.mpe, juce::dontSendNotification);
         juce::String name = tuningName();
@@ -542,6 +561,7 @@ namespace modulith::ui2 {
       UiContext& context_;
       std::vector<Row> rows_;
       juce::Slider voices_;
+      juce::Slider velocity_;
       TextToggle legato_{ "Legato" };
       TextToggle mpe_{ "MPE" };
       TextValue tuning_;

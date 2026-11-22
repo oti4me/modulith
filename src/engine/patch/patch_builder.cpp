@@ -172,6 +172,7 @@ namespace modulith::patch {
     engine_.setLegato(voice.legato);
     engine_.setVoicePriority(voice.priority);
     engine_.setVoiceOverride(voice.override_mode);
+    engine_.setVelocityTrack(voice.velocity_track);
 
     if (voice.tuning == tuning_state_)
       return;

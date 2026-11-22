@@ -429,6 +429,7 @@ namespace modulith::graph {
     poly_float start = 1.0f;
     poly_float end = 1.0f;
     bool flat = true;
+    mono_float track = velocity_track_.load(std::memory_order_relaxed);
     for (Voice* voice : pair->voices) {
       poly_mask mask = voice->mask();
       if (voice->keyState() == Voice::kDead) {
@@ -443,6 +444,20 @@ namespace modulith::graph {
         start = utils::maskLoad(start, from, mask);
         end = utils::maskLoad(end, to, mask);
         flat = false;
+      }
+    }
+    // Velocity tracking: each voice's gain is the square of a blend from 1 to its velocity
+    // (the reference's voice amplitude). At zero tracking the gains are untouched.
+    if (track != 0.0f) {
+      for (Voice* voice : pair->voices) {
+        if (voice->keyState() == Voice::kDead)
+          continue;
+        mono_float blend = 1.0f + (voice->state().velocity - 1.0f) * track;
+        mono_float scale = blend * blend;
+        poly_mask mask = voice->mask();
+        start = utils::maskLoad(start, start * scale, mask);
+        end = utils::maskLoad(end, end * scale, mask);
+        flat = flat && scale == 1.0f;
       }
     }
     gain.start = start;
