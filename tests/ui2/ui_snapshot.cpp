@@ -219,6 +219,13 @@ int main(int argc, char* argv[]) {
   }
   if (collapse_first && !editor.patch().chains.empty())
     context.layout().collapsed_generators.insert(editor.patch().chains[0].id);
+  if (unison) {
+    // Every generator with unison shows some voices.
+    modulith::patch::Patch now = editor.patch();
+    for (const modulith::patch::Chain& chain : now.chains)
+      for (const modulith::patch::Module& source : chain.sources)
+        editor.setParam(source.id, "unison_voices", 5.0f);
+  }
   if (macros2)
     context.layout().macro_page = 1;
   if (advanced) {

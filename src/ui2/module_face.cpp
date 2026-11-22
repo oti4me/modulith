@@ -238,8 +238,9 @@ namespace modulith::ui2 {
                                 { "random_phase", Style::kTextToggle, 1058, 240, 186, 36, "Random Start" },
                                 { "snap", Style::kTextToggle, 1250, 240, 176, 36, "Snap To Zero" },
                               }),
-                         { { Part::kSample, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
-                         { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 966, 16, 112, 34 }, { "ROOT", 1236, 16, 94, 34 } },
+                         { { Part::kSample, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 },
+                           { Part::kUnison, 966, 48, 112, 11 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 966, 12, 112, 34 }, { "ROOT", 1236, 16, 94, 34 } },
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
                          { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
 
@@ -351,8 +352,9 @@ namespace modulith::ui2 {
                                 { "loop_end", Style::kValue, 1010, 301, 70, 50, nullptr, Format::kWhole },
                                 { "sample_mode", Style::kSelector, 1160, 296, 262, 44 },
                               }),
-                         { { Part::kSample, 334, 0, 360, 352 }, { Part::kKeyDots, 150, 62, 96, 24 } },
-                         { { "PITCH", 142, 16, 112, 34 }, { "GRAINS", 710, 16, 84, 34 }, { "UNISON", 906, 16, 90, 34 },
+                         { { Part::kSample, 334, 0, 360, 352 }, { Part::kKeyDots, 150, 62, 96, 24 },
+                           { Part::kUnison, 906, 48, 90, 11 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "GRAINS", 710, 16, 84, 34 }, { "UNISON", 906, 12, 90, 34 },
                            { "RANDOM", 1010, 153, 120, 30 }, { "FROM", 808, 298, 70, 34 }, { "TO", 956, 298, 50, 34 } },
                          { { 63, 0, 271, 352 }, { 704, 0, 730, 352 } },
                          { { 69, 8, 259, 54 }, { 708, 8, 720, 54 }, { 708, 156, 720, 24 }, { 708, 290, 720, 54 } } });
@@ -416,7 +418,8 @@ namespace modulith::ui2 {
                                 { "threshold", Style::kKnob, 1164, 90, 131, 150, "Threshold" },
                                 { "bitcrush", Style::kKnob, 1298, 90, 131, 150, "Bitcrush" },
                               }),
-                         { { Part::kAliasWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { Part::kAliasWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 },
+                           { Part::kUnison, 1105, 66, 115, 15 } },
                          { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 1105, 16, 115, 34 } },
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
                          { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
@@ -454,8 +457,9 @@ namespace modulith::ui2 {
                            { "level", Style::kKnob, 1158, 68, 130, 122, "Level" },
                            { "pan", Style::kKnob, 1292, 68, 130, 122, "Pan" },
                          },
-                         { { Part::kSineWave, 340, 8, 400, 180 }, { Part::kKeyDots, 150, 62, 96, 24 } },
-                         { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 1026, 16, 115, 34 } },
+                         { { Part::kSineWave, 340, 8, 400, 180 }, { Part::kKeyDots, 150, 62, 96, 24 },
+                           { Part::kUnison, 1026, 48, 115, 11 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 1026, 12, 115, 34 } },
                          { { 63, 0, 271, 196 }, { 750, 0, 684, 196 } },
                          { { 69, 8, 259, 54 }, { 756, 8, 672, 54 } } });
 
@@ -1975,7 +1979,13 @@ namespace modulith::ui2 {
           int voices = juce::jlimit(1, 16, juce::roundToInt(param("unison_voices", 1.0f)));
           const graph::ParamSpec* spec = specOf(context_, module_id_, "unison_detune");
           float detune = spec && spec->max > 0.0f ? param("unison_detune") / spec->max : 0.0f;
-          float power = param("detune_power", 1.5f);
+          // Generators without a detune power space their voices evenly.
+          bool shaped = specOf(context_, module_id_, "detune_power") != nullptr;
+          float power = shaped ? param("detune_power", 1.5f) : 0.0f;
+          if (!shaped) {
+            g.setColour(juce::Colour(0x0cbbbbbb)); // the track the oscillators' bar has
+            g.fillRect(bounds);
+          }
           // Lines stay inside the bar: half its width, less a margin.
           float reach = bounds.getWidth() * 0.5f - 2.0f;
           float top = bounds.getY() + bounds.getHeight() * 0.15f;
@@ -3230,8 +3240,20 @@ namespace modulith::ui2 {
     scale_y_ = std::max(1, bounds.getHeight() - 2 * kFacePadding) / spec_.height;
     for (const FaceItem& item : spec_.items) {
       auto found = controls_.find(item.param);
-      if (found != controls_.end() && item.h > 0.0f)
-        found->second->setBounds(scaled(item.x, item.y, item.w, item.h).toNearestInt());
+      if (found == controls_.end() || item.h <= 0.0f)
+        continue;
+      auto area = scaled(item.x, item.y, item.w, item.h).toNearestInt();
+      // Slider bars are thin: they get a few pixels either side to be grabbed by, and are
+      // drawn thicker while the mouse is over them.
+      bool bar = (item.style == Style::kHSlider || item.style == Style::kVSlider) &&
+          std::string(item.param) != "detune_power" && std::string(item.param) != "distortion_phase";
+      if (bar) {
+        constexpr int kGrow = 3;
+        bool vertical = item.style == Style::kVSlider;
+        found->second->setRestThickness(static_cast<float>(vertical ? area.getWidth() : area.getHeight()));
+        area = vertical ? area.expanded(kGrow, 0) : area.expanded(0, kGrow);
+      }
+      found->second->setBounds(area);
     }
     // A large knob's box may reach under a selector or a value beside it (only its shadow is
     // there): those stay in front so they keep their clicks.

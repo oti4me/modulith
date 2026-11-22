@@ -360,7 +360,8 @@ namespace modulith::ui2 {
       if (thumb.isNotEmpty())
         return juce::Colour(static_cast<juce::uint32>(thumb.getHexValue64()));
       // The section colour at the skin's 60%, over the body: the reference's thumb.
-      return skin::kBody.interpolatedWith(colour.withAlpha(1.0f), 0.6f);
+      // (A section colour given opaque is used as it is.)
+      return skin::kBody.interpolatedWith(colour.withAlpha(1.0f), colour.isOpaque() ? 1.0f : 0.6f);
     }
   } // namespace
 
@@ -380,6 +381,14 @@ namespace modulith::ui2 {
     bool vertical = style == juce::Slider::LinearVertical || style == juce::Slider::LinearBarVertical;
     bool bare = slider.getProperties()["tick"].toString() == "bare";
     bool tick = bare || slider.getProperties()["tick"].toString() == "1";
+    // A bar given room to grow: thin at rest, thicker under the mouse or while dragged.
+    float rest = static_cast<float>(static_cast<double>(slider.getProperties().getWithDefault("rest", 0.0)));
+    float full = vertical ? bounds.getWidth() : bounds.getHeight();
+    if (rest > 0.0f && rest < full) {
+      float shown = slider.isMouseOverOrDragging() ? std::max(rest, full - 2.0f) : rest;
+      bounds = vertical ? bounds.withSizeKeepingCentre(shown, bounds.getHeight())
+                        : bounds.withSizeKeepingCentre(bounds.getWidth(), shown);
+    }
     // A rounded track one step lighter than the panel, with a rounded handle.
     float thickness = vertical ? bounds.getWidth() : bounds.getHeight();
     float radius = tick ? 0.0f : std::min(thickness * 0.5f, 4.0f);
@@ -400,7 +409,7 @@ namespace modulith::ui2 {
     }
     // The handle is as long as about five track widths (the reference's proportion), within reason.
     float track = vertical ? bounds.getHeight() : bounds.getWidth();
-    float length = juce::jlimit(6.0f, std::max(6.0f, track * 0.35f), thickness * 5.4f);
+    float length = juce::jlimit(6.0f, std::max(6.0f, track * 0.35f), (rest > 0.0f ? std::min(rest, full) : thickness) * 5.4f);
     g.setColour(g_handle(slider, colour));
     if (vertical)
       g.fillRoundedRectangle(bounds.withHeight(length).withY(bounds.getBottom() - length - t * (bounds.getHeight() - length)),
@@ -572,8 +581,11 @@ namespace modulith::ui2 {
                                                   0x99d07f14, 0x99d07f14, 0.0f, 1.6f, 0xff2a2c30);
       // Like the amber, each colour below is the skin's value shifted halfway to its wide-gamut
       // reading, so it looks on screen as it does in the reference.
-      static const SectionTheme filter = make(0x99ff5800, 0xffbbbbbb, 0xffff5800, 0xffff5800, 0x45ff5800, 0xffbbbbbb,
-                                              0xffff5800, 0x99ff5800, 10.0f);
+      // The filter's orange is set by measurement instead: the reference's curve, bar handles,
+      // knob arcs and power dot as they show on screen, converted to the values that show the
+      // same when drawn by us (deeper and more saturated than the skin's ff5800 at 60%).
+      static const SectionTheme filter = make(0xffc23000, 0xffbbbbbb, 0xffe94000, 0xffe94000, 0x45e94000, 0xffbbbbbb,
+                                              0xffff4100, 0xffc23000, 10.0f);
       static const SectionTheme envelope = make(0x99c41244, 0xffc41244, 0xffc41244, 0xffc41244, 0x60c41244, 0xffbbbbbb,
                                                 0xff989898, 0xffbbbbbb);
       static const SectionTheme lfo = make(0x9908ac00, 0xff08ac00, 0xae08ac00, 0xaa109a82, 0x4508ac00, 0xffbbbbbb,
@@ -589,7 +601,8 @@ namespace modulith::ui2 {
         { "insert.distortion", effect(0xff1810) }, { "fx.eq", effect(0x7a54ff, 0xbb000000) },
         { "insert.eq", effect(0x7a54ff, 0xbb000000) }, { "fx.flanger", effect(0xffdc10) },
         { "fx.phaser", effect(0xb04cd0) },      { "fx.reverb", effect(0xd27e5c) },
-        { "fx.filter", effect(0xff5800, 0xff000000) },
+        { "fx.filter", make(0xffc23000, 0xffc23000, 0xffe94000, 0xffe94000, 0x45e94000, 0xffc23000, 0xffff4100,
+                            0xffc23000, 10.0f, 1.0f) },
       };
       if (type.rfind("gen.", 0) == 0 || type == "mix.gain" || type == "mix.amp")
         return oscillator;

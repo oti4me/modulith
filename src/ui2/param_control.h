@@ -34,6 +34,15 @@ namespace modulith::ui2 {
       void mouseDown(const juce::MouseEvent& event) override;
       void mouseDrag(const juce::MouseEvent& event) override;
       void mouseUp(const juce::MouseEvent& event) override;
+      // Bars thicken while the mouse is over them.
+      void mouseEnter(const juce::MouseEvent& event) override {
+        juce::Slider::mouseEnter(event);
+        repaint();
+      }
+      void mouseExit(const juce::MouseEvent& event) override {
+        juce::Slider::mouseExit(event);
+        repaint();
+      }
 
     private:
       bool editing_depth_ = false;
@@ -88,6 +97,9 @@ namespace modulith::ui2 {
         slider_.getProperties().set("tick", tick ? "1" : "");
         repaint();
       }
+      // Bars: how thick the bar is drawn at rest, in pixels, when its bounds are wider than
+      // that so it is easier to grab. Under the mouse it fills (nearly) the whole bounds.
+      void setRestThickness(float pixels) { slider_.getProperties().set("rest", pixels); }
       // Bars: the faint track alone (something else draws what it shows).
       void setBare() {
         slider_.getProperties().set("tick", "bare");
