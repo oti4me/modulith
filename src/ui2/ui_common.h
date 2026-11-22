@@ -32,22 +32,22 @@ namespace modulith::ui2 {
     const juce::Colour kColumn(0xff222428); // area behind panels
     const juce::Colour kPanel(0xff25272c); // section body
     const juce::Colour kInset(0xff2d2f34); // value boxes and selectors inside a section
-    const juce::Colour kDisplay(0xff2c3034); // waveform, curve and graph backgrounds
+    const juce::Colour kDisplay(0xff2c2f33); // waveform, curve and graph backgrounds
     const juce::Colour kGrid(0xff3f4145);
     const juce::Colour kHeader(0xff2f3136);
     const juce::Colour kOutline(0xff17181a);
-    const juce::Colour kKnobBody(0xff26282d);
+    const juce::Colour kKnobBody(0xff25272c);
     const juce::Colour kKnobTrack(0xff1d1b19);
-    const juce::Colour kText(0xffc2c4c7); // labels
+    const juce::Colour kText(0xffbbbbbb); // labels
     const juce::Colour kBrightText(0xffe4e5e7);
-    const juce::Colour kDimText(0xff85878c);
-    const juce::Colour kAccent(0xffb9812c); // oscillators and samplers (amber)
-    const juce::Colour kFilter(0xffc8562a);
-    const juce::Colour kEnvelope(0xffc02a55);
-    const juce::Colour kLfo(0xff2fae38);
+    const juce::Colour kDimText(0xff808286);
+    const juce::Colour kAccent(0xffcc8520); // oscillators and samplers (amber)
+    const juce::Colour kFilter(0xffff6000);
+    const juce::Colour kEnvelope(0xffbb2545);
+    const juce::Colour kLfo(0xff10aa00);
     const juce::Colour kEffect(0xff3aa684); // lanes (default effect colour)
-    const juce::Colour kModulation(0xffb9812c); // modulation handles and routing arcs
-    const juce::Colour kDisabled(0xff55565c);
+    const juce::Colour kModulation(0xffbb7520); // modulation handles and routing arcs
+    const juce::Colour kDisabled(0xff606265);
   } // namespace colours
 
   // Fonts: Lato for labels, Montserrat Light for large text and values (embedded).
@@ -56,7 +56,35 @@ namespace modulith::ui2 {
     juce::Font light(float size);
   } // namespace fonts
 
+  // The theme, section by section, in the terms of the reference skin file: the knob arc and
+  // hand, the widget (curve) line and fill, the heading and the power dot.
+  struct SectionTheme {
+      juce::Colour arc{ 0x99bbbbbb }; // Rotary Arc
+      juce::Colour hand{ 0xffbbbbbb }; // Rotary Hand
+      juce::Colour line{ 0xffbbbbbb }; // Widget Primary 1
+      juce::Colour line2{ 0xffbbbbbb }; // Widget Primary 2
+      juce::Colour fill{ 0x66bbbbbb }; // Widget Secondary 1
+      juce::Colour heading{ 0xffbbbbbb }; // Heading Text
+      juce::Colour power{ 0xff989898 }; // Power Button On
+      juce::Colour thumb{ 0xffbbbbbb }; // Linear Slider Thumb
+      juce::Colour widget{ 0xff2c2f33 }; // Widget Background
+      float fill_boost = 1.6f; // Widget Fill Boost
+      float rounding = 7.0f; // Widget Rounded Corner
+  };
+
   namespace skin {
+    const SectionTheme& theme(const std::string& type);
+    // Global skin values.
+    const juce::Colour kBody(0xff25272c);
+    const juce::Colour kBodyText(0xffbbbbbb);
+    const juce::Colour kValueText(0xff9e9e9e); // Text Component Text
+    const juce::Colour kShadow(0xbb160c02);
+    const juce::Colour kArcUnselected(0x25bbbbbb);
+    const juce::Colour kBodyBorder(0x30bb7500);
+    const juce::Colour kSliderTrack(0x20bbbbbb);
+    const juce::Colour kPowerOff(0xff606265);
+    const juce::Colour kModulationMeter(0xffbb7520);
+    const juce::Colour kModulationSelected(0xb93f3a37);
     // The colour of a module type's section (oscillators amber, envelopes red, LFOs green,
     // each effect its own).
     juce::Colour sectionColour(const std::string& type);

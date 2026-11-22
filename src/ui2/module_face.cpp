@@ -398,6 +398,10 @@ namespace modulith::ui2 {
       return nullptr;
     }
 
+    // The fill colour and boost of the part being painted (message thread only).
+    juce::Colour g_fill_colour;
+    float g_fill_boost = 1.6f;
+
     // A glow hugging the line on the side towards `baseline` (wavetables in the reference).
     void glowCurve(juce::Graphics& g, const juce::Path& curve, juce::Rectangle<float> area, juce::Colour colour,
                    float baseline) {
@@ -408,21 +412,23 @@ namespace modulith::ui2 {
       {
         juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(region);
-        float reach = area.getHeight() * 0.42f;
-        for (int i = 6; i >= 1; --i) {
-          g.setColour(colour.withAlpha(0.055f));
-          g.strokePath(curve, juce::PathStrokeType(reach * i / 6.0f * 2.0f, juce::PathStrokeType::curved,
+        // Many thin layers give a smooth fade from the line (fill fade 1).
+        float reach = area.getHeight() * 0.3f;
+        constexpr int kLayers = 7;
+        for (int i = kLayers; i >= 1; --i) {
+          g.setColour(g_fill_colour.withMultipliedAlpha(g_fill_boost * 0.75f / kLayers));
+          g.strokePath(curve, juce::PathStrokeType(reach * i / kLayers * 2.0f, juce::PathStrokeType::curved,
                                                    juce::PathStrokeType::rounded));
         }
       }
-      g.setColour(colour.withAlpha(0.9f));
+      g.setColour(colour);
       g.strokePath(curve, juce::PathStrokeType(1.2f));
     }
 
     void fillDisplay(juce::Graphics& g, juce::Rectangle<float> area, int vertical_lines = 8) {
       g.setColour(colours::kDisplay);
-      g.fillRoundedRectangle(area, 6.0f);
-      g.setColour(colours::kGrid.withAlpha(0.55f));
+      g.fillRoundedRectangle(area, 7.0f);
+      g.setColour(juce::Colour(0x20bbbbbb)); // Widget Accent 1
       for (int i = 1; i < vertical_lines; ++i) {
         float x = area.getX() + area.getWidth() * i / vertical_lines;
         g.drawVerticalLine(juce::roundToInt(x), area.getY() + 2.0f, area.getBottom() - 2.0f);
@@ -430,17 +436,19 @@ namespace modulith::ui2 {
     }
 
     // Fills under a curve with the section colour fading downwards, then strokes it.
+    // The skin's widget fill: the fill colour boosted at the line, fading out towards the far
+    // edge (fill fade 1), under a 1 px line.
     void fillCurve(juce::Graphics& g, const juce::Path& curve, juce::Rectangle<float> area, juce::Colour colour,
                    float baseline) {
       juce::Path fill(curve);
       fill.lineTo(curve.getCurrentPosition().x, baseline);
       fill.lineTo(area.getX(), baseline);
       fill.closeSubPath();
-      g.setGradientFill(juce::ColourGradient(colour.withAlpha(0.62f), 0.0f, area.getY(), colour.withAlpha(0.03f), 0.0f,
-                                             area.getBottom(), false));
+      juce::Colour top = g_fill_colour.withMultipliedAlpha(g_fill_boost);
+      g.setGradientFill(juce::ColourGradient(top, 0.0f, area.getY(), top.withAlpha(0.0f), 0.0f, area.getBottom(), false));
       g.fillPath(fill);
       g.setColour(colour);
-      g.strokePath(curve, juce::PathStrokeType(juce::jlimit(1.2f, 2.0f, area.getHeight() * 0.008f)));
+      g.strokePath(curve, juce::PathStrokeType(1.3f));
     }
 
     // ---------------------------------------------------------------- parts
@@ -448,7 +456,16 @@ namespace modulith::ui2 {
     class PartBase : public juce::Component {
       public:
         PartBase(UiContext& context, std::string module_id, juce::Colour colour) :
-            context_(context), module_id_(std::move(module_id)), colour_(colour) { }
+            context_(context), module_id_(std::move(module_id)), colour_(colour) {
+          if (const patch::Module* module = context_.patch().findModule(module_id_))
+            theme_ = skin::theme(module->type);
+          colour_ = theme_.line;
+        }
+        // Painting uses this part's theme for curve fills.
+        void useTheme() const {
+          g_fill_colour = theme_.fill;
+          g_fill_boost = theme_.fill_boost;
+        }
         float param(const char* name, float fallback = 0.0f) const {
           return paramOf(context_, module_id_, name, fallback);
         }
@@ -457,6 +474,7 @@ namespace modulith::ui2 {
         UiContext& context_;
         std::string module_id_;
         juce::Colour colour_;
+        SectionTheme theme_;
     };
 
     // "<  name  >" over a display: arrows step, the name opens a menu.
@@ -486,8 +504,9 @@ namespace modulith::ui2 {
         }
 
         void paint(juce::Graphics& g) override {
+          useTheme();
           auto bounds = getLocalBounds().toFloat();
-          g.setColour(juce::Colour(0xff2a2c2f));
+          g.setColour(theme_.widget);
           g.fillRect(bounds);
           const patch::Module* module = context_.patch().findModule(module_id_);
           juce::String name = "Init";
@@ -613,6 +632,7 @@ namespace modulith::ui2 {
         }
 
         void paint(juce::Graphics& g) override {
+          useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(colours::kDisplay);
           g.fillRoundedRectangle(bounds, 3.0f);
@@ -662,6 +682,7 @@ namespace modulith::ui2 {
         using PartBase::PartBase;
 
         void paint(juce::Graphics& g) override {
+          useTheme();
           auto bounds = getLocalBounds().toFloat();
           fillDisplay(g, bounds, 0);
           auto plot = bounds.reduced(2.0f, bounds.getHeight() * 0.06f);
@@ -744,6 +765,7 @@ namespace modulith::ui2 {
         }
 
         void paint(juce::Graphics& g) override {
+          useTheme();
           auto bounds = getLocalBounds().toFloat();
           fillDisplay(g, bounds, 8);
           Shape s = shape();
@@ -840,6 +862,7 @@ namespace modulith::ui2 {
         using PartBase::PartBase;
 
         void paint(juce::Graphics& g) override {
+          useTheme();
           auto bounds = getLocalBounds().toFloat();
           fillDisplay(g, bounds, 8);
           load();
@@ -960,6 +983,7 @@ namespace modulith::ui2 {
         ShapeNamePart(UiContext& context, std::string id, juce::Colour colour, FaceHost host) :
             PartBase(context, std::move(id), colour), host_(std::move(host)) { }
         void paint(juce::Graphics& g) override {
+          useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(colours::kInset.withAlpha(0.6f));
           g.fillRoundedRectangle(bounds, 3.0f);
@@ -990,6 +1014,7 @@ namespace modulith::ui2 {
         FilterModelPart(UiContext& context, std::string id, juce::Colour colour, FaceHost host, bool header) :
             PartBase(context, std::move(id), colour), host_(std::move(host)), header_(header) { }
         void paint(juce::Graphics& g) override {
+          useTheme();
           auto bounds = getLocalBounds().toFloat();
           const patch::Module* module = context_.patch().findModule(module_id_);
           juce::String model = module ? typeLabel(module->type).upToFirstOccurrenceOf(" ", false, false) : juce::String();
@@ -1022,6 +1047,7 @@ namespace modulith::ui2 {
       public:
         using PartBase::PartBase;
         void paint(juce::Graphics& g) override {
+          useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(colours::kDisplay);
           g.fillRoundedRectangle(bounds, 6.0f);
@@ -1068,6 +1094,7 @@ namespace modulith::ui2 {
             PartBase(context, std::move(id), colour), kind_(kind) { }
 
         void paint(juce::Graphics& g) override {
+          useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(colours::kDisplay);
           g.fillRoundedRectangle(bounds, 10.0f);
@@ -1211,6 +1238,7 @@ namespace modulith::ui2 {
         }
 
         void paint(juce::Graphics& g) override {
+          useTheme();
           auto bounds = getLocalBounds().toFloat();
           auto note = noteArea();
           bounds.removeFromRight(note.getWidth());
@@ -1457,7 +1485,7 @@ namespace modulith::ui2 {
     for (const auto& inset : spec_.insets) {
       (void)inset;
     }
-    juce::Colour title = enabled ? colour_ : colours::kDisabled;
+    juce::Colour title = enabled ? skin::theme(type_).heading : colours::kDisabled;
     float strip = spec_.strip;
     auto meterText = [&](juce::Rectangle<float> where) {
       if (meter.isEmpty())
@@ -1479,13 +1507,13 @@ namespace modulith::ui2 {
         float width = juce::GlyphArrangement::getStringWidth(font, name);
         if (width > text.getHeight() && width > 0.0f)
           font = fonts::light(std::max(8.0f, size * text.getHeight() / width));
-        skin::drawVerticalText(g, name, text, font, title.withAlpha(0.9f));
+        skin::drawVerticalText(g, name, text, font, title);
         meterText(side.removeFromBottom(14.0f));
         break;
       }
       case Chrome::kModulatorStrip: {
         auto side = scaled(0, 0, strip, spec_.height);
-        g.setColour(juce::Colour(0xff342f29)); // the reference's selected modulator tab
+        g.setColour(skin::kModulationSelected);
         g.fillRect(side);
         g.setColour(enabled ? colours::kText : colours::kDimText);
         g.setFont(fonts::label(juce::jlimit(11.0f, 15.0f, side.getWidth() * 0.22f)));
@@ -1507,7 +1535,7 @@ namespace modulith::ui2 {
     for (const FaceText& text : spec_.texts) {
       auto where = scaled(text.x, text.y, text.w, text.h);
       g.setColour(colours::kText);
-      g.setColour(juce::Colour(0xffbebfc3));
+      g.setColour(skin::kBodyText);
       g.setFont(fonts::label(juce::jlimit(12.0f, 17.0f, where.getHeight() * 0.78f)));
       g.drawFittedText(text.text, where.toNearestInt(), juce::Justification::centred, 1, 0.75f);
     }

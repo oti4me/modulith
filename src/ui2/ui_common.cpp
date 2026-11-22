@@ -216,44 +216,36 @@ namespace modulith::ui2 {
 
   void LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float position,
                                      float start_angle, float end_angle, juce::Slider& slider) {
-    // Measured from the reference: a flat body one step lighter than the panel, a drop shadow
-    // that starts at the bottom rim and fades over about two thirds of the radius, a thin warm
-    // dark ring, the value as a thin arc on it, and a thin pointer from near the centre to
-    // the rim.
-    auto bounds = juce::Rectangle<float>(x, y, width, height).reduced(2.0f);
-    float room = std::min(bounds.getWidth(), bounds.getHeight() / 1.12f); // leave space for the shadow
-    float radius = room * 0.5f;
-    juce::Point<float> centre(bounds.getCentreX(), bounds.getY() + radius);
-    if (bounds.getHeight() > room * 1.12f)
-      centre.y = bounds.getCentreY() - radius * 0.06f;
-    float line = juce::jlimit(1.5f, 3.2f, radius * 0.06f);
-    float arc_radius = radius - line;
-    float body_radius = radius - line * 2.4f;
+    // The reference skin's knob, in its units (u = arc diameter / 40): arc size 40 and
+    // thickness 2, body size 36, hand 0.8 of the body radius from the rim inwards, shadow
+    // offset 8 with width 15. Order: shadow, unselected arc, value arc, body, border, hand.
+    auto bounds = juce::Rectangle<float>(x, y, width, height).reduced(1.0f);
+    float diameter = std::min(bounds.getWidth(), bounds.getHeight() / 1.22f);
+    float u = diameter / 40.0f;
+    juce::Point<float> centre(bounds.getCentreX(), bounds.getY() + 20.0f * u + 1.0f);
+    float arc_radius = 19.0f * u;
+    float body_radius = 18.0f * u;
+    float thickness = std::max(1.5f, 2.0f * u);
     float angle = start_angle + position * (end_angle - start_angle);
-    juce::Colour value_colour = slider.findColour(juce::Slider::rotarySliderFillColourId);
+    juce::Colour arc_colour = slider.findColour(juce::Slider::rotarySliderFillColourId);
     bool enabled = slider.isEnabled();
 
-    // Drop shadow: darkest under the rim, fading downwards.
     {
-      juce::Graphics::ScopedSaveState state(g);
-      juce::Path below;
-      below.addEllipse(centre.x - radius * 1.15f, centre.y - radius * 0.75f, radius * 2.3f, radius * 2.0f);
-      juce::Point<float> focus(centre.x, centre.y + radius * 0.15f);
-      juce::ColourGradient shadow(juce::Colour(0xff1a1611).withAlpha(0.95f), focus.x, focus.y,
-                                  juce::Colour(0x001a1611), focus.x, focus.y + radius * 1.12f, true);
-      shadow.addColour(0.78, juce::Colour(0xff1a1611).withAlpha(0.9f));
-      shadow.addColour(0.9, juce::Colour(0xff1a1611).withAlpha(0.35f));
+      // Shadow: the body's disc moved down, blurred over the shadow width.
+      juce::Point<float> focus(centre.x, centre.y + 4.0f * u);
+      float outer = body_radius + 11.0f * u;
+      juce::ColourGradient shadow(skin::kShadow, focus.x, focus.y, skin::kShadow.withAlpha(0.0f), focus.x,
+                                  focus.y + outer, true);
+      shadow.addColour(body_radius * 0.92f / outer, skin::kShadow);
+      shadow.addColour((body_radius + 4.0f * u) / outer, skin::kShadow.withAlpha(0.4f));
       g.setGradientFill(shadow);
-      g.fillPath(below);
+      g.fillEllipse(juce::Rectangle<float>(outer * 2.0f, outer * 2.0f).withCentre(focus));
     }
 
-    // Ring: dark and slightly warm, with a faint light edge outside it.
     juce::Path track;
     track.addCentredArc(centre.x, centre.y, arc_radius, arc_radius, 0.0f, start_angle, end_angle, true);
-    g.setColour(juce::Colour(0xff302b28).withAlpha(0.8f));
-    g.strokePath(track, juce::PathStrokeType(line * 2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
-    g.setColour(juce::Colour(0xff1f1b18));
-    g.strokePath(track, juce::PathStrokeType(line * 1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+    g.setColour(skin::kArcUnselected);
+    g.strokePath(track, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     double minimum = slider.getMinimum();
     double maximum = slider.getMaximum();
@@ -264,19 +256,26 @@ namespace modulith::ui2 {
       juce::Path value;
       value.addCentredArc(centre.x, centre.y, arc_radius, arc_radius, 0.0f, std::min(origin_angle, angle),
                           std::max(origin_angle, angle), true);
-      g.setColour(enabled ? value_colour : colours::kDisabled);
-      g.strokePath(value, juce::PathStrokeType(line * 1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+      g.setColour(enabled ? arc_colour : juce::Colour(0x30bbbbbb));
+      g.strokePath(value, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    g.setColour(juce::Colour(0xff26272c));
-    g.fillEllipse(juce::Rectangle<float>(body_radius * 2.0f, body_radius * 2.0f).withCentre(centre));
+    auto body = juce::Rectangle<float>(body_radius * 2.0f, body_radius * 2.0f).withCentre(centre);
+    g.setColour(skin::kBody);
+    g.fillEllipse(body);
+    g.setColour(skin::kBodyBorder);
+    g.drawEllipse(body.reduced(0.5f), 1.0f);
 
-    bool white = slider.getProperties()["pointer"].toString() == "white";
-    juce::Colour pointer = !enabled ? colours::kDisabled : white ? juce::Colour(0xffbbbbbd) : value_colour;
-    juce::Point<float> tip = centre.getPointOnCircumference(body_radius * 0.99f, angle);
-    juce::Point<float> base = centre.getPointOnCircumference(body_radius * (white ? 0.1f : 0.35f), angle);
-    g.setColour(pointer);
-    g.drawLine(juce::Line<float>(base, tip), juce::jlimit(1.8f, 3.5f, radius * (white ? 0.05f : 0.085f)));
+    juce::Colour hand = juce::Colour(0xffbbbbbb);
+    juce::String hand_text = slider.getProperties()["hand"].toString();
+    if (hand_text.isNotEmpty())
+      hand = juce::Colour(static_cast<juce::uint32>(hand_text.getHexValue64()));
+    if (!enabled)
+      hand = colours::kDisabled;
+    juce::Point<float> tip = centre.getPointOnCircumference(body_radius, angle);
+    juce::Point<float> base = centre.getPointOnCircumference(body_radius * 0.2f, angle);
+    g.setColour(hand);
+    g.drawLine(juce::Line<float>(base, tip), std::max(1.8f, 1.1f * u));
   }
 
   void LookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int width, int height, float position,
@@ -286,18 +285,19 @@ namespace modulith::ui2 {
     juce::Colour colour = slider.findColour(juce::Slider::rotarySliderFillColourId);
     if (kind == "value") {
       // Draggable value text ("16v", "180", "100%").
-      g.setColour(slider.isMouseOverOrDragging() ? colours::kBrightText : juce::Colour(0xffbcbdc2));
+      g.setColour(slider.isMouseOverOrDragging() ? colours::kBrightText : skin::kBodyText);
       g.setFont(fonts::label(juce::jlimit(12.5f, 20.0f, bounds.getHeight() * 0.62f)));
       g.drawText(slider.getTextFromValue(slider.getValue()), bounds, juce::Justification::centred, false);
       return;
     }
     bool vertical = style == juce::Slider::LinearVertical || style == juce::Slider::LinearBarVertical;
     // A flat bar one step lighter than the panel, with a narrow marker.
-    g.setColour(juce::Colour(0xff2a2b2f));
+    g.setColour(skin::kSliderTrack);
     g.fillRect(bounds);
     double range = slider.getMaximum() - slider.getMinimum();
     float t = range > 0.0 ? static_cast<float>((slider.getValue() - slider.getMinimum()) / range) : 0.0f;
-    g.setColour(colour);
+    juce::String thumb = slider.getProperties()["thumb"].toString();
+    g.setColour(thumb.isNotEmpty() ? juce::Colour(static_cast<juce::uint32>(thumb.getHexValue64())) : colour);
     if (vertical) {
       float length = std::max(4.0f, bounds.getHeight() * 0.06f);
       g.fillRect(bounds.withHeight(length).withY(bounds.getBottom() - length - t * (bounds.getHeight() - length)));
@@ -359,24 +359,72 @@ namespace modulith::ui2 {
   } // namespace fonts
 
   namespace skin {
-    juce::Colour sectionColour(const std::string& type) {
-      static const std::map<std::string, juce::Colour> colours_by_type = {
-        { "mod.envelope", colours::kEnvelope },     { "mod.lfo", colours::kLfo },
-        { "mod.lfo.global", colours::kLfo },        { "mod.random", juce::Colour(0xffb9812c) },
-        { "mod.random.global", juce::Colour(0xffb9812c) }, { "mod.macro", juce::Colour(0xffb9812c) },
-        { "fx.chorus", juce::Colour(0xff9a5fc4) },  { "fx.compressor", juce::Colour(0xff3aa684) },
-        { "fx.delay", juce::Colour(0xffb072b6) },   { "fx.distortion", juce::Colour(0xffc9523e) },
-        { "insert.distortion", juce::Colour(0xffc9523e) }, { "fx.eq", juce::Colour(0xff4b86cc) },
-        { "insert.eq", juce::Colour(0xff4b86cc) },  { "fx.flanger", juce::Colour(0xffc49b38) },
-        { "fx.phaser", juce::Colour(0xff4fabc4) },  { "fx.reverb", juce::Colour(0xff5873c9) },
-        { "mix.gain", colours::kAccent },           { "fx.gain", colours::kEffect },
+    const SectionTheme& theme(const std::string& type) {
+      // Values of the reference skin's section overrides (ARGB).
+      auto make = [](uint32_t arc, uint32_t hand, uint32_t line, uint32_t line2, uint32_t fill, uint32_t heading,
+                     uint32_t power, uint32_t thumb, float rounding = 7.0f, float boost = 1.6f,
+                     uint32_t widget = 0xff2c2f33) {
+        SectionTheme t;
+        t.arc = juce::Colour(arc);
+        t.hand = juce::Colour(hand);
+        t.line = juce::Colour(line);
+        t.line2 = juce::Colour(line2);
+        t.fill = juce::Colour(fill);
+        t.heading = juce::Colour(heading);
+        t.power = juce::Colour(power);
+        t.thumb = juce::Colour(thumb);
+        t.rounding = rounding;
+        t.fill_boost = boost;
+        t.widget = juce::Colour(widget);
+        return t;
       };
-      auto found = colours_by_type.find(type);
-      if (found != colours_by_type.end())
-        return found->second;
-      if (type.rfind("filter.", 0) == 0 || type.rfind("fx.filter.", 0) == 0)
-        return colours::kFilter;
-      return colours::kAccent;
+      auto effect = [&](uint32_t rgb, uint32_t line_alpha = 0x99000000) {
+        return make(0x99000000 | rgb, 0x99000000 | rgb, line_alpha | rgb, line_alpha | rgb, 0x45000000 | rgb,
+                    0x99000000 | rgb, 0x99000000 | rgb, 0x99000000 | rgb, 10.0f, 1.0f);
+      };
+      static const SectionTheme oscillator = make(0x99cc8520, 0xffbbbbbb, 0x99cc8520, 0xffcc8520, 0x45cc8520, 0x99cc8520,
+                                                  0x99cc8520, 0x99cc8520, 0.0f, 1.6f, 0xff2a2c30);
+      static const SectionTheme filter = make(0x99ff6000, 0xffbbbbbb, 0xffff6000, 0xffff6000, 0x45ff6000, 0xffbbbbbb,
+                                              0xffff6000, 0x99ff6000, 10.0f);
+      static const SectionTheme envelope = make(0x99bb2545, 0xffbb2545, 0xffbb2545, 0xffbb2545, 0x60bb2545, 0xffbbbbbb,
+                                                0xff989898, 0xffbbbbbb);
+      static const SectionTheme lfo = make(0x9910aa00, 0xff10aa00, 0xae10aa00, 0xaa209982, 0x4510aa00, 0xffbbbbbb,
+                                           0xff989898, 0xffbbbbbb);
+      static const SectionTheme random = make(0xaa2066bb, 0xffbbbbbb, 0xff2066bb, 0xff996920, 0x992066bb, 0xffbbbbbb,
+                                              0xff989898, 0xffbbbbbb, 10.0f);
+      static const SectionTheme macro = make(0x9920bbcc, 0xffbbbbbb, 0xffbbbbbb, 0xffbbbbbb, 0x66bbbbbb, 0xffbbbbbb,
+                                             0xff989898, 0xffbbbbbb);
+      static const SectionTheme plain;
+      static const std::map<std::string, SectionTheme> effects = {
+        { "fx.chorus", effect(0x88bb40) },      { "fx.compressor", effect(0x20eeaa) },
+        { "fx.delay", effect(0xff99ee, 0xdd000000) }, { "fx.distortion", effect(0xff3020) },
+        { "insert.distortion", effect(0xff3020) }, { "fx.eq", effect(0x7755ff, 0xbb000000) },
+        { "insert.eq", effect(0x7755ff, 0xbb000000) }, { "fx.flanger", effect(0xffdd20) },
+        { "fx.phaser", effect(0xaa50cc) },      { "fx.reverb", effect(0xcc8060) },
+        { "fx.filter", effect(0xff6000, 0xff000000) },
+      };
+      if (type.rfind("gen.", 0) == 0 || type == "mix.gain")
+        return oscillator;
+      if (type.rfind("filter.", 0) == 0)
+        return filter;
+      if (type.rfind("fx.filter.", 0) == 0)
+        return effects.at("fx.filter");
+      if (type == "mod.envelope")
+        return envelope;
+      if (type.rfind("mod.lfo", 0) == 0)
+        return lfo;
+      if (type.rfind("mod.random", 0) == 0)
+        return random;
+      if (type == "mod.macro")
+        return macro;
+      if (type == "fx.gain")
+        return effects.at("fx.compressor");
+      auto found = effects.find(type);
+      return found == effects.end() ? plain : found->second;
+    }
+
+    juce::Colour sectionColour(const std::string& type) {
+      return theme(type).arc;
     }
 
     void drawChevron(juce::Graphics& g, juce::Rectangle<float> area, bool right, juce::Colour colour, bool bold) {
@@ -400,7 +448,7 @@ namespace modulith::ui2 {
     void drawPowerDot(juce::Graphics& g, juce::Rectangle<float> area, bool on, juce::Colour colour) {
       float size = std::min(area.getWidth(), area.getHeight()) * 0.62f;
       auto dot = area.withSizeKeepingCentre(size, size);
-      g.setColour(on ? colour : colours::kDisabled);
+      g.setColour(on ? colour : skin::kPowerOff);
       g.fillEllipse(dot);
     }
 

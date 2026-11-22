@@ -444,7 +444,7 @@ namespace modulith::ui2 {
         part->setVisible(false);
       if (waveform_)
         waveform_->setVisible(false);
-      power_.colour = skin::sectionColour(module.type);
+      power_.colour = skin::theme(module.type).power;
       bool dot = face_->chrome() == Face::Chrome::kSourceStrip || face_->chrome() == Face::Chrome::kEffectStrip ||
           face_->chrome() == Face::Chrome::kFilterHeader;
       power_.setVisible(can_toggle && dot);

@@ -307,9 +307,9 @@ namespace modulith::ui2 {
     if (const patch::Module* owner = context_.patch().findModule(module_id_)) {
       // Sources, filters and faders have light pointers; modulators and effects coloured ones.
       const std::string& type = owner->type;
-      white_pointer_ = type.rfind("gen.", 0) == 0 || type.rfind("filter.", 0) == 0 || type == "mix.gain" ||
-          type == "fx.gain" || type == "voice.pitch" || type == "mod.macro";
-      slider_.getProperties().set("pointer", white_pointer_ ? "white" : "");
+      const SectionTheme& theme = skin::theme(type);
+      slider_.getProperties().set("hand", juce::String::toHexString(static_cast<juce::int64>(theme.hand.getARGB())));
+      slider_.getProperties().set("thumb", juce::String::toHexString(static_cast<juce::int64>(theme.thumb.getARGB())));
     }
     setTooltip(details && !details->display_name.empty() ? juce::String(details->display_name) : name);
     refresh();
