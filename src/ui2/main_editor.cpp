@@ -628,6 +628,13 @@ namespace modulith::ui2 {
     };
     column_resizer_ = std::move(column_resizer);
     addAndMakeVisible(*column_resizer_);
+    auto macro_resizer = std::make_unique<Resizer>(true);
+    macro_resizer->onDrag = [this](int delta) {
+      macro_width_ += delta;
+      resized();
+    };
+    macro_resizer_ = std::move(macro_resizer);
+    addAndMakeVisible(*macro_resizer_);
     voice_bar_ = std::make_unique<VoiceBar>(context);
     voice_bar_->onCollapseChanged = [this] { resized(); };
     addAndMakeVisible(*voice_bar_);
@@ -754,6 +761,7 @@ namespace modulith::ui2 {
     modulator_items_.clear();
     collapsed_panels_.clear();
     add_modulator_ = nullptr;
+    add_chain_ = nullptr;
     const patch::Patch& patch = context_.patch();
 
     // ---- Generators (left) ----
@@ -868,11 +876,13 @@ namespace modulith::ui2 {
       }
       flushFilters();
     }
-    auto& add_chain = generators->addFixed(std::make_unique<FlatButton>("+ Generator"), 19);
-    add_chain.onClick = [this, &add_chain] {
-      showAddMenu(add_chain, kSourceTypes,
+    // "+ Generator" stays visible under the generator list (placed in resized()).
+    add_chain_ = std::make_unique<FlatButton>("+ Generator");
+    add_chain_->onClick = [this] {
+      showAddMenu(*add_chain_, kSourceTypes,
                   [this](const std::string& type) { context_.check(!context_.editor().addChain(type).empty()); });
     };
+    addAndMakeVisible(*add_chain_);
     canvas_.addAndMakeVisible(*generators);
     columns_.push_back(std::move(generators));
 
@@ -973,7 +983,7 @@ namespace modulith::ui2 {
       showAddMenu(*add_modulator_, kModulatorTypes,
                   [this](const std::string& type) { context_.check(!context_.editor().addModulator(type).empty()); });
     };
-    modulator_canvas_.addAndMakeVisible(*add_modulator_);
+    addAndMakeVisible(*add_modulator_); // pinned at the right of the strip (placed in resized())
 
     // ---- Macros (left column): the first eight ----
     for (int i = 0; i < 8 && i < patch::kNumMacros; ++i) {
@@ -1057,10 +1067,6 @@ namespace modulith::ui2 {
       item->setBounds(x, 0, width, panel_height);
       x += width + 3;
     }
-    if (add_modulator_) {
-      add_modulator_->setBounds(x + 10, panel_height / 2 - 8, 16, 16);
-      x += 39;
-    }
     modulator_canvas_.setSize(std::max(x, modulator_view_.getWidth()), panel_height);
   }
 
@@ -1082,7 +1088,8 @@ namespace modulith::ui2 {
     bounds.reduce(1, 1);
 
     // Macro column: eight cells sharing the height.
-    macro_frame_ = bounds.removeFromLeft(102);
+    macro_width_ = juce::jlimit(76, 180, macro_width_);
+    macro_frame_ = bounds.removeFromLeft(macro_width_);
     {
       auto column = macro_frame_.reduced(kPad);
       int count = std::max<int>(1, static_cast<int>(macro_cells_.size()));
@@ -1091,7 +1098,7 @@ namespace modulith::ui2 {
         macro_cells_[i]->setBounds(column.getX(), column.getY() + juce::roundToInt(i * (each + kPad)), column.getWidth(),
                                    juce::roundToInt(each));
     }
-    bounds.removeFromLeft(2);
+    macro_resizer_->setBounds(bounds.removeFromLeft(6));
 
     // Modulators along the bottom, the voice bar pinned at their right.
     modulator_height_ = juce::jlimit(160, std::max(160, bounds.getHeight() - 240), modulator_height_);
@@ -1102,6 +1109,8 @@ namespace modulith::ui2 {
       int bar = voice_bar_->collapsed() ? VoiceBar::kCollapsedWidth : VoiceBar::kWidth;
       voice_bar_->setBounds(strip.removeFromRight(bar));
       strip.removeFromRight(kPad);
+      if (add_modulator_)
+        add_modulator_->setBounds(strip.removeFromRight(26).withSizeKeepingCentre(16, 16));
       modulator_view_.setBounds(strip);
     }
 
@@ -1109,7 +1118,12 @@ namespace modulith::ui2 {
     generator_frame_ = bounds.removeFromLeft(juce::roundToInt(bounds.getWidth() * split_));
     column_resizer_->setBounds(bounds.removeFromLeft(6));
     lane_frame_ = bounds;
-    main_view_.setBounds(generator_frame_.reduced(kPad));
+    {
+      auto generators = generator_frame_.reduced(kPad);
+      if (add_chain_)
+        add_chain_->setBounds(generators.removeFromBottom(20));
+      main_view_.setBounds(generators);
+    }
     auto lanes = lane_frame_.reduced(kPad);
     auto row = lanes.removeFromTop(26);
     if (lane_options_)

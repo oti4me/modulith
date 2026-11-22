@@ -77,7 +77,7 @@ namespace modulith::ui2 {
       std::unique_ptr<juce::Component> lane_tabs_;
       std::string selected_lane_;
       std::unique_ptr<juce::Component> strip_resizer_;
-      int modulator_height_ = 290;
+      int modulator_height_ = 232;
       juce::Viewport modulator_view_;
       Backdrop modulator_canvas_;
       juce::Component* macro_group_ = nullptr;
@@ -96,6 +96,8 @@ namespace modulith::ui2 {
       std::set<std::string> collapsed_;
       std::unique_ptr<VoiceBar> voice_bar_;
       std::unique_ptr<juce::Component> column_resizer_;
+      std::unique_ptr<juce::Component> macro_resizer_;
+      int macro_width_ = 102;
       float split_ = 0.52f; // generators' share of the width
       // Lane row: where the selected lane goes, its level, its options.
       juce::Label lane_route_;
