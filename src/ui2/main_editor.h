@@ -98,6 +98,8 @@ namespace modulith::ui2 {
       std::unique_ptr<juce::Component> column_resizer_;
       std::unique_ptr<juce::Component> macro_resizer_;
       int macro_width_ = 102;
+      bool macro_collapsed_ = false;
+      std::unique_ptr<IconButton> macro_toggle_;
       float split_ = 0.52f; // generators' share of the width
       // Lane row: where the selected lane goes, its level, its options.
       juce::Label lane_route_;

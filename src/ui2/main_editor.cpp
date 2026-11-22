@@ -635,6 +635,14 @@ namespace modulith::ui2 {
     };
     macro_resizer_ = std::move(macro_resizer);
     addAndMakeVisible(*macro_resizer_);
+    macro_toggle_ = std::make_unique<IconButton>(IconButton::Kind::kPanel);
+    macro_toggle_->setTooltip("Collapse or expand the macros");
+    macro_toggle_->onClick = [this] {
+      macro_collapsed_ = !macro_collapsed_;
+      resized();
+      repaint();
+    };
+    addAndMakeVisible(*macro_toggle_);
     voice_bar_ = std::make_unique<VoiceBar>(context);
     voice_bar_->onCollapseChanged = [this] { resized(); };
     addAndMakeVisible(*voice_bar_);
@@ -1089,9 +1097,18 @@ namespace modulith::ui2 {
 
     // Macro column: eight cells sharing the height.
     macro_width_ = juce::jlimit(76, 180, macro_width_);
-    macro_frame_ = bounds.removeFromLeft(macro_width_);
-    {
+    macro_frame_ = bounds.removeFromLeft(macro_collapsed_ ? 24 : macro_width_);
+    for (auto& cell : macro_cells_)
+      cell->setVisible(!macro_collapsed_);
+    macro_resizer_->setVisible(!macro_collapsed_);
+    if (macro_collapsed_) {
+      macro_toggle_->setBounds(macro_frame_.withHeight(26).withSizeKeepingCentre(12, 12));
+    } else {
       auto column = macro_frame_.reduced(kPad);
+      // Heading row: "MACROS" (painted) and the collapse button.
+      auto heading = column.removeFromTop(18);
+      macro_toggle_->setBounds(heading.removeFromRight(16).withSizeKeepingCentre(11, 11));
+      column.removeFromTop(kPad - 1);
       int count = std::max<int>(1, static_cast<int>(macro_cells_.size()));
       float each = (column.getHeight() - (count - 1) * kPad) / static_cast<float>(count);
       for (size_t i = 0; i < macro_cells_.size(); ++i)
@@ -1151,6 +1168,11 @@ namespace modulith::ui2 {
       g.drawRoundedRectangle(box.expanded(1.0f), 5.0f, 1.0f);
       g.setColour(juce::Colour(0xff161614));
       g.drawRoundedRectangle(box, 4.0f, 1.0f);
+    }
+    if (!macro_collapsed_) {
+      g.setColour(juce::Colour(0xff9a9ca0));
+      g.setFont(fonts::label(11.0f));
+      g.drawText("MACROS", macro_frame_.reduced(3).withHeight(18), juce::Justification::centred);
     }
   }
 
