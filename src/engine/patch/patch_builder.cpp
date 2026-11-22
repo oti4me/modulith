@@ -76,6 +76,28 @@ namespace modulith::patch {
     return found == nodes_.end() ? nullptr : found->second->wavetable.get();
   }
 
+  std::shared_ptr<graph::Node> PatchBuilder::internalNode(const std::string& id, const graph::NodeType& type) {
+    std::shared_ptr<graph::Node>& node = internal_[id];
+    if (!node) {
+      node = graph::createNode(type, id);
+      node->prepare(engine_.prepareInfo());
+    }
+    return node;
+  }
+
+  void PatchBuilder::applyDrives(const Module& module) {
+    auto found = internal_.find(module.id + ".drive");
+    if (found == internal_.end() || !found->second)
+      return;
+    graph::DriveRow rows[graph::kMaxDrives];
+    int count = std::min<int>(graph::kMaxDrives, static_cast<int>(module.drives.size()));
+    for (int i = 0; i < count; ++i) {
+      rows[i].target = module.drives[static_cast<size_t>(i)].target;
+      rows[i].amount = module.drives[static_cast<size_t>(i)].amount;
+    }
+    graph::setDriveRows(*found->second, rows, count);
+  }
+
   PatchBuilder::Entry& PatchBuilder::ensureNode(const Module& module) {
     auto found = nodes_.find(module.id);
     bool sample_changed = found != nodes_.end() && module.type == "gen.sampler" && found->second->state_applied &&
@@ -266,6 +288,8 @@ namespace modulith::patch {
     // of its sources and of the chains it takes input from.
     std::set<std::string> used_internal;
     std::map<std::string, std::vector<std::string>> chain_sources;
+    // A level-driven source's signal comes from its ring stage instead.
+    std::map<std::string, graph::GraphSpec::Source> levelled;
     for (const Chain& chain : patch.chains) {
       std::vector<std::string>& sources = chain_sources[chain.id];
       for (const Module& source : chain.sources) {
@@ -276,10 +300,40 @@ namespace modulith::patch {
             return {};
           return { id, graph::kGeneratorRaw };
         };
+        // What drives it: a mixer of the driving generators' raw outputs feeds its phase and
+        // pitch inputs, and a ring stage after it applies the level.
+        graph::GraphSpec::Source phase_drive, pitch_drive;
+        bool level_driven = false;
+        std::vector<graph::GraphSpec::Source> drivers;
+        for (const Drive& drive : source.drives) {
+          drivers.push_back(enabled(drive.source) ? graph::GraphSpec::Source{ drive.source, graph::kGeneratorRaw }
+                                                  : graph::GraphSpec::Source{});
+          level_driven = level_driven || (drive.target == graph::kDriveLevel && enabled(drive.source));
+        }
+        std::string drive_id = source.id + ".drive";
+        if (!drivers.empty()) {
+          graph::GraphSpec::NodeEntry entry;
+          entry.node = internalNode(drive_id, graph::driveType());
+          used_internal.insert(drive_id);
+          entry.inputs = drivers;
+          spec.nodes.push_back(std::move(entry));
+          applyDrives(source);
+          phase_drive = { drive_id, graph::kDrivePhase };
+          pitch_drive = { drive_id, graph::kDrivePitch };
+        }
         if (source.type == "gen.wavetable")
-          add(source, { { kVoiceId }, fm(source.fm_a), fm(source.fm_b), fm(source.fm_sample) });
+          add(source, { { kVoiceId }, fm(source.fm_a), fm(source.fm_b), fm(source.fm_sample), phase_drive, pitch_drive });
         else
-          add(source, { { kVoiceId } });
+          add(source, { { kVoiceId }, {}, {}, {}, phase_drive, pitch_drive });
+        if (level_driven) {
+          std::string ring_id = source.id + ".ring";
+          graph::GraphSpec::NodeEntry entry;
+          entry.node = internalNode(ring_id, graph::ringType());
+          used_internal.insert(ring_id);
+          entry.inputs = { { source.id, graph::kGeneratorLevelled }, { drive_id, graph::kDriveLevel } };
+          spec.nodes.push_back(std::move(entry));
+          levelled[source.id] = { ring_id, 0 };
+        }
         sources.push_back(source.id);
       }
     }
@@ -292,8 +346,11 @@ namespace modulith::patch {
         return known->second;
       pre_inserts[chain.id] = std::nullopt; // validate() rules out input loops
       std::vector<graph::GraphSpec::Source> parts;
-      for (const std::string& source : chain_sources[chain.id])
-        parts.push_back({ source, graph::kGeneratorLevelled });
+      for (const std::string& source : chain_sources[chain.id]) {
+        auto ring = levelled.find(source);
+        parts.push_back(ring != levelled.end() ? ring->second
+                                               : graph::GraphSpec::Source{ source, graph::kGeneratorLevelled });
+      }
       for (const std::string& input : chain.inputs) {
         if (const Chain* other = patch.findChain(input)) {
           if (auto part = preInserts(*other))
@@ -305,11 +362,7 @@ namespace modulith::patch {
         result = parts[0];
       else if (parts.size() > 1) {
         std::string sum_id = chain.id + ".sum";
-        std::shared_ptr<graph::Node>& sum = internal_[sum_id];
-        if (!sum) {
-          sum = graph::createNode(graph::sumType(), sum_id);
-          sum->prepare(engine_.prepareInfo());
-        }
+        std::shared_ptr<graph::Node> sum = internalNode(sum_id, graph::sumType());
         used_internal.insert(sum_id);
         graph::GraphSpec::NodeEntry entry;
         entry.node = sum;

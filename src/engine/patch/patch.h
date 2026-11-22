@@ -50,6 +50,18 @@ namespace modulith::patch {
   // "voice.mod_wheel", "voice.pitch_wheel", "voice.random", "voice.note_in_octave".
   inline constexpr const char* kVoiceSourcePrefix = "voice.";
 
+  // Another generator driving this one: its phase (classic FM), its pitch (exponential FM)
+  // or its level (ring modulation).
+  struct Drive {
+      std::string source; // a generator's module id
+      int target = 0; // graph::DriveTarget
+      float amount = 0.5f; // 0..1
+      bool operator==(const Drive& other) const {
+        return source == other.source && target == other.target && amount == other.amount;
+      }
+  };
+  constexpr int kMaxModuleDrives = 4;
+
   struct Module {
       std::string id;
       std::string type; // a NodeType id, e.g. "gen.wavetable"
@@ -64,6 +76,8 @@ namespace modulith::patch {
       std::string fm_a;
       std::string fm_b;
       std::string fm_sample;
+      // Generators: the other generators driving this one (at most kMaxModuleDrives).
+      std::vector<Drive> drives;
   };
 
   struct Chain {

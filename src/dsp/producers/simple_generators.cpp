@@ -221,6 +221,8 @@ namespace modulith {
     poly_float frequency = noteFrequency();
     mono_float sample_rate = static_cast<mono_float>(getSampleRate());
     poly_float* raw = output(kRaw)->buffer;
+    const poly_float* phase_drive = drive(kPhaseMod);
+    const poly_float* pitch_drive = drive(kPitchMod);
     mono_float tick = 1.0f / num_samples;
 
     struct Block {
@@ -278,10 +280,12 @@ namespace modulith {
           into += second + third;
         else if (block.algorithm == kSplit)
           into += third;
-        mono_float value = std::sin(kTwoPi * voice.carrier + into);
-        voice.carrier = wrapPhase(voice.carrier + block.steps[0]);
-        voice.m1 = wrapPhase(voice.m1 + block.steps[1]);
-        voice.m2 = wrapPhase(voice.m2 + block.steps[2]);
+        mono_float value = std::sin(kTwoPi * (voice.carrier + offset(phase_drive, i, v)) + into);
+        // A pitch drive moves the carrier and the two modulators tuned to it; the fixed one stays.
+        mono_float driven_pitch = bend(pitch_drive, i, v);
+        voice.carrier = wrapPhase(voice.carrier + block.steps[0] * driven_pitch);
+        voice.m1 = wrapPhase(voice.m1 + block.steps[1] * driven_pitch);
+        voice.m2 = wrapPhase(voice.m2 + block.steps[2] * driven_pitch);
         voice.m3 = wrapPhase(voice.m3 + block.steps[3]);
         lanes[v * 2] = value;
         lanes[v * 2 + 1] = value;
@@ -313,6 +317,8 @@ namespace modulith {
     poly_float frequency = noteFrequency();
     mono_float sample_rate = static_cast<mono_float>(getSampleRate());
     poly_float* raw = output(kRaw)->buffer;
+    const poly_float* phase_drive = drive(kPhaseMod);
+    const poly_float* pitch_drive = drive(kPitchMod);
 
     struct Block {
         int shape, unison;
@@ -351,11 +357,13 @@ namespace modulith {
         Voice& voice = voices_[v];
         const Block& block = blocks[v];
         mono_float sides[2] = { 0.0f, 0.0f };
+        mono_float driven_phase = offset(phase_drive, i, v), driven_pitch = bend(pitch_drive, i, v);
         for (int u = 0; u < block.unison; ++u) {
           // Feedback bends the phase by the last sample.
-          mono_float value = shape(block.shape, wrapPhase(voice.phase[u] + block.feedback * voice.last[u] / kTwoPi));
+          mono_float value =
+              shape(block.shape, wrapPhase(voice.phase[u] + driven_phase + block.feedback * voice.last[u] / kTwoPi));
           voice.last[u] = value;
-          voice.phase[u] = wrapPhase(voice.phase[u] + block.step * block.spread.ratio[u]);
+          voice.phase[u] = wrapPhase(voice.phase[u] + block.step * block.spread.ratio[u] * driven_pitch);
           sides[0] += value * block.spread.left[u];
           sides[1] += value * block.spread.right[u];
         }
@@ -412,6 +420,8 @@ namespace modulith {
     poly_float frequency = noteFrequency();
     mono_float sample_rate = static_cast<mono_float>(getSampleRate());
     poly_float* raw = output(kRaw)->buffer;
+    const poly_float* phase_drive = drive(kPhaseMod);
+    const poly_float* pitch_drive = drive(kPitchMod);
 
     struct Block {
         int shape, unison;
@@ -445,12 +455,13 @@ namespace modulith {
         Voice& voice = voices_[v];
         const Block& block = blocks[v];
         mono_float left = 0.0f, right = 0.0f;
+        mono_float driven_phase = offset(phase_drive, i, v), driven_pitch = bend(pitch_drive, i, v);
         for (int u = 0; u < block.unison; ++u) {
-          mono_float next = voice.phase[u] + block.step * block.spread.ratio[u];
+          mono_float next = voice.phase[u] + block.step * block.spread.ratio[u] * driven_pitch;
           if (next >= 1.0f || voice.held[u] == 0.0f)
             voice.held[u] = white(noise_); // the noise shape takes a new level once a cycle
-          mono_float value = sample(block.shape, voice.phase[u], block.wrap, block.mask, block.threshold, block.bitcrush,
-                                    voice.held[u]);
+          mono_float value = sample(block.shape, std::min(0.99999f, wrapPhase(voice.phase[u] + driven_phase)), block.wrap,
+                                    block.mask, block.threshold, block.bitcrush, voice.held[u]);
           voice.phase[u] = wrapPhase(next);
           left += value * block.spread.left[u];
           right += value * block.spread.right[u];
@@ -621,6 +632,7 @@ namespace modulith {
     poly_float frequency = noteFrequency();
     poly_float midi = input(kMidi)->at(0);
     poly_float* raw = output(kRaw)->buffer;
+    const poly_float* pitch_drive = drive(kPitchMod);
     int length = sample_->activeLength();
     mono_float rate = (1.0f * sample_->activeSampleRate()) / getSampleRate() * (1 << Sample::kUpsampleTimes);
 
@@ -705,6 +717,7 @@ namespace modulith {
         Voice& voice = voices_[v];
         const Block& block = blocks[v];
         mono_float left = 0.0f, right = 0.0f;
+        mono_float driven_pitch = bend(pitch_drive, i, v);
         for (int u = 0; u < block.unison; ++u) {
           if (voice.done[u])
             continue;
@@ -724,7 +737,8 @@ namespace modulith {
           left += l * block.spread.left[u];
           right += r * block.spread.right[u];
 
-          position = voice.position[u] + (voice.backwards[u] ? -block.step[u] : block.step[u]);
+          double step = block.step[u] * driven_pitch;
+          position = voice.position[u] + (voice.backwards[u] ? -step : step);
           switch (block.mode) {
             case kLoop:
               if (position >= block.loop_end)

@@ -57,12 +57,34 @@ namespace modulith::graph {
     kGeneratorPitch,
     kGeneratorFmA,
     kGeneratorFmB,
-    kGeneratorFmSample
+    kGeneratorFmSample,
+    kGeneratorPhaseMod, // another generator driving the phase, in cycles
+    kGeneratorPitchMod, // ... or the pitch, in semitones
+    kNumGeneratorInputs
   };
   enum GeneratorOutput {
     kGeneratorLevelled,
     kGeneratorRaw
   };
+
+  // ---- One generator driving another ----
+  // Internal: mixes up to kMaxDrives generators' raw outputs into what the driven generator
+  // reads. Outputs: phase (cycles), pitch (semitones), level (a gain, less one).
+  constexpr int kMaxDrives = 4;
+  enum DriveTarget { kDrivePhase, kDrivePitch, kDriveLevel, kNumDriveTargets };
+  constexpr mono_float kDrivePhaseCycles = 2.0f; // at full amount, for a full-scale source
+  constexpr mono_float kDrivePitchSemitones = 48.0f;
+  struct DriveRow {
+      int target = kDrivePhase;
+      mono_float amount = 0.0f; // 0..1
+  };
+  const NodeType& driveType();
+  // Sets what each of a drive node's inputs does (safe while it runs).
+  void setDriveRows(Node& node, const DriveRow* rows, int count);
+  // Internal: input 0 times (1 + input 1), a generator's output under a level drive.
+  const NodeType& ringType();
+  // Which targets a generator type answers to (a bit per DriveTarget).
+  unsigned driveTargets(std::string_view type);
 
   // ---- Voice ----
   // Portamento, pitch bend and voice tuning. Output 0: the voice pitch (MIDI note, control

@@ -133,6 +133,7 @@ namespace modulith::patch {
           if (!fm->empty() && !modules.count(*fm))
             fm->clear();
         }
+        std::erase_if(source.drives, [&](const Drive& drive) { return !modules.count(drive.source); });
       }
       std::vector<std::string> lanes;
       for (const std::string& lane : chain.lanes) {
@@ -485,6 +486,35 @@ namespace modulith::patch {
       return fail(oscillator_id + " is not a wavetable oscillator");
     std::string* field = slot == 0 ? &oscillator->fm_a : slot == 1 ? &oscillator->fm_b : &oscillator->fm_sample;
     *field = source_id;
+    std::string error;
+    if (!validate(next, &error))
+      return fail(error);
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::setDrives(const std::string& generator_id, const std::vector<Drive>& drives) {
+    Module* current = patch_.findModule(generator_id);
+    if (!current)
+      return fail("no module " + generator_id);
+    // Only the amounts moved: a value edit, applied to the running graph as it is.
+    bool same_wiring = current->drives.size() == drives.size();
+    for (size_t i = 0; same_wiring && i < drives.size(); ++i)
+      same_wiring = current->drives[i].source == drives[i].source && current->drives[i].target == drives[i].target;
+    if (same_wiring) {
+      if (current->drives == drives)
+        return true;
+      recordValueEdit();
+      current->drives = drives;
+      for (Drive& drive : current->drives)
+        drive.amount = std::clamp(drive.amount, 0.0f, 1.0f);
+      builder_.applyDrives(*current);
+      return true;
+    }
+    Patch next = patch_;
+    Module* generator = next.findModule(generator_id);
+    generator->drives = drives;
+    for (Drive& drive : generator->drives)
+      drive.amount = std::clamp(drive.amount, 0.0f, 1.0f);
     std::string error;
     if (!validate(next, &error))
       return fail(error);

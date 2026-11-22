@@ -1049,6 +1049,8 @@ namespace modulith::ui2 {
     for (const patch::Module* module : patch.allModules()) {
       signature += module->id + ":" + module->type + ":" + module->name + (module->enabled ? "+" : "-") + module->fm_a +
           "," + module->fm_b + ";";
+      for (const patch::Drive& drive : module->drives)
+        signature += drive.source + "/" + std::to_string(drive.target) + ",";
     }
     for (const patch::Chain& chain : patch.chains) {
       signature += chain.id + chain.name + ">";

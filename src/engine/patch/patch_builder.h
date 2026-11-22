@@ -51,6 +51,8 @@ namespace modulith::patch {
       void applyVoiceSettings(const VoiceSettings& voice);
       // Applies a module's state (wavetable, sample, LFO shape) without rebuilding the graph.
       bool applyModuleState(const Module& module);
+      // Sends a generator's drive amounts and targets to its running mixer.
+      void applyDrives(const Module& module);
 
       // Message-thread timer: drops departing nodes once their fades finish and frees
       // programs the audio thread has let go of.
@@ -85,6 +87,7 @@ namespace modulith::patch {
 
       graph::GraphEngine& engine_;
       std::unordered_map<std::string, std::unique_ptr<Entry>> nodes_;
+      std::shared_ptr<graph::Node> internalNode(const std::string& id, const graph::NodeType& type);
       std::unordered_map<std::string, std::shared_ptr<graph::Node>> internal_; // chain summing points
       std::unordered_map<std::string, std::shared_ptr<graph::Routing>> routings_;
       // The tuning the voice allocator reads. Replaced tables stay alive a while, because the

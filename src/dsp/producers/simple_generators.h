@@ -25,6 +25,7 @@
 #include "sample_source.h"
 #include "utils.h"
 
+#include <cmath>
 #include <vector>
 
 namespace modulith {
@@ -36,6 +37,8 @@ namespace modulith {
       enum {
         kReset,
         kMidi,
+        kPhaseMod, // another generator driving the phase, in cycles (audio rate)
+        kPitchMod, // ... or the pitch, in semitones
         kTranspose,
         kTune,
         kLevel,
@@ -50,8 +53,24 @@ namespace modulith {
         kNumOutputs
       };
 
+      // The source an unconnected drive input reads: lets a kernel skip the work.
+      void setQuiet(const Output* quiet) { quiet_ = quiet; }
+
     protected:
       explicit GeneratorKernel(int num_inputs) : Processor(num_inputs, kNumOutputs), pan_amplitude_(0.0f) { }
+
+      // A drive input's buffer, or null when nothing drives it.
+      const poly_float* drive(int index) const {
+        const Output* source = input(index)->source;
+        return source == quiet_ || source == nullptr ? nullptr : source->buffer;
+      }
+      // The pitch drive as a ratio for a voice at sample `i` (1 when undriven).
+      static force_inline mono_float bend(const poly_float* pitch, int i, int voice) {
+        return pitch ? std::exp2(pitch[i][voice * 2] * (1.0f / 12.0f)) : 1.0f;
+      }
+      static force_inline mono_float offset(const poly_float* phase, int i, int voice) {
+        return phase ? phase[i][voice * 2] : 0.0f;
+      }
 
       // A setting's value for a voice (0 or 1): its left lane's.
       force_inline mono_float setting(int index, int voice) const { return input(index)->at(0)[voice * 2]; }
@@ -76,6 +95,7 @@ namespace modulith {
 
     private:
       poly_float pan_amplitude_;
+      const Output* quiet_ = nullptr;
   };
 
   // ---------------------------------------------------------------- string

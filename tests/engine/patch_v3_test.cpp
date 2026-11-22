@@ -1284,3 +1284,102 @@ TEST_CASE("patch v3: a sampler saved with loop and bounce switches gets its play
   CHECK(mode({ { "loop", 0.0f }, { "mode", 3.0f } }) == 3.0f);
   CHECK(mode({}) == 1.0f);
 }
+
+namespace {
+  // A generator of `type` driven by a silent sine an octave up; returns what is heard.
+  std::vector<float> playDriven(const std::string& type, int target, float amount, bool amount_as_value_edit = false) {
+    EngineHost host(0);
+    Patch init = initPatch();
+    init.voice.oversampling = 1;
+    REQUIRE(host.editor().load(init));
+    PatchEditor& editor = host.editor();
+    std::string chain = editor.patch().chains[0].id;
+    std::string old = editor.patch().chains[0].sources[0].id;
+    std::string carrier = editor.addSource(chain, type);
+    std::string driver = editor.addSource(chain, "gen.sine");
+    REQUIRE(editor.removeModule(old));
+    REQUIRE(editor.setParam(driver, "level", 0.0f));
+    REQUIRE(editor.setParam(driver, "transpose", 12.0f));
+    if (target >= 0) {
+      modulith::patch::Drive drive{ driver, target, amount_as_value_edit ? 0.0f : amount };
+      REQUIRE(editor.setDrives(carrier, { drive }));
+      if (amount_as_value_edit) {
+        drive.amount = amount;
+        REQUIRE(editor.setDrives(carrier, { drive }));
+      }
+    }
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::noteOn(1, 57, 1.0f), 0);
+    std::vector<float> left;
+    for (int b = 0; b < 120; ++b) {
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      if (b >= 20)
+        for (int i = 0; i < 256; ++i)
+          left.push_back(buffer.getSample(0, i));
+    }
+    return left;
+  }
+} // namespace
+
+TEST_CASE("patch v3: one generator drives another's phase, pitch or level", "[patch3]") {
+  for (const char* type : { "gen.sine", "gen.fm", "gen.alias", "gen.wavetable" }) {
+    CAPTURE(type);
+    std::vector<float> plain = playDriven(type, -1, 0.0f);
+    REQUIRE(rms(plain) > 0.01f);
+    for (int target : { 0, 1 }) {
+      CAPTURE(target);
+      std::vector<float> driven = playDriven(type, target, 0.7f);
+      CHECK(finite(driven));
+      CHECK(rms(driven) > 0.01f);
+      CHECK(brightness(driven) > brightness(plain) * 1.2f); // FM adds partials
+      // No amount, no change.
+      CHECK(std::abs(brightness(playDriven(type, target, 0.0f)) - brightness(plain)) < brightness(plain) * 0.02f);
+    }
+  }
+  // Pitch only for the classic oscillator and the sampler; level for everything.
+  CHECK(brightness(playDriven("gen.analog", 1, 0.7f)) != brightness(playDriven("gen.analog", -1, 0.0f)));
+  for (const char* type : { "gen.sine", "gen.analog", "gen.noise", "gen.string" }) {
+    CAPTURE(type);
+    std::vector<float> plain = playDriven(type, -1, 0.0f);
+    std::vector<float> ring = playDriven(type, 2, 1.0f);
+    CHECK(finite(ring));
+    CHECK(rms(ring) > 0.0005f);
+    CHECK(std::abs(rms(ring) - rms(plain)) > rms(plain) * 0.05f); // fully ring modulated: not the same signal
+  }
+  // Moving only the amount reaches the running graph.
+  std::vector<float> edited = playDriven("gen.sine", 0, 0.7f, true);
+  CHECK(brightness(edited) > brightness(playDriven("gen.sine", -1, 0.0f)) * 1.2f);
+}
+
+TEST_CASE("patch v3: drives are saved, checked and dropped with their source", "[patch3]") {
+  EngineHost host(0);
+  REQUIRE(host.editor().load(initPatch()));
+  PatchEditor& editor = host.editor();
+  std::string chain = editor.patch().chains[0].id;
+  std::string sine = editor.addSource(chain, "gen.sine");
+  std::string noise = editor.addSource(chain, "gen.noise");
+  REQUIRE(editor.setDrives(sine, { { noise, 0, 0.25f }, { noise, 2, 0.5f } }));
+  // Noise has no phase to drive, and nothing drives itself.
+  CHECK_FALSE(editor.setDrives(noise, { { sine, 0, 0.5f } }));
+  CHECK_FALSE(editor.setDrives(sine, { { sine, 2, 0.5f } }));
+  CHECK(editor.setDrives(noise, { { sine, 2, 0.5f } })); // a loop is allowed: it reads the last block
+
+  Patch loaded;
+  std::string error;
+  REQUIRE(modulith::patch::fromJson(modulith::patch::toJson(editor.patch()), loaded, &error));
+  const modulith::patch::Module* saved = loaded.findModule(sine);
+  REQUIRE(saved);
+  REQUIRE(saved->drives.size() == 2);
+  CHECK(saved->drives[0].source == noise);
+  CHECK(saved->drives[0].target == 0);
+  CHECK(saved->drives[0].amount == 0.25f);
+  CHECK(saved->drives[1].target == 2);
+
+  REQUIRE(editor.removeModule(noise));
+  CHECK(editor.patch().findModule(sine)->drives.empty());
+}

@@ -18,6 +18,7 @@
 #include "module_panel.h"
 
 #include "line_generator.h"
+#include "node_library.h"
 #include "sample_source.h"
 #include "synth_constants.h"
 #include "wavetable.h"
@@ -71,6 +72,230 @@ namespace modulith::ui2 {
       return search(patch.master.effects, patch::kMasterId);
     }
   } // namespace
+
+  // One generator driving this one: who, what of this one it drives (phase, pitch or level),
+  // and by how much. Sits under the source's face.
+  class ModulePanel::DriveRow : public juce::Component, public juce::SettableTooltipClient {
+    public:
+      static constexpr int kHeight = 24;
+
+      DriveRow(UiContext& context, std::string module_id, int index, juce::Colour colour, unsigned targets) :
+          context_(context), module_id_(std::move(module_id)), index_(index), colour_(colour), targets_(targets) {
+        setTooltip("Another generator driving this one. Drag the amount; click the name to choose who.");
+      }
+
+      void resized() override {
+        auto area = getLocalBounds().reduced(0, 3);
+        area.removeFromLeft(10);
+        icon_ = area.removeFromLeft(18);
+        area.removeFromLeft(6);
+        caption_ = area.removeFromLeft(86);
+        previous_ = area.removeFromLeft(16);
+        name_ = area.removeFromLeft(112);
+        next_ = area.removeFromLeft(16);
+        area.removeFromLeft(14);
+        drives_ = area.removeFromLeft(46);
+        for (auto& target : target_)
+          target = area.removeFromLeft(48).reduced(1, 0);
+        area.removeFromLeft(14);
+        amount_caption_ = area.removeFromLeft(54);
+        amount_ = area.removeFromLeft(48);
+        remove_ = getLocalBounds().removeFromRight(30).reduced(7, 5);
+      }
+
+      void paint(juce::Graphics& g) override {
+        const patch::Drive* drive = current();
+        if (!drive)
+          return;
+        g.setColour(colours::kOutline.withAlpha(0.6f));
+        g.fillRect(0, 0, getWidth(), 1);
+        // A small "into" mark: a line turning down into this source.
+        g.setColour(colour_);
+        juce::Path mark;
+        auto icon = icon_.toFloat().reduced(3.0f, 4.0f);
+        mark.startNewSubPath(icon.getX(), icon.getY());
+        mark.lineTo(icon.getX(), icon.getCentreY());
+        mark.lineTo(icon.getRight(), icon.getCentreY());
+        g.strokePath(mark, juce::PathStrokeType(1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.fillEllipse(icon.getRight() - 2.0f, icon.getCentreY() - 2.5f, 5.0f, 5.0f);
+
+        g.setFont(fonts::label(10.5f));
+        g.setColour(colours::kDimText);
+        g.drawText("MODULATED BY", caption_, juce::Justification::centredLeft);
+        g.drawText("DRIVES", drives_, juce::Justification::centredLeft);
+        g.drawText("AMOUNT", amount_caption_, juce::Justification::centredLeft);
+
+        g.setColour(colours::kInset);
+        g.fillRoundedRectangle(previous_.getUnion(next_).toFloat(), 3.0f);
+        const patch::Module* source = context_.patch().findModule(drive->source);
+        g.setColour(source && source->enabled ? colours::kBrightText : colours::kDimText);
+        g.setFont(fonts::label(11.5f));
+        g.drawText(source ? juce::String(source->name) : juce::String("?"), name_, juce::Justification::centred);
+        g.setColour(colours::kText);
+        arrow(g, previous_, true);
+        arrow(g, next_, false);
+
+        static const char* const kNames[] = { "Phase", "Pitch", "Level" };
+        for (int t = 0; t < 3; ++t) {
+          bool possible = (targets_ & (1u << t)) != 0;
+          bool chosen = drive->target == t;
+          auto box = target_[t].toFloat();
+          g.setColour(chosen ? colour_.withAlpha(0.9f) : colours::kInset);
+          g.fillRoundedRectangle(box, 3.0f);
+          g.setColour(chosen ? colours::kOutline : possible ? colours::kText : colours::kDisabled);
+          g.drawText(kNames[t], target_[t], juce::Justification::centred);
+        }
+
+        g.setColour(colours::kInset);
+        g.fillRoundedRectangle(amount_.toFloat(), 3.0f);
+        g.setColour(colours::kBrightText);
+        g.drawText(juce::String(juce::roundToInt(drive->amount * 100.0f)) + "%", amount_, juce::Justification::centred);
+
+        g.setColour(colours::kDimText);
+        auto cross = remove_.toFloat().reduced(3.0f);
+        g.drawLine(cross.getX(), cross.getY(), cross.getRight(), cross.getBottom(), 1.3f);
+        g.drawLine(cross.getX(), cross.getBottom(), cross.getRight(), cross.getY(), 1.3f);
+      }
+
+      void mouseDown(const juce::MouseEvent& event) override {
+        const patch::Drive* drive = current();
+        if (!drive)
+          return;
+        auto at = event.getPosition();
+        dragging_ = false;
+        if (amount_.contains(at)) {
+          dragging_ = true;
+          start_amount_ = drive->amount;
+          context_.editor().beginGesture();
+          return;
+        }
+        if (remove_.expanded(4).contains(at))
+          return change([](std::vector<patch::Drive>& drives, size_t index) { drives.erase(drives.begin() + index); });
+        if (previous_.contains(at) || next_.contains(at))
+          return step(previous_.contains(at) ? -1 : 1);
+        if (name_.contains(at))
+          return chooseSource();
+        for (int t = 0; t < 3; ++t) {
+          if (target_[t].contains(at) && (targets_ & (1u << t)) && drive->target != t)
+            return change([t](std::vector<patch::Drive>& drives, size_t index) { drives[index].target = t; });
+        }
+      }
+
+      void mouseDrag(const juce::MouseEvent& event) override {
+        if (!dragging_)
+          return;
+        float amount = juce::jlimit(0.0f, 1.0f, start_amount_ - event.getDistanceFromDragStartY() / 150.0f);
+        setAmount(amount);
+      }
+
+      void mouseUp(const juce::MouseEvent&) override {
+        if (dragging_)
+          context_.editor().endGesture();
+        dragging_ = false;
+      }
+
+      void mouseDoubleClick(const juce::MouseEvent& event) override {
+        if (amount_.contains(event.getPosition()))
+          setAmount(0.5f);
+      }
+
+    private:
+      const patch::Drive* current() const {
+        const patch::Module* module = context_.patch().findModule(module_id_);
+        return module && index_ < static_cast<int>(module->drives.size()) ? &module->drives[static_cast<size_t>(index_)]
+                                                                           : nullptr;
+      }
+
+      static void arrow(juce::Graphics& g, juce::Rectangle<int> box, bool left) {
+        auto area = box.toFloat().withSizeKeepingCentre(5.0f, 8.0f);
+        juce::Path path;
+        path.startNewSubPath(left ? area.getRight() : area.getX(), area.getY());
+        path.lineTo(left ? area.getX() : area.getRight(), area.getCentreY());
+        path.lineTo(left ? area.getRight() : area.getX(), area.getBottom());
+        g.strokePath(path, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+      }
+
+      // Every other generator, in patch order.
+      std::vector<std::string> choices() const {
+        std::vector<std::string> ids;
+        for (const patch::Chain& chain : context_.patch().chains)
+          for (const patch::Module& source : chain.sources)
+            if (source.id != module_id_)
+              ids.push_back(source.id);
+        return ids;
+      }
+
+      void setAmount(float amount) {
+        const patch::Module* module = context_.patch().findModule(module_id_);
+        if (!module || index_ >= static_cast<int>(module->drives.size()))
+          return;
+        std::vector<patch::Drive> drives = module->drives;
+        drives[static_cast<size_t>(index_)].amount = amount;
+        context_.check(context_.editor().setDrives(module_id_, drives));
+        repaint();
+      }
+
+      // A change to the wiring rebuilds the panels (this row with them): run it after the
+      // mouse event has finished with this component.
+      void change(std::function<void(std::vector<patch::Drive>&, size_t)> edit) {
+        UiContext* context = &context_;
+        std::string id = module_id_;
+        size_t index = static_cast<size_t>(index_);
+        juce::MessageManager::callAsync([context, id, index, edit] {
+          const patch::Module* module = context->patch().findModule(id);
+          if (!module || index >= module->drives.size())
+            return;
+          std::vector<patch::Drive> drives = module->drives;
+          edit(drives, index);
+          context->check(context->editor().setDrives(id, drives));
+        });
+      }
+
+      void step(int direction) {
+        const patch::Drive* drive = current();
+        std::vector<std::string> ids = choices();
+        if (!drive || ids.empty())
+          return;
+        auto found = std::find(ids.begin(), ids.end(), drive->source);
+        int at = found == ids.end() ? 0 : static_cast<int>(found - ids.begin());
+        int count = static_cast<int>(ids.size());
+        std::string next = ids[static_cast<size_t>(((at + direction) % count + count) % count)];
+        change([next](std::vector<patch::Drive>& drives, size_t index) { drives[index].source = next; });
+      }
+
+      void chooseSource() {
+        const patch::Drive* drive = current();
+        if (!drive)
+          return;
+        std::vector<std::string> ids = choices();
+        juce::PopupMenu menu;
+        for (size_t i = 0; i < ids.size(); ++i) {
+          const patch::Module* source = context_.patch().findModule(ids[i]);
+          menu.addItem(static_cast<int>(i) + 1, source ? juce::String(source->name) : juce::String(ids[i]), true,
+                       ids[i] == drive->source);
+        }
+        juce::Component::SafePointer<DriveRow> safe(this);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(
+                               localAreaToGlobal(name_)),
+                           [safe, ids](int result) {
+                             if (!safe || result <= 0 || result > static_cast<int>(ids.size()))
+                               return;
+                             std::string next = ids[static_cast<size_t>(result - 1)];
+                             safe->change([next](std::vector<patch::Drive>& drives, size_t index) {
+                               drives[index].source = next;
+                             });
+                           });
+      }
+
+      UiContext& context_;
+      std::string module_id_;
+      int index_;
+      juce::Colour colour_;
+      unsigned targets_;
+      juce::Rectangle<int> icon_, caption_, previous_, name_, next_, drives_, target_[3], amount_caption_, amount_, remove_;
+      bool dragging_ = false;
+      float start_amount_ = 0.0f;
+  };
 
   // Drag this onto any control to modulate it.
   class ModulePanel::DragHandle : public juce::Component, public juce::SettableTooltipClient {
@@ -436,6 +661,14 @@ namespace modulith::ui2 {
       host.showFilterModels = [safe] { if (safe) safe->showFilterModels(); };
       face_ = Face::create(context, *this, module, raw, host);
     }
+    if (face_ && role == PanelRole::kSource) {
+      unsigned targets = graph::driveTargets(module.type);
+      for (int i = 0; i < static_cast<int>(module.drives.size()); ++i) {
+        drive_rows_.push_back(
+            std::make_unique<DriveRow>(context, module.id, i, skin::theme(module.type).line, targets));
+        addAndMakeVisible(*drive_rows_.back());
+      }
+    }
     if (face_) {
       for (juce::Component* part : { static_cast<juce::Component*>(&name_), static_cast<juce::Component*>(&meter_),
                                      static_cast<juce::Component*>(&menu_), static_cast<juce::Component*>(&extra_button_),
@@ -481,9 +714,13 @@ namespace modulith::ui2 {
     return face_ ? face_->widthForHeight(height) : height;
   }
 
+  int ModulePanel::driveRowsHeight() const {
+    return static_cast<int>(drive_rows_.size()) * DriveRow::kHeight;
+  }
+
   int ModulePanel::preferredHeight(int width) const {
     if (face_)
-      return face_->heightForWidth(width);
+      return face_->heightForWidth(width) + driveRowsHeight();
     int columns = columnsFor(width);
     int rows = 0;
     int column = columns;
@@ -505,7 +742,11 @@ namespace modulith::ui2 {
 
   void ModulePanel::resized() {
     if (face_) {
-      face_->layout(getLocalBounds(), power_.isVisible() ? &power_ : nullptr, handle_.get());
+      auto face_bounds = getLocalBounds();
+      auto rows = face_bounds.removeFromBottom(driveRowsHeight());
+      for (auto& row : drive_rows_)
+        row->setBounds(rows.removeFromTop(DriveRow::kHeight).reduced(2, 0));
+      face_->layout(face_bounds, power_.isVisible() ? &power_ : nullptr, handle_.get());
       if (handle_ && role_ == PanelRole::kMacro) {
         int size = std::max(14, getWidth() / 7);
         handle_->setBounds(getWidth() - size - 2, 2, size, size);
@@ -640,6 +881,8 @@ namespace modulith::ui2 {
       if (module)
         power_.setToggleState(module->enabled, juce::dontSendNotification);
       face_->refresh();
+      for (auto& row : drive_rows_)
+        row->repaint();
       repaint();
     }
   }
@@ -773,6 +1016,21 @@ namespace modulith::ui2 {
       }
       menu.addSubMenu("FM/RM Source Sample", fm_sample);
     }
+    std::vector<std::string> drivers;
+    if (current && role_ == PanelRole::kSource) {
+      // Another generator to drive this one's phase, pitch or level: a row under the panel.
+      juce::PopupMenu from;
+      for (const patch::Chain& chain : context_.patch().chains) {
+        for (const patch::Module& source : chain.sources) {
+          if (source.id == module_id_)
+            continue;
+          drivers.push_back(source.id);
+          from.addItem(400 + static_cast<int>(drivers.size()) - 1, source.name);
+        }
+      }
+      bool room = static_cast<int>(current->drives.size()) < patch::kMaxModuleDrives;
+      menu.addSubMenu("Add Modulation From", from, room && !drivers.empty());
+    }
     menu.addSeparator();
     menu.addItem(5, "Copy Settings");
     menu.addItem(6, "Paste Settings", juce::SystemClipboard::getTextFromClipboard().contains("\"modulith_module\""));
@@ -783,12 +1041,24 @@ namespace modulith::ui2 {
     menu.addSeparator();
     menu.addItem(4, "Remove");
     juce::Component::SafePointer<ModulePanel> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe](int result) {
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe, drivers](int result) {
       if (!safe || result == 0)
         return;
       UiContext& context = safe->context_;
       std::string id = safe->module_id_;
       const patch::Patch& patch = context.patch();
+      if (result >= 400 && result < 400 + static_cast<int>(drivers.size())) {
+        const patch::Module* module = patch.findModule(id);
+        if (!module)
+          return;
+        // Start on the first thing this generator can have driven.
+        unsigned targets = graph::driveTargets(module->type);
+        int target = (targets & 1u) ? graph::kDrivePhase : (targets & 2u) ? graph::kDrivePitch : graph::kDriveLevel;
+        std::vector<patch::Drive> drives = module->drives;
+        drives.push_back({ drivers[static_cast<size_t>(result - 400)], target, 0.5f });
+        context.check(context.editor().setDrives(id, drives));
+        return;
+      }
       if (result >= 100 && result < 400) {
         int slot = (result - 100) / 100; // A, B, sample
         size_t index = static_cast<size_t>(result - 100 - slot * 100);

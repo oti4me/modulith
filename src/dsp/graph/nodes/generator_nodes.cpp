@@ -23,12 +23,15 @@
 #include "synth_parameters.h"
 #include "node_library.h"
 #include "node_params.h"
+#include "operators.h"
 
 #include "portamento_slope.h"
 #include "sample_source.h"
 #include "synth_constants.h"
 #include "synth_oscillator.h"
 #include "wavetable.h"
+
+#include <atomic>
 
 namespace modulith::graph {
   namespace {
@@ -104,13 +107,13 @@ namespace modulith::graph {
           if (index == kGeneratorPitch && source == Node::silence())
             source = &voice().note;
           KernelNode::setAudioInput(index, source);
-          if (index == kGeneratorPitch || source == fm_sources_[index])
+          if (index == kGeneratorPitch || index >= kGeneratorPhaseMod || source == fm_sources_[index])
             return;
           // The kernel keeps these pointers per clone.
           fm_sources_[index] = source;
           Output* mutable_source = const_cast<Output*>(source);
           for (int pair = 0; pair < kMaxVoicePairs; ++pair) {
-            auto* oscillator = static_cast<SynthOscillator*>(kernelFor(pair, 0));
+            auto* oscillator = static_cast<SynthOscillator*>(kernelFor(pair, kOscillatorKernel));
             if (oscillator == nullptr)
               continue;
             if (index == kGeneratorFmA)
@@ -128,6 +131,14 @@ namespace modulith::graph {
         }
 
         void build(const PrepareInfo& info) override {
+          // Before the oscillator: what drives its phase and pitch, added to its own settings
+          // (it reads both at audio rate).
+          auto* phase = addKernel(std::make_unique<Add>());
+          phase->plug(paramOut(kPhase), 0);
+          bindAudioInput(kGeneratorPhaseMod, phase, 1);
+          auto* tune = addKernel(std::make_unique<Add>());
+          tune->plug(paramOut(kTune), 0);
+          bindAudioInput(kGeneratorPitchMod, tune, 1);
           auto* osc = addKernel(std::make_unique<SynthOscillator>(wavetable_.get()));
           osc->plug(&voice().reset, SynthOscillator::kReset);
           osc->plug(&voice().retrigger, SynthOscillator::kRetrigger);
@@ -139,11 +150,11 @@ namespace modulith::graph {
           osc->plug(paramOut(kSpectralUnison), SynthOscillator::kSpectralUnison);
           osc->plug(paramOut(kTransposeQuantize), SynthOscillator::kTransposeQuantize);
           osc->plug(paramOut(kTranspose), SynthOscillator::kTranspose);
-          osc->plug(paramOut(kTune), SynthOscillator::kTune);
+          osc->plug(tune, SynthOscillator::kTune);
           osc->plug(paramOut(kStackStyle), SynthOscillator::kStackStyle);
           osc->plug(paramOut(kUnisonDetune), SynthOscillator::kUnisonDetune);
           osc->plug(paramOut(kUnisonVoices), SynthOscillator::kUnisonVoices);
-          osc->plug(paramOut(kPhase), SynthOscillator::kPhase);
+          osc->plug(phase, SynthOscillator::kPhase);
           osc->plug(paramOut(kDistortionPhase), SynthOscillator::kDistortionPhase);
           osc->plug(paramOut(kRandomPhase), SynthOscillator::kRandomPhase);
           osc->plug(paramOut(kUnisonBlend), SynthOscillator::kBlend);
@@ -167,6 +178,7 @@ namespace modulith::graph {
         }
 
       private:
+        static constexpr int kOscillatorKernel = 2; // after the two adders
         std::shared_ptr<Wavetable> wavetable_;
         const Output* fm_sources_[4] = {};
     };
@@ -263,6 +275,8 @@ namespace modulith::graph {
           auto* oscillator = addKernel(std::make_unique<AnalogOscillator>());
           oscillator->plug(&voice().reset, AnalogOscillator::kReset);
           bindAudioInput(kGeneratorPitch, oscillator, AnalogOscillator::kMidi);
+          oscillator->setQuiet(Node::silence());
+          bindAudioInput(kGeneratorPitchMod, oscillator, AnalogOscillator::kPitchMod);
           static constexpr int kInputs[] = { AnalogOscillator::kTranspose,     AnalogOscillator::kTune,
                                              AnalogOscillator::kLevel,         AnalogOscillator::kPan,
                                              AnalogOscillator::kTransposeQuantize, AnalogOscillator::kUnisonVoices,
@@ -356,6 +370,9 @@ namespace modulith::graph {
           auto* kernel = addKernel(std::make_unique<Kernel>());
           kernel->plug(&voice().reset, GeneratorKernel::kReset);
           bindAudioInput(kGeneratorPitch, kernel, GeneratorKernel::kMidi);
+          kernel->setQuiet(Node::silence());
+          bindAudioInput(kGeneratorPhaseMod, kernel, GeneratorKernel::kPhaseMod);
+          bindAudioInput(kGeneratorPitchMod, kernel, GeneratorKernel::kPitchMod);
           // Parameter p feeds kernel input kTranspose + p.
           for (int p = 0; p < numParams(); ++p)
             kernel->plug(paramOut(p), GeneratorKernel::kTranspose + p);
@@ -408,6 +425,8 @@ namespace modulith::graph {
           sampler->plug(&voice().reset, SamplerKernel::kReset);
           sampler->plug(&voice().note_count, SamplerKernel::kNoteCount);
           bindAudioInput(kGeneratorPitch, sampler, SamplerKernel::kMidi);
+          sampler->setQuiet(Node::silence());
+          bindAudioInput(kGeneratorPitchMod, sampler, SamplerKernel::kPitchMod);
           for (int p = 0; p < numParams(); ++p)
             sampler->plug(paramOut(p), SamplerKernel::kTranspose + p);
           setAudioOutput(kGeneratorLevelled, sampler->output(SamplerKernel::kLevelled));
@@ -566,57 +585,158 @@ namespace modulith::graph {
 
   const NodeType& wavetableOscillatorType() {
     static const NodeType type = {
-      "gen.wavetable", Polyphony::kPoly, oscillatorParams(), 4, 2, 0, kNoFlags, &create<WavetableOscillatorNode>
+      "gen.wavetable", Polyphony::kPoly, oscillatorParams(), kNumGeneratorInputs, 2, 0, kNoFlags, &create<WavetableOscillatorNode>
     };
     return type;
   }
 
   const NodeType& samplerType() {
-    static const NodeType type = { "gen.sampler", Polyphony::kPoly,    samplerParams(), 1, 2, 0,
+    static const NodeType type = { "gen.sampler", Polyphony::kPoly,    samplerParams(), kNumGeneratorInputs, 2, 0,
                                    kNoFlags,      &create<SamplerNode> };
     return type;
   }
 
   const NodeType& analogOscillatorType() {
-    static const NodeType type = { "gen.analog", Polyphony::kPoly,               analogParams(), 1, 2, 0,
+    static const NodeType type = { "gen.analog", Polyphony::kPoly,               analogParams(), kNumGeneratorInputs, 2, 0,
                                    kNoFlags,     &create<AnalogOscillatorNode> };
     return type;
   }
 
   const NodeType& noiseType() {
-    static const NodeType type = { "gen.noise", Polyphony::kPoly,  noiseParams(), 1, 2, 0,
+    static const NodeType type = { "gen.noise", Polyphony::kPoly,  noiseParams(), kNumGeneratorInputs, 2, 0,
                                    kNoFlags,    &create<NoiseNode> };
     return type;
   }
 
   const NodeType& stringType() {
-    static const NodeType type = { "gen.string", Polyphony::kPoly, stringParams(), 1, 2, 0, kNoFlags,
+    static const NodeType type = { "gen.string", Polyphony::kPoly, stringParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
                                    &create<FramedGeneratorNode<StringGenerator>> };
     return type;
   }
 
   const NodeType& fmType() {
-    static const NodeType type = { "gen.fm", Polyphony::kPoly, fmParams(), 1, 2, 0, kNoFlags,
+    static const NodeType type = { "gen.fm", Polyphony::kPoly, fmParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
                                    &create<FramedGeneratorNode<FmGenerator>> };
     return type;
   }
 
   const NodeType& sineType() {
-    static const NodeType type = { "gen.sine", Polyphony::kPoly, sineParams(), 1, 2, 0, kNoFlags,
+    static const NodeType type = { "gen.sine", Polyphony::kPoly, sineParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
                                    &create<FramedGeneratorNode<SineGenerator>> };
     return type;
   }
 
   const NodeType& aliasType() {
-    static const NodeType type = { "gen.alias", Polyphony::kPoly, aliasParams(), 1, 2, 0, kNoFlags,
+    static const NodeType type = { "gen.alias", Polyphony::kPoly, aliasParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
                                    &create<FramedGeneratorNode<AliasGenerator>> };
     return type;
   }
 
   const NodeType& modalType() {
-    static const NodeType type = { "gen.modal", Polyphony::kPoly, modalParams(), 1, 2, 0, kNoFlags,
+    static const NodeType type = { "gen.modal", Polyphony::kPoly, modalParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
                                    &create<FramedGeneratorNode<ModalGenerator>> };
     return type;
+  }
+
+  // ---------------------------------------------------------------- one generator driving another
+  namespace {
+    class DriveNode : public Node {
+      public:
+        using Node::Node;
+
+        void setRows(const DriveRow* rows, int count) {
+          for (int r = 0; r < kMaxDrives; ++r) {
+            targets_[r].store(r < count ? rows[r].target : kDrivePhase, std::memory_order_relaxed);
+            amounts_[r].store(r < count ? utils::clamp(rows[r].amount, 0.0f, 1.0f) : 0.0f, std::memory_order_relaxed);
+          }
+        }
+
+        void process(const ProcessContext& context) override {
+          int n = context.num_samples;
+          poly_float* outs[kNumDriveTargets] = { audioOutput(kDrivePhase)->buffer, audioOutput(kDrivePitch)->buffer,
+                                                 audioOutput(kDriveLevel)->buffer };
+          utils::zeroBuffer(outs[kDrivePhase], n);
+          utils::zeroBuffer(outs[kDrivePitch], n);
+          poly_float* level = outs[kDriveLevel];
+          for (int i = 0; i < n; ++i)
+            level[i] = 1.0f;
+          for (int r = 0; r < kMaxDrives; ++r) {
+            const Output* source = audioInput(r);
+            int target = utils::iclamp(targets_[r].load(std::memory_order_relaxed), 0, kNumDriveTargets - 1);
+            // The amount glides over the block; a changed target starts from nothing.
+            mono_float amount = amounts_[r].load(std::memory_order_relaxed);
+            mono_float from = last_target_[context.slot][r] == target ? last_amount_[context.slot][r] : 0.0f;
+            last_amount_[context.slot][r] = amount;
+            last_target_[context.slot][r] = target;
+            if (source == Node::silence() || (amount == 0.0f && from == 0.0f))
+              continue;
+            const poly_float* in = source->buffer;
+            mono_float step = (amount - from) / n;
+            if (target == kDriveLevel) {
+              // Ring modulation, mixed in: none of it leaves the level alone.
+              for (int i = 0; i < n; ++i) {
+                from += step;
+                level[i] *= poly_float(1.0f - from) + in[i] * from;
+              }
+            }
+            else {
+              mono_float depth = target == kDrivePhase ? kDrivePhaseCycles : kDrivePitchSemitones;
+              poly_float* out = outs[target];
+              for (int i = 0; i < n; ++i) {
+                from += step;
+                out[i] += in[i] * (from * from * depth);
+              }
+            }
+          }
+          for (int i = 0; i < n; ++i)
+            level[i] -= 1.0f;
+        }
+
+      private:
+        std::atomic<int> targets_[kMaxDrives] = {};
+        std::atomic<mono_float> amounts_[kMaxDrives] = {};
+        mono_float last_amount_[kNumStateSlots][kMaxDrives] = {};
+        int last_target_[kNumStateSlots][kMaxDrives] = {};
+    };
+
+    class RingNode : public Node {
+      public:
+        using Node::Node;
+
+        void process(const ProcessContext& context) override {
+          int n = context.num_samples;
+          const poly_float* in = audioInput(0)->buffer;
+          const poly_float* gain = audioInput(1)->buffer;
+          poly_float* out = audioOutput(0)->buffer;
+          for (int i = 0; i < n; ++i)
+            out[i] = in[i] * (gain[i] + 1.0f);
+        }
+    };
+  } // namespace
+
+  const NodeType& driveType() {
+    static const NodeType type = { "gen.drive", Polyphony::kPoly, {}, kMaxDrives, kNumDriveTargets, 0, kNoFlags,
+                                   &create<DriveNode> };
+    return type;
+  }
+
+  void setDriveRows(Node& node, const DriveRow* rows, int count) {
+    if (auto* drive = dynamic_cast<DriveNode*>(&node))
+      drive->setRows(rows, count);
+  }
+
+  const NodeType& ringType() {
+    static const NodeType type = { "gen.ring", Polyphony::kPoly, {}, 2, 1, 0, kNoFlags, &create<RingNode> };
+    return type;
+  }
+
+  unsigned driveTargets(std::string_view type) {
+    const unsigned phase = 1u << kDrivePhase, pitch = 1u << kDrivePitch, level = 1u << kDriveLevel;
+    if (type == "gen.wavetable" || type == "gen.fm" || type == "gen.sine" || type == "gen.alias")
+      return phase | pitch | level;
+    if (type == "gen.analog" || type == "gen.sampler")
+      return pitch | level;
+    return level;
   }
 
   const NodeType& voicePitchType() {

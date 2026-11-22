@@ -111,7 +111,8 @@ int main(int argc, char* argv[]) {
     editor.setParam(sine, "feedback", 0.4f);
     std::string alias = editor.addSource(chain, "gen.alias");
     editor.setParam(alias, "bitcrush", 0.6f);
-    editor.addSource(chain, "gen.modal");
+    std::string modal = editor.addSource(chain, "gen.modal");
+    editor.setDrives(sine, { { fm, 0, 0.45f }, { modal, 2, 0.2f } });
     std::string sampler = editor.addSource(chain, "gen.sampler");
     editor.setParam(sampler, "start", 0.1f);
     editor.setParam(sampler, "loop_start", 0.35f);

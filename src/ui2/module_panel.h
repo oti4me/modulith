@@ -72,6 +72,8 @@ namespace modulith::ui2 {
     private:
       class DragHandle;
       class Waveform;
+      class DriveRow;
+      int driveRowsHeight() const;
 
       juce::Colour roleColour() const;
       int columnsFor(int width) const;
@@ -118,6 +120,8 @@ namespace modulith::ui2 {
       std::unique_ptr<juce::FileChooser> chooser_;
       bool drop_hover_ = false;
       std::unique_ptr<Face> face_;
+      // Sources: a row for each other generator driving this one, under the face.
+      std::vector<std::unique_ptr<DriveRow>> drive_rows_;
       std::unique_ptr<IconButton> collapse_;
       juce::String meter_text_;
       int basic_shape_ = 0;

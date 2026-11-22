@@ -189,11 +189,14 @@ namespace modulith {
       }
     }
 
+    const Output* pitch_source = input(kPitchMod)->source;
+    const poly_float* pitch_drive = pitch_source == quiet_ || pitch_source == nullptr ? nullptr : pitch_source->buffer;
     for (int i = 0; i < num_samples; ++i) {
       mono_float lanes[4];
       for (int v = 0; v < 2; ++v) {
         Voice& voice = voices_[v];
         Block& block = blocks[v];
+        mono_float driven_pitch = pitch_drive ? std::exp2(pitch_drive[i][v * 2] * (1.0f / 12.0f)) : 1.0f;
         block.increment += block.delta_increment;
         block.width += block.delta_width;
         block.ratio += block.delta_ratio;
@@ -203,7 +206,7 @@ namespace modulith {
 
         mono_float left = 0.0f, right = 0.0f;
         for (int u = 0; u < block.unison; ++u) {
-          mono_float master_step = std::min(0.49f, block.increment * block.detune[u]);
+          mono_float master_step = std::min(0.49f, block.increment * block.detune[u] * driven_pitch);
           mono_float slave_step = block.synced ? std::min(0.49f, master_step * block.ratio) : master_step;
           mono_float master = voice.master[u];
           mono_float slave = block.synced ? voice.slave[u] : master;
@@ -243,7 +246,7 @@ namespace modulith {
 
         // The sub-oscillator: one, undetuned, an octave or more below.
         if (block.sub_level > 0.0f || block.delta_sub_level != 0.0f) {
-          mono_float sub_step = block.increment * block.sub_divide;
+          mono_float sub_step = std::min(0.49f, block.increment * block.sub_divide * driven_pitch);
           mono_float phase = voice.sub;
           mono_float sub = 0.0f;
           switch (block.sub_shape) {

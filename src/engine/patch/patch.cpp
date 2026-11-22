@@ -115,6 +115,15 @@ namespace modulith::patch {
         data["fm_b"] = module.fm_b;
       if (!module.fm_sample.empty())
         data["fm_sample"] = module.fm_sample;
+      if (!module.drives.empty()) {
+        static const char* const kTargets[] = { "phase", "pitch", "level" };
+        json drives = json::array();
+        for (const Drive& drive : module.drives)
+          drives.push_back({ { "source", drive.source },
+                             { "target", kTargets[std::clamp(drive.target, 0, 2)] },
+                             { "amount", drive.amount } });
+        data["drives"] = drives;
+      }
       return data;
     }
 
@@ -141,6 +150,20 @@ namespace modulith::patch {
       module.fm_a = data.value("fm_a", "");
       module.fm_b = data.value("fm_b", "");
       module.fm_sample = data.value("fm_sample", "");
+      module.drives.clear();
+      if (data.count("drives") > 0 && data["drives"].is_array()) {
+        for (const json& item : data["drives"]) {
+          if (!item.is_object() || item.count("source") == 0 || !item["source"].is_string())
+            continue;
+          Drive drive;
+          drive.source = item["source"].get<std::string>();
+          std::string target = item.value("target", "phase");
+          drive.target = target == "pitch" ? 1 : target == "level" ? 2 : 0;
+          drive.amount = std::clamp(item.value("amount", 0.5f), 0.0f, 1.0f);
+          if (static_cast<int>(module.drives.size()) < kMaxModuleDrives)
+            module.drives.push_back(drive);
+        }
+      }
       return true;
     }
 
@@ -620,6 +643,15 @@ namespace modulith::patch {
           const Module* fm_source = patch.findModule(*fm);
           if (!fm_source || fm_source->type.rfind("gen.", 0) != 0)
             return fail(error, source.id + " has an FM source that is not a generator: " + *fm);
+        }
+        if (static_cast<int>(source.drives.size()) > kMaxModuleDrives)
+          return fail(error, source.id + " is driven by more than 4 generators");
+        for (const Drive& drive : source.drives) {
+          const Module* driver = patch.findModule(drive.source);
+          if (!driver || driver->type.rfind("gen.", 0) != 0 || driver->id == source.id)
+            return fail(error, source.id + " is driven by something that is not another generator: " + drive.source);
+          if (drive.target < 0 || drive.target > 2 || !(graph::driveTargets(source.type) & (1u << drive.target)))
+            return fail(error, source.id + " cannot be driven that way");
         }
       }
       for (const Module& insert : chain.inserts) {

@@ -52,6 +52,7 @@ namespace modulith {
         kStereoSpread,
         kPhase,
         kRandomPhase,
+        kPitchMod, // another generator driving the pitch, in semitones (audio rate)
         kNumInputs
       };
 
@@ -78,6 +79,8 @@ namespace modulith {
       };
 
       AnalogOscillator();
+      // The source an unconnected drive input reads: lets the kernel skip the work.
+      void setQuiet(const Output* quiet) { quiet_ = quiet; }
       void process(int num_samples) override;
       Processor* clone() const override { return new AnalogOscillator(*this); }
 
@@ -86,6 +89,7 @@ namespace modulith {
       static mono_float naive(int shape, mono_float t, mono_float width);
 
     private:
+      const Output* quiet_ = nullptr;
       // One of the two voices a pair of lanes carries.
       struct Voice {
           mono_float master[kMaxUnison] = {};

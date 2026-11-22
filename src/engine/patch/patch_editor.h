@@ -79,6 +79,9 @@ namespace modulith::patch {
       bool setLaneOutput(const std::string& lane_id, const std::string& output);
       // slot: 0 = FM/RM A, 1 = B, 2 = sample.
       bool setFmSource(const std::string& oscillator_id, int slot, const std::string& source_id);
+      // The other generators driving this one (see Drive). Changing only amounts is a value
+      // edit; anything else rewires the graph.
+      bool setDrives(const std::string& generator_id, const std::vector<Drive>& drives);
       bool setState(const std::string& module_id, const json& state);
       // Changes a module's type in place (a filter's model), keeping its id, name, wiring and
       // the values the new type shares.
