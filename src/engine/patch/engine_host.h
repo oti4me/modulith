@@ -70,6 +70,15 @@ namespace modulith::patch {
       void startMidiLearn(const std::string& target);
       void cancelMidiLearn();
       bool midiLearning() const { return learning_.load(std::memory_order_relaxed); }
+
+      // ---- Analysis tap ----
+      // The latest output (left and right mixed), kept for the editor's oscilloscope and
+      // spectrum while one of them is on screen. Lock-free on both sides.
+      static constexpr int kScopeSize = 8192;
+      void setScopeEnabled(bool enabled) { scope_enabled_.store(enabled, std::memory_order_relaxed); }
+      // Copies the newest `count` samples (oldest first); `count` <= kScopeSize.
+      void readScope(float* dest, int count) const;
+      double sampleRate() const { return scope_rate_.load(std::memory_order_relaxed); }
       const std::string& midiLearnTarget() const { return learn_target_; }
       // Forces MPE on whatever the patch says (the headless renderer's "mpe_enabled").
       void setMpeEnabled(bool enabled) {
@@ -141,6 +150,10 @@ namespace modulith::patch {
       };
       std::vector<RetiredMidi> midi_retired_;
       std::atomic<bool> learning_{ false };
+      std::atomic<bool> scope_enabled_{ false };
+      std::atomic<double> scope_rate_{ 44100.0 };
+      std::atomic<int> scope_write_{ 0 };
+      std::array<std::atomic<float>, kScopeSize> scope_{};
       std::atomic<int> learned_cc_{ -1 };
       std::string learn_target_;
       int tick_ = 0;

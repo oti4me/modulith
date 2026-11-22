@@ -82,6 +82,7 @@ namespace modulith::patch {
 
   void EngineHost::prepare(double sample_rate) {
     syncHostValues();
+    scope_rate_.store(sample_rate, std::memory_order_relaxed);
     engine_.setSampleRate(static_cast<int>(sample_rate));
     builder_->reprepare(editor_->patch());
     refreshBindings();
@@ -267,6 +268,22 @@ namespace modulith::patch {
       }
       for (int channel = 2; channel < channels; ++channel)
         buffer.copyFrom(channel, start, buffer, 1, start, samples);
+      if (scope_enabled_.load(std::memory_order_relaxed)) {
+        int write = scope_write_.load(std::memory_order_relaxed);
+        for (int i = 0; i < samples; ++i) {
+          scope_[static_cast<size_t>(write)].store(0.5f * (out[i][0] + out[i][1]), std::memory_order_relaxed);
+          write = (write + 1) & (kScopeSize - 1);
+        }
+        scope_write_.store(write, std::memory_order_release);
+      }
     }
+  }
+
+  void EngineHost::readScope(float* dest, int count) const {
+    count = std::min(count, kScopeSize);
+    int write = scope_write_.load(std::memory_order_acquire);
+    int from = (write - count + kScopeSize) & (kScopeSize - 1);
+    for (int i = 0; i < count; ++i)
+      dest[i] = scope_[static_cast<size_t>((from + i) & (kScopeSize - 1))].load(std::memory_order_relaxed);
   }
 } // namespace modulith::patch

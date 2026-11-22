@@ -14,10 +14,10 @@
  * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// The advanced page (design: docs/07-engine-v2.md, E6): what is set once per patch. Three
-// boxes: voices (polyphony, priority, stealing, legato, MPE, oversampling, tuning), the
-// preset's details (name, author, comments, tags), and controllers (MIDI learn assignments
-// and the host's automation slots).
+// The advanced page (design: docs/07-engine-v2.md, E6): what is set once per patch.
+// Left: a row per oscillator (note tracking, interpolation, unison stack and spreads), then
+// voices, oversampling and analysis (oscilloscope and spectrum of the output).
+// Right: the preset's details, and controllers (MIDI learn and host automation slots).
 
 #pragma once
 
@@ -36,10 +36,16 @@ namespace modulith::ui2 {
 
     private:
       class Box;
+      class Oscillators;
       class Voices;
+      class Oversampling;
+      class Analysis;
       class Info;
       class Controllers;
       UiContext& context_;
+      std::unique_ptr<Oscillators> oscillators_;
+      std::unique_ptr<Oversampling> oversampling_;
+      std::unique_ptr<Analysis> analysis_;
       std::unique_ptr<Voices> voices_;
       std::unique_ptr<Info> info_;
       std::unique_ptr<Controllers> controllers_;

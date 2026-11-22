@@ -17,6 +17,7 @@
 #include "advanced_page.h"
 
 #include "matrix_page.h"
+#include "param_control.h"
 #include "side_panels.h"
 #include "synth_constants.h"
 #include "tuning.h"
@@ -54,6 +55,13 @@ namespace modulith::ui2 {
         g.setFont(fonts::label(11.0f));
         g.setColour(skin::kBodyText);
         g.drawText(title, 18, 8, getWidth() - 36, 20, juce::Justification::centredLeft);
+        rule(g, 34);
+      }
+      // A centred heading in the light face, with a rule under it.
+      void heading(juce::Graphics& g, const juce::String& title) {
+        g.setFont(fonts::light(15.0f));
+        g.setColour(skin::kBodyText);
+        g.drawText(title, 0, 6, getWidth(), 24, juce::Justification::centred);
         rule(g, 34);
       }
       void rule(juce::Graphics& g, int y) {
@@ -112,7 +120,161 @@ namespace modulith::ui2 {
       std::vector<std::pair<juce::Rectangle<float>, std::function<void()>>> hits_;
   };
 
-  // ---------------------------------------------------------------- voices
+  // ---------------------------------------------------------------- oscillators
+
+  // One oscillator's options and unison settings.
+  class OscillatorRow : public juce::Component {
+    public:
+      static constexpr int kHeight = 112;
+
+      OscillatorRow(UiContext& context, const patch::Module& module, juce::String generator) :
+          name_(shortModuleName(module.name)), generator_(std::move(generator)) {
+        const graph::NodeType* type = graph::findNodeType(module.type);
+        juce::Colour colour = skin::theme(module.type).arc;
+        heading_ = skin::theme(module.type).heading;
+        auto add = [&](const char* param, ParamControl::Style style, const char* label) -> ParamControl* {
+          if (!type)
+            return nullptr;
+          for (const graph::ParamSpec& spec : type->params) {
+            if (spec.name != param)
+              continue;
+            auto control = std::make_unique<ParamControl>(context, module.id, spec, colour);
+            control->setStyle(style);
+            if (label)
+              control->setLabel(label);
+            addAndMakeVisible(*control);
+            controls_.push_back(std::move(control));
+            return controls_.back().get();
+          }
+          return nullptr;
+        };
+        track_ = add("midi_track", ParamControl::Style::kTextToggle, "Note Track");
+        hires_ = add("smooth_interpolation", ParamControl::Style::kTextToggle, "Hi-Res Wavetable");
+        stack_ = add("stack_style", ParamControl::Style::kChoiceText, nullptr);
+        range_ = add("detune_range", ParamControl::Style::kValue, nullptr);
+        const char* knobs[][2] = { { "unison_blend", "Unison Blend" },
+                                   { "stereo_spread", "Stereo Unison" },
+                                   { "frame_spread", "Table Spread" },
+                                   { "spectral_morph_spread", "Spect Spread" },
+                                   { "distortion_spread", "Dist Spread" } };
+        for (const auto& knob : knobs)
+          knobs_.push_back(add(knob[0], ParamControl::Style::kKnob, knob[1]));
+      }
+
+      void refresh() {
+        for (auto& control : controls_)
+          control->refresh();
+      }
+
+      void resized() override {
+        if (track_)
+          track_->setBounds(40, 32, 138, 24);
+        if (hires_)
+          hires_->setBounds(40, 64, 138, 24);
+        if (stack_)
+          stack_->setBounds(196, 10, 130, 26);
+        if (range_)
+          range_->setBounds(196, 58, 130, 26);
+        float each = std::max(70.0f, (getWidth() - 350.0f) / std::max<size_t>(1, knobs_.size()));
+        for (size_t i = 0; i < knobs_.size(); ++i)
+          if (knobs_[i])
+            knobs_[i]->setBounds(juce::roundToInt(350.0f + each * i), 22, juce::roundToInt(each), 68);
+      }
+
+      void paint(juce::Graphics& g) override {
+        auto bounds = getLocalBounds().toFloat();
+        g.setColour(juce::Colour(0x08bbbbbb));
+        g.fillRoundedRectangle(bounds, 3.0f);
+        auto strip = bounds.withWidth(30.0f);
+        g.fillRect(strip);
+        skin::drawVerticalText(g, name_, strip.reduced(0.0f, 6.0f), fonts::light(14.0f), heading_);
+        g.setFont(fonts::label(10.0f));
+        g.setColour(kNote);
+        g.drawText(generator_.toUpperCase(), 44, 8, 136, 14, juce::Justification::centredLeft);
+        g.setColour(kRule);
+        g.fillRect(184, 12, 1, getHeight() - 24);
+        g.fillRect(338, 12, 1, getHeight() - 24);
+        g.setFont(fonts::label(11.5f));
+        g.setColour(skin::kBodyText);
+        g.drawText("STACK", 196, 36, 130, 16, juce::Justification::centred);
+        g.drawText("DETUNE RANGE", 196, 84, 130, 16, juce::Justification::centred);
+      }
+
+    private:
+      juce::String name_, generator_;
+      juce::Colour heading_;
+      std::vector<std::unique_ptr<ParamControl>> controls_;
+      ParamControl* track_ = nullptr;
+      ParamControl* hires_ = nullptr;
+      ParamControl* stack_ = nullptr;
+      ParamControl* range_ = nullptr;
+      std::vector<ParamControl*> knobs_;
+  };
+
+  // Every oscillator in the patch, one row each, scrolling.
+  class AdvancedPage::Oscillators : public juce::Component {
+    public:
+      explicit Oscillators(UiContext& context) : context_(context) {
+        view_.setViewedComponent(&list_, false);
+        view_.setScrollBarsShown(true, false);
+        view_.setScrollBarThickness(6);
+        addAndMakeVisible(view_);
+        refresh();
+      }
+
+      void refresh() {
+        // Rows are rebuilt only when the set of oscillators (or their names) changes.
+        std::string signature;
+        for (const patch::Chain& chain : context_.patch().chains)
+          for (const patch::Module& source : chain.sources)
+            if (source.type == "gen.wavetable")
+              signature += source.id + ":" + source.name + ":" + chain.name + ";";
+        if (signature != signature_) {
+          signature_ = signature;
+          rows_.clear();
+          for (const patch::Chain& chain : context_.patch().chains) {
+            for (const patch::Module& source : chain.sources) {
+              if (source.type != "gen.wavetable")
+                continue;
+              rows_.push_back(std::make_unique<OscillatorRow>(context_, source, chain.name));
+              list_.addAndMakeVisible(*rows_.back());
+            }
+          }
+          resized();
+        }
+        for (auto& row : rows_)
+          row->refresh();
+        repaint();
+      }
+
+      void resized() override {
+        auto bounds = getLocalBounds().reduced(4, 5);
+        view_.setBounds(bounds);
+        int height = static_cast<int>(rows_.size()) * (OscillatorRow::kHeight + 2);
+        int width = bounds.getWidth() - (height > bounds.getHeight() ? 8 : 0);
+        list_.setSize(std::max(1, width), std::max(height, 1));
+        for (size_t i = 0; i < rows_.size(); ++i)
+          rows_[i]->setBounds(0, static_cast<int>(i) * (OscillatorRow::kHeight + 2), width, OscillatorRow::kHeight);
+      }
+
+      void paint(juce::Graphics& g) override {
+        drawSectionBox(g, getLocalBounds().toFloat());
+        if (rows_.empty()) {
+          g.setFont(fonts::label(13.0f));
+          g.setColour(kNote);
+          g.drawText("No oscillators in this patch", getLocalBounds(), juce::Justification::centred);
+        }
+      }
+
+    private:
+      UiContext& context_;
+      juce::Viewport view_;
+      juce::Component list_;
+      std::vector<std::unique_ptr<OscillatorRow>> rows_;
+      std::string signature_ = "?";
+  };
+
+  // ---------------------------------------------------------------- voice
 
   class AdvancedPage::Voices : public Box {
     public:
@@ -120,58 +282,90 @@ namespace modulith::ui2 {
 
       void paint(juce::Graphics& g) override {
         drawSectionBox(g, getLocalBounds().toFloat());
-        begin(g, "VOICES");
+        hits_.clear();
+        heading(g, "VOICE");
         const patch::VoiceSettings& voice = context_.patch().voice;
-        UiContext& context = context_;
-        auto set = [&context](std::function<void(patch::VoiceSettings&)> edit) {
-          patch::VoiceSettings changed = context.patch().voice;
-          edit(changed);
-          context.check(context.editor().setVoice(changed));
+        float width = static_cast<float>(getWidth());
+        // Four values with their names underneath share the height above the toggles.
+        float top = 40.0f, bottom = getHeight() - 38.0f;
+        float each = (bottom - top) / 4.0f;
+        auto item = [&](int index, const juce::String& value, const char* name) {
+          juce::Rectangle<float> area(0.0f, top + each * index, width, each);
+          g.setFont(fonts::light(16.0f));
+          g.setColour(skin::kBodyText);
+          g.drawFittedText(value, area.withHeight(22.0f).reduced(26.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.7f);
+          g.setFont(fonts::label(11.5f));
+          g.drawText(name, area.withTrimmedTop(22.0f).withHeight(16.0f), juce::Justification::centred);
+          return area.withHeight(40.0f);
         };
-        label(g, 48, "Polyphony");
-        stepper(g, 48, 60, juce::String(voice.polyphony), [set](int direction) {
-          set([direction](patch::VoiceSettings& v) { v.polyphony = juce::jlimit(1, kMaxActivePolyphony, v.polyphony + direction); });
-        });
-        label(g, 88, "Voice priority");
+        auto polyphony = item(0, juce::String(voice.polyphony), "POLYPHONY");
+        auto left = polyphony.withWidth(22.0f).withHeight(22.0f).withX(width * 0.5f - 46.0f);
+        auto right = left.withX(width * 0.5f + 24.0f);
+        skin::drawChevron(g, left.reduced(4.0f), false, colours::kText, true);
+        skin::drawChevron(g, right.reduced(4.0f), true, colours::kText, true);
+        hit(left.expanded(6.0f), [this] { step(-1); });
+        hit(right.expanded(6.0f), [this] { step(1); });
         int priority = juce::jlimit(0, graph::VoiceAllocator::kNumVoicePriorities - 1, voice.priority);
-        stepper(g, 88, 120, kPriorities[priority], [set](int direction) {
-          set([direction](patch::VoiceSettings& v) {
-            int count = graph::VoiceAllocator::kNumVoicePriorities;
-            v.priority = (v.priority + direction + count) % count;
+        hit(item(1, kPriorities[priority], "NOTE PRIORITY"), [this] { priorityMenu(); });
+        hit(item(2, voice.override_mode == graph::VoiceAllocator::kSteal ? "Steal" : "Kill", "VOICE OVERRIDE"), [this] {
+          set([](patch::VoiceSettings& v) {
+            v.override_mode = v.override_mode == graph::VoiceAllocator::kSteal ? graph::VoiceAllocator::kKill
+                                                                              : graph::VoiceAllocator::kSteal;
           });
         });
-        note(g, 108, "Which note gives way when every voice is in use");
-        label(g, 142, "When voices run out");
-        segments(g, 142, { "Kill", "Steal" }, voice.override_mode,
-                 [set](int choice) { set([choice](patch::VoiceSettings& v) { v.override_mode = choice; }); });
-        rule(g, 180);
-        label(g, 194, "Legato");
-        segments(g, 194, { "Off", "On" }, voice.legato ? 1 : 0,
-                 [set](int choice) { set([choice](patch::VoiceSettings& v) { v.legato = choice == 1; }); });
-        label(g, 234, "MPE");
-        segments(g, 234, { "Off", "On" }, voice.mpe ? 1 : 0,
-                 [set](int choice) { set([choice](patch::VoiceSettings& v) { v.mpe = choice == 1; }); });
-        note(g, 254, juce::String::fromUTF8("Channel 1 is the master, 2\xe2\x80\x93" "16 carry one note each"));
-        rule(g, 288);
-        label(g, 302, "Oversampling");
-        int oversample = voice.oversampling >= 8 ? 3 : voice.oversampling >= 4 ? 2 : voice.oversampling >= 2 ? 1 : 0;
-        segments(g, 302, { "1x", "2x", "4x", "8x" }, oversample, [&context](int choice) { context.setOversampling(1 << choice); });
-        note(g, 322, "Higher is cleaner and costs more CPU");
-        rule(g, 356);
-        label(g, 370, "Tuning");
         juce::String tuning = tuningName();
-        g.setFont(fonts::label(13.0f));
-        g.setColour(skin::kBodyText);
-        g.drawFittedText(tuning.isEmpty() ? juce::String("12-TET (default)") : tuning, 110, 370, getWidth() - 128, 20,
-                         juce::Justification::centredRight, 1, 0.75f);
-        textButton(g, { 18.0f, 400.0f, 220.0f, 20.0f }, juce::String::fromUTF8("Load .scl / .kbm / .tun\xe2\x80\xa6"), true,
-                   juce::Justification::centredLeft, [this] { loadTuning(); });
-        if (!tuning.isEmpty())
-          textButton(g, { getWidth() - 98.0f, 400.0f, 80.0f, 20.0f }, "Default", false, juce::Justification::centredRight,
-                     [this] { setTuning(json()); });
+        hit(item(3, tuning.isEmpty() ? juce::String("12-TET") : tuning, "TUNING"), [this] { tuningMenu(); });
+        auto toggles = juce::Rectangle<float>(0.0f, getHeight() - 32.0f, width, 22.0f).reduced(16.0f, 0.0f);
+        auto toggle = [&](juce::Rectangle<float> area, const char* text, bool on, std::function<void()> action) {
+          g.setFont(fonts::label(12.0f));
+          g.setColour(on ? colours::kModulation : kNote);
+          g.drawText(text, area, juce::Justification::centred);
+          hit(area, std::move(action));
+        };
+        toggle(toggles.removeFromLeft(toggles.getWidth() * 0.5f), "LEGATO", voice.legato,
+               [this] { set([](patch::VoiceSettings& v) { v.legato = !v.legato; }); });
+        toggle(toggles, "MPE", voice.mpe, [this] { set([](patch::VoiceSettings& v) { v.mpe = !v.mpe; }); });
       }
 
     private:
+      void set(std::function<void(patch::VoiceSettings&)> edit) {
+        patch::VoiceSettings changed = context_.patch().voice;
+        edit(changed);
+        context_.check(context_.editor().setVoice(changed));
+      }
+      void step(int direction) {
+        set([direction](patch::VoiceSettings& v) { v.polyphony = juce::jlimit(1, kMaxActivePolyphony, v.polyphony + direction); });
+      }
+      void priorityMenu() {
+        juce::PopupMenu menu;
+        int current = context_.patch().voice.priority;
+        juce::Component::SafePointer<Voices> safe(this);
+        for (int i = 0; i < graph::VoiceAllocator::kNumVoicePriorities; ++i)
+          menu.addItem(kPriorities[i], true, i == current, [safe, i] {
+            if (safe != nullptr) {
+              safe->set([i](patch::VoiceSettings& v) { v.priority = i; });
+              safe->repaint();
+            }
+          });
+        menu.showMenuAsync(juce::PopupMenu::Options());
+      }
+      void tuningMenu() {
+        juce::PopupMenu menu;
+        juce::String name = tuningName();
+        juce::Component::SafePointer<Voices> safe(this);
+        menu.addSectionHeader(name.isEmpty() ? juce::String("12-TET (default)") : name);
+        menu.addItem("Load Tuning File...", [safe] {
+          if (safe != nullptr)
+            safe->loadTuning();
+        });
+        menu.addItem("Default (12-TET)", !name.isEmpty(), false, [safe] {
+          if (safe != nullptr) {
+            safe->setTuning(json());
+            safe->repaint();
+          }
+        });
+        menu.showMenuAsync(juce::PopupMenu::Options());
+      }
       juce::String tuningName() const {
         const json& state = context_.patch().voice.tuning;
         if (state.is_null())
@@ -212,6 +406,181 @@ namespace modulith::ui2 {
       std::unique_ptr<juce::FileChooser> chooser_;
   };
 
+  // ---------------------------------------------------------------- oversampling
+
+  class AdvancedPage::Oversampling : public Box {
+    public:
+      using Box::Box;
+      void paint(juce::Graphics& g) override {
+        drawSectionBox(g, getLocalBounds().toFloat());
+        hits_.clear();
+        heading(g, "OVERSAMPLING");
+        static const char* kNames[] = { "1x (Draft)", "2x (Recommended)", "4x (High CPU)", "8x (Ultra CPU)" };
+        int current = context_.patch().voice.oversampling;
+        float top = 40.0f;
+        float each = (getHeight() - top - 8.0f) / 4.0f;
+        UiContext& context = context_;
+        g.setFont(fonts::label(13.0f));
+        for (int i = 0; i < 4; ++i) {
+          juce::Rectangle<float> area(0.0f, top + each * i, static_cast<float>(getWidth()), each);
+          g.setColour((1 << i) == current ? colours::kModulation : kLabel);
+          g.drawText(kNames[i], area, juce::Justification::centred);
+          hit(area, [&context, i] { context.setOversampling(1 << i); });
+        }
+      }
+  };
+
+  // ---------------------------------------------------------------- analysis
+
+  // The output as a waveform and as a spectrum, read from the host's tap while on screen.
+  class AdvancedPage::Analysis : public juce::Component, private juce::Timer {
+    public:
+      explicit Analysis(UiContext& context) : context_(context) { bars_.fill(0.0f); }
+      ~Analysis() override { context_.host().setScopeEnabled(false); }
+
+      void visibilityChanged() override { watch(); }
+      void parentHierarchyChanged() override { watch(); }
+
+      void paint(juce::Graphics& g) override {
+        drawSectionBox(g, getLocalBounds().toFloat());
+        g.setFont(fonts::light(15.0f));
+        g.setColour(skin::kBodyText);
+        g.drawText("ANALYSIS", 0, 6, getWidth(), 24, juce::Justification::centred);
+        g.setColour(kRule);
+        g.fillRect(14, 34, getWidth() - 28, 1);
+        auto area = getLocalBounds().toFloat().withTrimmedTop(44.0f).withTrimmedBottom(20.0f).reduced(14.0f, 0.0f);
+        auto scope = area.removeFromTop((area.getHeight() - 6.0f) * 0.5f);
+        area.removeFromTop(6.0f);
+        auto spectrum = area;
+        juce::Colour colour = colours::kAccent;
+
+        // Oscilloscope: from a rising zero crossing, so a steady note stands still.
+        g.setColour(colours::kDisplay);
+        g.fillRoundedRectangle(scope, 7.0f);
+        g.setColour(juce::Colour(0x1ebbbbbb));
+        g.fillRect(scope.getX(), scope.getCentreY(), scope.getWidth(), 1.0f);
+        int start = 0;
+        for (int i = 1; i < kWindow; ++i) {
+          if (samples_[static_cast<size_t>(i - 1)] <= 0.0f && samples_[static_cast<size_t>(i)] > 0.0f) {
+            start = i;
+            break;
+          }
+        }
+        juce::Path wave;
+        for (int i = 0; i < kShown; ++i) {
+          float value = juce::jlimit(-1.0f, 1.0f, samples_[static_cast<size_t>(start + i)]);
+          float x = scope.getX() + scope.getWidth() * i / (kShown - 1);
+          float y = scope.getCentreY() - value * scope.getHeight() * 0.46f;
+          if (i == 0)
+            wave.startNewSubPath(x, y);
+          else
+            wave.lineTo(x, y);
+        }
+        g.setColour(colour);
+        g.strokePath(wave, juce::PathStrokeType(1.4f));
+
+        // Spectrum: bars on a log scale from 20 Hz to 20 kHz, -80 dB at the floor.
+        g.setColour(colours::kDisplay);
+        g.fillRoundedRectangle(spectrum, 7.0f);
+        g.setColour(juce::Colour(0x1abbbbbb));
+        for (float frequency : { 100.0f, 1000.0f, 10000.0f })
+          g.fillRect(spectrum.getX() + spectrum.getWidth() * position(frequency), spectrum.getY(), 1.0f, spectrum.getHeight());
+        float step = (spectrum.getWidth() - 8.0f) / kBars;
+        g.setColour(colour.withAlpha(0.75f));
+        for (int i = 0; i < kBars; ++i) {
+          float height = std::max(2.0f, bars_[static_cast<size_t>(i)] * (spectrum.getHeight() - 6.0f));
+          g.fillRoundedRectangle(spectrum.getX() + 4.0f + step * i, spectrum.getBottom() - 2.0f - height, std::max(1.5f, step * 0.55f),
+                                 height, 1.0f);
+        }
+        g.setFont(fonts::label(9.5f));
+        g.setColour(kNote);
+        auto ticks = spectrum.withY(spectrum.getBottom() + 2.0f).withHeight(14.0f);
+        g.drawText("20 Hz", ticks, juce::Justification::centredLeft);
+        g.drawText("20 k", ticks, juce::Justification::centredRight);
+        g.drawText("1 k", ticks.withX(spectrum.getX() + spectrum.getWidth() * position(1000.0f) - 20.0f).withWidth(40.0f),
+                   juce::Justification::centred);
+      }
+
+    private:
+      static constexpr int kOrder = 11;
+      static constexpr int kFft = 1 << kOrder; // 2048
+      static constexpr int kWindow = 2048; // where the scope looks for its trigger
+      static constexpr int kShown = 1024;
+      static constexpr int kBars = 64;
+
+      static float position(float frequency) { return std::log(frequency / 20.0f) / std::log(1000.0f); }
+
+      void watch() {
+        bool showing = isShowing();
+        context_.host().setScopeEnabled(showing);
+        if (showing)
+          startTimerHz(30);
+        else
+          stopTimer();
+      }
+
+      void timerCallback() override {
+        context_.host().readScope(samples_.data(), static_cast<int>(samples_.size()));
+        // The newest 2048 samples, Hann windowed, through an in-place radix-2 FFT.
+        std::array<float, kFft> real, imaginary;
+        const float* newest = samples_.data() + samples_.size() - kFft;
+        for (int i = 0; i < kFft; ++i) {
+          float window = 0.5f - 0.5f * std::cos(2.0f * juce::MathConstants<float>::pi * i / (kFft - 1));
+          real[static_cast<size_t>(i)] = newest[i] * window;
+          imaginary[static_cast<size_t>(i)] = 0.0f;
+        }
+        for (int i = 1, j = 0; i < kFft; ++i) {
+          int bit = kFft >> 1;
+          for (; j & bit; bit >>= 1)
+            j ^= bit;
+          j ^= bit;
+          if (i < j) {
+            std::swap(real[static_cast<size_t>(i)], real[static_cast<size_t>(j)]);
+            std::swap(imaginary[static_cast<size_t>(i)], imaginary[static_cast<size_t>(j)]);
+          }
+        }
+        for (int length = 2; length <= kFft; length <<= 1) {
+          float angle = -2.0f * juce::MathConstants<float>::pi / length;
+          float step_real = std::cos(angle), step_imaginary = std::sin(angle);
+          for (int i = 0; i < kFft; i += length) {
+            float w_real = 1.0f, w_imaginary = 0.0f;
+            for (int k = 0; k < length / 2; ++k) {
+              size_t a = static_cast<size_t>(i + k), b = static_cast<size_t>(i + k + length / 2);
+              float t_real = real[b] * w_real - imaginary[b] * w_imaginary;
+              float t_imaginary = real[b] * w_imaginary + imaginary[b] * w_real;
+              real[b] = real[a] - t_real;
+              imaginary[b] = imaginary[a] - t_imaginary;
+              real[a] += t_real;
+              imaginary[a] += t_imaginary;
+              float next = w_real * step_real - w_imaginary * step_imaginary;
+              w_imaginary = w_real * step_imaginary + w_imaginary * step_real;
+              w_real = next;
+            }
+          }
+        }
+        // Each bar takes the loudest bin in its band; bars fall back slowly.
+        double rate = std::max(8000.0, context_.host().sampleRate());
+        for (int bar = 0; bar < kBars; ++bar) {
+          double low = 20.0 * std::pow(1000.0, static_cast<double>(bar) / kBars);
+          double high = 20.0 * std::pow(1000.0, static_cast<double>(bar + 1) / kBars);
+          int first = juce::jlimit(1, kFft / 2 - 1, static_cast<int>(low * kFft / rate));
+          int last = juce::jlimit(first, kFft / 2 - 1, static_cast<int>(high * kFft / rate));
+          float peak = 0.0f;
+          for (int bin = first; bin <= last; ++bin)
+            peak = std::max(peak, std::hypot(real[static_cast<size_t>(bin)], imaginary[static_cast<size_t>(bin)]));
+          float db = 20.0f * std::log10(std::max(1e-6f, peak * 4.0f / kFft));
+          float level = juce::jlimit(0.0f, 1.0f, (db + 80.0f) / 80.0f);
+          float& shown = bars_[static_cast<size_t>(bar)];
+          shown = std::max(level, shown * 0.82f);
+        }
+        repaint();
+      }
+
+      UiContext& context_;
+      std::array<float, kWindow + kShown> samples_{};
+      std::array<float, kBars> bars_{};
+  };
+
   // ---------------------------------------------------------------- preset details
 
   class AdvancedPage::Info : public Box {
@@ -250,56 +619,59 @@ namespace modulith::ui2 {
       }
 
       void resized() override {
-        int x = 110, w = getWidth() - x - 18;
-        name_.setBounds(x, 44, w, 28);
-        author_.setBounds(x, 84, w, 28);
-        comments_.setBounds(x, 124, w, 150);
+        // Name and author share a line; the comments take what is left above the tags.
+        int x = 96, right = getWidth() - 14;
+        int half = (right - x - 70) / 2;
+        name_.setBounds(x, 43, half, 26);
+        author_.setBounds(right - half, 43, half, 26);
+        comments_.setBounds(x, 79, right - x, std::max(30, getHeight() - 79 - 110));
       }
 
       void paint(juce::Graphics& g) override {
         drawSectionBox(g, getLocalBounds().toFloat());
         begin(g, "PRESET");
-        label(g, 48, "Name");
-        label(g, 88, "Author");
-        label(g, 128, "Comments");
-        label(g, 290, "Tags");
+        label(g, 46, "Name");
+        g.drawText("AUTHOR", author_.getX() - 56, 46, 52, 20, juce::Justification::centredLeft);
+        label(g, 82, "Comments");
+        int tags_y = comments_.getBottom() + 12;
+        label(g, tags_y + 1, "Tags");
         // Chips: the common tags, then any others the patch carries.
         std::vector<std::string> all(std::begin(kCommonTags), std::end(kCommonTags));
         const std::vector<std::string>& tags = context_.patch().tags;
         for (const std::string& tag : tags)
           if (std::find(all.begin(), all.end(), tag) == all.end())
             all.push_back(tag);
-        float x = 110.0f, y = 288.0f, right = getWidth() - 18.0f;
-        g.setFont(fonts::label(11.0f));
+        float x = 96.0f, y = static_cast<float>(tags_y), right = getWidth() - 14.0f;
+        g.setFont(fonts::label(10.5f));
         auto chip = [&](const juce::String& text, bool on, bool plain, std::function<void()> action) {
-          float width = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), text) + 20.0f;
+          float width = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), text) + 18.0f;
           if (x + width > right) {
-            x = 110.0f;
-            y += 28.0f;
+            x = 96.0f;
+            y += 25.0f;
           }
-          juce::Rectangle<float> area(x, y, width, 22.0f);
+          juce::Rectangle<float> area(x, y, width, 20.0f);
           if (!plain) {
             g.setColour(on ? juce::Colour(0xff4a3a1f) : colours::kDisplay);
-            g.fillRoundedRectangle(area, 11.0f);
+            g.fillRoundedRectangle(area, 10.0f);
           }
           g.setColour(plain ? kNote : on ? colours::kModulation : kLabel);
           g.drawText(text, area, juce::Justification::centred);
           hit(area, std::move(action));
-          x += width + 6.0f;
+          x += width + 5.0f;
         };
         for (const std::string& tag : all) {
           bool on = std::find(tags.begin(), tags.end(), tag) != tags.end();
           chip(juce::String(tag).toUpperCase(), on, false, [this, tag] { toggleTag(tag); });
         }
         chip("+ TAG", false, true, [this] { addTag(); });
-        int below = juce::roundToInt(y) + 40;
+        int below = getHeight() - 42;
         rule(g, below);
-        label(g, below + 14, "File");
+        label(g, below + 12, "File");
         g.setFont(fonts::label(13.0f));
         g.setColour(kNote);
         juce::String file = context_.current_preset == juce::File() ? juce::String("Not saved yet")
                                                                     : context_.current_preset.getFullPathName();
-        g.drawFittedText(file, 110, below + 14, getWidth() - 128, 20, juce::Justification::centredLeft, 1, 0.6f);
+        g.drawFittedText(file, 96, below + 12, getWidth() - 110, 20, juce::Justification::centredLeft, 1, 0.6f);
       }
 
     private:
@@ -353,68 +725,76 @@ namespace modulith::ui2 {
 
       void paint(juce::Graphics& g) override {
         drawSectionBox(g, getLocalBounds().toFloat());
-        begin(g, "MIDI CONTROLLERS");
+        hits_.clear();
         const patch::Patch& patch = context_.patch();
         UiContext& context = context_;
-        float right = getWidth() - 18.0f;
+        // Two lists side by side: MIDI controllers, then host automation.
+        int middle = getWidth() / 2;
+        g.setColour(kRule);
+        g.fillRect(middle, 12, 1, getHeight() - 24);
+        int rows = std::max(1, (getHeight() - 64 - 40) / 26);
+        auto column = [&](int x, int width, const char* title, const char* first) {
+          g.setFont(fonts::label(11.0f));
+          g.setColour(skin::kBodyText);
+          g.drawText(title, x + 18, 8, width - 36, 20, juce::Justification::centredLeft);
+          g.setColour(kRule);
+          g.fillRect(x + 14, 34, width - 28, 1);
+          g.setFont(fonts::label(10.0f));
+          g.setColour(kLabel);
+          g.drawText(first, x + 18, 42, 40, 16, juce::Justification::centredLeft);
+          g.drawText("CONTROLS", x + 60, 42, 120, 16, juce::Justification::centredLeft);
+        };
+        auto row = [&](int x, int width, int y, const juce::String& first, juce::Colour ink, const juce::String& target,
+                       std::function<void()> remove) {
+          g.setFont(fonts::label(13.0f));
+          g.setColour(ink);
+          g.drawText(first, x + 18, y, 38, 22, juce::Justification::centredLeft);
+          g.setColour(skin::kBodyText);
+          g.drawFittedText(target, x + 60, y, width - 60 - 40, 22, juce::Justification::centredLeft, 1, 0.75f);
+          g.setColour(kNote);
+          g.setFont(fonts::label(15.0f));
+          juce::Rectangle<float> cross(x + width - 36.0f, static_cast<float>(y), 20.0f, 22.0f);
+          g.drawText(juce::String::fromUTF8("\xc3\x97"), cross, juce::Justification::centred);
+          hit(cross, std::move(remove));
+        };
+        auto footnote = [&](int x, int width, const juce::String& text) {
+          g.setFont(fonts::label(10.5f));
+          g.setColour(kNote);
+          g.drawFittedText(text, x + 18, getHeight() - 36, width - 36, 26, juce::Justification::centredLeft, 2, 0.85f);
+        };
+
+        column(0, middle, "MIDI CONTROLLERS", "CC");
         if (!patch.midi_map.empty())
-          textButton(g, { right - 80.0f, 8.0f, 80.0f, 20.0f }, "Clear all", false, juce::Justification::centredRight, [&context] {
+          textButton(g, { middle - 84.0f, 8.0f, 70.0f, 20.0f }, "Clear all", false, juce::Justification::centredRight, [&context] {
             std::vector<patch::MidiMapping> all = context.patch().midi_map;
             context.editor().beginGesture();
             for (const patch::MidiMapping& mapping : all)
               context.editor().clearMidiMapping(mapping.target);
             context.editor().endGesture();
           });
-        auto heading = [&](int y, const char* first) {
-          g.setFont(fonts::label(10.0f));
-          g.setColour(kLabel);
-          g.drawText(first, 18, y, 60, 16, juce::Justification::centredLeft);
-          g.drawText("CONTROLS", 150, y, 120, 16, juce::Justification::centredLeft);
-        };
-        auto row = [&](int y, const juce::String& first, juce::Colour ink, const juce::String& second,
-                       const juce::String& target, std::function<void()> remove) {
-          g.setFont(fonts::label(13.0f));
-          g.setColour(ink);
-          g.drawText(first, 18, y, 34, 22, juce::Justification::centredLeft);
-          g.setColour(kNote);
-          g.drawText(second, 52, y, 94, 22, juce::Justification::centredLeft);
-          g.setColour(skin::kBodyText);
-          g.drawFittedText(target, 150, y, getWidth() - 200, 22, juce::Justification::centredLeft, 1, 0.75f);
-          g.setColour(kNote);
-          g.setFont(fonts::label(15.0f));
-          juce::Rectangle<float> cross(right - 20.0f, static_cast<float>(y), 20.0f, 22.0f);
-          g.drawText(juce::String::fromUTF8("\xc3\x97"), cross, juce::Justification::centred);
-          hit(cross, std::move(remove));
-        };
-
-        // MIDI learn assignments, at most six shown before the list says how many more.
-        heading(42, "CC");
         int y = 62;
         int shown = 0;
         for (const patch::MidiMapping& mapping : patch.midi_map) {
-          if (shown == 6)
+          if (shown == rows)
             break;
           std::string target = mapping.target;
-          row(y, juce::String(mapping.cc), colours::kModulation, controllerName(mapping.cc),
-              describeTarget(patch, mapping.target), [&context, target] { context.check(context.editor().clearMidiMapping(target)); });
+          juce::String name = controllerName(mapping.cc);
+          row(0, middle, y, juce::String(mapping.cc), colours::kModulation,
+              describeTarget(patch, mapping.target) + (name.isEmpty() ? juce::String() : "   (" + name + ")"),
+              [&context, target] { context.check(context.editor().clearMidiMapping(target)); });
           y += 26;
           ++shown;
         }
         int more = static_cast<int>(patch.midi_map.size()) - shown;
-        note(g, y + 4, more > 0 ? juce::String(more) + " more not shown"
-                                : juce::String("Right-click any control and choose MIDI Learn to add one"));
-        y += 34;
-        rule(g, y);
+        footnote(0, middle, more > 0 ? juce::String(more) + " more not shown"
+                                     : juce::String("Right-click any control and choose MIDI Learn to add one"));
 
         // Host automation: the used slots, then the first free one to fill.
-        g.setFont(fonts::label(11.0f));
-        g.setColour(skin::kBodyText);
-        g.drawText("HOST AUTOMATION", 18, y + 10, 200, 20, juce::Justification::centredLeft);
-        heading(y + 40, "SLOT");
-        y += 60;
+        column(middle, getWidth() - middle, "HOST AUTOMATION", "SLOT");
+        int width = getWidth() - middle;
+        y = 62;
         int free_slot = -1;
-        int rows = 0;
-        int limit = std::max(1, (getHeight() - y - 50) / 26);
+        int used = 0, hidden = 0;
         for (int slot = 0; slot < patch::kNumAutomationSlots; ++slot) {
           const std::string& target = patch.automation_slots[static_cast<size_t>(slot)];
           if (target.empty()) {
@@ -422,26 +802,27 @@ namespace modulith::ui2 {
               free_slot = slot;
             continue;
           }
-          if (rows >= limit - 1)
+          if (used >= rows - 1) {
+            ++hidden;
             continue;
-          juce::Rectangle<float> line(18.0f, static_cast<float>(y), right - 44.0f, 22.0f);
-          row(y, juce::String(slot + 1), kLabel, {}, describeTarget(patch, target),
+          }
+          row(middle, width, y, juce::String(slot + 1), kLabel, describeTarget(patch, target),
               [&context, slot] { context.check(context.editor().setAutomationSlot(slot, {})); });
-          hit(line, [this, slot] { chooseSlot(slot); });
+          hit({ middle + 18.0f, static_cast<float>(y), width - 60.0f, 22.0f }, [this, slot] { chooseSlot(slot); });
           y += 26;
-          ++rows;
+          ++used;
         }
         if (free_slot >= 0) {
           g.setFont(fonts::label(13.0f));
           g.setColour(juce::Colour(0xff55585e));
-          g.drawText(juce::String(free_slot + 1), 18, y, 34, 22, juce::Justification::centredLeft);
+          g.drawText(juce::String(free_slot + 1), middle + 18, y, 38, 22, juce::Justification::centredLeft);
           g.setColour(kLabel);
           g.setFont(fonts::label(11.0f));
-          g.drawText("+ CHOOSE A CONTROL", 150, y, 200, 22, juce::Justification::centredLeft);
-          hit({ 18.0f, static_cast<float>(y), right - 18.0f, 22.0f }, [this, free_slot] { chooseSlot(free_slot); });
-          y += 26;
+          g.drawText("+ CHOOSE A CONTROL", middle + 60, y, 200, 22, juce::Justification::centredLeft);
+          hit({ middle + 18.0f, static_cast<float>(y), width - 36.0f, 22.0f }, [this, free_slot] { chooseSlot(free_slot); });
         }
-        note(g, y + 6, juce::String::fromUTF8("Slots appear in the host as Automation 1, 2, 3\xe2\x80\xa6 Click a slot to choose what it controls"));
+        footnote(middle, width, hidden > 0 ? juce::String(hidden) + " more not shown"
+                                           : juce::String::fromUTF8("Slots appear in the host as Automation 1, 2, 3\xe2\x80\xa6"));
       }
 
     private:
@@ -471,30 +852,45 @@ namespace modulith::ui2 {
   // ---------------------------------------------------------------- page
 
   AdvancedPage::AdvancedPage(UiContext& context) : context_(context) {
+    oscillators_ = std::make_unique<Oscillators>(context);
     voices_ = std::make_unique<Voices>(context);
+    oversampling_ = std::make_unique<Oversampling>(context);
+    analysis_ = std::make_unique<Analysis>(context);
     info_ = std::make_unique<Info>(context);
     controllers_ = std::make_unique<Controllers>(context);
-    addAndMakeVisible(*voices_);
-    addAndMakeVisible(*info_);
-    addAndMakeVisible(*controllers_);
+    for (juce::Component* part : { static_cast<juce::Component*>(oscillators_.get()), static_cast<juce::Component*>(voices_.get()),
+                                   static_cast<juce::Component*>(oversampling_.get()),
+                                   static_cast<juce::Component*>(analysis_.get()), static_cast<juce::Component*>(info_.get()),
+                                   static_cast<juce::Component*>(controllers_.get()) })
+      addAndMakeVisible(*part);
   }
 
   AdvancedPage::~AdvancedPage() = default;
 
   void AdvancedPage::refresh() {
+    oscillators_->refresh();
     voices_->repaint();
+    oversampling_->repaint();
     info_->load();
     controllers_->repaint();
   }
 
   void AdvancedPage::resized() {
-    // The design's proportions: 420 / 440 / the rest, of 1393.
+    // The design's proportions. Left (60%): oscillators over voice, oversampling and
+    // analysis. Right: the preset's details over the controllers.
     auto bounds = getLocalBounds().reduced(3);
-    int total = bounds.getWidth();
-    voices_->setBounds(bounds.removeFromLeft(total * 30 / 100));
+    auto left = bounds.removeFromLeft(bounds.getWidth() * 60 / 100);
     bounds.removeFromLeft(3);
-    info_->setBounds(bounds.removeFromLeft(total * 32 / 100));
-    bounds.removeFromLeft(3);
+    oscillators_->setBounds(left.removeFromTop(left.getHeight() * 455 / 1000));
+    left.removeFromTop(3);
+    int width = left.getWidth();
+    voices_->setBounds(left.removeFromLeft(width * 275 / 1000));
+    left.removeFromLeft(3);
+    oversampling_->setBounds(left.removeFromLeft(width * 203 / 1000));
+    left.removeFromLeft(3);
+    analysis_->setBounds(left);
+    info_->setBounds(bounds.removeFromTop(bounds.getHeight() * 48 / 100));
+    bounds.removeFromTop(3);
     controllers_->setBounds(bounds);
   }
 
