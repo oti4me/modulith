@@ -266,6 +266,9 @@ namespace modulith::ui2 {
     auto body = juce::Rectangle<float>(body_radius * 2.0f, body_radius * 2.0f).withCentre(centre);
     g.setColour(skin::kBody);
     g.fillEllipse(body);
+    // A hairline rim in the unlit ring's colour.
+    g.setColour(juce::Colour(0xff39332e));
+    g.drawEllipse(body.reduced(0.5f), std::max(1.0f, 0.5f * u));
 
     juce::Colour hand = juce::Colour(0xffbbbbbb);
     juce::String hand_text = slider.getProperties()["hand"].toString();
