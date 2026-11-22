@@ -56,6 +56,8 @@ namespace modulith::patch {
 
       bool removeChain(const std::string& chain_id);
       bool removeLane(const std::string& lane_id);
+      // Removes every effect of a lane (or "master") in one step; routings into them go too.
+      bool clearEffects(const std::string& container);
       // A source, insert, effect or modulator. Routings and references to it go too.
       bool removeModule(const std::string& module_id);
       bool removeRouting(const std::string& routing_id);

@@ -294,6 +294,21 @@ namespace modulith::patch {
     return commit(std::move(next));
   }
 
+  bool PatchEditor::clearEffects(const std::string& container) {
+    Patch next = patch_;
+    std::vector<Module>* effects = nullptr;
+    if (container == kMasterId)
+      effects = &next.master.effects;
+    else if (Lane* lane = next.findLane(container))
+      effects = &lane->effects;
+    if (!effects)
+      return fail("no lane " + container);
+    if (effects->empty())
+      return true;
+    effects->clear();
+    return commit(std::move(next));
+  }
+
   bool PatchEditor::removeLane(const std::string& lane_id) {
     Patch next = patch_;
     auto it = std::find_if(next.lanes.begin(), next.lanes.end(), [&](const Lane& l) { return l.id == lane_id; });

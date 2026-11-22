@@ -763,3 +763,27 @@ TEST_CASE("patch v3: a chain can take another chain's sources as input", "[patch
   REQUIRE(editor.removeChain(first));
   CHECK(editor.patch().findChain(second)->inputs.empty());
 }
+
+TEST_CASE("patch v3: clearing a lane's effects is one undoable step and drops their routings", "[patch3]") {
+  Host host;
+  PatchEditor& editor = *host.editor;
+  std::string lane = editor.patch().lanes[0].id;
+  std::string chorus = editor.addEffect(lane, "fx.chorus");
+  std::string reverb = editor.addEffect(lane, "fx.reverb");
+  REQUIRE_FALSE(editor.addEffect(kMasterId, "fx.delay").empty());
+  std::string lfo = editor.addModulator("mod.lfo.global");
+  REQUIRE_FALSE(editor.addRouting(lfo, chorus + ".dry_wet", 0.3f).empty());
+  size_t routings = editor.patch().routings.size();
+
+  REQUIRE(editor.clearEffects(lane));
+  CHECK(editor.patch().findLane(lane)->effects.empty());
+  CHECK(editor.patch().routings.size() == routings - 1);
+  CHECK(editor.patch().master.effects.size() == 1); // other containers untouched
+  REQUIRE(editor.undo());
+  CHECK(editor.patch().findLane(lane)->effects.size() == 2);
+  CHECK(editor.patch().routings.size() == routings);
+
+  REQUIRE(editor.clearEffects(kMasterId));
+  CHECK(editor.patch().master.effects.empty());
+  CHECK_FALSE(editor.clearEffects("nope"));
+}

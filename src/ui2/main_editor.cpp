@@ -950,9 +950,9 @@ namespace modulith::ui2 {
           }
         }
       }
-      if (lane) {
+      {
         auto options = std::make_unique<IconButton>(IconButton::Kind::kDots);
-        options->setTooltip("Lane output, rename, remove");
+        options->setTooltip(lane ? "Lane output, rename, remove" : "Remove all effects");
         options->onClick = [this, lane_id] { showLaneMenu(lane_id); };
         addAndMakeVisible(*options);
         lane_options_ = std::move(options);
@@ -1011,8 +1011,16 @@ namespace modulith::ui2 {
   void MainEditor::showLaneMenu(const std::string& lane_id) {
     const patch::Patch& current = context_.patch();
     const patch::Lane* lane = current.findLane(lane_id);
-    if (!lane)
+    if (!lane) {
+      // The master has no output or name to change: only its effects can be cleared.
+      if (lane_id != patch::kMasterId)
+        return;
+      juce::PopupMenu master;
+      master.addItem("Remove All Effects", !current.master.effects.empty(), false,
+                     [this] { context_.check(context_.editor().clearEffects(patch::kMasterId)); });
+      master.showMenuAsync(juce::PopupMenu::Options().withMousePosition());
       return;
+    }
     juce::PopupMenu outputs;
     outputs.addItem(1, "Master", true, lane->output == patch::kMasterId);
     for (size_t i = 0; i < current.lanes.size(); ++i) {
@@ -1022,12 +1030,18 @@ namespace modulith::ui2 {
     juce::PopupMenu menu;
     menu.addSubMenu("Output To", outputs);
     menu.addItem(3, "Rename Lane...");
+    menu.addSeparator();
+    menu.addItem(4, "Remove All Effects", !lane->effects.empty());
     menu.addItem(2, "Remove Lane");
     menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [this, lane_id](int result) {
       if (result == 0)
         return;
       if (result == 2) {
         context_.check(context_.editor().removeLane(lane_id));
+        return;
+      }
+      if (result == 4) {
+        context_.check(context_.editor().clearEffects(lane_id));
         return;
       }
       if (result == 3) {
