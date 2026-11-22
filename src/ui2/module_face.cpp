@@ -17,7 +17,9 @@
 #include "module_face.h"
 
 #include "line_generator.h"
+#include "fourier_transform.h"
 #include "sample_source.h"
+#include "synth_oscillator.h"
 #include "synth_parameters.h"
 #include "wavetable.h"
 
@@ -519,11 +521,15 @@ namespace modulith::ui2 {
               continue;
             juce::Point<float> a = point(static_cast<float>(i) / kCells);
             juce::Point<float> b = point(static_cast<float>(i + 1) / kCells);
+            // Columns meet on whole pixels, so neighbours leave neither a gap nor a seam.
+            float left = std::floor(a.x), right = std::floor(b.x);
+            if (right <= left)
+              right = left + 1.0f;
             juce::Path column;
-            column.startNewSubPath(a);
-            column.lineTo(b.x + 0.6f, b.y);
-            column.lineTo(b.x + 0.6f, baseline);
-            column.lineTo(a.x, baseline);
+            column.startNewSubPath(left, a.y);
+            column.lineTo(right, b.y);
+            column.lineTo(right, baseline);
+            column.lineTo(left, baseline);
             column.closeSubPath();
             g.setColour(fill.withMultipliedAlpha(juce::jlimit(0.0f, 1.0f, fill_boost * level)));
             g.fillPath(column);
@@ -656,9 +662,12 @@ namespace modulith::ui2 {
             float position = param("wave_frame") / std::max(1.0f, specMax("wave_frame"));
             int current = juce::jlimit(0, num_frames - 1, juce::roundToInt(position * (num_frames - 1)));
             int size = Wavetable::kWaveformSize;
+            // The frame being played is drawn as the oscillator will sound it: through the
+            // spectral morph and the phase distortion at their live amounts.
+            const mono_float* sounding = warped(wavetable, current);
             auto trace = [&](int frame_index, juce::Rectangle<float> area) {
               juce::Path path;
-              const mono_float* frame = wavetable->getBuffer(frame_index);
+              const mono_float* frame = frame_index == current && sounding ? sounding : wavetable->getBuffer(frame_index);
               float amplitude = area.getHeight() * 0.45f;
               int step = std::max(1, size / std::max(64, juce::roundToInt(area.getWidth())));
               for (int i = 0; i <= size; i += step) {
@@ -753,6 +762,51 @@ namespace modulith::ui2 {
         }
 
         FaceHost host_;
+        // The oscillator's own morph and distortion, run on one frame for display (as the
+        // reference's wavetable view does).
+        const mono_float* warped(Wavetable* wavetable, int frame) {
+          int morph_type = juce::roundToInt(setting("spectral_morph_type"));
+          int distortion_type = juce::roundToInt(setting("distortion_type"));
+          if (morph_type == SynthOscillator::kNoSpectralMorph && distortion_type == SynthOscillator::kNone)
+            return nullptr;
+          if (!transform_) {
+            transform_ = std::make_unique<FourierTransform>(WaveFrame::kWaveformBits);
+            spectrum_ = std::make_unique<poly_float[]>(SynthOscillator::kSpectralBufferSize);
+          }
+          poly_float morph = juce::jlimit(0.0f, 1.0f, param("spectral_morph_amount"));
+          SynthOscillator::setSpectralMorphValues(static_cast<SynthOscillator::SpectralMorph>(morph_type), &morph, 1, false);
+          poly_float distortion = juce::jlimit(0.0f, 1.0f, param("distortion_amount"));
+          auto distortion_kind = static_cast<SynthOscillator::DistortionType>(distortion_type);
+          SynthOscillator::setDistortionValues(distortion_kind, &distortion, 1, false);
+          poly_int distortion_phase = 0;
+          if (SynthOscillator::usesDistortionPhase(distortion_kind))
+            distortion_phase = utils::toInt(poly_float(param("distortion_phase")) * UINT_MAX - INT_MAX);
+
+          const Wavetable::WavetableData* data = wavetable->getAllData();
+          frame = juce::jlimit(0, std::max(0, data->num_frames - 1), frame);
+          std::fill_n(spectrum_.get(), SynthOscillator::kSpectralBufferSize, poly_float(0.0f));
+          SynthOscillator::runSpectralMorph(static_cast<SynthOscillator::SpectralMorph>(morph_type), morph[0], data, frame,
+                                            spectrum_.get(), transform_.get());
+          const mono_float* buffer = reinterpret_cast<const mono_float*>(spectrum_.get() + 1);
+          const int size = Wavetable::kWaveformSize;
+          poly_float spread(1.0f, 2.0f, 3.0f, 4.0f);
+          float delta = 1.0f / size;
+          for (int i = 0; i < size - poly_float::kSize + 1; i += poly_float::kSize) {
+            poly_float t = (spread + i) * delta;
+            poly_int original = utils::toInt(t * UINT_MAX - INT_MAX) + INT_MAX;
+            poly_int adjusted = SynthOscillator::adjustPhase(distortion_kind, original, distortion, distortion_phase);
+            poly_float window = SynthOscillator::getPhaseWindow(distortion_kind, original, adjusted);
+            adjusted += distortion_phase;
+            poly_float value = window * SynthOscillator::interpolate(buffer, adjusted);
+            for (int v = 0; v < poly_float::kSize; ++v)
+              warped_[static_cast<size_t>(i + v)] = value[v];
+          }
+          return warped_.data();
+        }
+
+        std::unique_ptr<FourierTransform> transform_;
+        std::unique_ptr<poly_float[]> spectrum_;
+        std::array<mono_float, Wavetable::kWaveformSize + 8> warped_{};
         bool three_d_ = false;
     };
 
@@ -796,7 +850,40 @@ namespace modulith::ui2 {
               g.fillPath(path);
             }
           }
+          // Live: the playback position, with the stretch just played lit.
+          {
+            auto plot = bounds.withTrimmedTop(bounds.getHeight() * 0.25f).reduced(2.0f);
+            auto top = [&](float t) { return juce::Point<float>(plot.getX() + t * plot.getWidth(), plot.getY()); };
+            trail_.draw(g, colours::kBrightText.withAlpha(0.0f), colours::kBrightText.withAlpha(0.22f), 0.0f, 0.0f, 1.0f,
+                        plot.getBottom(), top);
+            if (live_) {
+              g.setColour(colours::kBrightText.withAlpha(0.85f));
+              g.fillRect(plot.getX() + phase_ * plot.getWidth() - 0.5f, plot.getY(), 1.0f, plot.getHeight());
+            }
+          }
           paintNameHeader(g, header(), name);
+        }
+
+        void animate() override {
+          float encoded = 0.0f;
+          bool live = context_.liveOutput(module_id_, 0, encoded) && encoded > 0.0f;
+          float previous = phase_;
+          float voice = std::floor(encoded);
+          if (live)
+            phase_ = juce::jlimit(0.0f, 1.0f, (encoded - voice) / utils::kPhaseEncodingMultiplier);
+          if (live && (!live_ || voice != voice_))
+            trail_.jump();
+          voice_ = voice;
+          // The same tail as the LFO's: shorter the faster the position moves.
+          float step = std::abs(phase_ - previous) * 0.5f;
+          float decay = live ? juce::jlimit(0.9f, 1.0f, 1.0f - step * 5.0f) : 0.9f;
+          trail_.advance(live, phase_, decay * decay, decay, true);
+          bool changed = live != live_ || live || trail_.glowing() || was_glowing_;
+          was_glowing_ = trail_.glowing();
+          live_ = live;
+          PartBase::animate();
+          if (changed)
+            repaint();
         }
 
         void mouseDown(const juce::MouseEvent& event) override {
@@ -808,6 +895,11 @@ namespace modulith::ui2 {
 
       private:
         FaceHost host_;
+        Trail trail_;
+        bool live_ = false;
+        bool was_glowing_ = false;
+        float voice_ = 0.0f;
+        float phase_ = 0.0f;
     };
 
     // Approximate response of the filter (12 dB state variable; blend morphs low, band, high).
@@ -2017,6 +2109,14 @@ namespace modulith::ui2 {
         g.drawFittedText(name, side.removeFromTop(side.getWidth() * 0.42f).reduced(8.0f, 0.0f).toNearestInt(),
                          juce::Justification::centredLeft, 1, 0.7f);
         meterText(scaled(0, spec_.height - 40, strip, 30));
+        if (source_live_) {
+          auto track = scaled(0, 0, strip, spec_.height).withWidth(4.0f).translated(2.0f, 0.0f).reduced(0.0f, 3.0f);
+          float now = track.getBottom() - source_level_ * track.getHeight();
+          float was = track.getBottom() - source_smooth_ * track.getHeight();
+          float top = std::min(now, was) - 1.5f, bottom = std::max(now, was) + 1.5f;
+          g.setColour(skin::theme(type_).line);
+          g.fillRoundedRectangle(track.getX(), top, track.getWidth(), bottom - top, 2.0f);
+        }
         break;
       }
       case Chrome::kFilterHeader: {
@@ -2066,5 +2166,19 @@ namespace modulith::ui2 {
     for (auto& part : parts_)
       if (auto* display = dynamic_cast<PartBase*>(part.get()))
         display->animate();
+    if (spec_.chrome == Chrome::kModulatorStrip) {
+      // The source meter: a pill in the strip between the level now and where it was
+      // (smoothed a quarter of the way a frame at 60 Hz).
+      float level = 0.0f;
+      bool live = context_.liveOutput(module_id_, 0, level);
+      level = juce::jlimit(0.0f, 1.0f, level);
+      float smooth = live ? source_smooth_ + 0.44f * (level - source_smooth_) : level;
+      bool moved = live != source_live_ || std::abs(level - source_level_) > 0.002f || std::abs(smooth - source_smooth_) > 0.002f;
+      source_live_ = live;
+      source_level_ = level;
+      source_smooth_ = smooth;
+      if (moved)
+        panel_.repaint(scaled(0, 0, 14, spec_.height).toNearestInt());
+    }
   }
 } // namespace modulith::ui2

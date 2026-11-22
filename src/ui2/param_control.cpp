@@ -409,6 +409,17 @@ namespace modulith::ui2 {
   void ParamControl::animate() {
     if (kind_ != Kind::kKnob)
       return;
+    // The arc's hover thickening eases in and out (0.4 a frame at 60 Hz, so 0.64 here).
+    if (style_ == Style::kKnob || style_ == Style::kBigKnob) {
+      float target = slider_.isMouseOverOrDragging() ? 1.0f : 0.0f;
+      if (std::abs(target - hover_) > 0.01f) {
+        hover_ += 0.64f * (target - hover_);
+        if (std::abs(target - hover_) <= 0.01f)
+          hover_ = target;
+        slider_.getProperties().set("hover", hover_);
+        slider_.repaint();
+      }
+    }
     float live = 0.0f, right = 0.0f;
     bool valid = context_.liveParam(module_id_, spec_.name, live) && context_.liveParam(module_id_, spec_.name, right, 1);
     float range = std::max(1e-6f, spec_.max - spec_.min);

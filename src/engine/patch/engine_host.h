@@ -79,6 +79,8 @@ namespace modulith::patch {
       // Copies the newest `count` samples (oldest first); `count` <= kScopeSize.
       void readScope(float* dest, int count) const;
       double sampleRate() const { return scope_rate_.load(std::memory_order_relaxed); }
+      // The loudest output sample of a channel since the last call (and starts over).
+      float takePeak(int channel) { return peak_[channel & 1].exchange(0.0f, std::memory_order_relaxed); }
       const std::string& midiLearnTarget() const { return learn_target_; }
       // Forces MPE on whatever the patch says (the headless renderer's "mpe_enabled").
       void setMpeEnabled(bool enabled) {
@@ -151,6 +153,7 @@ namespace modulith::patch {
       std::vector<RetiredMidi> midi_retired_;
       std::atomic<bool> learning_{ false };
       std::atomic<bool> scope_enabled_{ false };
+      std::atomic<float> peak_[2] = { 0.0f, 0.0f };
       std::atomic<double> scope_rate_{ 44100.0 };
       std::atomic<int> scope_write_{ 0 };
       std::array<std::atomic<float>, kScopeSize> scope_{};

@@ -135,5 +135,6 @@ namespace modulith::ui2 {
       bool live_valid_ = false;
       float live_shown_ = 0.0f;
       float live_right_ = 0.0f;
+      float hover_ = 0.0f;
   };
 } // namespace modulith::ui2

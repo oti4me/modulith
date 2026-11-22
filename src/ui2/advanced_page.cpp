@@ -435,7 +435,7 @@ namespace modulith::ui2 {
   // The output as a waveform and as a spectrum, read from the host's tap while on screen.
   class AdvancedPage::Analysis : public juce::Component, private juce::Timer {
     public:
-      explicit Analysis(UiContext& context) : context_(context) { bars_.fill(0.0f); }
+      explicit Analysis(UiContext& context) : context_(context) { amplitudes_.fill(1e-6f); }
       ~Analysis() override { context_.host().setScopeEnabled(false); }
 
       void visibilityChanged() override { watch(); }
@@ -479,18 +479,40 @@ namespace modulith::ui2 {
         g.setColour(colour);
         g.strokePath(wave, juce::PathStrokeType(1.4f));
 
-        // Spectrum: bars on a log scale from 20 Hz to 20 kHz, -80 dB at the floor.
+        // Spectrum: a filled curve on a log scale from 20 Hz to 20 kHz, -50 to 0 dB, tilted
+        // up 3 dB an octave so a natural roll-off reads level.
         g.setColour(colours::kDisplay);
         g.fillRoundedRectangle(spectrum, 7.0f);
         g.setColour(juce::Colour(0x1abbbbbb));
         for (float frequency : { 100.0f, 1000.0f, 10000.0f })
           g.fillRect(spectrum.getX() + spectrum.getWidth() * position(frequency), spectrum.getY(), 1.0f, spectrum.getHeight());
-        float step = (spectrum.getWidth() - 8.0f) / kBars;
-        g.setColour(colour.withAlpha(0.75f));
-        for (int i = 0; i < kBars; ++i) {
-          float height = std::max(2.0f, bars_[static_cast<size_t>(i)] * (spectrum.getHeight() - 6.0f));
-          g.fillRoundedRectangle(spectrum.getX() + 4.0f + step * i, spectrum.getBottom() - 2.0f - height, std::max(1.5f, step * 0.55f),
-                                 height, 1.0f);
+        {
+          juce::Graphics::ScopedSaveState state(g);
+          juce::Path clip;
+          clip.addRoundedRectangle(spectrum, 7.0f);
+          g.reduceClipRegion(clip);
+          const float octaves = std::log2(1000.0f);
+          juce::Path curve;
+          for (int i = 0; i < kPoints; ++i) {
+            float t = static_cast<float>(i) / (kPoints - 1);
+            float db = 20.0f * std::log10(std::max(1e-6f, amplitudes_[static_cast<size_t>(i)])) + t * octaves * 3.0f;
+            float level = juce::jlimit(-0.05f, 1.0f, (db + 50.0f) / 50.0f);
+            float x = spectrum.getX() + spectrum.getWidth() * t;
+            float y = spectrum.getBottom() - level * spectrum.getHeight();
+            if (i == 0)
+              curve.startNewSubPath(x, y);
+            else
+              curve.lineTo(x, y);
+          }
+          juce::Path fill(curve);
+          fill.lineTo(spectrum.getRight(), spectrum.getBottom() + 4.0f);
+          fill.lineTo(spectrum.getX(), spectrum.getBottom() + 4.0f);
+          fill.closeSubPath();
+          g.setGradientFill(juce::ColourGradient(colour.withAlpha(0.45f), 0.0f, spectrum.getY(), colour.withAlpha(0.08f), 0.0f,
+                                                 spectrum.getBottom(), false));
+          g.fillPath(fill);
+          g.setColour(colour);
+          g.strokePath(curve, juce::PathStrokeType(1.4f));
         }
         g.setFont(fonts::label(9.5f));
         g.setColour(kNote);
@@ -502,11 +524,11 @@ namespace modulith::ui2 {
       }
 
     private:
-      static constexpr int kOrder = 11;
-      static constexpr int kFft = 1 << kOrder; // 2048
-      static constexpr int kWindow = 2048; // where the scope looks for its trigger
+      static constexpr int kOrder = 13;
+      static constexpr int kFft = 1 << kOrder; // 8192: enough bins to resolve the bass
+      static constexpr int kWindow = kFft - 1024; // where the scope looks for its trigger
       static constexpr int kShown = 1024;
-      static constexpr int kBars = 64;
+      static constexpr int kPoints = 200;
 
       static float position(float frequency) { return std::log(frequency / 20.0f) / std::log(1000.0f); }
 
@@ -522,7 +544,8 @@ namespace modulith::ui2 {
       void timerCallback() override {
         context_.host().readScope(samples_.data(), static_cast<int>(samples_.size()));
         // The newest 2048 samples, Hann windowed, through an in-place radix-2 FFT.
-        std::array<float, kFft> real, imaginary;
+        std::vector<float>& real = real_;
+        std::vector<float>& imaginary = imaginary_;
         const float* newest = samples_.data() + samples_.size() - kFft;
         for (int i = 0; i < kFft; ++i) {
           float window = 0.5f - 0.5f * std::cos(2.0f * juce::MathConstants<float>::pi * i / (kFft - 1));
@@ -558,27 +581,37 @@ namespace modulith::ui2 {
             }
           }
         }
-        // Each bar takes the loudest bin in its band; bars fall back slowly.
+        // Each point takes the loudest bin it covers. Loud bins follow at once and quiet
+        // ones slowly: the step is 0.008 x dB above -60, between 0.06 and 1, a frame at 60 Hz.
         double rate = std::max(8000.0, context_.host().sampleRate());
-        for (int bar = 0; bar < kBars; ++bar) {
-          double low = 20.0 * std::pow(1000.0, static_cast<double>(bar) / kBars);
-          double high = 20.0 * std::pow(1000.0, static_cast<double>(bar + 1) / kBars);
-          int first = juce::jlimit(1, kFft / 2 - 1, static_cast<int>(low * kFft / rate));
-          int last = juce::jlimit(first, kFft / 2 - 1, static_cast<int>(high * kFft / rate));
-          float peak = 0.0f;
-          for (int bin = first; bin <= last; ++bin)
-            peak = std::max(peak, std::hypot(real[static_cast<size_t>(bin)], imaginary[static_cast<size_t>(bin)]));
-          float db = 20.0f * std::log10(std::max(1e-6f, peak * 4.0f / kFft));
-          float level = juce::jlimit(0.0f, 1.0f, (db + 80.0f) / 80.0f);
-          float& shown = bars_[static_cast<size_t>(bar)];
-          shown = std::max(level, shown * 0.82f);
+        for (int point = 0; point < kPoints; ++point) {
+          double low = 20.0 * std::pow(1000.0, static_cast<double>(point) / kPoints);
+          double high = 20.0 * std::pow(1000.0, static_cast<double>(point + 1) / kPoints);
+          double exact = low * kFft / rate;
+          int first = juce::jlimit(1, kFft / 2 - 2, static_cast<int>(exact));
+          int last = juce::jlimit(first, kFft / 2 - 2, static_cast<int>(high * kFft / rate));
+          auto magnitude = [&](int bin) { return std::hypot(real[static_cast<size_t>(bin)], imaginary[static_cast<size_t>(bin)]); };
+          // Between bins (the bass), interpolate; across several, take the loudest.
+          float fraction = static_cast<float>(exact - first);
+          float peak = last == first ? magnitude(first) + (magnitude(first + 1) - magnitude(first)) * juce::jlimit(0.0f, 1.0f, fraction)
+                                     : 0.0f;
+          for (int bin = first; bin <= last && last > first; ++bin)
+            peak = std::max(peak, magnitude(bin));
+          float amplitude = std::max(1e-6f, 4.0f * peak / kFft); // 2/N, doubled for the window
+          float& shown = amplitudes_[static_cast<size_t>(point)];
+          float octave = static_cast<float>(point) / kPoints * std::log2(1000.0f);
+          float db = 20.0f * std::log10(std::max(amplitude, shown) / 0.001f) + octave * 3.0f;
+          float step = juce::jlimit(0.06f, 1.0f, 0.008f * db);
+          step = 1.0f - (1.0f - step) * (1.0f - step);
+          shown = std::max(1e-6f, shown + (amplitude - shown) * step);
         }
         repaint();
       }
 
       UiContext& context_;
-      std::array<float, kWindow + kShown> samples_{};
-      std::array<float, kBars> bars_{};
+      std::array<float, kFft> samples_{};
+      std::array<float, kPoints> amplitudes_{};
+      std::vector<float> real_ = std::vector<float>(kFft), imaginary_ = std::vector<float>(kFft);
   };
 
   // ---------------------------------------------------------------- preset details

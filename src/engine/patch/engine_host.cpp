@@ -268,6 +268,15 @@ namespace modulith::patch {
       }
       for (int channel = 2; channel < channels; ++channel)
         buffer.copyFrom(channel, start, buffer, 1, start, samples);
+      // Peak meters: the editor takes (and clears) the running maximum.
+      poly_float loudest = 0.0f;
+      for (int i = 0; i < samples; ++i)
+        loudest = utils::max(loudest, poly_float::abs(out[i]));
+      for (int channel = 0; channel < 2; ++channel) {
+        float held = peak_[channel].load(std::memory_order_relaxed);
+        if (loudest[channel] > held)
+          peak_[channel].store(loudest[channel], std::memory_order_relaxed);
+      }
       if (scope_enabled_.load(std::memory_order_relaxed)) {
         int write = scope_write_.load(std::memory_order_relaxed);
         for (int i = 0; i < samples; ++i) {

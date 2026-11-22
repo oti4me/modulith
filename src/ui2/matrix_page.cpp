@@ -252,6 +252,14 @@ namespace modulith::ui2 {
             g.fillRoundedRectangle(from, track.getY(), std::abs(amount) * half, track.getHeight(), 4.0f);
           g.setColour(juce::Colour(0x73bbbbbb));
           g.fillRect(track.getCentreX() - 0.5f, track.getY() - 2.0f, 1.0f, track.getHeight() + 4.0f);
+          // Live: how much of the amount the source is sending right now.
+          float source = 0.0f;
+          if (!routing.bypass && context_.liveOutput(routing.source, 0, source)) {
+            float sent = (routing.bipolar ? source * 2.0f - 1.0f : source) * amount;
+            float x = track.getCentreX() + juce::jlimit(-1.0f, 1.0f, sent) * half;
+            g.setColour(colours::kBrightText);
+            g.fillRoundedRectangle(x - 1.5f, track.getY() - 2.0f, 3.0f, track.getHeight() + 4.0f, 1.5f);
+          }
           g.setColour(routing.bypass ? off : skin::kBodyText);
           juce::String percent = (amount < 0.0f ? juce::String::fromUTF8("\xe2\x88\x92") : juce::String()) +
               juce::String(juce::roundToInt(std::abs(amount) * 100.0f)) + "%";
@@ -713,6 +721,14 @@ namespace modulith::ui2 {
     resized();
     table_->repaint();
     remap_->repaint();
+  }
+
+  void MatrixPage::animate() {
+    // The rows' live ticks move while anything sounds, and settle once after.
+    bool playing = context_.playing();
+    if (playing || was_playing_)
+      table_->repaint();
+    was_playing_ = playing;
   }
 
   void MatrixPage::resized() {

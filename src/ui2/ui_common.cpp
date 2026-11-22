@@ -266,7 +266,9 @@ namespace modulith::ui2 {
     // The ring sits just outside the body with a small gap, as in the reference.
     float arc_radius = 19.3f * u;
     float body_radius = 16.8f * u;
-    float thickness = std::max(1.3f, 1.4f * u);
+    // Hovered or dragged, the arc thickens to 1.4 times (eased by the control's tick).
+    float hover = static_cast<float>(static_cast<double>(slider.getProperties().getWithDefault("hover", 0.0)));
+    float thickness = std::max(1.3f, 1.4f * u) * (1.0f + 0.4f * hover);
     float angle = start_angle + position * (end_angle - start_angle);
     juce::Colour arc_colour = slider.findColour(juce::Slider::rotarySliderFillColourId);
     bool enabled = slider.isEnabled();

@@ -224,6 +224,14 @@ namespace modulith::graph {
 
       public:
         Sample* builtSample() { return sampler_raw_ ? sampler_raw_->getSample() : nullptr; }
+        // Live: the playback position (with the note count in its whole part).
+        int liveOutputs(int slot, const Output** outputs) override {
+          auto* sampler = static_cast<SampleSource*>(kernelFor(slot, 0));
+          if (!sampler)
+            return 0;
+          outputs[0] = sampler->getPhaseOutput();
+          return 1;
+        }
 
       private:
         SampleSource* sampler_raw_ = nullptr;

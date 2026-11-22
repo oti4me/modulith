@@ -88,6 +88,10 @@ namespace modulith::ui2 {
       std::map<std::string, ParamControl*> controls_;
       std::vector<std::unique_ptr<juce::Component>> parts_; // displays and tempo controls, in spec order
       juce::Rectangle<int> bounds_;
+      // Modulator strips: the source's level now, and a smoothed copy trailing it.
+      bool source_live_ = false;
+      float source_level_ = 0.0f;
+      float source_smooth_ = 0.0f;
       float scale_x_ = 1.0f;
       float scale_y_ = 1.0f;
   };

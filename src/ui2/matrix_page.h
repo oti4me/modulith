@@ -38,6 +38,8 @@ namespace modulith::ui2 {
       ~MatrixPage() override;
       // The patch changed: rows and the curve are read again.
       void refresh();
+      // The animation tick: live ticks on the amount bars.
+      void animate();
       void resized() override;
       void paint(juce::Graphics& g) override;
 
@@ -49,5 +51,6 @@ namespace modulith::ui2 {
       std::unique_ptr<Table> table_;
       std::unique_ptr<Remap> remap_;
       juce::Rectangle<int> table_box_, remap_box_;
+      bool was_playing_ = false;
   };
 } // namespace modulith::ui2

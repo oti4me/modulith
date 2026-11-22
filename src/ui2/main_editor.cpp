@@ -549,6 +549,39 @@ namespace modulith::ui2 {
             onPage(i);
       }
 
+      // The animation tick: output peak meters, left over right, beside the CPU reading.
+      // Level is squared over -80 to +6 dB; a held marker falls back after about a second;
+      // over 0 dB the bar turns red for a moment.
+      void animate() {
+        bool moved = false;
+        for (int channel = 0; channel < 2; ++channel) {
+          float peak = context_.host().takePeak(channel);
+          float db = 20.0f * std::log10(std::max(1e-4f, peak));
+          float t = juce::jlimit(0.0f, 1.0f, (db + 80.0f) / 86.0f);
+          float level = std::max(t * t, peak_shown_[channel] * 0.82f);
+          if (level < 0.002f)
+            level = 0.0f;
+          moved = moved || std::abs(level - peak_shown_[channel]) > 0.001f;
+          peak_shown_[channel] = level;
+          if (level >= peak_held_[channel]) {
+            peak_held_[channel] = level;
+            peak_hold_ticks_[channel] = 30;
+          } else if (--peak_hold_ticks_[channel] < 0) {
+            peak_held_[channel] = std::max(level, peak_held_[channel] * 0.9f);
+            moved = moved || peak_held_[channel] > 0.002f;
+          }
+          if (peak > 1.0f)
+            clipped_ = 1.0f;
+        }
+        if (clipped_ > 0.0f) {
+          clipped_ = std::max(0.0f, clipped_ - 0.028f);
+          moved = true;
+        }
+        if (moved)
+          repaint(peakArea().expanded(2));
+      }
+      juce::Rectangle<int> peakArea() const { return { meter_.getX() - 92, 15, 84, 14 }; }
+
       void updateMeter() {
         graph::GraphEngine& engine = context_.host().engine();
         meter_.setText("CPU " + juce::String(engine.cpuLoad() * 100.0f, 1) + "%   Voices " +
@@ -575,8 +608,9 @@ namespace modulith::ui2 {
         title_.setBounds(8, 6, 124, bounds.getHeight() - 12);
         int right = bounds.getWidth() - 8;
         meter_.setBounds(right - 150, 6, 150, bounds.getHeight() - 12);
-        redo_icon_.setBounds(juce::Rectangle<int>(right - 150 - 2, 12, 20, 20).withSizeKeepingCentre(15, 15));
-        undo_icon_.setBounds(juce::Rectangle<int>(right - 150 - 34, 12, 20, 20).withSizeKeepingCentre(15, 15));
+        // Undo, redo, then the peak meters, then the CPU reading.
+        redo_icon_.setBounds(juce::Rectangle<int>(right - 150 - 126, 12, 20, 20).withSizeKeepingCentre(15, 15));
+        undo_icon_.setBounds(juce::Rectangle<int>(right - 150 - 158, 12, 20, 20).withSizeKeepingCentre(15, 15));
         // The preset group is centred in the window when there is room, else it sits after the tabs.
         int tabs_end = tab(kTabs - 1).getRight() + 16;
         int group_right = undo_icon_.getX() - 16;
@@ -610,6 +644,26 @@ namespace modulith::ui2 {
           g.setColour(i == page ? colours::kModulation : juce::Colour(0xff9a9ca0));
           g.drawText(kNames[i], area.withTrimmedTop(3), juce::Justification::centred);
         }
+        // Peak meters.
+        auto meters = peakArea().toFloat();
+        float zero = (80.0f / 86.0f) * (80.0f / 86.0f);
+        for (int channel = 0; channel < 2; ++channel) {
+          auto bar = meters.withHeight(5.0f).translated(0.0f, channel * 8.0f);
+          g.setColour(juce::Colour(0x18bbbbbb));
+          g.fillRoundedRectangle(bar, 2.0f);
+          auto lit = bar.withWidth(bar.getWidth() * peak_shown_[channel]);
+          juce::Colour from = clipped_ > 0.0f ? juce::Colour(0xff64001c) : juce::Colour(0xffc43901);
+          juce::Colour to = clipped_ > 0.0f ? juce::Colour(0xffcd0000) : juce::Colour(0xffffc800);
+          g.setGradientFill(juce::ColourGradient(from, bar.getX(), 0.0f, to, bar.getRight(), 0.0f, false));
+          if (lit.getWidth() > 0.5f)
+            g.fillRoundedRectangle(lit, 2.0f);
+          if (peak_held_[channel] > 0.002f) {
+            g.setColour(colours::kBrightText.withAlpha(0.8f));
+            g.fillRect(bar.getX() + bar.getWidth() * peak_held_[channel] - 0.5f, bar.getY(), 1.0f, bar.getHeight());
+          }
+        }
+        g.setColour(juce::Colour(0x50bbbbbb));
+        g.fillRect(meters.getX() + meters.getWidth() * zero, meters.getY() - 1.0f, 1.0f, 15.0f);
       }
 
     private:
@@ -725,6 +779,10 @@ namespace modulith::ui2 {
       FlatButton undo_{ "Undo" };
       FlatButton redo_{ "Redo" };
       FlatButton voice_{ "Voice" };
+      float peak_shown_[2] = { 0.0f, 0.0f };
+      float peak_held_[2] = { 0.0f, 0.0f };
+      int peak_hold_ticks_[2] = { 0, 0 };
+      float clipped_ = 0.0f;
       IconButton more_{ IconButton::Kind::kMenu };
       IconButton save_icon_{ IconButton::Kind::kSave };
       IconButton undo_icon_{ IconButton::Kind::kUndo };
@@ -1511,10 +1569,14 @@ namespace modulith::ui2 {
       for (auto& column : columns_)
         column->animate();
     }
+    else if (context_.layout().page == 1) {
+      matrix_->animate();
+    }
     for (auto& panel : modulator_panels_)
       panel->animate();
     for (auto& cell : macro_cells_)
       cell->animate();
+    top_bar_->animate();
     if (++meter_ticks_ >= 10) {
       meter_ticks_ = 0;
       top_bar_->updateMeter();
