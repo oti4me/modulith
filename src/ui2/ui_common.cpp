@@ -272,6 +272,18 @@ namespace modulith::ui2 {
     setColour(juce::BubbleComponent::backgroundColourId, colours::kHeader);
   }
 
+  void LookAndFeel::drawScrollbar(juce::Graphics& g, juce::ScrollBar&, int x, int y, int width, int height, bool vertical,
+                                  int thumb_start, int thumb_size, bool mouse_over, bool mouse_down) {
+    if (thumb_size <= 0)
+      return;
+    auto thumb = vertical ? juce::Rectangle<float>(x, thumb_start, width, thumb_size)
+                          : juce::Rectangle<float>(thumb_start, y, thumb_size, height);
+    thumb = thumb.reduced(1.0f);
+    // The text colour, mostly see-through: what is behind the bar shows through it.
+    g.setColour(colours::kText.withAlpha(mouse_down ? 0.5f : mouse_over ? 0.38f : 0.16f));
+    g.fillRoundedRectangle(thumb, std::min(thumb.getWidth(), thumb.getHeight()) * 0.5f);
+  }
+
   KnobGeometry knobGeometry(juce::Rectangle<float> slider_bounds) {
     auto bounds = slider_bounds.reduced(1.0f);
     KnobGeometry knob;

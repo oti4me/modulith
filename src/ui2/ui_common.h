@@ -246,6 +246,9 @@ namespace modulith::ui2 {
       LookAndFeel();
       // Sets the JUCE colour ids from the active theme.
       void applyTheme();
+      // Scrollbars: no track, and a see-through thumb that firms up under the mouse.
+      void drawScrollbar(juce::Graphics& g, juce::ScrollBar& bar, int x, int y, int width, int height, bool vertical,
+                         int thumb_start, int thumb_size, bool mouse_over, bool mouse_down) override;
       void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float position, float start_angle,
                             float end_angle, juce::Slider& slider) override;
       void drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& background,
