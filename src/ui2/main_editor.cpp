@@ -235,6 +235,11 @@ namespace modulith::ui2 {
           if (level)
             level->setBounds(bounds.removeFromRight(90).withSizeKeepingCentre(90, 6));
         }
+        // Right-click on the caption opens the same menu as "+".
+        void mouseDown(const juce::MouseEvent& event) override {
+          if (event.mods.isPopupMenu() && add.onClick)
+            add.onClick();
+        }
         std::unique_ptr<ParamControl> level;
         // Shows or hides the generator's inserts (only when it has some).
         std::unique_ptr<IconButton> fold;

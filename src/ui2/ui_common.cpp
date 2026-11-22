@@ -282,6 +282,16 @@ namespace modulith::ui2 {
     g.drawLine(juce::Line<float>(base, tip), std::max(1.8f, 1.0f * u));
   }
 
+  namespace {
+    // The handle's colour: the slider's own thumb colour, else the section colour, a little muted.
+    juce::Colour g_handle(juce::Slider& slider, juce::Colour colour) {
+      juce::String thumb = slider.getProperties()["thumb"].toString();
+      if (thumb.isNotEmpty())
+        return juce::Colour(static_cast<juce::uint32>(thumb.getHexValue64()));
+      return colour.withMultipliedBrightness(0.78f);
+    }
+  } // namespace
+
   void LookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int width, int height, float position,
                                      float, float, juce::Slider::SliderStyle style, juce::Slider& slider) {
     juce::String kind = slider.getProperties()["style"].toString();
@@ -295,27 +305,32 @@ namespace modulith::ui2 {
       return;
     }
     bool vertical = style == juce::Slider::LinearVertical || style == juce::Slider::LinearBarVertical;
-    // A flat bar one step lighter than the panel, with a narrow marker.
-    g.setColour(juce::Colour(0x0cbbbbbb));
-    g.fillRect(bounds);
+    bool tick = slider.getProperties()["tick"].toString() == "1";
+    // A rounded track one step lighter than the panel, with a rounded handle.
+    float thickness = vertical ? bounds.getWidth() : bounds.getHeight();
+    float radius = tick ? 0.0f : std::min(thickness * 0.5f, 4.0f);
+    g.setColour(juce::Colour(tick ? 0x0cbbbbbb : 0x24bbbbbb));
+    g.fillRoundedRectangle(bounds, radius);
     double range = slider.getMaximum() - slider.getMinimum();
     float t = range > 0.0 ? static_cast<float>((slider.getValue() - slider.getMinimum()) / range) : 0.0f;
     juce::String thumb = slider.getProperties()["thumb"].toString();
     g.setColour(thumb.isNotEmpty() ? juce::Colour(static_cast<juce::uint32>(thumb.getHexValue64())) : colour);
-    if (slider.getProperties()["tick"].toString() == "1") {
+    if (tick) {
       // A thin grey tick (the reference's unison blend marker).
       g.setColour(juce::Colour(0x66bbbbbb));
       float tick_x = bounds.getX() + t * (bounds.getWidth() - 1.5f);
       g.fillRect(juce::Rectangle<float>(tick_x, bounds.getY() + bounds.getHeight() * 0.2f, 1.5f, bounds.getHeight() * 0.6f));
       return;
     }
-    if (vertical) {
-      float length = std::max(4.0f, bounds.getHeight() * 0.06f);
-      g.fillRect(bounds.withHeight(length).withY(bounds.getBottom() - length - t * (bounds.getHeight() - length)));
-    } else {
-      float length = std::max(4.0f, bounds.getWidth() * 0.035f);
-      g.fillRect(bounds.withWidth(length).withX(bounds.getX() + t * (bounds.getWidth() - length)));
-    }
+    // The handle is as long as about five track widths (the reference's proportion), within reason.
+    float track = vertical ? bounds.getHeight() : bounds.getWidth();
+    float length = juce::jlimit(6.0f, std::max(6.0f, track * 0.35f), thickness * 5.4f);
+    g.setColour(g_handle(slider, colour));
+    if (vertical)
+      g.fillRoundedRectangle(bounds.withHeight(length).withY(bounds.getBottom() - length - t * (bounds.getHeight() - length)),
+                             radius);
+    else
+      g.fillRoundedRectangle(bounds.withWidth(length).withX(bounds.getX() + t * (bounds.getWidth() - length)), radius);
   }
 
   juce::Typeface::Ptr LookAndFeel::getTypefaceForFont(const juce::Font& font) {

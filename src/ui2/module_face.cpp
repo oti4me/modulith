@@ -147,15 +147,17 @@ namespace modulith::ui2 {
         // Filter (in a chain): header, response, sliders, knobs.
         FaceSpec filter = { {}, Face::Chrome::kFilterHeader, 706, 450, 55,
                             {
-                              { "blend", Style::kHSlider, 20, 60, 650, 14 },
-                              { "resonance", Style::kVSlider, 672, 82, 22, 203 },
-                              { "cutoff", Style::kHSlider, 10, 292, 652, 14 },
-                              { "style", Style::kSelector, 12, 345, 255, 48 },
-                              { "drive", Style::kKnob, 295, 322, 115, 122, "Drive" },
-                              { "mix", Style::kKnob, 435, 322, 115, 122, "Mix" },
-                              { "keytrack", Style::kKnob, 575, 322, 115, 122, "Key Trk" },
+                              // Measured from the reference: thin pill sliders hugging the display,
+                              // the blend slider inset between its two response glyphs.
+                              { "blend", Style::kHSlider, 69, 61, 555, 11 },
+                              { "resonance", Style::kVSlider, 660, 83, 11, 190 },
+                              { "cutoff", Style::kHSlider, 21, 283, 629, 11 },
+                              { "style", Style::kSelector, 30, 322, 220, 44 },
+                              { "drive", Style::kKnob, 275, 298, 130, 128, "Drive" },
+                              { "mix", Style::kKnob, 410, 298, 130, 128, "Mix" },
+                              { "keytrack", Style::kKnob, 544, 298, 130, 128, "Key Trk" },
                             },
-                            { { Part::kFilterModel, 280, 8, 416, 40 }, { Part::kFilter, 10, 82, 652, 203 } },
+                            { { Part::kFilterModel, 280, 8, 416, 40 }, { Part::kFilter, 21, 83, 629, 190 } },
                             {},
                             {} };
         for (const char* model : { "analog", "dirty", "ladder", "digital", "diode", "formant", "comb", "phaser" })
@@ -685,7 +687,7 @@ namespace modulith::ui2 {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           fillDisplay(g, bounds, 0);
-          auto plot = bounds.reduced(2.0f, bounds.getHeight() * 0.06f);
+          auto plot = bounds;
           float cutoff = utils::midiNoteToFrequency(param("cutoff", 60.0f));
           float resonance = juce::jlimit(0.0f, 1.0f, param("resonance", 0.5f));
           float blend = juce::jlimit(0.0f, 2.0f, param("blend", 0.0f));
@@ -701,15 +703,20 @@ namespace modulith::ui2 {
             float bp = (w / q) / std::abs(denominator);
             float hp = (w * w) / std::abs(denominator);
             float gain = blend < 1.0f ? lp * (1.0f - blend) + bp * blend : bp * (2.0f - blend) + hp * (blend - 1.0f);
-            float db = juce::jlimit(-36.0f, 24.0f, 20.0f * std::log10(std::max(gain, 1e-4f)));
-            float y = plot.getY() + plot.getHeight() * (1.0f - (db + 36.0f) / 60.0f);
+            // Unity sits 60% of the way down; the slope runs off the bottom edge.
+            float db = juce::jlimit(-44.0f, 50.0f, 20.0f * std::log10(std::max(gain, 1e-4f)));
+            float y = plot.getY() + plot.getHeight() * (1.0f - (db + 36.0f) / 90.0f);
             float x = plot.getX() + plot.getWidth() * t;
             if (i == 0)
               curve.startNewSubPath(x, y);
             else
               curve.lineTo(x, y);
           }
-          fillCurve(g, curve, plot, colour_, bounds.getBottom());
+          juce::Graphics::ScopedSaveState state(g);
+          juce::Path clip;
+          clip.addRoundedRectangle(bounds, 7.0f);
+          g.reduceClipRegion(clip);
+          fillCurve(g, curve, plot, colour_, bounds.getBottom() + 40.0f);
         }
 
         // Drag: x sets the cutoff, y the resonance.
@@ -1026,7 +1033,7 @@ namespace modulith::ui2 {
           skin::drawChevron(g, bounds.removeFromLeft(bounds.getHeight()), false, colours::kText);
           skin::drawChevron(g, bounds.removeFromRight(bounds.getHeight()), true, colours::kText);
           g.setColour(colours::kText);
-          g.setFont(header_ ? fonts::label(juce::jlimit(11.0f, 15.0f, bounds.getHeight() * 0.55f))
+          g.setFont(header_ ? fonts::light(juce::jlimit(12.0f, 22.0f, bounds.getHeight() * 0.6f))
                             : fonts::light(juce::jlimit(11.0f, 22.0f, bounds.getHeight() * 0.5f)));
           g.drawFittedText(text, bounds.toNearestInt(), juce::Justification::centred, 1, 0.7f);
         }
@@ -1527,9 +1534,28 @@ namespace modulith::ui2 {
       case Chrome::kFilterHeader: {
         auto header = scaled(55, 8, 220, 40);
         g.setColour(title);
-        g.setFont(fonts::light(juce::jlimit(12.0f, 20.0f, header.getHeight() * 0.62f)));
+        g.setFont(fonts::light(juce::jlimit(12.0f, 26.0f, header.getHeight() * 0.68f)));
         g.drawFittedText(name, header.toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
         meterText(scaled(620, 290, 80, 0).withHeight(12.0f));
+        // The blend slider's ends: low-pass on the left, high-pass on the right.
+        g.setColour(skin::kBodyText);
+        for (bool high : { false, true }) {
+          auto glyph = scaled(high ? 636.0f : 26.0f, 56.0f, 30.0f, 20.0f);
+          float w = glyph.getWidth(), h = glyph.getHeight();
+          juce::Path path;
+          float xs[] = { 0.0f, 0.38f, 0.58f, 1.0f };
+          float ys[] = { 0.35f, 0.35f, 0.0f, 0.85f };
+          for (int i = 0; i < 4; ++i) {
+            float px = high ? glyph.getRight() - xs[i] * w : glyph.getX() + xs[i] * w;
+            float py = glyph.getY() + ys[i] * h * 0.8f + h * 0.1f;
+            if (i == 0)
+              path.startNewSubPath(px, py);
+            else
+              path.lineTo(px, py);
+          }
+          g.strokePath(path, juce::PathStrokeType(juce::jlimit(1.0f, 2.0f, h * 0.1f), juce::PathStrokeType::curved,
+                                                  juce::PathStrokeType::rounded));
+        }
         break;
       }
       default: break;
