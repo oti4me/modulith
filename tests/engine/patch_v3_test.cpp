@@ -1784,3 +1784,76 @@ TEST_CASE("patch v3: the twist generator plays its models in tune at any sample 
   double reads_as = 220.0 * 48000.0 / 44100.0;
   CHECK(std::abs(pitchOf(slower, reads_as) - reads_as) < reads_as * 0.02);
 }
+
+TEST_CASE("patch v3: grains stay inside a loop and are cut from several samples", "[patch3]") {
+  auto sine = [](float t) { return 0.8f * std::sin(6.2831853f * 120.0f * t); }; // 240 Hz over half a second
+  auto late = [&](float t) { return t < 0.5f ? 0.0f : sine(t); };
+  auto tail = [](const std::vector<float>& out) { return rms(std::vector<float>(out.end() - 4800, out.end())); };
+
+  // A loop over the sine half: wherever the position points, and however long it travels,
+  // grains come from inside it. A loop over the silent half is silent.
+  std::vector<float> inside = playGenerator(
+      "gen.grain", sampled(late, 0.5f, { { "loop", 1.0f }, { "loop_start", 0.55f }, { "loop_end", 0.95f },
+                                         { "position", 0.1f }, { "freeze", 0.0f }, { "scan", 2.0f } }),
+      60, 300);
+  REQUIRE(finite(inside));
+  CHECK(tail(inside) > 0.02f);
+  CHECK(rms(std::vector<float>(inside.begin(), inside.begin() + 4800)) > 0.02f);
+  std::vector<float> outside = playGenerator(
+      "gen.grain", sampled(late, 0.5f, { { "loop", 1.0f }, { "loop_start", 0.05f }, { "loop_end", 0.4f },
+                                         { "position", 0.8f }, { "freeze", 0.0f }, { "spray", 1.0f } }),
+      60, 300);
+  CHECK(rms(outside) < 1e-3f);
+  // Without the loop the same travel passes through the silence.
+  std::vector<float> free_run = playGenerator(
+      "gen.grain", sampled(late, 0.5f, { { "position", 0.1f }, { "freeze", 0.0f }, { "scan", 2.0f }, { "spray", 0.0f },
+                                         { "size", 0.2f } }),
+      60, 300);
+  float quietest = 1e9f;
+  for (size_t from = 0; from + 2400 <= free_run.size(); from += 2400)
+    quietest = std::min(quietest, rms(std::vector<float>(free_run.begin() + static_cast<long>(from),
+                                                         free_run.begin() + static_cast<long>(from + 2400))));
+  CHECK(quietest < 0.005f);
+  // Grains longer than the loop go round it, both ways, without breaking.
+  for (float reverse : { 0.0f, 1.0f }) {
+    std::vector<float> round = playGenerator(
+        "gen.grain", sampled(sine, 0.5f, { { "loop", 1.0f }, { "loop_start", 0.5f }, { "loop_end", 0.52f },
+                                           { "size", 0.9f }, { "reverse", reverse }, { "spray", 0.0f } }),
+        60);
+    CHECK(finite(round));
+    CHECK(rms(round) > 0.02f);
+    CHECK(*std::max_element(round.begin(), round.end()) < 4.0f);
+  }
+
+  // A second sample an octave up in the next slot: grains are cut from the first only, or
+  // from both.
+  auto two = [&](float mode) {
+    return [=](PatchEditor& editor, const std::string& id) {
+      auto make = [](float cycles) {
+        int length = kSampleRate / 2;
+        std::vector<float> data(static_cast<size_t>(length));
+        for (int i = 0; i < length; ++i)
+          data[static_cast<size_t>(i)] = 0.8f * std::sin(6.2831853f * cycles * i / length);
+        modulith::Sample sample;
+        sample.loadSample(data.data(), length, kSampleRate);
+        return sample.stateToJson();
+      };
+      json state = make(120.0f);
+      state["more"] = json::array({ json(), make(240.0f) }); // slot 2 empty, slot 3 filled
+      REQUIRE(editor.setState(id, state));
+      for (auto [name, value] : std::vector<std::pair<std::string, float>>{
+               { "sample_mode", mode }, { "size", 0.9f }, { "spray", 0.0f }, { "pan_random", 0.0f } })
+        REQUIRE(editor.setParam(id, name, value));
+    };
+  };
+  std::vector<float> first_only = playGenerator("gen.grain", two(0.0f), 60);
+  REQUIRE(rms(first_only) > 0.02f);
+  CHECK(std::abs(pitchOf(first_only, 240.0) - 240.0) < 240.0 * 0.03);
+  for (float mode : { 1.0f, 2.0f }) {
+    CAPTURE(mode);
+    std::vector<float> both = playGenerator("gen.grain", two(mode), 60);
+    CHECK(finite(both));
+    CHECK(rms(both) > 0.02f);
+    CHECK(brightness(both) > brightness(first_only) * 1.2f); // the octave is in there too
+  }
+}

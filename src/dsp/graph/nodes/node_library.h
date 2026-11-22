@@ -147,6 +147,12 @@ namespace modulith::graph {
   // ---- Per-instance state ----
   Wavetable* nodeWavetable(Node& node); // wavetable oscillators
   Sample* nodeSample(Node& node); // samplers and the granular generator
+  // The granular generator's sample slots (0 is nodeSample's): one that holds a sample, any
+  // slot's storage to load into, and which hold one. The last two only on a node that is not
+  // yet running.
+  Sample* nodeSampleSlot(Node& node, int slot);
+  Sample* nodeSampleSlotForLoading(Node& node, int slot);
+  void setNodeSampleSlots(Node& node, unsigned filled);
   // The multisample generator's instrument: set only on a node that is not yet running.
   void setNodeMultisample(Node& node, std::shared_ptr<const MultisampleData> data);
   std::shared_ptr<const MultisampleData> nodeMultisample(Node& node);

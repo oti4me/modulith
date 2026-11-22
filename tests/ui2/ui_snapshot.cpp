@@ -123,6 +123,12 @@ int main(int argc, char* argv[]) {
   }
   if (generators3) {
     std::string chain = editor.addChain("gen.grain");
+    {
+      std::string grain = editor.patch().findChain(chain)->sources[0].id;
+      editor.setParam(grain, "loop", 1.0f);
+      editor.setParam(grain, "loop_start", 0.2f);
+      editor.setParam(grain, "loop_end", 0.7f);
+    }
     std::string harmonic = editor.addSource(chain, "gen.harmonic");
     editor.setParam(harmonic, "tilt", -0.3f);
     editor.setParam(harmonic, "morph", 0.4f);

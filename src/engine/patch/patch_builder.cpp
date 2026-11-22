@@ -152,6 +152,20 @@ namespace modulith::patch {
     else if (Sample* sample = graph::nodeSample(node)) {
       if (!module.state.is_null())
         sample->jsonToState(module.state);
+      // The granular generator's further samples: {"more": [sample or null, ...]}.
+      unsigned filled = 1u;
+      if (module.state.is_object() && module.state.count("more") > 0 && module.state["more"].is_array()) {
+        int slot = 1;
+        for (const json& extra : module.state["more"]) {
+          Sample* into = graph::nodeSampleSlotForLoading(node, slot);
+          if (into && extra.is_object() && extra.count("samples") > 0) {
+            into->jsonToState(extra);
+            filled |= 1u << slot;
+          }
+          slot++;
+        }
+      }
+      graph::setNodeSampleSlots(node, filled);
       graph::analyseSpectral(node);
     }
     else if (PartialSets* sets = graph::nodePartials(node)) {

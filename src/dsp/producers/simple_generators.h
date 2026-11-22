@@ -365,11 +365,18 @@ namespace modulith {
         kFilter,
         kResonance,
         kFilterRandom,
+        kLoop,
+        kLoopStart,
+        kLoopEnd,
+        kSampleMode,
         kBps, // not parameters: the host tempo, and the voice's note count for the playhead
         kNoteCount,
         kNumInputs
       };
       static constexpr int kMaxGrains = 96;
+      // Up to four samples; each grain is cut from one of them.
+      static constexpr int kNumSlots = 4;
+      enum SampleMode { kFirstSample, kRoundRobin, kRandomSample, kNumSampleModes };
       static constexpr int kMaxUnison = 8;
       static constexpr mono_float kRootNote = 60.0f; // the key that plays grains as recorded
       static constexpr mono_float kMaxPitchRandom = 12.0f; // semitones either way
@@ -402,13 +409,27 @@ namespace modulith {
       GrainGenerator();
       void process(int num_samples) override;
       Processor* clone() const override { return new GrainGenerator(*this); }
-      Sample* getSample() { return sample_.get(); }
-      void shareSample(const GrainGenerator& other) { sample_ = other.sample_; }
+      Sample* getSample(int slot = 0) { return samples_[slot].get(); }
+      // Which slots hold a sample (a bit each; the first always does). Set only on a
+      // generator that is not yet running.
+      void setFilled(unsigned mask) { filled_->store(mask | 1u, std::memory_order_relaxed); }
+      unsigned filled() const { return filled_->load(std::memory_order_relaxed); }
+      void shareSample(const GrainGenerator& other) {
+        for (int slot = 0; slot < kNumSlots; ++slot)
+          samples_[slot] = other.samples_[slot];
+        filled_ = other.filled_;
+      }
       force_inline Output* getPhaseOutput() const { return phase_output_.get(); }
 
     private:
       struct Grain {
           double position = 0.0, step = 0.0;
+          // The sample it is cut from, and the loop it stays inside (when looping).
+          const mono_float* source_left = nullptr;
+          const mono_float* source_right = nullptr;
+          int shift = 0;
+          double last = 1.0, loop_start = 0.0, loop_end = 1.0, fade = 0.0;
+          bool looped = false;
           // The envelope: a phase running 0..2 (up, then down), shaped by slope or smoothness.
           mono_float phase = 2.0f, phase_step = 0.0f, smoothness = 0.0f, slope = 0.0f;
           mono_float left = 0.0f, right = 0.0f, level = 1.0f;
@@ -419,7 +440,8 @@ namespace modulith {
       };
       struct Voice {
           Grain grains[kMaxGrains];
-          double travel = 0.0;
+          double travel = 0.0; // how far the position has moved, as a part of the sample
+          int next_slot = 0; // round robin
           mono_float since_seed = 0.0f; // samples since the last grain started
           mono_float sounding = 0.0f; // grains sounding, smoothed
           mono_float gain = 1.0f; // the level correction, smoothed
@@ -430,7 +452,8 @@ namespace modulith {
 
       Voice voices_[2];
       uint32_t noise_ = 0x2b992ddfu;
-      std::shared_ptr<Sample> sample_;
+      std::shared_ptr<Sample> samples_[kNumSlots];
+      std::shared_ptr<std::atomic<unsigned>> filled_;
       std::shared_ptr<cr::Output> phase_output_;
   };
 

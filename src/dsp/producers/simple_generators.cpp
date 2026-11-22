@@ -817,7 +817,9 @@ namespace modulith {
   // and gain spray, random pitch, reverse and a travelling position.
 
   GrainGenerator::GrainGenerator() : GeneratorKernel(kNumInputs) {
-    sample_ = std::make_shared<Sample>();
+    for (auto& sample : samples_)
+      sample = std::make_shared<Sample>();
+    filled_ = std::make_shared<std::atomic<unsigned>>(1u);
     phase_output_ = std::make_shared<cr::Output>();
   }
 
@@ -848,37 +850,53 @@ namespace modulith {
   }
 
   void GrainGenerator::process(int num_samples) {
-    sample_->markUsed();
     poly_mask reset_mask = getResetMask(kReset);
     poly_float frequency = noteFrequency();
     poly_float* raw = output(kRaw)->buffer;
     const poly_float* pitch_drive = drive(kPitchMod);
-    int length = sample_->activeLength();
     mono_float sample_rate = static_cast<mono_float>(getSampleRate());
-    mono_float rate = (1.0f * sample_->activeSampleRate()) / sample_rate * (1 << Sample::kUpsampleTimes);
     mono_float root = utils::midiNoteToFrequency(kRootNote);
 
+    // The samples grains may be cut from.
+    struct Slot {
+        bool on = false;
+        double last = 1.0;
+        mono_float rate = 1.0f; // its frames for each of ours, at its recorded pitch
+    };
+    Slot slots[kNumSlots];
+    unsigned filled = this->filled();
+    int available = 0, first = -1;
+    for (int s = 0; s < kNumSlots; ++s) {
+      if (!(filled & (1u << s)))
+        continue;
+      samples_[s]->markUsed();
+      int length = samples_[s]->activeLength();
+      slots[s].on = length > 8;
+      slots[s].last = std::max(1, length - 1);
+      slots[s].rate = (1.0f * samples_[s]->activeSampleRate()) / sample_rate * (1 << Sample::kUpsampleTimes);
+      if (slots[s].on) {
+        available++;
+        if (first < 0)
+          first = s;
+      }
+    }
+
     struct Block {
-        int grains, shift;
-        const mono_float* left;
-        const mono_float* right;
-        double last, centre, spray, step;
+        int grains, unison, mode;
+        double centre, spray, scan, loop_start, loop_end, step;
         mono_float grain_length, target, chance, spacing, pitch_random, pan_random, smoothness, slope, gain_target;
         mono_float size_random, level_random, direction_random;
         mono_float cutoff, damping, filter_random;
         mono_float unison_ratio[kMaxUnison], unison_side[kMaxUnison];
-        int unison;
-        bool filtering;
-        double scan;
-        bool reverse, frozen, regular;
+        bool filtering, reverse, frozen, regular, loop;
     };
     Block blocks[2];
     for (int v = 0; v < 2; ++v) {
       Voice& voice = voices_[v];
       Block& block = blocks[v];
       block.grains = utils::iclamp(static_cast<int>(std::round(setting(kGrains, v))), 1, kMaxGrains);
-      block.last = std::max(1, length - 1);
-      block.spray = unit(kSpray, v) * block.last * 0.5;
+      block.mode = choice(kSampleMode, v, kNumSampleModes);
+      block.spray = unit(kSpray, v) * 0.5;
       block.pitch_random = unit(kPitchRandom, v) * kMaxPitchRandom;
       block.pan_random = unit(kPanRandom, v);
       block.reverse = setting(kReverse, v) != 0.0f;
@@ -886,9 +904,18 @@ namespace modulith {
       block.size_random = unit(kSizeRandom, v) * kMaxSizeRandom;
       block.level_random = unit(kLevelRandom, v);
       block.direction_random = unit(kDirectionRandom, v);
-      // How fast the position travels when not frozen: the recorded speed times this, back
-      // or forth.
-      block.scan = rate * std::min(kMaxScan, std::max(-kMaxScan, setting(kScan, v)));
+      // The loop grains stay inside, as parts of the sample (at least a hundredth of it).
+      block.loop = setting(kLoop, v) != 0.0f;
+      block.loop_start = std::min<double>(unit(kLoopStart, v), 0.99);
+      block.loop_end = std::max<double>(unit(kLoopEnd, v), block.loop_start + 0.01);
+      if (!block.loop) {
+        block.loop_start = 0.0;
+        block.loop_end = 1.0;
+      }
+      // How fast the position travels when not frozen: the first sample's recorded speed
+      // times this, back or forth, as a part of the sample for each of our frames.
+      const Slot& lead = slots[std::max(0, first)];
+      block.scan = lead.rate / lead.last * std::min(kMaxScan, std::max(-kMaxScan, setting(kScan, v)));
       mono_float shape = unit(kShape, v);
       envelopeShape(shape, block.smoothness, block.slope);
       mono_float seconds = sizeSeconds(unit(kSize, v));
@@ -916,8 +943,8 @@ namespace modulith {
       // How many grains should sound at once; each sample then has that many chances in a
       // grain's length of starting one, so they arrive at random and the cloud has no beat
       // of its own. Tempo sync starts them on a regular division instead.
-      mono_float density = unit(kDensity, v);
       // (Each unison stream is a cloud of its own, as far as the grains allowed go round.)
+      mono_float density = unit(kDensity, v);
       block.target = std::min<mono_float>(block.grains, overlap(density, block.grains) * block.unison);
       block.chance = block.target / block.grain_length;
       block.regular = setting(kTempoSync, v) != 0.0f;
@@ -926,11 +953,8 @@ namespace modulith {
         mono_float per_second = std::max(0.05f, input(kBps)->at(0)[0] * grainsPerBeat(division(density)));
         block.spacing = std::max(1.0f, sample_rate / per_second);
       }
-
-      block.step = std::min(64.0f, frequency[v * 2] / root) * rate;
-      block.shift = sample_->getActiveIndex(static_cast<mono_float>(block.step));
-      block.left = sample_->getActiveLeftBuffer(block.shift);
-      block.right = sample_->getActiveRightBuffer(block.shift);
+      // Our frames' worth of pitch: a sample's own rate is added when a grain is cut from it.
+      block.step = std::min(64.0f, frequency[v * 2] / root);
 
       if (starting(reset_mask, v) || !voice.primed) {
         for (Grain& grain : voice.grains)
@@ -945,7 +969,7 @@ namespace modulith {
       }
       if (block.frozen)
         voice.travel = 0.0;
-      block.centre = unit(kPosition, v) * block.last;
+      block.centre = unit(kPosition, v);
 
       // The level: quick to notice more grains, slow to notice fewer, then down by the root
       // of their number (they are not in step), and up a little for narrow windows.
@@ -964,21 +988,45 @@ namespace modulith {
       return p[1] + 0.5f * t * (p[2] - p[0] + t * (2.0f * p[0] - 5.0f * p[1] + 4.0f * p[2] - p[3] +
                                                   t * (3.0f * (p[1] - p[2]) + p[3] - p[0])));
     };
+    // A place (as a part of the sample) kept inside the loop, or the whole sample.
+    auto within = [](double place, double from, double to) {
+      double span = to - from;
+      double wrapped = std::fmod(place - from, span);
+      return from + (wrapped < 0.0 ? wrapped + span : wrapped);
+    };
+    // A grain's sample at a position, crossfaded over the loop's join when it is looping.
+    auto cut = [&read](const Grain& grain, const mono_float* buffer, double position) {
+      if (position < 0.0 || position >= grain.last)
+        return 0.0f;
+      mono_float value = read(buffer, position, grain.shift);
+      if (!grain.looped || grain.fade <= 0.0)
+        return value;
+      double length = grain.loop_end - grain.loop_start;
+      if (grain.step >= 0.0 && position > grain.loop_end - grain.fade && position - length >= 0.0) {
+        mono_float mix = static_cast<mono_float>((position - (grain.loop_end - grain.fade)) / grain.fade);
+        value += (read(buffer, position - length, grain.shift) - value) * std::min(1.0f, mix);
+      }
+      else if (grain.step < 0.0 && position < grain.loop_start + grain.fade && position + length < grain.last) {
+        mono_float mix = static_cast<mono_float>((grain.loop_start + grain.fade - position) / grain.fade);
+        value += (read(buffer, position + length, grain.shift) - value) * std::min(1.0f, mix);
+      }
+      return value;
+    };
 
+    double places[2] = { 0.0, 0.0 };
     for (int i = 0; i < num_samples; ++i) {
       mono_float lanes[4];
       for (int v = 0; v < 2; ++v) {
         Voice& voice = voices_[v];
         const Block& block = blocks[v];
-        if (length <= 8) {
+        if (available == 0) {
           lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
           continue;
         }
-        if (!block.frozen) {
-          voice.travel = std::fmod(voice.travel + block.scan, block.last);
-          if (voice.travel < 0.0)
-            voice.travel += block.last;
-        }
+        if (!block.frozen)
+          voice.travel = std::fmod(voice.travel + block.scan, 1.0);
+        double place = within(block.centre + voice.travel, block.loop_start, block.loop_end);
+        places[v] = place;
 
         voice.since_seed += 1.0f;
         bool seed = voice.strike;
@@ -991,12 +1039,41 @@ namespace modulith {
             Grain& grain = voice.grains[g];
             if (grain.active)
               continue;
+            // Which sample: the first, each in turn, or any.
+            int slot = first;
+            if (block.mode != kFirstSample && available > 1) {
+              int skip = block.mode == kRoundRobin ? 0 : static_cast<int>((white(noise_) * 0.5f + 0.5f) * available);
+              if (block.mode == kRoundRobin) {
+                do
+                  voice.next_slot = (voice.next_slot + 1) % kNumSlots;
+                while (!slots[voice.next_slot].on);
+                slot = voice.next_slot;
+              }
+              else {
+                for (int s = 0; s < kNumSlots; ++s) {
+                  if (slots[s].on && skip-- <= 0) {
+                    slot = s;
+                    break;
+                  }
+                }
+              }
+            }
+            const Slot& source = slots[slot];
             int stream = block.unison == 1 ? 0
                                            : std::min(block.unison - 1,
                                                       static_cast<int>((white(noise_) * 0.5f + 0.5f) * block.unison));
             mono_float bend_by = bend(pitch_drive, i, v) * block.unison_ratio[stream] *
                 std::exp2(white(noise_) * block.pitch_random * (1.0f / 12.0f));
-            grain.step = block.step * bend_by;
+            grain.step = block.step * source.rate * bend_by;
+            grain.shift = samples_[slot]->getActiveIndex(static_cast<mono_float>(grain.step));
+            grain.source_left = samples_[slot]->getActiveLeftBuffer(grain.shift);
+            grain.source_right = samples_[slot]->getActiveRightBuffer(grain.shift);
+            grain.last = source.last;
+            grain.looped = block.loop;
+            grain.loop_start = block.loop_start * source.last;
+            grain.loop_end = block.loop_end * source.last;
+            // The join is crossfaded over a few milliseconds' worth, or a quarter of a short loop.
+            grain.fade = std::min(256.0 * std::max(1.0, grain.step), (grain.loop_end - grain.loop_start) * 0.25);
             grain.phase = 0.0f;
             grain.filtered = block.filtering;
             if (grain.filtered) {
@@ -1016,18 +1093,19 @@ namespace modulith {
             grain.phase_step = 2.0f / grain_length;
             grain.smoothness = block.smoothness;
             grain.slope = block.slope;
-            double from = std::fmod(block.centre + voice.travel + white(noise_) * block.spray + 2.0 * block.last,
-                                    block.last);
+            double from = within(place + white(noise_) * block.spray, block.loop_start, block.loop_end) * source.last;
             if (backwards) {
               // Backwards over the same stretch: start at its far end.
               from += grain.step * grain_length;
+              if (grain.looped && from >= grain.loop_end)
+                from = grain.loop_start + std::fmod(from - grain.loop_start, grain.loop_end - grain.loop_start);
               grain.step = -grain.step;
             }
             grain.position = from;
             // Where it sits: scattered about the middle by Pan Rnd.
             mono_float pan = std::min(1.0f, std::max(0.0f, 0.5f + block.pan_random * (white(noise_) * 0.5f) +
                                                                block.unison_side[stream]));
-            if (block.right == block.left) {
+            if (grain.source_right == grain.source_left) {
               grain.left = 1.41421356237f * std::cos(pan * 0.5f * kPi);
               grain.right = 1.41421356237f * std::sin(pan * 0.5f * kPi);
             }
@@ -1050,37 +1128,43 @@ namespace modulith {
           Grain& grain = voice.grains[g];
           if (!grain.active)
             continue;
-          if (grain.position >= 0.0 && grain.position < block.last) {
-            mono_float folded = grain.phase >= 1.0f ? 2.0f - grain.phase : grain.phase;
-            mono_float level = grainEnvelope(folded, grain.smoothness, grain.slope) * grain.level;
-            // Filtered before its envelope, so the envelope still closes it to silence.
-            auto low_pass = [&grain, &block](mono_float in, int side) {
-              mono_float* state = grain.state[side];
-              mono_float v3 = in - state[1];
-              mono_float v1 = grain.a1 * state[0] + grain.a2 * v3;
-              mono_float v2 = state[1] + grain.a2 * state[0] + grain.a3 * v3;
-              state[0] = 2.0f * v1 - state[0];
-              state[1] = 2.0f * v2 - state[1];
-              return v2;
-            };
-            mono_float l = read(block.left, grain.position, block.shift);
+          mono_float folded = grain.phase >= 1.0f ? 2.0f - grain.phase : grain.phase;
+          mono_float level = grainEnvelope(folded, grain.smoothness, grain.slope) * grain.level;
+          // Filtered before its envelope, so the envelope still closes it to silence.
+          auto low_pass = [&grain](mono_float in, int side) {
+            mono_float* state = grain.state[side];
+            mono_float v3 = in - state[1];
+            mono_float v1 = grain.a1 * state[0] + grain.a2 * v3;
+            mono_float v2 = state[1] + grain.a2 * state[0] + grain.a3 * v3;
+            state[0] = 2.0f * v1 - state[0];
+            state[1] = 2.0f * v2 - state[1];
+            return v2;
+          };
+          mono_float l = cut(grain, grain.source_left, grain.position);
+          if (grain.filtered)
+            l = low_pass(l, 0);
+          l *= level;
+          if (grain.source_right == grain.source_left) {
+            left += l * grain.left;
+            right += l * grain.right;
+          }
+          else {
+            mono_float r = cut(grain, grain.source_right, grain.position);
             if (grain.filtered)
-              l = low_pass(l, 0);
-            l *= level;
-            if (block.right == block.left) {
-              left += l * grain.left;
-              right += l * grain.right;
-            }
-            else {
-              mono_float r = read(block.right, grain.position, block.shift);
-              if (grain.filtered)
-                r = low_pass(r, 1);
-              r *= level;
-              left += l * grain.left + r * (1.0f - grain.right);
-              right += r * grain.right + l * (1.0f - grain.left);
-            }
+              r = low_pass(r, 1);
+            r *= level;
+            left += l * grain.left + r * (1.0f - grain.right);
+            right += r * grain.right + l * (1.0f - grain.left);
           }
           grain.position += grain.step;
+          if (grain.looped) {
+            // Past the loop's end (or, backwards, its start): round to the other side.
+            double length = grain.loop_end - grain.loop_start;
+            if (grain.step >= 0.0 && grain.position >= grain.loop_end)
+              grain.position -= length;
+            else if (grain.step < 0.0 && grain.position < grain.loop_start)
+              grain.position += length;
+          }
           grain.phase += grain.phase_step;
           if (grain.phase >= 2.0f) {
             grain.active = false;
@@ -1096,13 +1180,12 @@ namespace modulith {
     finish(num_samples, reset_mask);
 
     // The playhead: where grains are being taken from.
-    mono_float scale = 1.0f / std::max(1, length);
-    auto place = [&](int v) {
-      return static_cast<mono_float>(std::fmod(blocks[v].centre + voices_[v].travel, blocks[v].last)) * scale;
-    };
-    poly_float phase = utils::clamp(poly_float(place(0), place(0), place(1), place(1)), 0.0f, 1.0f);
+    mono_float one = static_cast<mono_float>(places[0]), two = static_cast<mono_float>(places[1]);
+    poly_float phase = utils::clamp(poly_float(one, one, two, two), 0.0f, 1.0f);
     phase_output_->buffer[0] = utils::encodePhaseAndVoice(phase, input(kNoteCount)->at(0));
-    sample_->markUnused();
+    for (int s = 0; s < kNumSlots; ++s)
+      if (filled & (1u << s))
+        samples_[s]->markUnused();
   }
 
   // ---------------------------------------------------------------- harmonic

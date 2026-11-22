@@ -318,7 +318,7 @@ namespace modulith::ui2 {
 
         // Granular: a narrow sample display; grains, unison and four switches over the seven
         // main knobs, and under RANDOM how far each grain strays.
-        list.push_back({ { "gen.grain" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+        list.push_back({ { "gen.grain" }, Face::Chrome::kSourceStrip, 1434, 352, 65,
                          with(plain(),
                               {
                                 { "grains", Style::kValue, 794, 19, 50, 50, nullptr, Format::kWhole },
@@ -342,12 +342,17 @@ namespace modulith::ui2 {
                                 { "pan_random", Style::kKnob, 1122, 184, 104, 96, "Pan" },
                                 { "direction_random", Style::kKnob, 1226, 184, 104, 96, "Dir" },
                                 { "filter_random", Style::kKnob, 1330, 184, 104, 96, "Filter" },
+                                // The loop grains stay inside, and which of the four samples they use.
+                                { "loop", Style::kTextToggle, 716, 300, 80, 34, "Loop" },
+                                { "loop_start", Style::kValue, 880, 301, 70, 50, nullptr, Format::kWhole },
+                                { "loop_end", Style::kValue, 1010, 301, 70, 50, nullptr, Format::kWhole },
+                                { "sample_mode", Style::kSelector, 1160, 296, 262, 44 },
                               }),
-                         { { Part::kSample, 334, 0, 360, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { Part::kSample, 334, 0, 360, 352 }, { Part::kKeyDots, 150, 62, 96, 24 } },
                          { { "PITCH", 142, 16, 112, 34 }, { "GRAINS", 710, 16, 84, 34 }, { "UNISON", 906, 16, 90, 34 },
-                           { "RANDOM", 1010, 153, 120, 30 } },
-                         { { 63, 0, 271, 290 }, { 704, 0, 730, 290 } },
-                         { { 69, 8, 259, 54 }, { 708, 8, 720, 54 }, { 708, 156, 720, 24 } } });
+                           { "RANDOM", 1010, 153, 120, 30 }, { "FROM", 808, 298, 70, 34 }, { "TO", 956, 298, 50, 34 } },
+                         { { 63, 0, 271, 352 }, { 704, 0, 730, 352 } },
+                         { { 69, 8, 259, 54 }, { 708, 8, 720, 54 }, { 708, 156, 720, 24 }, { 708, 290, 720, 54 } } });
 
         // Harmonic: how many partials on the left, the bars to draw them, four knobs.
         list.push_back({ { "gen.harmonic" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
@@ -1156,8 +1161,10 @@ namespace modulith::ui2 {
           g.setColour(colours::kDisplay);
           g.fillRoundedRectangle(bounds, 3.0f);
           graph::Node* node = context_.host().builder().node(module_id_);
-          Sample* sample = node ? graph::nodeSample(*node) : nullptr;
-          juce::String name = "Sample";
+          // The granular generator shows one of its four slots; an empty one says so.
+          int slot = slots() ? juce::jlimit(0, GrainGenerator::kNumSlots - 1, host_.sampleSlot ? host_.sampleSlot() : 0) : 0;
+          Sample* sample = !node ? nullptr : slots() ? graph::nodeSampleSlot(*node, slot) : graph::nodeSample(*node);
+          juce::String name = slots() ? "Slot " + juce::String(slot + 1) + ": Empty" : juce::String("Sample");
           if (sample) {
             name = sample->getName();
             int length = sample->originalLength();
@@ -1205,6 +1212,16 @@ namespace modulith::ui2 {
               g.setColour(colours::kBrightText.withAlpha(0.6f));
               g.fillRect(at(position) - 0.5f, plot.getY(), 1.0f, plot.getHeight());
             }
+            if (grains && !spectral && param("loop") > 0.5f) {
+              // The loop grains stay inside: the rest dimmed.
+              float from = param("loop_start"), to = std::max(from + 0.01f, param("loop_end", 1.0f));
+              g.setColour(juce::Colours::black.withAlpha(0.35f));
+              g.fillRect(plot.getX(), plot.getY(), at(from) - plot.getX(), plot.getHeight());
+              g.fillRect(at(to), plot.getY(), plot.getRight() - at(to), plot.getHeight());
+              g.setColour(colours::kBrightText.withAlpha(0.5f));
+              g.fillRect(at(from) - 0.5f, plot.getY(), 1.0f, plot.getHeight());
+              g.fillRect(at(to) - 0.5f, plot.getY(), 1.0f, plot.getHeight());
+            }
             int mode = grains ? static_cast<int>(SamplerKernel::kOneShot) : juce::roundToInt(param("mode", 1.0f));
             float start = param("start");
             float loop_start = param("loop_start");
@@ -1251,6 +1268,18 @@ namespace modulith::ui2 {
             }
           }
           paintNameHeader(g, header(), name);
+          if (slots()) {
+            // The four slots: the one shown filled in, those holding a sample bright.
+            g.setFont(fonts::label(10.0f));
+            for (int s = 0; s < GrainGenerator::kNumSlots; ++s) {
+              auto tab = slotTab(s).toFloat();
+              bool holds = node && graph::nodeSampleSlot(*node, s) != nullptr;
+              g.setColour(s == slot ? colour_ : colours::kPanel.withAlpha(0.85f));
+              g.fillRoundedRectangle(tab, 2.5f);
+              g.setColour(s == slot ? colours::kOutline : holds ? colours::kBrightText : colours::kDisabled);
+              g.drawText(juce::String(s + 1), tab, juce::Justification::centred);
+            }
+          }
         }
 
         void animate() override {
@@ -1277,6 +1306,16 @@ namespace modulith::ui2 {
 
         void mouseDown(const juce::MouseEvent& event) override {
           // The arrows step through the sample library; anywhere else opens the sample menu.
+          if (slots()) {
+            for (int s = 0; s < GrainGenerator::kNumSlots; ++s) {
+              if (slotTab(s).expanded(1).contains(event.getPosition())) {
+                if (host_.setSampleSlot)
+                  host_.setSampleSlot(s);
+                repaint();
+                return;
+              }
+            }
+          }
           int zone = header().contains(event.position) ? headerZone(header(), event.position.x) : 0;
           if (zone != 0) {
             if (host_.stepSample)
@@ -1290,6 +1329,15 @@ namespace modulith::ui2 {
         }
 
       private:
+        // Whether this is the granular generator, with its four sample slots.
+        bool slots() const {
+          const patch::Module* module = context_.patch().findModule(module_id_);
+          return module && module->type == "gen.grain";
+        }
+        juce::Rectangle<int> slotTab(int slot) const {
+          return { 6 + slot * 21, getHeight() - 20, 18, 15 };
+        }
+
         FaceHost host_;
         Trail trail_;
         bool live_ = false;

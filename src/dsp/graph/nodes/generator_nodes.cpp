@@ -485,10 +485,15 @@ namespace modulith::graph {
       static const ValueDetails filter = makeDetails("filter", 0, 1, 1, 100, "%", "Filter");
       static const ValueDetails resonance = makeDetails("resonance", 0, 1, 0, 100, "%", "Reso");
       static const ValueDetails filter_random = makeDetails("filter_random", 0, 1, 0, 100, "%", "Filter Rnd");
+      static const std::string kSampleModes[] = { "First Sample", "Round Robin", "Random" };
+      static const ValueDetails loop = makeDetails("loop", 0, 1, 0, 0, "", "Loop");
+      static const ValueDetails loop_start = makeDetails("loop_start", 0, 1, 0, 100, "%", "Loop Start");
+      static const ValueDetails loop_end = makeDetails("loop_end", 0, 1, 1, 100, "%", "Loop End");
+      static const ValueDetails sample_mode = makeDetails("sample_mode", 0, 2, 1, 1, "", "Samples", kSampleModes);
       static const std::vector<ParamSpec> params =
           framedParams({ &grains, &shape, &position, &size, &density, &spray, &pitch_random, &pan_random, &tempo_sync,
                          &reverse, &freeze, &size_random, &level_random, &direction_random, &scan, &size_sync, &voices,
-                         &detune, &filter, &resonance, &filter_random });
+                         &detune, &filter, &resonance, &filter_random, &loop, &loop_start, &loop_end, &sample_mode });
       return params;
     }
 
@@ -502,6 +507,7 @@ namespace modulith::graph {
           KernelNode::setAudioInput(index, source);
         }
         Sample* builtSample() override { return grains_raw_ ? grains_raw_->getSample() : nullptr; }
+        GrainGenerator* grains() { return grains_raw_; }
         // Live: where grains are being taken from (with the note count in its whole part).
         int liveOutputs(int slot, const Output** outputs) override {
           auto* grains = static_cast<GrainGenerator*>(kernelFor(slot, 0));
@@ -1101,6 +1107,28 @@ namespace modulith::graph {
     if (!sample || !spectral->slot())
       return;
     spectral->slot()->data = SpectralData::analyse(sample->buffer(), sample->originalLength(), sample->sampleRate());
+  }
+
+  Sample* nodeSampleSlot(Node& node, int slot) {
+    auto* grains = dynamic_cast<GrainNode*>(&node);
+    if (!grains)
+      return slot == 0 ? nodeSample(node) : nullptr;
+    if (!grains->grains() || slot < 0 || slot >= GrainGenerator::kNumSlots)
+      return nullptr;
+    return slot == 0 || (grains->grains()->filled() & (1u << slot)) ? grains->grains()->getSample(slot) : nullptr;
+  }
+
+  Sample* nodeSampleSlotForLoading(Node& node, int slot) {
+    auto* grains = dynamic_cast<GrainNode*>(&node);
+    if (!grains || !grains->grains() || slot < 0 || slot >= GrainGenerator::kNumSlots)
+      return nullptr;
+    return grains->grains()->getSample(slot);
+  }
+
+  void setNodeSampleSlots(Node& node, unsigned filled) {
+    auto* grains = dynamic_cast<GrainNode*>(&node);
+    if (grains && grains->grains())
+      grains->grains()->setFilled(filled);
   }
 
   PartialSets* nodePartials(Node& node) {

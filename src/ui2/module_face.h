@@ -42,6 +42,9 @@ namespace modulith::ui2 {
       std::function<void()> loadSample;
       std::function<void(int)> stepSample; // -1 / +1 through the sample library
       std::function<void()> showSampleMenu;
+      // The granular generator's four sample slots: which one the display shows and loads into.
+      std::function<int()> sampleSlot;
+      std::function<void(int)> setSampleSlot;
       std::function<void(int)> stepFilterModel; // -1 / +1 through the filter models
       std::function<void()> showFilterModels;
   };

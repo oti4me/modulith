@@ -657,6 +657,11 @@ namespace modulith::ui2 {
       host.loadSample = [safe] { if (safe) safe->loadSample(); };
       host.stepSample = [safe](int direction) { if (safe) safe->stepSample(direction); };
       host.showSampleMenu = [safe] { if (safe) safe->showSampleMenu(); };
+      host.sampleSlot = [safe] { return safe ? safe->sample_slot_ : 0; };
+      host.setSampleSlot = [safe](int slot) {
+        if (safe)
+          safe->sample_slot_ = slot;
+      };
       host.stepFilterModel = [safe](int direction) { if (safe) safe->stepFilterModel(direction); };
       host.showFilterModels = [safe] { if (safe) safe->showFilterModels(); };
       face_ = Face::create(context, *this, module, raw, host);
@@ -1316,7 +1321,34 @@ namespace modulith::ui2 {
     Sample sample;
     sample.loadSample(audio.getReadPointer(0), audio.getReadPointer(1), samples, static_cast<int>(reader->sampleRate));
     sample.setName(file.getFileNameWithoutExtension().toStdString());
-    context_.check(context_.editor().setState(module_id_, sample.stateToJson()));
+    setSlotSample(sample.stateToJson());
+  }
+
+  void ModulePanel::setSlotSample(const json& sample) {
+    if (type_ != "gen.grain") {
+      context_.check(context_.editor().setState(module_id_, sample));
+      return;
+    }
+    // The first sample is the state itself; the other three sit beside it under "more".
+    const patch::Module* module = context_.patch().findModule(module_id_);
+    json more = json::array();
+    if (module && module->state.is_object() && module->state.count("more") > 0 && module->state["more"].is_array())
+      more = module->state["more"];
+    json state = module && module->state.is_object() ? module->state : json::object();
+    if (sample_slot_ == 0)
+      state = sample.is_object() ? sample : json::object();
+    else {
+      while (static_cast<int>(more.size()) < sample_slot_)
+        more.push_back(json());
+      more[static_cast<size_t>(sample_slot_ - 1)] = sample;
+    }
+    bool any = false;
+    for (const json& extra : more)
+      any = any || extra.is_object();
+    state.erase("more");
+    if (any)
+      state["more"] = more;
+    context_.check(context_.editor().setState(module_id_, state.empty() ? json() : state));
   }
 
   // ---- libraries ----
@@ -1342,8 +1374,15 @@ namespace modulith::ui2 {
     }
     const patch::Module* module = context_.patch().findModule(module_id_);
     juce::String current;
-    if (module && module->state.is_object() && module->state.count("name") && module->state["name"].is_string())
-      current = module->state["name"].get<std::string>();
+    // The sample in the slot being shown.
+    const json* shown = module && module->state.is_object() ? &module->state : nullptr;
+    if (shown && type_ == "gen.grain" && sample_slot_ > 0) {
+      bool held = shown->count("more") > 0 && (*shown)["more"].is_array() &&
+          static_cast<int>((*shown)["more"].size()) >= sample_slot_;
+      shown = held ? &(*shown)["more"][static_cast<size_t>(sample_slot_ - 1)] : nullptr;
+    }
+    if (shown && shown->is_object() && shown->count("name") && (*shown)["name"].is_string())
+      current = (*shown)["name"].get<std::string>();
     int index = direction > 0 ? -1 : files.size();
     for (int i = 0; i < files.size(); ++i)
       if (files[i].getFileNameWithoutExtension() == current)
@@ -1368,9 +1407,10 @@ namespace modulith::ui2 {
       });
     menu.addSubMenu("Samples", browse, !files.isEmpty());
     menu.addSeparator();
-    menu.addItem("White Noise", [safe] {
+    bool extra_slot = type_ == "gen.grain" && sample_slot_ > 0;
+    menu.addItem(extra_slot ? "Empty This Slot" : "White Noise", [safe] {
       if (safe)
-        safe->context_.check(safe->context_.editor().setState(safe->module_id_, json()));
+        safe->setSlotSample(json());
     });
     menu.addItem("Show Samples Folder", [root] {
       root.createDirectory();
