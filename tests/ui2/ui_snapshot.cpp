@@ -112,6 +112,11 @@ int main(int argc, char* argv[]) {
     std::string alias = editor.addSource(chain, "gen.alias");
     editor.setParam(alias, "bitcrush", 0.6f);
     editor.addSource(chain, "gen.modal");
+    std::string sampler = editor.addSource(chain, "gen.sampler");
+    editor.setParam(sampler, "start", 0.1f);
+    editor.setParam(sampler, "loop_start", 0.35f);
+    editor.setParam(sampler, "loop_end", 0.8f);
+    editor.setParam(sampler, "crossfade", 0.6f);
   }
   if (generators) {
     // The newer generator types, set as the design shows them.

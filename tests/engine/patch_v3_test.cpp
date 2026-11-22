@@ -25,6 +25,7 @@
 #include "patch.h"
 #include "patch_builder.h"
 #include "patch_editor.h"
+#include "sample_source.h"
 #include "utils.h"
 #include "line_generator.h"
 #include "wavetable.h"
@@ -1184,4 +1185,102 @@ TEST_CASE("patch v3: the modal generator rings every body in tune and dies away"
   };
   CHECK(tail(0.2f, 0.0f) < tail(0.9f, 0.0f) * 0.2f);
   CHECK(tail(0.2f, 1.0f) > tail(0.2f, 0.0f) * 5.0f);
+}
+
+namespace {
+  // A sampler's settings with a sample made by `fill` (phase 0..1 along it), `seconds` long.
+  Setup sampled(const std::function<float(float)>& fill, float seconds, std::vector<std::pair<std::string, float>> values) {
+    return [=](PatchEditor& editor, const std::string& id) {
+      int length = static_cast<int>(seconds * kSampleRate);
+      std::vector<float> data(static_cast<size_t>(length));
+      for (int i = 0; i < length; ++i)
+        data[static_cast<size_t>(i)] = fill(static_cast<float>(i) / length);
+      modulith::Sample sample;
+      sample.loadSample(data.data(), length, static_cast<int>(kSampleRate));
+      REQUIRE(editor.setState(id, sample.stateToJson()));
+      for (const auto& [name, value] : values)
+        REQUIRE(editor.setParam(id, name, value));
+    };
+  }
+
+  float largestStep(const std::vector<float>& samples) {
+    float largest = 0.0f;
+    for (size_t i = 1; i < samples.size(); ++i)
+      largest = std::max(largest, std::abs(samples[i] - samples[i - 1]));
+    return largest;
+  }
+} // namespace
+
+TEST_CASE("patch v3: the sampler loops, bounces, reverses and plays once, in tune with its root", "[patch3]") {
+  // Half a second of a 240 Hz sine: a whole number of cycles, so it loops cleanly.
+  auto sine = [](float t) { return 0.8f * std::sin(6.2831853f * 120.0f * t); };
+  auto tail = [](const std::vector<float>& out) {
+    std::vector<float> end(out.end() - 4800, out.end());
+    return rms(end);
+  };
+
+  // Without keytrack every key plays it as recorded; with it, the root key does.
+  std::vector<float> plain = playGenerator("gen.sampler", sampled(sine, 0.5f, {}), 72);
+  REQUIRE(finite(plain));
+  REQUIRE(rms(plain) > 0.05f);
+  CHECK(std::abs(pitchOf(plain, 240.0) - 240.0) < 240.0 * 0.02);
+  std::vector<float> at_root = playGenerator("gen.sampler", sampled(sine, 0.5f, { { "keytrack", 1.0f } }), 60);
+  CHECK(std::abs(pitchOf(at_root, 240.0) - 240.0) < 240.0 * 0.02);
+  std::vector<float> octave = playGenerator("gen.sampler", sampled(sine, 0.5f, { { "keytrack", 1.0f } }), 72);
+  CHECK(std::abs(pitchOf(octave, 480.0) - 480.0) < 480.0 * 0.02);
+  std::vector<float> moved =
+      playGenerator("gen.sampler", sampled(sine, 0.5f, { { "keytrack", 1.0f }, { "root", 72.0f } }), 72);
+  CHECK(std::abs(pitchOf(moved, 240.0) - 240.0) < 240.0 * 0.02);
+
+  // One shot and reverse end; loop and ping-pong keep going. (200 blocks is over a second.)
+  CHECK(tail(playGenerator("gen.sampler", sampled(sine, 0.5f, { { "mode", 0.0f } }))) < 1e-4f);
+  CHECK(tail(playGenerator("gen.sampler", sampled(sine, 0.5f, { { "mode", 3.0f } }))) < 1e-4f);
+  CHECK(tail(playGenerator("gen.sampler", sampled(sine, 0.5f, { { "mode", 1.0f } }))) > 0.05f);
+  CHECK(tail(playGenerator("gen.sampler", sampled(sine, 0.5f, { { "mode", 2.0f } }))) > 0.05f);
+  CHECK(rms(playGenerator("gen.sampler", sampled(sine, 0.5f, { { "mode", 3.0f } }), 69, 60)) > 0.05f);
+
+  // The loop points choose what repeats: silence first, then the sine.
+  auto late = [&](float t) { return t < 0.5f ? 0.0f : sine(t); };
+  CHECK(tail(playGenerator("gen.sampler", sampled(late, 0.5f, { { "loop_start", 0.5f } }))) > 0.05f);
+  CHECK(tail(playGenerator("gen.sampler", sampled(late, 0.5f, { { "loop_end", 0.45f } }))) < 1e-4f);
+  // Start skips the silence in a one shot.
+  std::vector<float> skipped =
+      playGenerator("gen.sampler", sampled(late, 0.5f, { { "mode", 0.0f }, { "start", 0.5f } }), 69, 40);
+  CHECK(rms(skipped) > 0.05f);
+
+  // A ramp jumps where its loop joins; the crossfade smooths the jump away.
+  auto ramp = [](float t) { return 2.0f * t - 1.0f; };
+  std::vector<float> jump = playGenerator("gen.sampler", sampled(ramp, 0.25f, { { "loop_start", 0.5f } }));
+  std::vector<float> faded =
+      playGenerator("gen.sampler", sampled(ramp, 0.25f, { { "loop_start", 0.5f }, { "crossfade", 1.0f } }));
+  CHECK(largestStep(jump) > 0.3f);
+  CHECK(largestStep(faded) < largestStep(jump) * 0.1f);
+  // Ping-pong turns round instead of jumping.
+  CHECK(largestStep(playGenerator("gen.sampler", sampled(ramp, 0.25f, { { "loop_start", 0.5f }, { "mode", 2.0f } }))) <
+        0.05f);
+
+  // Unison and the other switches play without breaking.
+  std::vector<float> wide = playGenerator(
+      "gen.sampler", sampled(sine, 0.5f, { { "unison_voices", 6.0f }, { "unison_detune", 0.6f }, { "snap", 1.0f },
+                                           { "random_phase", 1.0f }, { "loop_start", 0.2f }, { "loop_end", 0.7f } }));
+  CHECK(finite(wide));
+  CHECK(rms(wide) > 0.02f);
+  CHECK(*std::max_element(wide.begin(), wide.end()) < 4.0f);
+}
+
+TEST_CASE("patch v3: a sampler saved with loop and bounce switches gets its play mode", "[patch3]") {
+  auto mode = [](std::map<std::string, float> params) {
+    modulith::patch::Module module;
+    module.type = "gen.sampler";
+    module.params = std::move(params);
+    modulith::patch::upgradeSampler(module);
+    CHECK(module.params.count("loop") == 0);
+    CHECK(module.params.count("bounce") == 0);
+    return module.params.count("mode") ? module.params.at("mode") : 1.0f;
+  };
+  CHECK(mode({ { "loop", 0.0f } }) == 0.0f);
+  CHECK(mode({ { "loop", 1.0f } }) == 1.0f);
+  CHECK(mode({ { "bounce", 1.0f } }) == 2.0f);
+  CHECK(mode({ { "loop", 0.0f }, { "mode", 3.0f } }) == 3.0f);
+  CHECK(mode({}) == 1.0f);
 }

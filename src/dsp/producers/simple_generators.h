@@ -22,6 +22,7 @@
 #pragma once
 
 #include "processor.h"
+#include "sample_source.h"
 #include "utils.h"
 
 #include <vector>
@@ -259,5 +260,55 @@ namespace modulith {
       };
       Voice voices_[2];
       uint32_t noise_ = 0x2468aceu;
+  };
+
+  // ---------------------------------------------------------------- sampler
+  // Plays a sample: one shot, looping between two points (with a crossfade over the join),
+  // back and forth between them, or backwards. Up to eight detuned copies play at once.
+  class SamplerKernel : public GeneratorKernel {
+    public:
+      enum {
+        kMode = kNumCommonInputs,
+        kStart,
+        kLoopStart,
+        kLoopEnd,
+        kCrossfade,
+        kRoot,
+        kUnisonVoices,
+        kUnisonDetune,
+        kSnap,
+        kKeytrack,
+        kRandomPhase,
+        kNoteCount, // not a parameter: the voice's note count, for the editor's playhead
+        kNumInputs
+      };
+      enum Mode { kOneShot, kLoop, kPingPong, kReverse, kNumModes };
+      static constexpr int kMaxUnison = 8;
+      static constexpr int kSnapReach = 512; // how far Snap To Zero looks either way, in samples
+      // The crossfade's length at full: this much of the loop.
+      static constexpr mono_float kMaxCrossfade = 0.5f;
+
+      SamplerKernel();
+      void process(int num_samples) override;
+      Processor* clone() const override { return new SamplerKernel(*this); }
+      Sample* getSample() { return sample_.get(); }
+      // Engine v2 voice contexts: play another kernel's sample (shared, not copied).
+      void shareSample(const SamplerKernel& other) { sample_ = other.sample_; }
+      force_inline Output* getPhaseOutput() const { return phase_output_.get(); }
+
+    private:
+      struct Voice {
+          double position[kMaxUnison] = {};
+          bool backwards[kMaxUnison] = {};
+          bool done[kMaxUnison] = {};
+          bool primed = false;
+      };
+      // The nearest upward zero crossing to `position` in the sample (or `position`).
+      double snapToZero(double position, int length) const;
+
+      Voice voices_[2];
+      uint32_t noise_ = 0x13579bdu;
+      std::shared_ptr<Sample> sample_;
+      std::shared_ptr<cr::Output> phase_output_;
   };
 } // namespace modulith

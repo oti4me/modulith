@@ -23,6 +23,23 @@
 #include <utility>
 
 namespace modulith::patch {
+  void upgradeSampler(Module& module) {
+    if (module.type != "gen.sampler")
+      return;
+    auto loop = module.params.find("loop");
+    auto bounce = module.params.find("bounce");
+    if (module.params.count("mode") == 0 && (loop != module.params.end() || bounce != module.params.end())) {
+      // The two old switches: loop (on unless set off) and bounce.
+      bool looping = loop == module.params.end() || loop->second != 0.0f;
+      bool bouncing = bounce != module.params.end() && bounce->second != 0.0f;
+      float mode = bouncing ? 2.0f : looping ? 1.0f : 0.0f;
+      if (mode != 1.0f)
+        module.params["mode"] = mode;
+    }
+    module.params.erase("loop");
+    module.params.erase("bounce");
+  }
+
   namespace {
     const char* const kVoiceSources[] = { "velocity",  "note",        "lift",   "aftertouch",    "slide",
                                           "mod_wheel", "pitch_wheel", "random", "note_in_octave" };
@@ -120,6 +137,7 @@ namespace modulith::patch {
         }
       }
       module.state = (data.count("state") > 0) ? data["state"] : json();
+      upgradeSampler(module);
       module.fm_a = data.value("fm_a", "");
       module.fm_b = data.value("fm_b", "");
       module.fm_sample = data.value("fm_sample", "");

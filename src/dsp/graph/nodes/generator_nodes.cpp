@@ -171,77 +171,6 @@ namespace modulith::graph {
         const Output* fm_sources_[4] = {};
     };
 
-    // ---------------------------------------------------------------- sampler
-    enum SampleParam {
-      kSampleTranspose,
-      kSampleTune,
-      kSampleLevel,
-      kSamplePan,
-      kSampleRandomPhase,
-      kSampleLoop,
-      kSampleBounce,
-      kSampleKeytrack,
-      kSampleTransposeQuantize
-    };
-
-    const std::vector<ParamSpec>& samplerParams() {
-      static const std::vector<ParamSpec> params = buildParams(
-          "sample",
-          { control("transpose"), control("tune"), audio("level", true), control("pan"), plain("random_phase"),
-            plain("loop"), plain("bounce"), plain("keytrack"), plain("transpose_quantize") });
-      return params;
-    }
-
-    class SamplerNode : public KernelNode {
-      public:
-        using KernelNode::KernelNode;
-
-        void setAudioInput(int index, const Output* source) override {
-          if (index == kGeneratorPitch && source == Node::silence())
-            source = &voice().note;
-          KernelNode::setAudioInput(index, source);
-        }
-
-      protected:
-        void shareStateFrom(Node& primary) override { primary_ = &static_cast<SamplerNode&>(primary); }
-
-        void build(const PrepareInfo& info) override {
-          auto* sampler = addKernel(std::make_unique<SampleSource>());
-          sampler_raw_ = sampler;
-          if (primary_ && primary_->sampler_raw_)
-            sampler->shareSample(*primary_->sampler_raw_);
-          sampler->plug(&voice().reset, SampleSource::kReset);
-          sampler->plug(&voice().note_count, SampleSource::kNoteCount);
-          bindAudioInput(kGeneratorPitch, sampler, SampleSource::kMidi);
-          sampler->plug(paramOut(kSampleRandomPhase), SampleSource::kRandomPhase);
-          sampler->plug(paramOut(kSampleKeytrack), SampleSource::kKeytrack);
-          sampler->plug(paramOut(kSampleLoop), SampleSource::kLoop);
-          sampler->plug(paramOut(kSampleBounce), SampleSource::kBounce);
-          sampler->plug(paramOut(kSampleTranspose), SampleSource::kTranspose);
-          sampler->plug(paramOut(kSampleTransposeQuantize), SampleSource::kTransposeQuantize);
-          sampler->plug(paramOut(kSampleTune), SampleSource::kTune);
-          sampler->plug(paramOut(kSampleLevel), SampleSource::kLevel);
-          sampler->plug(paramOut(kSamplePan), SampleSource::kPan);
-          setAudioOutput(kGeneratorLevelled, sampler->output(SampleSource::kLevelled));
-          setAudioOutput(kGeneratorRaw, sampler->output(SampleSource::kRaw));
-        }
-
-      public:
-        Sample* builtSample() { return sampler_raw_ ? sampler_raw_->getSample() : nullptr; }
-        // Live: the playback position (with the note count in its whole part).
-        int liveOutputs(int slot, const Output** outputs) override {
-          auto* sampler = static_cast<SampleSource*>(kernelFor(slot, 0));
-          if (!sampler)
-            return 0;
-          outputs[0] = sampler->getPhaseOutput();
-          return 1;
-        }
-
-      private:
-        SampleSource* sampler_raw_ = nullptr;
-        SamplerNode* primary_ = nullptr;
-    };
-
     // ---------------------------------------------------------------- shared by the newer generators
     // Parameters the upstream tables do not have carry their own display details.
     ParamSpec custom(const ValueDetails& details, ParamRate rate = ParamRate::kControl) {
@@ -433,6 +362,72 @@ namespace modulith::graph {
           setAudioOutput(kGeneratorLevelled, kernel->output(GeneratorKernel::kLevelled));
           setAudioOutput(kGeneratorRaw, kernel->output(GeneratorKernel::kRaw));
         }
+    };
+
+    // ---------------------------------------------------------------- sampler
+    const std::vector<ParamSpec>& samplerParams() {
+      static const std::string kModes[] = { "One Shot", "Loop", "Ping-Pong", "Reverse" };
+      static const ValueDetails mode = makeDetails("mode", 0, 3, 1, 1, "", "Mode", kModes);
+      static const ValueDetails start = makeDetails("start", 0, 1, 0, 100, "%", "Start");
+      static const ValueDetails loop_start = makeDetails("loop_start", 0, 1, 0, 100, "%", "Loop Start");
+      static const ValueDetails loop_end = makeDetails("loop_end", 0, 1, 1, 100, "%", "Loop End");
+      static const ValueDetails crossfade = makeDetails("crossfade", 0, 1, 0, 100, "%", "X-Fade");
+      static const ValueDetails root = makeDetails("root", 0, 127, 60, 1, "", "Root");
+      static const ValueDetails voices = makeDetails("unison_voices", 1, 8, 1, 1, "v", "Voices");
+      static const ValueDetails detune = makeDetails("unison_detune", 0, 1, 0.2f, 100, "%", "Detune");
+      static const ValueDetails snap = makeDetails("snap", 0, 1, 0, 0, "", "Snap To Zero");
+      static const std::vector<ParamSpec> params = [] {
+        // In SamplerKernel's input order, from kTranspose.
+        std::vector<ParamSpec> all =
+            framedParams({ &mode, &start, &loop_start, &loop_end, &crossfade, &root, &voices, &detune, &snap });
+        std::vector<ParamSpec> upstream = buildParams("sample", { plain("keytrack"), plain("random_phase") });
+        all.insert(all.end(), upstream.begin(), upstream.end());
+        return all;
+      }();
+      return params;
+    }
+
+    class SamplerNode : public KernelNode {
+      public:
+        using KernelNode::KernelNode;
+
+        void setAudioInput(int index, const Output* source) override {
+          if (index == kGeneratorPitch && source == Node::silence())
+            source = &voice().note;
+          KernelNode::setAudioInput(index, source);
+        }
+
+      protected:
+        void shareStateFrom(Node& primary) override { primary_ = &static_cast<SamplerNode&>(primary); }
+
+        void build(const PrepareInfo& info) override {
+          auto* sampler = addKernel(std::make_unique<SamplerKernel>());
+          sampler_raw_ = sampler;
+          if (primary_ && primary_->sampler_raw_)
+            sampler->shareSample(*primary_->sampler_raw_);
+          sampler->plug(&voice().reset, SamplerKernel::kReset);
+          sampler->plug(&voice().note_count, SamplerKernel::kNoteCount);
+          bindAudioInput(kGeneratorPitch, sampler, SamplerKernel::kMidi);
+          for (int p = 0; p < numParams(); ++p)
+            sampler->plug(paramOut(p), SamplerKernel::kTranspose + p);
+          setAudioOutput(kGeneratorLevelled, sampler->output(SamplerKernel::kLevelled));
+          setAudioOutput(kGeneratorRaw, sampler->output(SamplerKernel::kRaw));
+        }
+
+      public:
+        Sample* builtSample() { return sampler_raw_ ? sampler_raw_->getSample() : nullptr; }
+        // Live: the playback position (with the note count in its whole part).
+        int liveOutputs(int slot, const Output** outputs) override {
+          auto* sampler = static_cast<SamplerKernel*>(kernelFor(slot, 0));
+          if (!sampler)
+            return 0;
+          outputs[0] = sampler->getPhaseOutput();
+          return 1;
+        }
+
+      private:
+        SamplerKernel* sampler_raw_ = nullptr;
+        SamplerNode* primary_ = nullptr;
     };
 
     const std::vector<ParamSpec>& stringParams() {

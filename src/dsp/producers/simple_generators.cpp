@@ -592,4 +592,180 @@ namespace modulith {
     }
     finish(num_samples, reset_mask);
   }
+
+  // ---------------------------------------------------------------- sampler
+
+  SamplerKernel::SamplerKernel() : GeneratorKernel(kNumInputs) {
+    sample_ = std::make_shared<Sample>();
+    phase_output_ = std::make_shared<cr::Output>();
+  }
+
+  double SamplerKernel::snapToZero(double position, int length) const {
+    const mono_float* data = sample_->getActiveLeftBuffer(0);
+    int centre = utils::iclamp(static_cast<int>(position), 1, length - 2);
+    for (int reach = 0; reach < kSnapReach; ++reach) {
+      for (int at : { centre + reach, centre - reach }) {
+        if (at < 1 || at >= length - 1)
+          continue;
+        // Sample n sits at data[n + 1].
+        if (data[at] <= 0.0f && data[at + 1] > 0.0f)
+          return at;
+      }
+    }
+    return position;
+  }
+
+  void SamplerKernel::process(int num_samples) {
+    sample_->markUsed();
+    poly_mask reset_mask = getResetMask(kReset);
+    poly_float frequency = noteFrequency();
+    poly_float midi = input(kMidi)->at(0);
+    poly_float* raw = output(kRaw)->buffer;
+    int length = sample_->activeLength();
+    mono_float rate = (1.0f * sample_->activeSampleRate()) / getSampleRate() * (1 << Sample::kUpsampleTimes);
+
+    struct Block {
+        int mode, unison, shift;
+        const mono_float* left;
+        const mono_float* right;
+        double start, loop_start, loop_end, loop_length, crossfade, last;
+        double step[kMaxUnison];
+        Spread spread;
+    };
+    Block blocks[2];
+    for (int v = 0; v < 2; ++v) {
+      Voice& voice = voices_[v];
+      Block& block = blocks[v];
+      block.mode = choice(kMode, v, kNumModes);
+      block.unison = utils::iclamp(static_cast<int>(std::round(setting(kUnisonVoices, v))), 1, kMaxUnison);
+      spreadUnison(block.unison, unit(kUnisonDetune, v), block.spread);
+
+      // Against the root note with keytrack on; else only transpose and tune move the pitch.
+      mono_float base = setting(kKeytrack, v) != 0.0f ? utils::midiNoteToFrequency(setting(kRoot, v))
+                                                      : utils::midiNoteToFrequency(midi[v * 2]);
+      mono_float ratio = std::min(256.0f, frequency[v * 2] / std::max(1.0f, base)) * rate;
+      for (int u = 0; u < block.unison; ++u)
+        block.step[u] = ratio * block.spread.ratio[u];
+
+      block.last = std::max(1, length - 1);
+      block.start = unit(kStart, v) * block.last;
+      block.loop_start = unit(kLoopStart, v) * block.last;
+      block.loop_end = unit(kLoopEnd, v) * block.last;
+      if (setting(kSnap, v) != 0.0f && length > 8) {
+        block.start = snapToZero(block.start, length);
+        block.loop_start = snapToZero(block.loop_start, length);
+        block.loop_end = snapToZero(block.loop_end, length);
+      }
+      block.loop_start = std::min(block.loop_start, block.last - 16.0);
+      block.loop_end = std::max(block.loop_end, block.loop_start + 16.0);
+      block.loop_end = std::min(block.loop_end, block.last);
+      block.loop_start = std::max(0.0, std::min(block.loop_start, block.loop_end - 1.0));
+      block.loop_length = std::max(1.0, block.loop_end - block.loop_start);
+      // The crossfade reads what comes before the loop, so it can be no longer than that.
+      block.crossfade = block.mode == kLoop
+                            ? std::min<double>(unit(kCrossfade, v) * kMaxCrossfade * block.loop_length, block.loop_start)
+                            : 0.0;
+
+      // Faster playback reads a buffer with the top octaves already taken out.
+      block.shift = sample_->getActiveIndex(ratio);
+      bool whole = block.mode == kLoop && block.loop_start < 1.0 && block.loop_end > block.last - 1.0;
+      block.left = whole ? sample_->getActiveLeftLoopBuffer(block.shift) : sample_->getActiveLeftBuffer(block.shift);
+      block.right = whole ? sample_->getActiveRightLoopBuffer(block.shift) : sample_->getActiveRightBuffer(block.shift);
+
+      if (starting(reset_mask, v) || !voice.primed) {
+        bool random = setting(kRandomPhase, v) != 0.0f;
+        for (int u = 0; u < kMaxUnison; ++u) {
+          voice.backwards[u] = block.mode == kReverse;
+          voice.done[u] = length <= 8;
+          double from = block.mode == kReverse ? block.loop_end : block.start;
+          if (random) {
+            // Anywhere between the start and where playing ends or turns round.
+            double span = (block.mode == kOneShot ? block.last : block.loop_end) - block.start;
+            from = block.start + std::max(0.0, span) * (white(noise_) * 0.5f + 0.5f);
+          }
+          voice.position[u] = from;
+        }
+        voice.primed = true;
+      }
+    }
+
+    // Catmull-Rom between a buffer's second and third of four samples.
+    auto read = [](const mono_float* buffer, double position, int shift) {
+      double scaled = position / (1 << shift);
+      int index = static_cast<int>(scaled);
+      mono_float t = static_cast<mono_float>(scaled - index);
+      const mono_float* p = buffer + index;
+      return p[1] + 0.5f * t * (p[2] - p[0] + t * (2.0f * p[0] - 5.0f * p[1] + 4.0f * p[2] - p[3] +
+                                                  t * (3.0f * (p[1] - p[2]) + p[3] - p[0])));
+    };
+
+    for (int i = 0; i < num_samples; ++i) {
+      mono_float lanes[4];
+      for (int v = 0; v < 2; ++v) {
+        Voice& voice = voices_[v];
+        const Block& block = blocks[v];
+        mono_float left = 0.0f, right = 0.0f;
+        for (int u = 0; u < block.unison; ++u) {
+          if (voice.done[u])
+            continue;
+          double position = std::min(block.last, std::max(0.0, voice.position[u]));
+          mono_float l = read(block.left, position, block.shift);
+          mono_float r = block.right == block.left ? l : read(block.right, position, block.shift);
+          if (block.crossfade > 0.0 && !voice.backwards[u] && position > block.loop_end - block.crossfade &&
+              position < block.loop_end) {
+            // Coming up to the loop's end: fade into what leads up to its start.
+            mono_float mix = static_cast<mono_float>((position - (block.loop_end - block.crossfade)) / block.crossfade);
+            double other = std::max(0.0, position - block.loop_length);
+            mono_float other_l = read(block.left, other, block.shift);
+            mono_float other_r = block.right == block.left ? other_l : read(block.right, other, block.shift);
+            l += (other_l - l) * mix;
+            r += (other_r - r) * mix;
+          }
+          left += l * block.spread.left[u];
+          right += r * block.spread.right[u];
+
+          position = voice.position[u] + (voice.backwards[u] ? -block.step[u] : block.step[u]);
+          switch (block.mode) {
+            case kLoop:
+              if (position >= block.loop_end)
+                position = block.loop_start + std::fmod(position - block.loop_end, block.loop_length);
+              break;
+            case kPingPong:
+              if (!voice.backwards[u] && position >= block.loop_end) {
+                position = std::max(block.loop_start, 2.0 * block.loop_end - position);
+                voice.backwards[u] = true;
+              }
+              else if (voice.backwards[u] && position <= block.loop_start) {
+                position = std::min(block.loop_end, 2.0 * block.loop_start - position);
+                voice.backwards[u] = false;
+              }
+              break;
+            case kReverse:
+              voice.backwards[u] = true;
+              if (position <= std::min(block.start, block.loop_end - 1.0) || position <= 0.0)
+                voice.done[u] = true;
+              break;
+            default:
+              voice.backwards[u] = false;
+              if (position >= block.last)
+                voice.done[u] = true;
+              break;
+          }
+          voice.position[u] = position;
+        }
+        lanes[v * 2] = left;
+        lanes[v * 2 + 1] = right;
+      }
+      write(raw, i, lanes);
+    }
+    finish(num_samples, reset_mask);
+
+    // The playhead: the first copy's place in the sample.
+    mono_float scale = 1.0f / std::max(1, length);
+    mono_float first = static_cast<mono_float>(voices_[0].position[0]) * scale;
+    mono_float second = static_cast<mono_float>(voices_[1].position[0]) * scale;
+    poly_float phase = utils::clamp(poly_float(first, first, second, second), 0.0f, 1.0f);
+    phase_output_->buffer[0] = utils::encodePhaseAndVoice(phase, input(kNoteCount)->at(0));
+    sample_->markUnused();
+  }
 } // namespace modulith

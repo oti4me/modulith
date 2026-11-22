@@ -177,4 +177,6 @@ namespace modulith::patch {
 
   // Structural checks: unique ids, known types, valid references, no lane cycles.
   bool validate(const Patch& patch, std::string* error = nullptr);
+  // A sampler saved with the old loop and bounce switches gets the play mode they meant.
+  void upgradeSampler(Module& module);
 } // namespace modulith::patch

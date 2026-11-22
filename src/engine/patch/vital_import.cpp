@@ -327,6 +327,10 @@ namespace modulith::patch {
           if (on("sample_on")) {
             Module module = makeModule(patch_, "gen.sampler", "Sampler");
             applyParams(module, "sample");
+            // Upstream's loop and bounce switches are the play mode here.
+            module.params["loop"] = value("sample_loop", 1.0f);
+            module.params["bounce"] = value("sample_bounce", 0.0f);
+            upgradeSampler(module);
             if (settings_.count("sample") && settings_.at("sample").is_object())
               module.state = settings_.at("sample");
             sampler_id = module.id;

@@ -37,6 +37,7 @@ namespace modulith::ui2 {
     kDefault, // the parameter's own display rules
     kWhole, // the displayed number rounded, with its units
     kVoices, // "16v"
+    kNote, // a key's name: "C3"
     kRatio, // a modulator's ratio to the note: "x2", "x0.5"
     kFixedHertz // the FM generator's fixed modulator: "110 Hz"
   };
@@ -153,24 +154,6 @@ namespace modulith::ui2 {
                          // One band per block, running the whole row.
                          { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
 
-        // Sampler row.
-        list.push_back({ { "gen.sampler" }, Face::Chrome::kSourceStrip, 1434, 196, 65,
-                         {
-                           { "transpose", Style::kValue, 68, 19, 70, 50, nullptr, Format::kWhole },
-                           { "tune", Style::kValue, 259, 19, 70, 50, nullptr, Format::kWhole },
-                           { "transpose_quantize", Style::kValue, 140, 72, 120, 0 },
-                           { "level", Style::kKnob, 912, 32, 124, 132, "Level" },
-                           { "pan", Style::kKnob, 1046, 32, 124, 132, "Pan" },
-                           { "keytrack", Style::kIconToggle, 1190, 38, 76, 54, nullptr, Format::kDefault, Icon::kKeyboard },
-                           { "random_phase", Style::kIconToggle, 1306, 38, 76, 54, nullptr, Format::kDefault, Icon::kShuffle },
-                           { "loop", Style::kIconToggle, 1190, 106, 76, 54, nullptr, Format::kDefault, Icon::kLoop },
-                           { "bounce", Style::kIconToggle, 1306, 106, 76, 54, nullptr, Format::kDefault, Icon::kBounce },
-                         },
-                         { { Part::kSample, 340, 8, 540, 180 }, { Part::kKeyDots, 150, 62, 96, 24 } },
-                         { { "PITCH", 142, 16, 112, 34 } },
-                         { { 63, 0, 271, 196 } },
-                         { { 69, 8, 259, 54 } } });
-
         // Classic (analogue) oscillator: the wavetable oscillator's frame with a shape selector,
         // the wave as it sounds, and width, sync and sub in place of the two warps.
         list.push_back({ { "gen.analog" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
@@ -229,6 +212,27 @@ namespace modulith::ui2 {
           items.insert(items.end(), more.begin(), more.end());
           return items;
         };
+
+        // Sampler: the play mode on the left; unison and root over the four points, then
+        // three switches.
+        list.push_back({ { "gen.sampler" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+                         with(framed("mode"),
+                              {
+                                { "unison_voices", Style::kValue, 896, 19, 70, 50, nullptr, Format::kVoices },
+                                { "unison_detune", Style::kValue, 1078, 19, 78, 50, nullptr, Format::kWhole },
+                                { "root", Style::kValue, 1330, 19, 92, 50, nullptr, Format::kNote },
+                                { "start", Style::kKnob, 896, 70, 131, 150, "Start" },
+                                { "loop_start", Style::kKnob, 1030, 70, 131, 150, "Loop Start" },
+                                { "loop_end", Style::kKnob, 1164, 70, 131, 150, "Loop End" },
+                                { "crossfade", Style::kKnob, 1298, 70, 131, 150, "X-Fade" },
+                                { "keytrack", Style::kTextToggle, 900, 240, 150, 36, "Keytrack" },
+                                { "random_phase", Style::kTextToggle, 1058, 240, 186, 36, "Random Start" },
+                                { "snap", Style::kTextToggle, 1250, 240, 176, 36, "Snap To Zero" },
+                              }),
+                         { { Part::kSample, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 966, 16, 112, 34 }, { "ROOT", 1236, 16, 94, 34 } },
+                         { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
 
         // String: the exciter's kind on the left, six knobs in two rows on the right.
         list.push_back({ { "gen.string" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
@@ -1046,6 +1050,45 @@ namespace modulith::ui2 {
               g.setGradientFill(juce::ColourGradient(colour_, 0.0f, plot.getY(), colour_.withAlpha(0.5f), 0.0f,
                                                      plot.getBottom(), false));
               g.fillPath(path);
+            }
+          }
+          // Where playing starts, and the loop (unless it plays once through): the part
+          // outside it dimmed, its crossfade as a wedge at the end.
+          {
+            auto plot = bounds.withTrimmedTop(bounds.getHeight() * 0.25f).reduced(2.0f);
+            auto at = [&](float t) { return plot.getX() + juce::jlimit(0.0f, 1.0f, t) * plot.getWidth(); };
+            int mode = juce::roundToInt(param("mode", 1.0f));
+            float start = param("start");
+            float loop_start = param("loop_start");
+            float loop_end = std::max(loop_start, param("loop_end", 1.0f));
+            if (mode != SamplerKernel::kOneShot) {
+              g.setColour(juce::Colours::black.withAlpha(0.3f));
+              if (mode != SamplerKernel::kReverse)
+                g.fillRect(plot.getX(), plot.getY(), at(loop_start) - plot.getX(), plot.getHeight());
+              g.fillRect(at(loop_end), plot.getY(), plot.getRight() - at(loop_end), plot.getHeight());
+              g.setColour(colours::kBrightText.withAlpha(0.55f));
+              if (mode != SamplerKernel::kReverse)
+                g.fillRect(at(loop_start) - 0.5f, plot.getY(), 1.0f, plot.getHeight());
+              g.fillRect(at(loop_end) - 0.5f, plot.getY(), 1.0f, plot.getHeight());
+              float fade = mode == SamplerKernel::kLoop
+                               ? std::min(loop_start, param("crossfade") * SamplerKernel::kMaxCrossfade * (loop_end - loop_start))
+                               : 0.0f;
+              if (fade > 0.002f) {
+                juce::Path wedge;
+                wedge.addTriangle(at(loop_end - fade), plot.getBottom(), at(loop_end), plot.getBottom(), at(loop_end),
+                                  plot.getY());
+                g.setColour(colours::kBrightText.withAlpha(0.12f));
+                g.fillPath(wedge);
+              }
+            }
+            if (start > 0.002f || mode == SamplerKernel::kOneShot) {
+              // The start: a line with a flag at the top.
+              float x = at(start);
+              g.setColour(colour_);
+              g.fillRect(x - 0.5f, plot.getY(), 1.0f, plot.getHeight());
+              juce::Path flag;
+              flag.addTriangle(x, plot.getY(), x + 6.0f, plot.getY() + 3.5f, x, plot.getY() + 7.0f);
+              g.fillPath(flag);
             }
           }
           // Live: the playback position, with the stretch just played lit.
@@ -2498,6 +2541,9 @@ namespace modulith::ui2 {
         control->setLabel(control->spec().details ? paramLabel(control->spec()) : juce::String());
       if (item.format == Format::kVoices)
         control->setFormatter([](float value) { return juce::String(juce::roundToInt(value)) + "v"; });
+      else if (item.format == Format::kNote)
+        control->setFormatter(
+            [](float value) { return juce::MidiMessage::getMidiNoteName(juce::roundToInt(value), true, true, 3); });
       else if (item.format == Format::kRatio)
         control->setFormatter([](float value) {
           bool whole = std::abs(value - std::round(value)) < 0.005f;
