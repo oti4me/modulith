@@ -1482,8 +1482,8 @@ namespace modulith::ui2 {
   void Face::paint(juce::Graphics& g, const juce::String& full_name, bool enabled, const juce::String& meter) {
     juce::String name = shortName(full_name);
     auto area = bounds_.toFloat();
-    g.setColour(colours::kPanel);
-    g.fillRoundedRectangle(area, 4.0f);
+    g.setColour(skin::kBody);
+    g.fillRect(area);
     for (const auto& inset : spec_.insets) {
       (void)inset;
     }
@@ -1500,8 +1500,8 @@ namespace modulith::ui2 {
       case Chrome::kSourceStrip:
       case Chrome::kEffectStrip: {
         auto side = scaled(0, 0, strip, spec_.height);
-        g.setColour(juce::Colour(0xff282a2f));
-        g.fillRoundedRectangle(side, 4.0f);
+        g.setColour(juce::Colour(0x08bbbbbb)); // Widget Accent 2: barely lighter than the body
+        g.fillRect(side);
         auto text = side.withTrimmedTop(strip * scale_y_ + 6.0f).withTrimmedBottom(12.0f);
         // As large as the strip allows, shrinking long names to fit its height.
         float size = juce::jlimit(9.0f, 24.0f, side.getWidth() * 0.55f);
@@ -1515,8 +1515,8 @@ namespace modulith::ui2 {
       }
       case Chrome::kModulatorStrip: {
         auto side = scaled(0, 0, strip, spec_.height);
-        g.setColour(skin::kModulationSelected);
-        g.fillRect(side);
+        g.setColour(juce::Colour(0xff19191b));
+        g.fillRect(side.removeFromRight(1.0f));
         g.setColour(enabled ? colours::kText : colours::kDimText);
         g.setFont(fonts::label(juce::jlimit(11.0f, 15.0f, side.getWidth() * 0.22f)));
         g.drawFittedText(name, side.removeFromTop(side.getWidth() * 0.42f).reduced(8.0f, 0.0f).toNearestInt(),

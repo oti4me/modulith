@@ -99,6 +99,7 @@ namespace modulith::ui2 {
       int layout(int width) {
         constexpr int kPad = 3; // the reference skin's padding
         int y = 0;
+        fillers_.clear();
         for (Item& item : items_) {
           if (item.fixed > 0) {
             item.row[0]->setBounds(0, y, width, item.fixed);
@@ -116,10 +117,22 @@ namespace modulith::ui2 {
               panel->setBounds(x, y, per_row == 1 ? width : cell, height);
               row_height = std::max(row_height, height);
             }
+            // An unfilled cell in the row is plain body, not a hole.
+            size_t in_row = std::min(item.row.size() - start, static_cast<size_t>(per_row));
+            if (per_row > 1 && in_row < static_cast<size_t>(per_row)) {
+              int x = static_cast<int>(in_row) * (cell + kPad);
+              fillers_.push_back({ x, y, width - x, row_height });
+            }
             y += row_height + kPad;
           }
         }
         return y;
+      }
+
+      void paint(juce::Graphics& g) override {
+        g.setColour(skin::kBody);
+        for (const auto& filler : fillers_)
+          g.fillRect(filler);
       }
 
       void refresh() {
@@ -139,6 +152,7 @@ namespace modulith::ui2 {
           int per_row = 1;
       };
       std::vector<Item> items_;
+      std::vector<juce::Rectangle<int>> fillers_;
       std::vector<std::unique_ptr<ModulePanel>> panels_;
       std::vector<std::unique_ptr<juce::Component>> owned_;
   };
@@ -171,8 +185,8 @@ namespace modulith::ui2 {
         ChainHeader(juce::String name, juce::String route) : name_(std::move(name)), route_(std::move(route)) { }
         void paint(juce::Graphics& g) override {
           auto bounds = getLocalBounds().toFloat();
-          g.setColour(colours::kColumn);
-          g.fillRoundedRectangle(bounds, 4.0f);
+          g.setColour(skin::kBody);
+          g.fillRect(bounds);
           auto text = bounds.reduced(10.0f, 0.0f).withWidth(text_width_);
           g.setColour(accent);
           g.setFont(fonts::light(16.0f));
@@ -214,13 +228,16 @@ namespace modulith::ui2 {
 
         void paint(juce::Graphics& g) override {
           auto bounds = getLocalBounds().toFloat();
-          g.setColour(colours::kColumn);
+          g.setColour(skin::kBody);
           g.fillRect(bounds);
+          g.setColour(juce::Colour(0xff19191b));
+          g.fillRect(bounds.removeFromBottom(1.0f));
           for (size_t i = 0; i < tabs.size(); ++i) {
             auto tab = tabArea(static_cast<int>(i));
             bool on = tabs[i].first == selected;
-            g.setColour(on ? colours::kPanel : colours::kColumn);
-            g.fillRoundedRectangle(tab.withTrimmedBottom(-4.0f), 4.0f);
+            g.setColour(on ? juce::Colour(skin::kModulationSelected).overlaidWith(juce::Colours::transparentBlack) : skin::kBody);
+            if (on)
+              g.fillRect(tab);
             g.setColour(on ? colours::kEffect : colours::kDimText);
             g.setFont(fonts::label(13.0f));
             g.drawFittedText(tabs[i].second.toUpperCase(), tab.toNearestInt(), juce::Justification::centred, 1, 0.7f);
@@ -269,8 +286,7 @@ namespace modulith::ui2 {
         std::function<void(int delta)> onDrag;
         StripResizer() { setMouseCursor(juce::MouseCursor::UpDownResizeCursor); }
         void paint(juce::Graphics& g) override {
-          g.setColour(colours::kBackground);
-          g.fillAll();
+          g.fillAll(juce::Colour(0xff19191b));
           g.setColour(colours::kGrid);
           auto grip = getLocalBounds().toFloat().withSizeKeepingCentre(40.0f, 2.0f);
           g.fillRoundedRectangle(grip, 1.0f);
@@ -425,7 +441,7 @@ namespace modulith::ui2 {
       }
 
       void paint(juce::Graphics& g) override {
-        g.setColour(colours::kColumn);
+        g.setColour(skin::kBody);
         g.fillRect(getLocalBounds());
       }
 
@@ -965,11 +981,13 @@ namespace modulith::ui2 {
     int height = columns_[0]->layout(generator_width);
     columns_[0]->setBounds(0, 0, generator_width, height);
     canvas_.setSize(generator_width, height);
+    canvas_.extent = { 0, 0, generator_width, height };
 
     int effects_width = effects_view_.getMaximumVisibleWidth();
     int effects_height = columns_[1]->layout(effects_width);
     columns_[1]->setBounds(0, 0, effects_width, effects_height);
     effects_canvas_.setSize(effects_width, effects_height);
+    effects_canvas_.extent = { 0, 0, effects_width, effects_height };
 
     // Modulator strip: every panel the strip's height.
     int panel_height = std::max(80, modulator_view_.getMaximumVisibleHeight() - 3);
@@ -995,6 +1013,8 @@ namespace modulith::ui2 {
       add_modulator_->setBounds(x, 0, 120, 32);
       x += 126;
     }
+    int sections_end = add_modulator_ ? add_modulator_->getX() : x;
+    modulator_canvas_.extent = { 0, 0, sections_end, panel_height };
     modulator_canvas_.setSize(std::max(x, modulator_view_.getWidth()), panel_height);
   }
 
@@ -1019,7 +1039,16 @@ namespace modulith::ui2 {
   }
 
   void MainEditor::paint(juce::Graphics& g) {
-    g.fillAll(colours::kBackground);
+    // One body colour from top to bottom; dark lines only where sections meet.
+    g.fillAll(skin::kBody);
+    g.setColour(juce::Colour(0xff19191b));
+    auto top = top_bar_->getBounds();
+    g.fillRect(0, top.getBottom(), getWidth(), 3);
+    g.fillRect(0, top.getBottom(), 3, main_view_.getHeight() + 3);
+    g.fillRect(main_view_.getRight(), top.getBottom(), effects_view_.getX() - main_view_.getRight(),
+               main_view_.getHeight() + 3);
+    g.fillRect(effects_view_.getRight(), top.getBottom(), getWidth() - effects_view_.getRight(),
+               main_view_.getHeight() + 3);
   }
 
   bool MainEditor::keyPressed(const juce::KeyPress& key) {

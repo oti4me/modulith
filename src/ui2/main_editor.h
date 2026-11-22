@@ -28,6 +28,17 @@
 #include <vector>
 
 namespace modulith::ui2 {
+  // Paints the dark boundary colour behind a stack of sections, over `extent` only (the
+  // rest of the area keeps the body colour).
+  class Backdrop : public juce::Component {
+    public:
+      juce::Rectangle<int> extent;
+      void paint(juce::Graphics& g) override {
+        g.setColour(juce::Colour(0xff19191b));
+        g.fillRect(extent);
+      }
+  };
+
   class MainEditor : public juce::Component, public juce::DragAndDropContainer, private juce::Timer {
     public:
       static constexpr int kDefaultWidth = 1400;
@@ -62,15 +73,15 @@ namespace modulith::ui2 {
       std::unique_ptr<PresetBrowser> browser_;
       std::unique_ptr<WavetableEditor> wavetable_editor_;
       juce::Viewport main_view_;
-      juce::Component canvas_;
+      Backdrop canvas_;
       juce::Viewport effects_view_;
-      juce::Component effects_canvas_;
+      Backdrop effects_canvas_;
       std::unique_ptr<juce::Component> lane_tabs_;
       std::string selected_lane_;
       std::unique_ptr<juce::Component> strip_resizer_;
       int modulator_height_ = 290;
       juce::Viewport modulator_view_;
-      juce::Component modulator_canvas_;
+      Backdrop modulator_canvas_;
       juce::Component* macro_group_ = nullptr;
       std::unique_ptr<juce::Component> macro_group_owned_;
       std::vector<std::unique_ptr<juce::Component>> header_owned_;
