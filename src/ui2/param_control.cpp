@@ -63,7 +63,7 @@ namespace modulith::ui2 {
 
       void paint(juce::Graphics& g) override {
         auto bounds = getLocalBounds().toFloat();
-        float arrow = arrows ? std::min(bounds.getHeight() * 0.9f, bounds.getWidth() * 0.18f) : 0.0f;
+        float arrow = arrows ? std::min(bounds.getHeight(), bounds.getWidth() * 0.2f) : 0.0f;
         if (arrows) {
           skin::drawChevron(g, bounds.removeFromLeft(arrow), false, hover_ == 1 ? colours::kBrightText : colours::kText,
                             true);
@@ -74,10 +74,12 @@ namespace modulith::ui2 {
           g.fillRoundedRectangle(bounds, 3.0f);
         }
         g.setColour(hover_ == 2 ? colours::kBrightText : colour);
-        float size = arrows ? juce::jlimit(10.5f, 14.0f, bounds.getHeight() * 0.5f)
+        float size = arrows ? juce::jlimit(12.0f, 17.0f, bounds.getHeight() * 0.66f)
                             : juce::jlimit(11.0f, 19.0f, bounds.getHeight() * 0.42f);
         g.setFont(arrows ? fonts::label(size) : fonts::light(size));
         juce::String text = name ? name(index ? index() : 0) : juce::String();
+        if (arrows && text.equalsIgnoreCase("none"))
+          text = "---";
         g.drawFittedText(arrows ? text.toUpperCase() : text, bounds.toNearestInt(), juce::Justification::centred, 1, 0.7f);
       }
 
@@ -109,7 +111,7 @@ namespace modulith::ui2 {
       int zone(float x) const {
         if (!arrows)
           return 2;
-        float arrow = std::min(getHeight() * 0.9f, getWidth() * 0.18f);
+        float arrow = std::min(static_cast<float>(getHeight()), getWidth() * 0.2f);
         return x < arrow ? 1 : x > getWidth() - arrow ? 3 : 2;
       }
       void setHover(int zone) {
@@ -344,6 +346,7 @@ namespace modulith::ui2 {
     if (kind_ == Kind::kKnob) {
       slider_.getProperties().set("pointer", style == Style::kBigKnob || white_pointer_ ? "white" : "");
       slider_.getProperties().set("style", style == Style::kValue ? "value" : "");
+      slider_.getProperties().set("bipolar", style == Style::kBigKnob ? "1" : "");
       switch (style) {
         case Style::kValue: slider_.setSliderStyle(juce::Slider::LinearBarVertical); break;
         case Style::kHSlider: slider_.setSliderStyle(juce::Slider::LinearHorizontal); break;
@@ -388,8 +391,8 @@ namespace modulith::ui2 {
     switch (kind_) {
       case Kind::kKnob:
         if (label_.isVisible()) {
-          int label_height = juce::jlimit(15, 20, bounds.getHeight() / 5);
-          label_.setFont(fonts::label(juce::jlimit(11.0f, 13.5f, label_height * 0.8f)));
+          int label_height = juce::jlimit(15, 24, bounds.getHeight() * 2 / 9);
+          label_.setFont(fonts::label(juce::jlimit(12.0f, 17.0f, label_height * 0.88f)));
           label_.setBounds(bounds.removeFromBottom(label_height));
         }
         // The knob is narrower than its label (the reference leaves air between knobs).

@@ -216,58 +216,67 @@ namespace modulith::ui2 {
 
   void LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float position,
                                      float start_angle, float end_angle, juce::Slider& slider) {
-    // The reference knob: a body the colour of the panel lifted by a soft shadow, a thin dark
-    // ring with the value as an equally thin arc, and a short rounded pointer.
-    auto bounds = juce::Rectangle<float>(x, y, width, height).reduced(3.0f);
-    float radius = std::min(bounds.getWidth(), bounds.getHeight()) * 0.5f;
-    auto centre = bounds.getCentre();
-    float line = juce::jlimit(1.6f, 3.5f, radius * 0.075f);
-    float arc_radius = radius - line * 0.5f;
+    // Measured from the reference: a flat body one step lighter than the panel, a drop shadow
+    // that starts at the bottom rim and fades over about two thirds of the radius, a thin warm
+    // dark ring, the value as a thin arc on it, and a thin pointer from near the centre to
+    // the rim.
+    auto bounds = juce::Rectangle<float>(x, y, width, height).reduced(2.0f);
+    float room = std::min(bounds.getWidth(), bounds.getHeight() / 1.12f); // leave space for the shadow
+    float radius = room * 0.5f;
+    juce::Point<float> centre(bounds.getCentreX(), bounds.getY() + radius);
+    if (bounds.getHeight() > room * 1.12f)
+      centre.y = bounds.getCentreY() - radius * 0.06f;
+    float line = juce::jlimit(1.5f, 3.2f, radius * 0.06f);
+    float arc_radius = radius - line;
+    float body_radius = radius - line * 2.4f;
     float angle = start_angle + position * (end_angle - start_angle);
     juce::Colour value_colour = slider.findColour(juce::Slider::rotarySliderFillColourId);
     bool enabled = slider.isEnabled();
 
-    // Shadow below the body.
-    float body_radius = radius - line * 2.2f;
-    auto body = juce::Rectangle<float>(body_radius * 2.0f, body_radius * 2.0f).withCentre(centre);
-    auto shadow = body.expanded(body_radius * 0.28f).translated(0.0f, body_radius * 0.2f);
-    g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.4f), shadow.getCentreX(), shadow.getCentreY(),
-                                           juce::Colours::transparentBlack, shadow.getCentreX(), shadow.getBottom(), true));
-    g.fillEllipse(shadow);
+    // Drop shadow: darkest under the rim, fading downwards.
+    {
+      juce::Graphics::ScopedSaveState state(g);
+      juce::Path below;
+      below.addEllipse(centre.x - radius * 1.15f, centre.y - radius * 0.75f, radius * 2.3f, radius * 2.0f);
+      juce::Point<float> focus(centre.x, centre.y + radius * 0.15f);
+      juce::ColourGradient shadow(juce::Colour(0xff1a1611).withAlpha(0.95f), focus.x, focus.y,
+                                  juce::Colour(0x001a1611), focus.x, focus.y + radius * 1.12f, true);
+      shadow.addColour(0.78, juce::Colour(0xff1a1611).withAlpha(0.9f));
+      shadow.addColour(0.9, juce::Colour(0xff1a1611).withAlpha(0.35f));
+      g.setGradientFill(shadow);
+      g.fillPath(below);
+    }
 
+    // Ring: dark and slightly warm, with a faint light edge outside it.
     juce::Path track;
     track.addCentredArc(centre.x, centre.y, arc_radius, arc_radius, 0.0f, start_angle, end_angle, true);
-    g.setColour(colours::kKnobTrack);
-    g.strokePath(track, juce::PathStrokeType(line * 1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour(juce::Colour(0xff302b28).withAlpha(0.8f));
+    g.strokePath(track, juce::PathStrokeType(line * 2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+    g.setColour(juce::Colour(0xff1f1b18));
+    g.strokePath(track, juce::PathStrokeType(line * 1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
 
     double minimum = slider.getMinimum();
     double maximum = slider.getMaximum();
-    float origin = minimum < 0.0 && maximum > 0.0 ? static_cast<float>(-minimum / (maximum - minimum)) : 0.0f;
+    bool centred = slider.getProperties()["bipolar"].toString() == "1";
+    float origin = centred ? 0.5f : minimum < 0.0 && maximum > 0.0 ? static_cast<float>(-minimum / (maximum - minimum)) : 0.0f;
     float origin_angle = start_angle + origin * (end_angle - start_angle);
-    if (std::abs(angle - origin_angle) > 0.01f) {
+    if (std::abs(angle - origin_angle) > 0.02f) {
       juce::Path value;
       value.addCentredArc(centre.x, centre.y, arc_radius, arc_radius, 0.0f, std::min(origin_angle, angle),
                           std::max(origin_angle, angle), true);
       g.setColour(enabled ? value_colour : colours::kDisabled);
-      g.strokePath(value, juce::PathStrokeType(line, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+      g.strokePath(value, juce::PathStrokeType(line * 1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
     }
 
-    g.setGradientFill(juce::ColourGradient(colours::kKnobBody.brighter(0.06f), body.getCentreX(), body.getY(),
-                                           colours::kKnobBody.darker(0.08f), body.getCentreX(), body.getBottom(), false));
-    g.fillEllipse(body);
-    g.setColour(juce::Colours::black.withAlpha(0.35f));
-    g.drawEllipse(body, 1.0f);
+    g.setColour(juce::Colour(0xff26272c));
+    g.fillEllipse(juce::Rectangle<float>(body_radius * 2.0f, body_radius * 2.0f).withCentre(centre));
 
     bool white = slider.getProperties()["pointer"].toString() == "white";
-    juce::Colour pointer = !enabled ? colours::kDisabled : white ? colours::kText : value_colour;
-    juce::Point<float> tip = centre.getPointOnCircumference(body_radius * 0.96f, angle);
-    juce::Point<float> base = centre.getPointOnCircumference(body_radius * 0.3f, angle);
-    juce::Path hand;
-    hand.startNewSubPath(base);
-    hand.lineTo(tip);
+    juce::Colour pointer = !enabled ? colours::kDisabled : white ? juce::Colour(0xffbbbbbd) : value_colour;
+    juce::Point<float> tip = centre.getPointOnCircumference(body_radius * 0.99f, angle);
+    juce::Point<float> base = centre.getPointOnCircumference(body_radius * (white ? 0.1f : 0.35f), angle);
     g.setColour(pointer);
-    g.strokePath(hand, juce::PathStrokeType(juce::jlimit(2.0f, 4.5f, body_radius * 0.12f), juce::PathStrokeType::curved,
-                                            juce::PathStrokeType::rounded));
+    g.drawLine(juce::Line<float>(base, tip), juce::jlimit(1.8f, 3.5f, radius * (white ? 0.05f : 0.085f)));
   }
 
   void LookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int width, int height, float position,
@@ -277,29 +286,24 @@ namespace modulith::ui2 {
     juce::Colour colour = slider.findColour(juce::Slider::rotarySliderFillColourId);
     if (kind == "value") {
       // Draggable value text ("16v", "180", "100%").
-      g.setColour(slider.isMouseOverOrDragging() ? colours::kBrightText : colours::kText.withAlpha(0.8f));
-      g.setFont(fonts::light(juce::jlimit(12.0f, 18.0f, bounds.getHeight() * 0.52f)));
+      g.setColour(slider.isMouseOverOrDragging() ? colours::kBrightText : juce::Colour(0xffbcbdc2));
+      g.setFont(fonts::label(juce::jlimit(12.5f, 20.0f, bounds.getHeight() * 0.62f)));
       g.drawText(slider.getTextFromValue(slider.getValue()), bounds, juce::Justification::centred, false);
       return;
     }
     bool vertical = style == juce::Slider::LinearVertical || style == juce::Slider::LinearBarVertical;
-    float thickness = vertical ? std::min(bounds.getWidth(), 6.0f) : std::min(bounds.getHeight(), 6.0f);
-    auto track = vertical ? bounds.withSizeKeepingCentre(thickness, bounds.getHeight())
-                          : bounds.withSizeKeepingCentre(bounds.getWidth(), thickness);
-    g.setColour(colours::kGrid);
-    g.fillRoundedRectangle(track, thickness * 0.5f);
+    // A flat bar one step lighter than the panel, with a narrow marker.
+    g.setColour(juce::Colour(0xff2a2b2f));
+    g.fillRect(bounds);
     double range = slider.getMaximum() - slider.getMinimum();
     float t = range > 0.0 ? static_cast<float>((slider.getValue() - slider.getMinimum()) / range) : 0.0f;
+    g.setColour(colour);
     if (vertical) {
-      float length = std::max(thickness * 1.6f, track.getHeight() * 0.1f);
-      float centre = track.getBottom() - length * 0.5f - t * (track.getHeight() - length);
-      g.setColour(colour);
-      g.fillRoundedRectangle(track.withHeight(length).withCentre({ track.getCentreX(), centre }), thickness * 0.4f);
+      float length = std::max(4.0f, bounds.getHeight() * 0.06f);
+      g.fillRect(bounds.withHeight(length).withY(bounds.getBottom() - length - t * (bounds.getHeight() - length)));
     } else {
-      float length = std::max(thickness * 2.0f, track.getWidth() * 0.11f);
-      float centre = track.getX() + length * 0.5f + t * (track.getWidth() - length);
-      g.setColour(colour);
-      g.fillRoundedRectangle(track.withWidth(length).withCentre({ centre, track.getCentreY() }), thickness * 0.4f);
+      float length = std::max(4.0f, bounds.getWidth() * 0.035f);
+      g.fillRect(bounds.withWidth(length).withX(bounds.getX() + t * (bounds.getWidth() - length)));
     }
   }
 
@@ -376,8 +380,8 @@ namespace modulith::ui2 {
     }
 
     void drawChevron(juce::Graphics& g, juce::Rectangle<float> area, bool right, juce::Colour colour, bool bold) {
-      float size = std::min(area.getWidth(), area.getHeight()) * 0.5f;
-      auto box = area.withSizeKeepingCentre(size * 0.55f, size);
+      float size = std::min(area.getWidth(), area.getHeight()) * (bold ? 0.62f : 0.5f);
+      auto box = area.withSizeKeepingCentre(size * 0.6f, size);
       juce::Path path;
       if (right) {
         path.startNewSubPath(box.getX(), box.getY());
@@ -389,7 +393,7 @@ namespace modulith::ui2 {
         path.lineTo(box.getRight(), box.getBottom());
       }
       g.setColour(colour);
-      g.strokePath(path, juce::PathStrokeType(bold ? std::max(2.5f, size * 0.3f) : std::max(1.3f, size * 0.12f),
+      g.strokePath(path, juce::PathStrokeType(bold ? std::max(2.5f, size * 0.24f) : std::max(1.3f, size * 0.12f),
                                               juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
     }
 

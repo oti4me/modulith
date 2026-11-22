@@ -112,10 +112,10 @@ namespace modulith::ui2 {
                            { "level", Style::kKnob, 84, 98, 112, 138, "Level" },
                            { "pan", Style::kKnob, 213, 98, 112, 138, "Pan" },
                            { "stack_style", Style::kSelector, 78, 244, 250, 44 },
-                           { "wave_frame", Style::kHSlider, 340, 276, 530, 14 },
+                           { "wave_frame", Style::kHSlider, 340, 278, 530, 10 },
                            { "unison_voices", Style::kValue, 885, 35, 75, 50, nullptr, Format::kVoices },
                            { "unison_detune", Style::kValue, 1075, 35, 75, 50, nullptr, Format::kWhole },
-                           { "unison_blend", Style::kHSlider, 962, 82, 110, 12 },
+                           { "unison_blend", Style::kHSlider, 962, 74, 110, 18 },
                            { "phase", Style::kValue, 1150, 35, 70, 50, nullptr, Format::kWhole },
                            { "random_phase", Style::kValue, 1335, 35, 90, 50, nullptr, Format::kWhole },
                            { "spectral_morph_amount", Style::kBigKnob, 946, 105, 142, 142 },
@@ -1507,7 +1507,8 @@ namespace modulith::ui2 {
     for (const FaceText& text : spec_.texts) {
       auto where = scaled(text.x, text.y, text.w, text.h);
       g.setColour(colours::kText);
-      g.setFont(fonts::label(juce::jlimit(11.0f, 13.5f, where.getHeight() * 0.6f)));
+      g.setColour(juce::Colour(0xffbebfc3));
+      g.setFont(fonts::label(juce::jlimit(12.0f, 17.0f, where.getHeight() * 0.78f)));
       g.drawFittedText(text.text, where.toNearestInt(), juce::Justification::centred, 1, 0.75f);
     }
   }
