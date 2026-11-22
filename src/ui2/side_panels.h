@@ -39,7 +39,11 @@ namespace modulith::ui2 {
         kDots, // three dots
         kPlus,
         kFold, // chevron up: hide what is below
-        kUnfold // chevron down: show it
+        kUnfold, // chevron down: show it
+        kSave, // an arrow into a tray
+        kMenu, // three lines
+        kUndo,
+        kRedo
       };
       explicit IconButton(Kind kind) : juce::Button({}), kind_(kind) { }
       void paintButton(juce::Graphics& g, bool highlighted, bool down) override;

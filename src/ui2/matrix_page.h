@@ -1,0 +1,47 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// The modulation matrix page (design: docs/07-engine-v2.md, E6): every routing as a row
+// (bypass, source, bipolar, stereo, curve, amount, destination), and the selected routing's
+// remap curve beside it.
+
+#pragma once
+
+#include "ui_common.h"
+
+#include <memory>
+#include <string>
+
+namespace modulith::ui2 {
+  class MatrixPage : public juce::Component {
+    public:
+      explicit MatrixPage(UiContext& context);
+      ~MatrixPage() override;
+      // The patch changed: rows and the curve are read again.
+      void refresh();
+      void resized() override;
+      void paint(juce::Graphics& g) override;
+
+    private:
+      class Table;
+      class Remap;
+      UiContext& context_;
+      juce::Viewport view_;
+      std::unique_ptr<Table> table_;
+      std::unique_ptr<Remap> remap_;
+      juce::Rectangle<int> table_box_, remap_box_;
+  };
+} // namespace modulith::ui2

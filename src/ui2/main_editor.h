@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include "matrix_page.h"
 #include "module_panel.h"
 #include "preset_browser.h"
 #include "wavetable_editor.h"
@@ -116,7 +117,8 @@ namespace modulith::ui2 {
       juce::Label lane_route_;
       std::unique_ptr<ParamControl> lane_level_;
       std::unique_ptr<juce::Button> lane_options_;
-      juce::Rectangle<int> macro_frame_, generator_frame_, lane_frame_, modulator_frame_;
+      juce::Rectangle<int> macro_frame_, generator_frame_, lane_frame_, modulator_frame_, matrix_frame_;
+      std::unique_ptr<MatrixPage> matrix_;
       void rebuildSoon();
       std::unique_ptr<juce::TextButton> add_chain_;
       std::unique_ptr<juce::TextButton> add_lane_;

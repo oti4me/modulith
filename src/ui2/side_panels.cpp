@@ -95,7 +95,7 @@ namespace modulith::ui2 {
     auto bounds = getLocalBounds().toFloat();
     float size = std::min(bounds.getWidth(), bounds.getHeight());
     auto box = bounds.withSizeKeepingCentre(size, size).reduced(size * 0.12f);
-    g.setColour(highlighted ? colours::kBrightText : kIcon);
+    g.setColour(!isEnabled() ? juce::Colour(0xff55585e) : highlighted ? colours::kBrightText : kIcon);
     float stroke = std::max(1.2f, size * 0.1f);
     juce::PathStrokeType type(stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
     juce::Path path;
@@ -136,6 +136,38 @@ namespace modulith::ui2 {
         path.lineTo(x + w * 0.5f, y + h * 0.7f);
         path.lineTo(x + w * 0.85f, y + h * 0.35f);
         break;
+      case Kind::kSave:
+        path.startNewSubPath(x + w * 0.5f, y + h * 0.08f);
+        path.lineTo(x + w * 0.5f, y + h * 0.58f);
+        path.startNewSubPath(x + w * 0.28f, y + h * 0.38f);
+        path.lineTo(x + w * 0.5f, y + h * 0.6f);
+        path.lineTo(x + w * 0.72f, y + h * 0.38f);
+        path.startNewSubPath(x + w * 0.06f, y + h * 0.62f);
+        path.lineTo(x + w * 0.06f, y + h * 0.9f);
+        path.lineTo(x + w * 0.94f, y + h * 0.9f);
+        path.lineTo(x + w * 0.94f, y + h * 0.62f);
+        break;
+      case Kind::kMenu:
+        for (float at : { 0.22f, 0.5f, 0.78f }) {
+          path.startNewSubPath(x + w * 0.06f, y + h * at);
+          path.lineTo(x + w * 0.94f, y + h * at);
+        }
+        break;
+      case Kind::kUndo:
+      case Kind::kRedo: {
+        // An arrow head on a line that curls back underneath.
+        bool redo = kind_ == Kind::kRedo;
+        auto px = [&](float t) { return redo ? x + w * (1.0f - t) : x + w * t; };
+        path.startNewSubPath(px(0.3f), y + h * 0.1f);
+        path.lineTo(px(0.06f), y + h * 0.34f);
+        path.lineTo(px(0.3f), y + h * 0.58f);
+        path.startNewSubPath(px(0.06f), y + h * 0.34f);
+        path.lineTo(px(0.62f), y + h * 0.34f);
+        path.quadraticTo(px(0.96f), y + h * 0.34f, px(0.96f), y + h * 0.62f);
+        path.quadraticTo(px(0.96f), y + h * 0.9f, px(0.62f), y + h * 0.9f);
+        path.lineTo(px(0.36f), y + h * 0.9f);
+        break;
+      }
       case Kind::kPlus:
         path.startNewSubPath(x + w * 0.5f, y + h * 0.15f);
         path.lineTo(x + w * 0.5f, y + h * 0.85f);

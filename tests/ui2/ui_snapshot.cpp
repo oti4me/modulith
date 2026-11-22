@@ -20,6 +20,7 @@
 // effects, modulators and routings) through the patch editor. Also a smoke test: it
 // exercises every panel type's construction, layout and painting.
 
+#include "line_generator.h"
 #include "main_editor.h"
 #include "wavetable_component_factory.h"
 #include "wavetable_group.h"
@@ -43,6 +44,8 @@ int main(int argc, char* argv[]) {
   args.removeString("--gallery");
   bool macros2 = args.contains("--macros2");
   args.removeString("--macros2");
+  bool matrix = args.contains("--matrix");
+  args.removeString("--matrix");
   bool reopen = args.contains("--reopen");
   args.removeString("--reopen");
   if (args.isEmpty()) {
@@ -110,6 +113,34 @@ int main(int argc, char* argv[]) {
   }
   if (macros2)
     context.layout().macro_page = 1;
+  if (matrix) {
+    // A few routings of each kind, one bypassed, one with a curved remap.
+    const modulith::patch::Patch& now = editor.patch();
+    std::string osc = now.chains[0].sources[0].id;
+    std::string lfo = now.modulators.size() > 1 ? now.modulators[1].id : now.modulators[0].id;
+    editor.addRouting(now.modulators[0].id, osc + ".level", 1.0f);
+    std::string curved = editor.addRouting(lfo, osc + ".pan", 0.42f);
+    editor.addRouting(now.macros[0].id, osc + ".unison_detune", 0.5f);
+    std::string off = editor.addRouting(now.macros[0].id, osc + ".unison_blend", -0.2f);
+    editor.addRouting("voice.velocity", osc + ".distortion_amount", -0.35f);
+    if (const modulith::patch::Routing* routing = editor.patch().findRouting(off)) {
+      modulith::patch::Routing changed = *routing;
+      changed.bypass = true;
+      editor.setRouting(changed);
+    }
+    if (const modulith::patch::Routing* routing = editor.patch().findRouting(curved)) {
+      modulith::patch::Routing changed = *routing;
+      changed.bipolar = true;
+      LineGenerator line;
+      line.initLinear();
+      line.addPoint(1, { 0.5f, 0.75f });
+      line.setSmooth(true);
+      changed.map = line.stateToJson();
+      editor.setRouting(changed);
+      editor.addRouting(lfo, curved + ".amount", 0.6f);
+    }
+    context.layout().page = 1;
+  }
   modulith::ui2::MainEditor main(context);
   main.setSize(modulith::ui2::MainEditor::kDefaultWidth, gallery ? 2300 : modulith::ui2::MainEditor::kDefaultHeight);
   if (browser_root != juce::File()) {

@@ -400,7 +400,9 @@ namespace modulith::ui2 {
         addAndMakeVisible(title_);
         name_.setFont(fonts::light(21.0f));
         name_.setJustificationType(juce::Justification::centred);
-        name_.setEditable(false, true);
+        // A click opens the browser; "Rename" in the menu edits the name in place.
+        name_.setEditable(false, false);
+        name_.setInterceptsMouseClicks(false, false);
         name_.onTextChange = [this] {
           const patch::Patch& patch = context_.patch();
           context_.check(
@@ -484,20 +486,57 @@ namespace modulith::ui2 {
                                          static_cast<juce::Component*>(&oversampling_),
                                          static_cast<juce::Component*>(&init_), static_cast<juce::Component*>(&load_) })
           hidden->setVisible(false);
-        more_.setTooltip("Init patch, load a file");
+        for (juce::Component* hidden : { static_cast<juce::Component*>(&browse_), static_cast<juce::Component*>(&save_),
+                                         static_cast<juce::Component*>(&undo_), static_cast<juce::Component*>(&redo_) })
+          hidden->setVisible(false);
+        name_button_.setTooltip("Preset browser: folders, tags and search");
+        name_button_.onClick = [this] {
+          if (onBrowse)
+            onBrowse();
+        };
+        addAndMakeVisible(name_button_, 0); // behind the name it carries
+        save_icon_.setTooltip("Save the preset");
+        save_icon_.onClick = [this] { savePatch(); };
+        undo_icon_.setTooltip("Undo");
+        redo_icon_.setTooltip("Redo");
+        undo_icon_.onClick = [this] { context_.editor().undo(); };
+        redo_icon_.onClick = [this] { context_.editor().redo(); };
+        more_.setTooltip("Browse, init, load, save, rename");
         more_.onClick = [this] {
           juce::PopupMenu menu;
+          menu.addItem("Browse Presets", [this] {
+            if (onBrowse)
+              onBrowse();
+          });
+          menu.addSeparator();
           menu.addItem("Init Patch", [this] { context_.check(context_.editor().reset()); });
           menu.addItem("Load File...", [this] { loadPatch(); });
+          menu.addItem("Save As...", [this] { savePatch(); });
+          menu.addItem("Rename", [this] { name_.showEditor(); });
           menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&more_));
         };
-        addAndMakeVisible(more_);
+        for (auto* icon : { &save_icon_, &more_, &undo_icon_, &redo_icon_ })
+          addAndMakeVisible(*icon);
         refresh();
       }
 
       void setStatus(const juce::String& text) { status_.setText(text, juce::dontSendNotification); }
       std::function<void()> onBrowse;
       void setBrowsing(bool browsing) { browse_.setToggleState(browsing, juce::dontSendNotification); }
+      // Page tabs: the page shown, and the request to show another.
+      int page = 0;
+      std::function<void(int)> onPage;
+      static constexpr int kTabs = 3;
+      juce::Rectangle<int> tab(int index) const {
+        static constexpr int kStart[] = { 140, 244, 356, 484 };
+        return { kStart[index], 0, kStart[index + 1] - kStart[index], getHeight() };
+      }
+      void mouseDown(const juce::MouseEvent& event) override {
+        // Advanced has no page yet, so only the first two answer.
+        for (int i = 0; i < 2; ++i)
+          if (tab(i).contains(event.getPosition()) && onPage)
+            onPage(i);
+      }
 
       void updateMeter() {
         graph::GraphEngine& engine = context_.host().engine();
@@ -514,31 +553,52 @@ namespace modulith::ui2 {
         legato_.setToggleState(patch.voice.legato, juce::dontSendNotification);
         mpe_.setToggleState(patch.voice.mpe, juce::dontSendNotification);
         tuning_.setButtonText(tuningName().isEmpty() ? juce::String("12-TET") : tuningName());
-        undo_.setEnabled(context_.editor().canUndo());
-        redo_.setEnabled(context_.editor().canRedo());
+        undo_icon_.setEnabled(context_.editor().canUndo());
+        redo_icon_.setEnabled(context_.editor().canRedo());
       }
 
       void resized() override {
-        // Left: wordmark and file buttons. Centre: the preset name between < and >.
-        // Right: voice settings and the meter. The status line sits under the name.
-        auto bounds = getLocalBounds().reduced(8, 6);
-        title_.setBounds(bounds.removeFromLeft(118));
-        for (auto* button : { &browse_, &save_, &undo_, &redo_ })
-          button->setBounds(bounds.removeFromLeft(54).reduced(1, 4));
-        more_.setBounds(bounds.removeFromLeft(24).withSizeKeepingCentre(16, 16));
-        meter_.setBounds(bounds.removeFromRight(150));
-        bounds.removeFromRight(248); // keeps the name centred in the window
-        auto centre = bounds.reduced(8, 0);
-        auto name_row = centre.removeFromTop(centre.getHeight() * 2 / 3);
-        previous_.setBounds(name_row.removeFromLeft(24).reduced(0, 4));
-        next_.setBounds(name_row.removeFromRight(24).reduced(0, 4));
-        name_.setBounds(name_row);
-        status_.setBounds(centre);
+        // Left: wordmark and page tabs. Centre: the preset between < and >, then save and
+        // the menu. Right: undo, redo and the meter. The status line sits under the name.
+        auto bounds = getLocalBounds();
+        title_.setBounds(8, 6, 124, bounds.getHeight() - 12);
+        int right = bounds.getWidth() - 8;
+        meter_.setBounds(right - 150, 6, 150, bounds.getHeight() - 12);
+        redo_icon_.setBounds(juce::Rectangle<int>(right - 150 - 2, 12, 20, 20).withSizeKeepingCentre(15, 15));
+        undo_icon_.setBounds(juce::Rectangle<int>(right - 150 - 34, 12, 20, 20).withSizeKeepingCentre(15, 15));
+        // The preset group is centred in the window when there is room, else it sits after the tabs.
+        int tabs_end = tab(kTabs - 1).getRight() + 16;
+        int group_right = undo_icon_.getX() - 16;
+        int name_width = juce::jlimit(120, 340, group_right - tabs_end - 24 * 2 - 74);
+        int group_width = 24 + name_width + 24 + 74;
+        int x = juce::jlimit(tabs_end, std::max(tabs_end, group_right - group_width), bounds.getCentreX() - 24 - name_width / 2);
+        previous_.setBounds(x, 10, 24, 22);
+        juce::Rectangle<int> name(x + 24, 4, name_width, 30);
+        name_.setBounds(name);
+        name_button_.setBounds(name);
+        next_.setBounds(name.getRight(), 10, 24, 22);
+        save_icon_.setBounds(juce::Rectangle<int>(name.getRight() + 38, 12, 20, 20).withSizeKeepingCentre(16, 16));
+        more_.setBounds(juce::Rectangle<int>(name.getRight() + 70, 12, 20, 20).withSizeKeepingCentre(16, 16));
+        status_.setBounds(name.getX(), 31, name_width, 12);
       }
 
       void paint(juce::Graphics& g) override {
         g.setColour(skin::kBody);
         g.fillRect(getLocalBounds());
+        // Page tabs: a grey rail along the top edge, the active page in the accent colour.
+        static const char* kNames[] = { "SYNTH", "MATRIX", "ADVANCED" };
+        g.setColour(juce::Colour(0xff55585e));
+        g.fillRect(tab(0).getX(), 0, tab(kTabs - 1).getRight() - tab(0).getX(), 3);
+        g.setFont(fonts::light(13.0f));
+        for (int i = 0; i < kTabs; ++i) {
+          auto area = tab(i);
+          if (i == page) {
+            g.setColour(colours::kAccent);
+            g.fillRect(area.withHeight(3));
+          }
+          g.setColour(i == page ? colours::kModulation : i == 2 ? juce::Colour(0xff6a6c70) : juce::Colour(0xff9a9ca0));
+          g.drawText(kNames[i], area.withTrimmedTop(3), juce::Justification::centred);
+        }
       }
 
     private:
@@ -654,7 +714,12 @@ namespace modulith::ui2 {
       FlatButton undo_{ "Undo" };
       FlatButton redo_{ "Redo" };
       FlatButton voice_{ "Voice" };
-      IconButton more_{ IconButton::Kind::kDots };
+      IconButton more_{ IconButton::Kind::kMenu };
+      IconButton save_icon_{ IconButton::Kind::kSave };
+      IconButton undo_icon_{ IconButton::Kind::kUndo };
+      IconButton redo_icon_{ IconButton::Kind::kRedo };
+      // An invisible button under the preset name: a click opens the browser.
+      FlatButton name_button_{ "" };
       FlatButton previous_{ "<" };
       FlatButton next_{ ">" };
       juce::ToggleButton legato_;
@@ -671,6 +736,16 @@ namespace modulith::ui2 {
     setLookAndFeel(&look_);
     top_bar_ = std::make_unique<TopBar>(context);
     top_bar_->onBrowse = [this] { showBrowser(browser_ == nullptr || !browser_->isVisible()); };
+    top_bar_->page = context_.layout().page;
+    top_bar_->onPage = [this](int page) {
+      context_.layout().page = page;
+      top_bar_->page = page;
+      top_bar_->repaint();
+      resized();
+      repaint();
+    };
+    matrix_ = std::make_unique<MatrixPage>(context);
+    addChildComponent(*matrix_);
     addAndMakeVisible(*top_bar_);
     main_view_.setViewedComponent(&canvas_, false);
     main_view_.setScrollBarsShown(true, false);
@@ -1331,6 +1406,21 @@ namespace modulith::ui2 {
       modulator_view_.setBounds(strip);
     }
 
+    // The matrix page takes the place of the generators and the lanes.
+    bool matrix = context_.layout().page == 1;
+    matrix_frame_ = matrix ? bounds : juce::Rectangle<int>();
+    matrix_->setVisible(matrix);
+    matrix_->setBounds(bounds);
+    main_view_.setVisible(!matrix);
+    effects_view_.setVisible(!matrix);
+    column_resizer_->setVisible(!matrix);
+    lane_route_.setVisible(!matrix);
+    for (juce::Component* part : { static_cast<juce::Component*>(add_chain_.get()), lane_tabs_.get(),
+                                   static_cast<juce::Component*>(lane_level_.get()),
+                                   static_cast<juce::Component*>(lane_options_.get()) })
+      if (part)
+        part->setVisible(!matrix);
+
     // Generators and lanes share the rest; the grip between them trades width.
     generator_frame_ = bounds.removeFromLeft(juce::roundToInt(bounds.getWidth() * split_));
     column_resizer_->setBounds(bounds.removeFromLeft(6));
@@ -1362,7 +1452,11 @@ namespace modulith::ui2 {
   void MainEditor::paint(juce::Graphics& g) {
     // The board: one body colour. Sections are boxes on it, grouped by four frames.
     g.fillAll(skin::kBody);
-    for (const auto& frame : { macro_frame_, generator_frame_, lane_frame_, modulator_frame_ }) {
+    bool matrix = !matrix_frame_.isEmpty();
+    for (const auto& frame : { macro_frame_, matrix ? matrix_frame_ : generator_frame_,
+                               matrix ? juce::Rectangle<int>() : lane_frame_, modulator_frame_ }) {
+      if (frame.isEmpty())
+        continue;
       auto box = frame.toFloat().reduced(0.5f);
       g.setColour(juce::Colour(0x12bb7500));
       g.drawRoundedRectangle(box.expanded(1.0f), 5.0f, 1.0f);
@@ -1410,6 +1504,7 @@ namespace modulith::ui2 {
       return;
     }
     revision_ = revision;
+    matrix_->refresh();
     if (browser_ && browser_->isVisible())
       browser_->refreshInfo();
     if (wavetable_editor_ && !wavetable_editor_->patchChanged())
