@@ -149,7 +149,8 @@ namespace modulith::ui2 {
                          { { Part::kSample, 340, 8, 540, 180 } },
                          { { "PITCH", 142, 16, 112, 34 } },
                          { { 63, 0, 271, 196 } },
-                         { { 69, 8, 259, 54 } } });
+                         { { 69, 8, 259, 54 } },
+                         true });
 
         // Filter (in a chain): header, response, sliders, knobs.
         FaceSpec filter = { {}, Face::Chrome::kFilterHeader, 706, 450, 55,
