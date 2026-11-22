@@ -386,6 +386,7 @@ namespace modulith::ui2 {
     public:
       explicit Content(UiContext& context) : context_(context) {
         voices_.setSliderStyle(juce::Slider::LinearBarVertical);
+        voices_.setSliderSnapsToMousePosition(false); // a click alone changes nothing
         voices_.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
         voices_.getProperties().set("style", "value");
         voices_.setRange(1, kMaxActivePolyphony, 1);
@@ -401,6 +402,7 @@ namespace modulith::ui2 {
 
         // How much velocity sets loudness, -100% to 100%.
         velocity_.setSliderStyle(juce::Slider::LinearBarVertical);
+        velocity_.setSliderSnapsToMousePosition(false);
         velocity_.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
         velocity_.getProperties().set("style", "value");
         velocity_.setRange(-100.0, 100.0, 1.0);

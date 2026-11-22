@@ -378,7 +378,8 @@ namespace modulith::ui2 {
       return;
     }
     bool vertical = style == juce::Slider::LinearVertical || style == juce::Slider::LinearBarVertical;
-    bool tick = slider.getProperties()["tick"].toString() == "1";
+    bool bare = slider.getProperties()["tick"].toString() == "bare";
+    bool tick = bare || slider.getProperties()["tick"].toString() == "1";
     // A rounded track one step lighter than the panel, with a rounded handle.
     float thickness = vertical ? bounds.getWidth() : bounds.getHeight();
     float radius = tick ? 0.0f : std::min(thickness * 0.5f, 4.0f);
@@ -388,6 +389,8 @@ namespace modulith::ui2 {
     float t = range > 0.0 ? static_cast<float>((slider.getValue() - slider.getMinimum()) / range) : 0.0f;
     juce::String thumb = slider.getProperties()["thumb"].toString();
     g.setColour(thumb.isNotEmpty() ? juce::Colour(static_cast<juce::uint32>(thumb.getHexValue64())) : colour);
+    if (bare)
+      return;
     if (tick) {
       // A thin grey tick (the reference's unison blend marker).
       g.setColour(juce::Colour(0x66bbbbbb));

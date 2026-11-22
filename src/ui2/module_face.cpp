@@ -64,6 +64,7 @@ namespace modulith::ui2 {
     kFilterModel,
     kTempo,
     kKeyDots, // the octave of pitch-snap keys under PITCH
+    kUnison, // a line per unison voice, spread by the detune (over the detune power bar)
     kAnalogWave, // the classic oscillator's wave, as it sounds
     kNoise, // the noise generator's spectrum or trace
     kString, // the string generator's ring, dying away
@@ -154,7 +155,8 @@ namespace modulith::ui2 {
                            { "distortion_amount", Style::kBigKnob, 1219, 86, 154, 166 },
                            { "distortion_type", Style::kSelector, 1172, 240, 248, 44 },
                          },
-                         { { Part::kWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { Part::kWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 },
+                           { Part::kUnison, 968, 66, 115, 15 } },
                          { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 968, 16, 115, 34 }, { "PHASE", 1239, 16, 114, 34 } },
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
                          // One band per block, running the whole row.
@@ -181,7 +183,8 @@ namespace modulith::ui2 {
                            { "sub_octave", Style::kChoiceText, 1178, 246, 116, 34 },
                            { "sub_shape", Style::kChoiceText, 1302, 246, 122, 34 },
                          },
-                         { { Part::kAnalogWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { Part::kAnalogWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 },
+                           { Part::kUnison, 968, 66, 115, 15 } },
                          { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 968, 16, 115, 34 }, { "PHASE", 1239, 16, 114, 34 } },
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
                          { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
@@ -1960,6 +1963,33 @@ namespace modulith::ui2 {
         bool hover_ = false;
     };
 
+    // The unison voices: one line each, centred for a single voice, pushed apart by the
+    // detune amount and bunched by the detune power (the bar under it, which takes the drag).
+    class UnisonPart : public PartBase {
+      public:
+        UnisonPart(UiContext& context, std::string id, juce::Colour colour) : PartBase(context, std::move(id), colour) {
+          setInterceptsMouseClicks(false, false);
+        }
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          int voices = juce::jlimit(1, 16, juce::roundToInt(param("unison_voices", 1.0f)));
+          const graph::ParamSpec* spec = specOf(context_, module_id_, "unison_detune");
+          float detune = spec && spec->max > 0.0f ? param("unison_detune") / spec->max : 0.0f;
+          float power = param("detune_power", 1.5f);
+          // Lines stay inside the bar: half its width, less a margin.
+          float reach = bounds.getWidth() * 0.5f - 2.0f;
+          float top = bounds.getY() + bounds.getHeight() * 0.15f;
+          float height = bounds.getHeight() * 0.7f;
+          g.setColour(colour_.withMultipliedAlpha(0.8f));
+          for (int i = 0; i < voices; ++i) {
+            float t = voices > 1 ? 2.0f * i / (voices - 1.0f) - 1.0f : 0.0f;
+            float offset = futils::powerScale(std::abs(t), power) * (t < 0.0f ? -1.0f : 1.0f);
+            float x = bounds.getCentreX() + offset * detune * reach;
+            g.fillRect(juce::Rectangle<float>(x - 0.6f, top, 1.2f, height));
+          }
+        }
+    };
+
     // The classic oscillator's wave over two cycles, as it sounds: shape, width and sync
     // applied, the sub-oscillator faint behind it.
     class AnalogWavePart : public PartBase {
@@ -3083,8 +3113,14 @@ namespace modulith::ui2 {
       if (found == controls_.end() || item.h <= 0.0f)
         continue;
       ParamControl* control = found->second;
-      if (std::string(item.param) == "detune_power" || std::string(item.param) == "distortion_phase")
+      if (std::string(item.param) == "distortion_phase")
         control->setTickMarker(true);
+      if (std::string(item.param) == "detune_power") {
+        // The unison lines are drawn over it; dragging bunches them to the middle or the edges.
+        control->setBare();
+        control->setFormatter([](float value) { return "Spread curve " + juce::String(value, 2); });
+        control->setTooltip("Drag: how the unison voices are spaced across the detune");
+      }
       if (item.icon != Icon::kNone)
         control->setIcon(item.icon);
       else
@@ -3152,6 +3188,7 @@ namespace modulith::ui2 {
           component = std::make_unique<KeyDotsPart>(context, module.id, colour_);
           component->setMouseCursor(juce::MouseCursor::PointingHandCursor);
           break;
+        case Part::kUnison: component = std::make_unique<UnisonPart>(context, module.id, colour_); break;
         case Part::kTempo: component = std::make_unique<TempoPart>(context, module.id, colour_, part.a, part.b, part.c); break;
         default: component = std::make_unique<EffectPart>(context, module.id, colour_, part.kind); break;
       }

@@ -348,7 +348,11 @@ namespace modulith::ui2 {
       slider_.getProperties().set("style", style == Style::kValue ? "value" : "");
       slider_.getProperties().set("bipolar", style == Style::kBigKnob ? "1" : "");
       switch (style) {
-        case Style::kValue: slider_.setSliderStyle(juce::Slider::LinearBarVertical); break;
+        case Style::kValue:
+          slider_.setSliderStyle(juce::Slider::LinearBarVertical);
+          // Drags from the value it has: a click alone changes nothing.
+          slider_.setSliderSnapsToMousePosition(false);
+          break;
         case Style::kHSlider: slider_.setSliderStyle(juce::Slider::LinearHorizontal); break;
         case Style::kVSlider: slider_.setSliderStyle(juce::Slider::LinearVertical); break;
         default: slider_.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag); break;

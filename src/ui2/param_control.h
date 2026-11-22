@@ -88,6 +88,11 @@ namespace modulith::ui2 {
         slider_.getProperties().set("tick", tick ? "1" : "");
         repaint();
       }
+      // Bars: the faint track alone (something else draws what it shows).
+      void setBare() {
+        slider_.getProperties().set("tick", "bare");
+        repaint();
+      }
       // Grid cells this control takes (menus and toggles are wider).
       int span() const { return kind_ == Kind::kKnob ? 1 : 2; }
 

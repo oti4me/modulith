@@ -59,6 +59,8 @@ int main(int argc, char* argv[]) {
   args.removeString("--envelope");
   bool disabled = args.contains("--disabled");
   args.removeString("--disabled");
+  bool unison = args.contains("--unison");
+  args.removeString("--unison");
   bool generators = args.contains("--generators");
   args.removeString("--generators");
   bool generators3 = args.contains("--generators3");
@@ -200,6 +202,20 @@ int main(int argc, char* argv[]) {
       editor.setEnabled(module.id, false);
     if (!now.chains.empty())
       context.layout().open_envelopes.insert(now.chains[0].id);
+  }
+  if (unison) {
+    // Unison bars: seven voices at the default detune, then sixteen spread wide.
+    modulith::patch::Patch now = editor.patch();
+    for (size_t i = 0; i < now.chains.size(); ++i) {
+      if (now.chains[i].sources.empty())
+        continue;
+      const std::string id = now.chains[i].sources[0].id;
+      editor.setParam(id, "unison_voices", i == 0 ? 7.0f : 16.0f);
+      if (i > 0)
+        editor.setParam(id, "unison_detune", 9.0f);
+    }
+    for (const modulith::patch::Chain& chain : now.chains)
+      context.layout().folded_inserts.insert(chain.id);
   }
   if (collapse_first && !editor.patch().chains.empty())
     context.layout().collapsed_generators.insert(editor.patch().chains[0].id);
