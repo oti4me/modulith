@@ -21,6 +21,7 @@
 
 #include "graph_engine.h"
 #include "graph_test_nodes.h"
+#include "graph_test_executor.h"
 #include "node_library.h"
 #include "wave_frame.h"
 #include "wavetable.h"
@@ -111,7 +112,13 @@ int main() {
 
   // Real nodes: every registered type in one patch, edited during playback.
   {
+    // Four voice contexts on three worker threads: the voice pass runs in parallel (every
+    // block, threshold 0), and the workers' jobs are checked too.
+    test::ThreadExecutor executor(3);
     GraphEngine real;
+    real.setNumContexts(kMaxContexts);
+    real.setExecutor(&executor);
+    real.setParallelThreshold(0.0);
     real.setSampleRate(48000);
     real.setOversample(2);
     real.setMetering(true);
@@ -198,6 +205,11 @@ int main() {
       render(real, 60);
       real.collectGarbage();
     }
+    if (executor.runs.load() == 0) {
+      std::fprintf(stderr, "the voice pass never ran in parallel\n");
+      return 1;
+    }
+    std::printf("parallel voice batches: %d\n", executor.runs.load());
   }
 
   std::printf("graph rtcheck: ok\n");

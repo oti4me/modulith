@@ -23,7 +23,9 @@
 #include "program.h"
 #include "spsc_queue.h"
 #include "voice_allocator.h"
+#include "voice_executor.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <memory>
@@ -43,9 +45,21 @@ namespace modulith::graph {
       void setOversample(int oversample);
       int oversample() const { return oversample_; }
       int requestedOversample() const { return requested_oversample_; }
+      // Voice contexts (1..kMaxContexts): set before any node is prepared, never changed
+      // after. Each extra context gives every poly node a twin with its own buffers.
+      void setNumContexts(int count) { num_contexts_ = std::clamp(count, 1, kMaxContexts); }
+      int numContexts() const { return num_contexts_; }
       // What new nodes must be prepared with.
       PrepareInfo prepareInfo() const;
-      const VoiceSignals& voiceSignals() const { return voices_.signals(); }
+      ContextSignals voiceSignals() const;
+
+      // ---- Any thread ----
+      // Threads for the voice pass's contexts; null runs every context on the audio thread.
+      // The executor must outlive the engine's use of it.
+      void setExecutor(VoiceExecutor* executor) { executor_.store(executor, std::memory_order_release); }
+      // Message thread, audio stopped: voice-pass cost (ns per block) above which contexts
+      // run in parallel (tests set 0 to always use the executor).
+      void setParallelThreshold(double nanoseconds) { parallel_threshold_ns_ = nanoseconds; }
 
       // ---- Message thread ----
       // The program a new compile must diff against: the one pending pickup, else the one
@@ -85,11 +99,23 @@ namespace modulith::graph {
       void acquireProgram();
       void transferFades(Program& next, const Program& old);
       void beginFades(Program& program, int num_samples);
-      void runPhase(Program& program, Phase phase, int slot, int num_samples, poly_mask reset_mask, bool newest);
-      void evaluateMod(Program& program, const ParamMod& mod, int slot, int num_samples, poly_mask reset_mask);
-      void capture(Program& program, const CaptureRef& capture, int slot, int num_samples, bool newest);
-      void computeVoiceGain(VoicePair* pair, int num_samples);
+      struct VoiceGain {
+          poly_float start = 1.0f;
+          poly_float end = 1.0f;
+          bool flat = true;
+      };
+
+      void runPhase(Program& program, Phase phase, int slot, int num_samples, poly_mask reset_mask, bool newest,
+                    int context = 0);
+      void evaluateMod(Program& program, const ParamMod& mod, int slot, int num_samples, poly_mask reset_mask,
+                       int context);
+      void capture(Program& program, const CaptureRef& capture, int slot, int num_samples, bool newest, int context);
+      void computeVoiceGain(VoicePair* pair, int num_samples, VoiceGain& gain);
       void endVoices(Program& program, VoicePair* pair);
+      // The voice pass: every active pair, grouped by context; contexts may run in parallel.
+      void runVoices(Program& program, int num_samples);
+      void runContext(int context);
+      static void runContextJob(void* engine, int job);
 
       int sample_rate_ = kDefaultSampleRate;
       int oversample_ = 1;
@@ -100,10 +126,26 @@ namespace modulith::graph {
       SpscQueue<Program*, 64> garbage_;
 
       VoiceAllocator voices_;
-      // This pair's per-lane gain ramp (voice end fades; dead lanes are silent).
-      poly_float voice_gain_start_ = 1.0f;
-      poly_float voice_gain_end_ = 1.0f;
-      bool voice_gain_flat_ = true;
+      int num_contexts_ = 1;
+      std::atomic<VoiceExecutor*> executor_{ nullptr };
+      // Per context: the pair being processed's per-lane gain ramp (voice end fades; dead
+      // lanes are silent).
+      std::array<VoiceGain, kMaxContexts> voice_gains_;
+      // Voice pass scratch (audio thread).
+      struct ContextWork {
+          std::array<VoicePair*, kMaxVoicePairs> pairs = {};
+          int num_pairs = 0;
+      };
+      std::array<ContextWork, kMaxContexts> context_work_;
+      std::array<int, kMaxContexts> jobs_ = {};
+      // Estimated single-thread cost of the voice pass (rises at once, decays slowly); the
+      // pass goes parallel only above the threshold, where it repays the hand-off.
+      double parallel_threshold_ns_ = 20000.0;
+      double voice_work_ns_ = 0.0;
+      std::array<double, kMaxContexts> job_ns_ = {};
+      Program* pass_program_ = nullptr;
+      int pass_samples_ = 0;
+      VoicePair* pass_newest_ = nullptr;
 
       void configureDecimator();
 

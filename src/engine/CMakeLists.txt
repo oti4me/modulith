@@ -12,6 +12,7 @@ target_sources(modulith_engine INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/patch_editor.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/engine_host.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/preset_library.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patch/voice_worker_pool.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/wavetable/wavetable_component_factory.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/wavetable/wavetable_keyframe.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/wavetable/file_source.cpp"

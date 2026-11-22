@@ -164,8 +164,8 @@ namespace modulith::graph {
     }
   }
 
-  void VoiceAllocator::preparePair(VoicePair* pair, int num_samples, int oversample) {
-    VoiceSignals& s = signals_;
+  void VoiceAllocator::preparePair(VoicePair* pair, int num_samples, int oversample, int context) {
+    VoiceSignals& s = signals_[context];
     s.note.clearTrigger();
     s.last_note.clearTrigger();
     s.channel.clearTrigger();

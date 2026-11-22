@@ -25,6 +25,7 @@
 #include "patch.h"
 #include "patch_builder.h"
 #include "patch_editor.h"
+#include "utils.h"
 #include "line_generator.h"
 #include "wavetable.h"
 #include "wavetable_creator.h"
@@ -565,4 +566,68 @@ TEST_CASE("patch v3: nodes nothing listens to are compiled but not run", "[patch
   CHECK_FALSE(active(osc));
   CHECK_FALSE(active(lfo));
   CHECK(active(env)); // a voice-lifetime envelope keeps running
+}
+
+TEST_CASE("patch v3: the voice pass renders the same on one thread or four", "[patch3]") {
+  auto render = [](int workers) {
+    // Upstream kernels seed their random generators from one process-wide counter; start
+    // both renders from the same seed.
+    utils::RandomGenerator::next_seed_ = 0;
+    EngineHost host(workers);
+    host.engine().setParallelThreshold(0.0); // use the workers every block
+    Patch patch = initPatch();
+    patch.voice.oversampling = 1;
+    patch.voice.polyphony = 16;
+    REQUIRE(host.editor().load(patch));
+    PatchEditor& editor = host.editor();
+    std::string chain = editor.patch().chains[0].id;
+    std::string osc = editor.patch().chains[0].sources[0].id;
+    std::string filter = editor.addInsert(chain, "filter.ladder");
+    std::string second = editor.addChain("gen.wavetable");
+    std::string osc2 = editor.patch().chains[1].sources[0].id;
+    REQUIRE(editor.setFmSource(osc2, 0, osc));
+    std::string lfo = editor.addModulator("mod.lfo");
+    std::string rnd = editor.addModulator("mod.random");
+    REQUIRE_FALSE(editor.addRouting(lfo, filter + ".cutoff", 0.4f).empty());
+    REQUIRE_FALSE(editor.addRouting(rnd, osc2 + ".pan", 0.3f).empty());
+    REQUIRE_FALSE(editor.addRouting("voice.velocity", osc + ".wave_frame", 0.5f).empty());
+    REQUIRE_FALSE(editor.addEffect(kMasterId, "fx.chorus").empty());
+    host.prepare(kSampleRate);
+    host.idle();
+
+    std::vector<float> out;
+    AudioBuffer<float> buffer(2, 256);
+    for (int block = 0; block < 120; ++block) {
+      MidiBuffer midi;
+      if (block < 8)
+        midi.addEvent(MidiMessage::noteOn(1, 48 + block * 3, 0.5f + block * 0.05f), block * 7);
+      if (block == 60)
+        for (int n = 0; n < 8; n += 2)
+          midi.addEvent(MidiMessage::noteOff(1, 48 + n * 3), 0);
+      if (block == 40) // an edit mid-note: crossfades in every context
+        REQUIRE_FALSE(editor.addInsert(second, "insert.distortion").empty());
+      if (block == 41)
+        host.idle();
+      host.processBlock(buffer, midi);
+      for (int i = 0; i < 256; ++i)
+        out.push_back(buffer.getSample(0, i));
+    }
+    CHECK(host.engine().numActiveVoices() > 0);
+    return out;
+  };
+  render(0); // builds upstream's one-time static tables (some take a seed on first use)
+  std::vector<float> single = render(0);
+  std::vector<float> threaded = render(3);
+  CHECK(rms(single) > 0.01f);
+  REQUIRE(single.size() == threaded.size());
+  int different = 0;
+  size_t first = single.size();
+  for (size_t i = 0; i < single.size(); ++i) {
+    if (single[i] != threaded[i] && first == single.size())
+      first = i;
+    different += single[i] != threaded[i];
+  }
+  INFO("first difference at sample " << first << ": " << (first < single.size() ? single[first] : 0.0f) << " vs "
+                                     << (first < single.size() ? threaded[first] : 0.0f));
+  CHECK(different == 0);
 }

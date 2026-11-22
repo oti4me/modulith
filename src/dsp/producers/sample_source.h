@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include "active_data.h"
+
 #include "processor.h"
 #include "json/json.h"
 #include "utils.h"
@@ -97,8 +99,11 @@ namespace modulith {
         return getActiveLeftLoopBuffer(index);
       }
 
-      force_inline void markUsed() { active_audio_data_ = current_data_; }
-      force_inline void markUnused() { active_audio_data_ = nullptr; }
+      // Several voice threads may read at once (see active_data.h).
+      force_inline void markUsed() {
+        active_audio_data_.markUsed(std::atomic_ref<SampleData*>(current_data_).load(std::memory_order_seq_cst));
+      }
+      force_inline void markUnused() { active_audio_data_.markUnused(); }
 
       json stateToJson();
       void jsonToState(json data);
@@ -107,7 +112,7 @@ namespace modulith {
       std::string name_;
       std::string last_browsed_file_;
       SampleData* current_data_;
-      std::atomic<SampleData*> active_audio_data_;
+      ActiveData<SampleData> active_audio_data_;
       std::unique_ptr<SampleData> data_;
 
       MODULITH_LEAK_DETECTOR(Sample)
@@ -149,6 +154,8 @@ namespace modulith {
       virtual void process(int num_samples) override;
       virtual Processor* clone() const override { return new SampleSource(*this); }
       Sample* getSample() { return sample_.get(); }
+      // Engine v2 voice contexts: play another source's sample (shared, not copied).
+      void shareSample(const SampleSource& other) { sample_ = other.sample_; }
       force_inline Output* getPhaseOutput() const { return phase_output_.get(); }
 
     private:

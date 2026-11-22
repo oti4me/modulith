@@ -75,7 +75,7 @@ namespace modulith::graph {
   }
 
   void KernelNode::prepare(const PrepareInfo& info) {
-    Node::prepare(info);
+    prepareSelf(info);
     if (!built_) {
       build(info);
       built_ = true;
@@ -88,6 +88,8 @@ namespace modulith::graph {
       if (poly()) {
         clones_.resize(kMaxVoicePairs);
         for (int pair = 0; pair < kMaxVoicePairs; ++pair) {
+          if (!ownsPair(pair))
+            continue; // runs in another context's twin
           for (auto& kernel : prototypes_) {
             owned_clones_.emplace_back(kernel->clone());
             clones_[pair].push_back(owned_clones_.back().get());
@@ -108,6 +110,7 @@ namespace modulith::graph {
       kernel->setOversampleAmount(info.oversample);
       kernel->setSampleRate(info.sample_rate);
     }
+    prepareTwins(info);
   }
 
   void KernelNode::setAudioInput(int index, const Output* source) {

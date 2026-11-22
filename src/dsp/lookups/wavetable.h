@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include "active_data.h"
+
 
 #include "common.h"
 #include "futils.h"
@@ -111,8 +113,11 @@ namespace modulith {
       force_inline int numFrames() const { return current_data_->num_frames; }
       force_inline int numActiveFrames() const { return active_audio_data_.load()->num_frames; }
 
-      force_inline void markUsed() { active_audio_data_ = current_data_; }
-      force_inline void markUnused() { active_audio_data_ = nullptr; }
+      // Several voice threads may read at once (see active_data.h).
+      force_inline void markUsed() {
+        active_audio_data_.markUsed(std::atomic_ref<WavetableData*>(current_data_).load(std::memory_order_seq_cst));
+      }
+      force_inline void markUnused() { active_audio_data_.markUnused(); }
 
       force_inline void setShepardTable(bool shepard) { shepard_table_ = shepard; }
       force_inline bool isShepardTable() { return shepard_table_; }
@@ -129,7 +134,7 @@ namespace modulith {
       std::string author_;
       int max_frames_;
       WavetableData* current_data_;
-      std::atomic<WavetableData*> active_audio_data_;
+      ActiveData<WavetableData> active_audio_data_;
       std::unique_ptr<WavetableData> data_;
       bool shepard_table_;
 

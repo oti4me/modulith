@@ -22,6 +22,7 @@
 #include "graph_common.h"
 #include "param.h"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -61,6 +62,9 @@ namespace modulith::graph {
       int sample_rate = kDefaultSampleRate;
       int oversample = 1;
       const VoiceSignals* voice = nullptr;
+      // Voice contexts (poly nodes get a twin per extra context) and each one's signals.
+      int num_contexts = 1;
+      std::array<const VoiceSignals*, kMaxContexts> context_voice = {};
       // Host tempo, for tempo-synced modules (control rate).
       const Output* beats_per_second = nullptr;
   };
@@ -94,9 +98,21 @@ namespace modulith::graph {
       int numModOutputs() const { return type_.num_mod_outputs; }
 
       // Message thread, before the node is first published (and again after a sample-rate
-      // change, with audio stopped). May allocate.
+      // change, with audio stopped). May allocate. Poly nodes also create and prepare their
+      // twins (one per extra voice context).
       virtual void prepare(const PrepareInfo& info);
       const PrepareInfo& prepareInfo() const { return info_; }
+
+      // ---- Voice contexts ----
+      // The context this object runs (0 for the node itself, 1.. for its twins).
+      int context() const { return context_; }
+      int numContexts() const { return num_contexts_; }
+      // The object that runs context `ctx`: a twin has its own kernels and buffers, shares
+      // the node's module data (wavetable, sample, shape) and follows its parameter values.
+      Node* twin(int ctx) { return ctx == 0 ? this : twins_[ctx - 1].get(); }
+      const Node* twin(int ctx) const { return ctx == 0 ? this : twins_[ctx - 1].get(); }
+      // Whether voice pair `pair` runs in this object.
+      bool ownsPair(int pair) const { return !poly() || pair % num_contexts_ == context_; }
 
       // Audio thread.
       virtual void process(const ProcessContext& context) = 0;
@@ -120,7 +136,18 @@ namespace modulith::graph {
       // Engine scratch: time spent in this node during the block being measured.
       uint64_t meter_ns = 0;
 
+    protected:
+      // Prepares this object only (no twins), for subclasses that build kernels in between.
+      void prepareSelf(const PrepareInfo& info);
+      // Creates (first time) and prepares the twins; call after this object is built.
+      void prepareTwins(const PrepareInfo& info);
+      // A twin is about to be built: point it at the node's shared module data.
+      virtual void shareStateFrom(Node& primary) { }
+
     private:
+      int context_ = 0;
+      int num_contexts_ = 1;
+      std::vector<std::unique_ptr<Node>> twins_;
       const NodeType& type_;
       std::string id_;
       std::unique_ptr<ParamSlot[]> params_;

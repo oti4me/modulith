@@ -32,6 +32,8 @@ class ModulithProcessor : public juce::AudioProcessor, private juce::Timer {
 
     void prepareToPlay(double sample_rate, int samples_per_block) override;
     void releaseResources() override { }
+    // Voice threads join the host's audio workgroup (Apple platforms).
+    void audioWorkgroupContextChanged(const juce::AudioWorkgroup& workgroup) override { host_.setWorkgroup(workgroup); }
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 

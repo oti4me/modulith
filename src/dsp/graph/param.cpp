@@ -61,8 +61,16 @@ namespace modulith::graph {
   }
 
   void ParamSlot::beginBlock(int num_samples, bool modulated) {
-    mono_float target = base_.load(std::memory_order_relaxed);
-    if (!primed_ || !spec_->smooth) {
+    mono_float target = get();
+    if (follow_) {
+      // A twin's slot: the node's slot has already begun this block; take its ramp, so the
+      // twin matches it exactly however many blocks the twin sat idle.
+      block_start_ = follow_->block_start_;
+      block_end_ = follow_->block_end_;
+      target_ = follow_->target_;
+      primed_ = true;
+    }
+    else if (!primed_ || !spec_->smooth) {
       block_start_ = block_end_ = target;
       primed_ = true;
     }

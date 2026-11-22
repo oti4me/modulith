@@ -18,8 +18,24 @@
 
 #include "node_library.h"
 
+#include <cstdlib>
+
 namespace modulith::patch {
-  EngineHost::EngineHost() : midi_(engine_.voices()) {
+  EngineHost::EngineHost(int voice_workers) : midi_(engine_.voices()) {
+    if (voice_workers < 0) {
+      voice_workers = VoiceWorkerPool::defaultWorkers();
+      if (const char* forced = std::getenv("MODULITH_VOICE_WORKERS"))
+        voice_workers = std::atoi(forced);
+    }
+    voice_workers = std::clamp(voice_workers, 0, graph::kMaxContexts - 1);
+    // Contexts must be set before any node is prepared. Their number is fixed (not the
+    // thread count), so a patch renders identically on every machine: random seeds and
+    // per-pair state do not depend on how many threads run them.
+    engine_.setNumContexts(graph::kMaxContexts);
+    if (voice_workers > 0) {
+      workers_ = std::make_unique<VoiceWorkerPool>(voice_workers);
+      engine_.setExecutor(workers_.get());
+    }
     builder_ = std::make_unique<PatchBuilder>(engine_);
     editor_ = std::make_unique<PatchEditor>(*builder_);
     for (auto& binding : bindings_)
@@ -34,7 +50,9 @@ namespace modulith::patch {
       value.store(-1);
   }
 
-  EngineHost::~EngineHost() = default;
+  EngineHost::~EngineHost() {
+    engine_.setExecutor(nullptr);
+  }
 
   void EngineHost::syncHostValues() {
     // Host values do not change the bindings; keep them current unless an edit is pending.

@@ -67,8 +67,12 @@ namespace modulith::graph {
       const Output* paramOut(std::string_view name);
       const VoiceSignals& voice() const { return *prepareInfo().voice; }
 
-      // The clone of prototype `kernel` that runs for this slot.
-      Processor* kernelFor(int slot, int kernel) { return chainFor(slot)[kernel]; }
+      // The clone of prototype `kernel` that runs for this slot (null for a pair another
+      // context runs).
+      Processor* kernelFor(int slot, int kernel) {
+        std::vector<Processor*>& chain = chainFor(slot);
+        return chain.empty() ? nullptr : chain[kernel];
+      }
       int numKernels() const { return static_cast<int>(prototypes_.size()); }
 
       // A control-rate output that never triggers or changes (for mono nodes' reset inputs).

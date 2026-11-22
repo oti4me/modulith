@@ -16,6 +16,8 @@
 
 #include "node.h"
 
+#include <algorithm>
+
 namespace modulith::graph {
   namespace {
     // Namespace scope, so reading it on the audio thread never hits a static-init guard.
@@ -36,13 +38,39 @@ namespace modulith::graph {
   Node::~Node() = default;
 
   void Node::prepare(const PrepareInfo& info) {
+    prepareSelf(info);
+    prepareTwins(info);
+  }
+
+  void Node::prepareSelf(const PrepareInfo& info) {
     info_ = info;
+    num_contexts_ = poly() ? std::clamp(info.num_contexts, 1, kMaxContexts) : 1;
+    if (context_ > 0)
+      info_.voice = info.context_voice[context_];
     // Outputs match the kernels' (one block at the current oversampling); inputs such as
     // parameter buffers and silence are sized for the largest block.
     for (auto& output : owned_outputs_)
       output->ensureBufferSize(kMaxBufferSize * info.oversample);
     for (int i = 0; i < numParams(); ++i)
       params_[i].setSampleRate(info.sample_rate * info.oversample);
+  }
+
+  void Node::prepareTwins(const PrepareInfo& info) {
+    if (!poly() || context_ != 0)
+      return;
+    // The number of contexts is fixed for an engine's lifetime.
+    MODULITH_ASSERT(twins_.empty() || static_cast<int>(twins_.size()) == num_contexts_ - 1);
+    while (static_cast<int>(twins_.size()) < num_contexts_ - 1) {
+      std::unique_ptr<Node> twin = type_.create(type_, id_);
+      twin->context_ = static_cast<int>(twins_.size()) + 1;
+      twin->num_contexts_ = num_contexts_;
+      for (int i = 0; i < numParams(); ++i)
+        twin->params_[i].follow(&params_[i]);
+      twin->shareStateFrom(*this);
+      twins_.push_back(std::move(twin));
+    }
+    for (auto& twin : twins_)
+      twin->prepare(info);
   }
 
   int Node::findParam(std::string_view name) const {

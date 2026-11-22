@@ -81,7 +81,7 @@ namespace modulith {
       }
     }
 
-    current_data_ = data_.get();
+    std::atomic_ref<WavetableData*>(current_data_).store(data_.get(), std::memory_order_seq_cst);
     while (active_audio_data_.load())
       std::this_thread::yield(); // Wait for audio thread to finish using old_data.
   }

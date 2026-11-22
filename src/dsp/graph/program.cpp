@@ -126,7 +126,8 @@ namespace modulith::graph {
     }
   } // namespace
 
-  CompileResult compileProgram(const GraphSpec& spec, const Program* previous, const VoiceSignals& voice) {
+  CompileResult compileProgram(const GraphSpec& spec, const Program* previous, const ContextSignals& voices) {
+    const VoiceSignals& voice = *voices.voice[0];
     CompileResult result;
     auto fail = [&result](std::string message) {
       result.program.reset();
@@ -781,7 +782,8 @@ namespace modulith::graph {
         ref.fade = draft.fade;
         ref.previous = draft.previous;
         if (ref.previous_source) {
-          ref.mix = std::make_unique<Output>(kMaxBufferSize, kMaxOversample);
+          for (int c = 0; c < std::max(1, voices.count); ++c)
+            ref.mixes[c] = std::make_unique<Output>(kMaxBufferSize, kMaxOversample);
           program->has_departing = true;
         }
         std::string key = inputKey(step.node, static_cast<int>(index));
@@ -899,6 +901,89 @@ namespace modulith::graph {
             std::find(program->lifetime_nodes.begin(), program->lifetime_nodes.end(), source) ==
                 program->lifetime_nodes.end())
           program->lifetime_nodes.push_back(source);
+      }
+    }
+
+    // ---- Voice contexts ----
+    // Poly nodes have a twin per extra context; every pointer the voice pass follows gets
+    // its twin's version, and twins' parameter slots are begun every block like the node's.
+    program->num_contexts = std::clamp(voices.count, 1, kMaxContexts);
+    {
+      int count = program->num_contexts;
+      std::unordered_map<const Output*, std::array<const Output*, kMaxContexts>> twin_outputs;
+      std::unordered_map<const ParamSlot*, std::pair<Node*, int>> slot_owner;
+      for (NodeInfo& info : infos) {
+        Node* node = info.node.get();
+        if (!node->poly())
+          continue;
+        if (node->numContexts() != count)
+          return fail(node->id() + " was prepared for another number of voice contexts");
+        for (int o = 0; o < node->numAudioOutputs(); ++o) {
+          auto& outputs = twin_outputs[node->audioOutput(o)];
+          for (int c = 0; c < count; ++c)
+            outputs[c] = node->twin(c)->audioOutput(o);
+        }
+        for (int o = 0; o < node->numModOutputs(); ++o) {
+          auto& outputs = twin_outputs[node->modOutput(o)];
+          for (int c = 0; c < count; ++c)
+            outputs[c] = node->twin(c)->modOutput(o);
+        }
+        for (int p = 0; p < node->numParams(); ++p)
+          slot_owner[&node->param(p)] = { node, p };
+        for (int c = 1; c < count; ++c) {
+          for (int p = 0; p < node->numParams(); ++p)
+            program->context_params[c].push_back({ &node->twin(c)->param(p), modulated.count(&node->param(p)) > 0 });
+        }
+      }
+      for (int v = static_cast<int>(VoiceSource::kNone) + 1; v < static_cast<int>(VoiceSource::kNumSources); ++v) {
+        const Output* primary = voiceSourceOutput(voice, static_cast<VoiceSource>(v));
+        if (!primary)
+          continue;
+        auto& outputs = twin_outputs[primary];
+        for (int c = 0; c < count; ++c)
+          outputs[c] = voiceSourceOutput(*voices.voice[c], static_cast<VoiceSource>(v));
+      }
+      auto at = [&](const Output* output, int c) -> const Output* {
+        if (c == 0 || output == nullptr)
+          return output;
+        auto found = twin_outputs.find(output);
+        return found == twin_outputs.end() ? output : found->second[c];
+      };
+
+      for (InputRef& input : program->inputs) {
+        for (int c = 0; c < count; ++c) {
+          input.sources[c] = at(input.source, c);
+          input.previous_sources[c] = at(input.previous_source, c);
+        }
+      }
+      for (RoutingRef& ref : program->routing_refs) {
+        for (int c = 0; c < count; ++c)
+          ref.sources[c] = at(ref.source, c);
+      }
+      for (FeedbackWrite& write : program->feedback_writes) {
+        for (int c = 0; c < count; ++c)
+          write.sources[c] = at(write.source, c);
+      }
+      for (ParamMod& mod : program->mods) {
+        auto owner = slot_owner.find(mod.slot);
+        for (int c = 0; c < count; ++c)
+          mod.slots[c] = owner == slot_owner.end() ? mod.slot : &owner->second.first->twin(c)->param(owner->second.second);
+      }
+      // A voice-pass modulation of a slot no twin owns (a routing's amount) is written by every
+      // pair: those programs run their voice pass on one thread.
+      for (const Step& step : program->phase(Phase::kVoice)) {
+        for (int m = 0; m < step.num_mods; ++m) {
+          if (!slot_owner.count(program->mods[step.first_mod + m].slot))
+            program->parallel_ok = false;
+        }
+      }
+      for (size_t b = 0; b < program->buses.size(); ++b) {
+        if (!program->bus_voice_sends[b])
+          continue;
+        for (auto& accumulator : program->buses[b]->pair_accumulators) {
+          if (!accumulator)
+            accumulator = std::make_unique<Output>(kMaxBufferSize, kMaxOversample);
+        }
       }
     }
 

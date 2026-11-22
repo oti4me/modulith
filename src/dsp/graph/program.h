@@ -28,6 +28,7 @@
 #include "routing.h"
 #include "voice_allocator.h"
 
+#include <array>
 #include <atomic>
 #include <memory>
 #include <string>
@@ -91,9 +92,11 @@ namespace modulith::graph {
       explicit Bus(std::string bus_id);
       std::string id;
       Output buffer;
-      // Poly sends accumulate here per voice pair; the two voice halves are folded into
-      // `buffer` after the voice pass.
+      // Poly sends accumulate per voice pair (pairs may run on different threads), then are
+      // summed here in voice order, so the result does not depend on the thread count; the
+      // two voice halves are folded into `buffer` after the voice pass.
       Output voice_accumulator;
+      std::array<std::unique_ptr<Output>, kMaxVoicePairs> pair_accumulators;
   };
 
   // The previous block of a node output, per voice pair, for a feedback input. Shared across
@@ -111,6 +114,7 @@ namespace modulith::graph {
   struct FeedbackWrite {
       const Output* source = nullptr;
       FeedbackStore* store = nullptr;
+      std::array<const Output*, kMaxContexts> sources = {}; // per voice context
   };
 
   struct InputRef {
@@ -120,7 +124,10 @@ namespace modulith::graph {
       const Output* previous_source = nullptr;
       Fade fade;
       int previous = -1; // same input in the previous program
-      std::unique_ptr<Output> mix; // scratch for the crossfade
+      // Per voice context: the source, the source being faded from, crossfade scratch.
+      std::array<const Output*, kMaxContexts> sources = {};
+      std::array<const Output*, kMaxContexts> previous_sources = {};
+      std::array<std::unique_ptr<Output>, kMaxContexts> mixes;
       // Set when this input closes a cycle: read the source's previous block from here.
       std::shared_ptr<FeedbackStore> feedback;
   };
@@ -140,6 +147,7 @@ namespace modulith::graph {
   struct RoutingRef {
       Routing* routing = nullptr;
       const Output* source = nullptr;
+      std::array<const Output*, kMaxContexts> sources = {}; // per voice context
       SourceMode mode = SourceMode::kDirect;
       bool snapshot_mono = false; // snapshot lives in kMonoSlot rather than the pair's slot
       Fade fade;
@@ -149,6 +157,7 @@ namespace modulith::graph {
   // Every routing into one parameter slot, evaluated just before the slot is read.
   struct ParamMod {
       ParamSlot* slot = nullptr;
+      std::array<ParamSlot*, kMaxContexts> slots = {}; // per voice context (twins' slots)
       int first_routing = 0;
       int num_routings = 0;
   };
@@ -201,10 +210,17 @@ namespace modulith::graph {
       std::vector<FeedbackWrite> feedback_writes;
       std::unordered_map<std::string, std::shared_ptr<FeedbackStore>> feedback_stores;
       std::vector<ParamEntry> params;
+      // Twins' slots per voice context (index 0 unused), begun when that context runs.
+      std::array<std::vector<ParamEntry>, kMaxContexts> context_params;
       std::vector<Node*> lifetime_nodes;
       // Something is fading out (a node, send or routing) or crossfading (an input): once
       // settled, a cleanup compile drops it.
       bool has_departing = false;
+      // Voice contexts the program was compiled for, and whether its voice pass may run them
+      // on several threads (false when a voice-pass routing writes shared state, such as a
+      // routing amount).
+      int num_contexts = 1;
+      bool parallel_ok = true;
 
       // Identity for fade transfer: a program carries fade state over from the program it
       // was diffed against, and only if that is the one the audio thread is leaving.
@@ -250,5 +266,5 @@ namespace modulith::graph {
   };
 
   // Message thread. `previous` is the program currently published (may be null).
-  CompileResult compileProgram(const GraphSpec& spec, const Program* previous, const VoiceSignals& voice);
+  CompileResult compileProgram(const GraphSpec& spec, const Program* previous, const ContextSignals& voices);
 } // namespace modulith::graph

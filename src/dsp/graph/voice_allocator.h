@@ -25,6 +25,7 @@
 #include "processor.h"
 #include "tuning_table.h"
 
+#include <array>
 #include <atomic>
 
 #include <memory>
@@ -57,6 +58,12 @@ namespace modulith::graph {
       cr::Output random;
 
       poly_mask resetMask() const { return poly_float::equal(reset.trigger_value, kVoiceOn); }
+  };
+
+  // Every voice context's signals (index 0 is the node's own context).
+  struct ContextSignals {
+      int count = 1;
+      std::array<const VoiceSignals*, kMaxContexts> voice = {};
   };
 
   // Modulation sources that come from the voice rather than from a module.
@@ -260,8 +267,9 @@ namespace modulith::graph {
       VoicePair* activePair(int index) { return active_pairs_.at(index); }
       // Fills signals() for this pair. num_samples and oversample describe the block at the
       // voice rate (host samples × oversample).
-      void preparePair(VoicePair* pair, int num_samples, int oversample);
-      const VoiceSignals& signals() const { return signals_; }
+      // Pairs in different contexts may be prepared on different threads at once.
+      void preparePair(VoicePair* pair, int num_samples, int oversample, int context = 0);
+      const VoiceSignals& signals(int context = 0) const { return signals_[context]; }
       // Frees the pair's released voices that are no longer alive.
       void endPair(VoicePair* pair, poly_mask alive_mask);
       // The voice mask of the newest voice (in the last active pair), for mono readouts.
@@ -312,6 +320,6 @@ namespace modulith::graph {
       CircularQueue<std::unique_ptr<VoicePair>> all_pairs_;
       CircularQueue<VoicePair*> active_pairs_;
 
-      VoiceSignals signals_;
+      std::array<VoiceSignals, kMaxContexts> signals_;
   };
 } // namespace modulith::graph

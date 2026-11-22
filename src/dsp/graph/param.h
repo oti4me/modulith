@@ -77,7 +77,9 @@ namespace modulith::graph {
       bool audioRate() const { return spec_->rate == ParamRate::kAudio; }
 
       void set(mono_float value) { base_.store(value, std::memory_order_relaxed); }
-      mono_float get() const { return base_.load(std::memory_order_relaxed); }
+      mono_float get() const { return follow_ ? follow_->get() : base_.load(std::memory_order_relaxed); }
+      // A twin's slot takes its base value from the node's (voice contexts).
+      void follow(const ParamSlot* primary) { follow_ = primary; }
 
       // What the DSP reads: one value (control rate) or one block (audio rate).
       Output* output() { return output_.get(); }
@@ -99,6 +101,7 @@ namespace modulith::graph {
     private:
       const ParamSpec* spec_ = nullptr;
       std::atomic<mono_float> base_{ 0.0f };
+      const ParamSlot* follow_ = nullptr;
       mono_float block_start_ = 0.0f;
       mono_float block_end_ = 0.0f;
       mono_float target_ = 0.0f;

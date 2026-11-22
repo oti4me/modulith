@@ -211,7 +211,7 @@ namespace modulith {
     data_ = std::make_unique<SampleData>(size, sample_rate, false);
     createBandLimitedBuffers(data_->left_buffers, data_->left_loop_buffers, buffer, size);
 
-    current_data_ = data_.get();
+    std::atomic_ref<SampleData*>(current_data_).store(data_.get(), std::memory_order_seq_cst);
     while (active_audio_data_.load())
       std::this_thread::yield(); // Wait for audio thread to finish using old_data.
   }
@@ -222,7 +222,7 @@ namespace modulith {
     createBandLimitedBuffers(data_->left_buffers, data_->left_loop_buffers, left_buffer, size);
     createBandLimitedBuffers(data_->right_buffers, data_->right_loop_buffers, right_buffer, size);
 
-    current_data_ = data_.get();
+    std::atomic_ref<SampleData*>(current_data_).store(data_.get(), std::memory_order_seq_cst);
     while (active_audio_data_.load())
       std::this_thread::yield(); // Wait for audio thread to finish using old_data.
   }

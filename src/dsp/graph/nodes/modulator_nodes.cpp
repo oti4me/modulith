@@ -128,6 +128,8 @@ namespace modulith::graph {
         }
 
       protected:
+        void shareStateFrom(Node& primary) override { shape_ = static_cast<LfoNode&>(primary).shape_; }
+
         void build(const PrepareInfo& info) override {
           frequency_ = addControlOutput();
           lfo_ = addKernel(std::make_unique<SynthLfo>(shape_.get()));

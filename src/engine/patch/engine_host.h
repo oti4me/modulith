@@ -25,6 +25,7 @@
 #include "midi_dispatcher.h"
 #include "patch_builder.h"
 #include "patch_editor.h"
+#include "voice_worker_pool.h"
 
 #include <array>
 #include <atomic>
@@ -40,7 +41,9 @@ namespace modulith::patch {
       static constexpr int kFirstSlotParameter = kFirstMacroParameter + kNumMacros;
       static constexpr int kNumHostParameters = kFirstSlotParameter + kNumAutomationSlots;
 
-      EngineHost();
+      // `voice_workers`: threads for the voice pass besides the audio thread; -1 picks from
+      // the machine (and the MODULITH_VOICE_WORKERS environment variable, for benchmarks).
+      explicit EngineHost(int voice_workers = -1);
       ~EngineHost();
 
       // ---- Message thread, audio stopped ----
@@ -53,6 +56,15 @@ namespace modulith::patch {
       // Timer: engine housekeeping, and host-parameter bindings after patch edits.
       void idle();
       std::string hostParameterName(int index) const;
+      // Voice threads (0 when the machine or the caller chose none).
+      int voiceWorkers() const { return workers_ ? workers_->concurrency() - 1 : 0; }
+      // Any thread: run the voice pass on one thread (false) or on the workers (true).
+      void setMultiCore(bool enabled) { engine_.setExecutor(enabled ? workers_.get() : nullptr); }
+      // Audio thread: the host's audio workgroup, for the voice threads to join.
+      void setWorkgroup(const AudioWorkgroup& workgroup) {
+        if (workers_)
+          workers_->setWorkgroup(workgroup);
+      }
 
       // MIDI learn: the next controller moved is mapped to `target` ("<id>.<param>").
       void startMidiLearn(const std::string& target);
@@ -95,6 +107,7 @@ namespace modulith::patch {
       void syncHostValues();
       void publishBinding(int index, std::unique_ptr<Binding> binding);
 
+      std::unique_ptr<VoiceWorkerPool> workers_;
       graph::GraphEngine engine_;
       graph::MidiDispatcher midi_;
       std::unique_ptr<PatchBuilder> builder_;

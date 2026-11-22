@@ -30,6 +30,10 @@ namespace modulith::graph {
   constexpr int kNumStateSlots = kMaxVoicePairs + 1;
   constexpr int kMaxBlockSamples = kMaxBufferSize * kMaxOversample;
 
+  // Voice contexts: independent sets of voice buffers, so voice pairs can run on several
+  // threads at once. Pair p always runs in context p % (number of contexts).
+  constexpr int kMaxContexts = 4;
+
   // Length of the crossfade applied when a connection, send or routing appears or goes away.
   constexpr mono_float kEditFadeSeconds = 0.005f;
   // Length of the fade applied to a voice that ends without an envelope, or is stolen.

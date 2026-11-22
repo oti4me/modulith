@@ -102,8 +102,19 @@ namespace modulith::graph {
     info.sample_rate = sample_rate_;
     info.oversample = oversample_;
     info.voice = &voices_.signals();
+    info.num_contexts = num_contexts_;
+    for (int c = 0; c < num_contexts_; ++c)
+      info.context_voice[c] = &voices_.signals(c);
     info.beats_per_second = &beats_per_second_;
     return info;
+  }
+
+  ContextSignals GraphEngine::voiceSignals() const {
+    ContextSignals signals;
+    signals.count = num_contexts_;
+    for (int c = 0; c < num_contexts_; ++c)
+      signals.voice[c] = &voices_.signals(c);
+    return signals;
   }
 
   void GraphEngine::publish(std::unique_ptr<Program> program) {
@@ -189,8 +200,10 @@ namespace modulith::graph {
 
     int voice_samples = num_samples * oversample_;
     beginFades(*program, voice_samples);
-    for (const std::shared_ptr<Node>& node : program->nodes)
-      node->correctToTime(block_seconds);
+    for (const std::shared_ptr<Node>& node : program->nodes) {
+      for (int c = 0; c < node->numContexts(); ++c)
+        node->twin(c)->correctToTime(block_seconds);
+    }
 
     // Meters: one block in eight is timed.
     constexpr int kMeterInterval = 8;
@@ -220,29 +233,7 @@ namespace modulith::graph {
     voices_.setVoicePriority(static_cast<VoiceAllocator::VoicePriority>(priority_.load(std::memory_order_relaxed)));
     voices_.setVoiceOverride(static_cast<VoiceAllocator::VoiceOverride>(override_.load(std::memory_order_relaxed)));
     voices_.beginBlock();
-    VoicePair* newest = voices_.newestPair();
-    for (int i = 0; i < voices_.numActivePairs(); ++i) {
-      VoicePair* pair = voices_.activePair(i);
-      voices_.preparePair(pair, voice_samples, oversample_);
-      computeVoiceGain(pair, voice_samples);
-      bool is_newest = pair == newest;
-      if (is_newest) {
-        for (const CaptureRef& capture_ref : program->voice_captures)
-          capture(*program, capture_ref, pair->index, voice_samples, true);
-      }
-      runPhase(*program, Phase::kVoice, pair->index, voice_samples, voices_.signals().resetMask(), is_newest);
-      endVoices(*program, pair);
-    }
-
-    for (size_t b = 0; b < program->buses.size(); ++b) {
-      if (!program->bus_voice_sends[b])
-        continue;
-      Bus& bus = *program->buses[b];
-      poly_float* dest = bus.buffer.buffer;
-      const poly_float* voices = bus.voice_accumulator.buffer;
-      for (int i = 0; i < voice_samples; ++i)
-        dest[i] += voices[i] + utils::swapVoices(voices[i]);
-    }
+    runVoices(*program, voice_samples);
 
     runPhase(*program, Phase::kPost, kMonoSlot, voice_samples, 0, false);
 
@@ -254,9 +245,13 @@ namespace modulith::graph {
       cpu_load_.store(smoothed + (load - smoothed) * kMeterSmoothing, std::memory_order_relaxed);
       if (measuring_) {
         for (const std::shared_ptr<Node>& node : program->nodes) {
-          float node_load = static_cast<float>(node->meter_ns / block_ns);
+          uint64_t used = 0;
+          for (int c = 0; c < node->numContexts(); ++c) {
+            used += node->twin(c)->meter_ns;
+            node->twin(c)->meter_ns = 0;
+          }
+          float node_load = static_cast<float>(used / block_ns);
           node->setCpuLoad(node->cpuLoad() + (node_load - node->cpuLoad()) * kMeterSmoothing);
-          node->meter_ns = 0;
         }
       }
     }
@@ -274,26 +269,27 @@ namespace modulith::graph {
   }
 
   void GraphEngine::runPhase(Program& program, Phase phase, int slot, int num_samples, poly_mask reset_mask,
-                             bool newest) {
+                             bool newest, int context) {
     bool voice_phase = phase == Phase::kVoice;
     for (Step& step : program.phase(phase)) {
       if (!step.active || (step.departing && program.settled_on_audio))
         continue;
 
       for (int m = 0; m < step.num_mods; ++m)
-        evaluateMod(program, program.mods[step.first_mod + m], slot, num_samples, reset_mask);
+        evaluateMod(program, program.mods[step.first_mod + m], slot, num_samples, reset_mask, context);
 
-      Node* node = step.node;
+      Node* node = step.node->twin(voice_phase ? context : 0);
       for (int i = 0; i < step.num_inputs; ++i) {
         InputRef& input = program.inputs[step.first_input + i];
-        const Output* source = input.feedback ? input.feedback->buffer(slot) : input.source;
-        if (input.previous_source == nullptr || (input.fade.start >= 1.0f && input.fade.end >= 1.0f)) {
+        const Output* source = input.feedback ? input.feedback->buffer(slot) : input.sources[context];
+        const Output* previous_source = input.previous_sources[context];
+        if (previous_source == nullptr || (input.fade.start >= 1.0f && input.fade.end >= 1.0f)) {
           node->setAudioInput(input.index, source);
           continue;
         }
         // Crossfade from the old source to the new one.
-        poly_float* mix = input.mix->buffer;
-        const poly_float* from = input.previous_source->buffer;
+        poly_float* mix = input.mixes[context]->buffer;
+        const poly_float* from = previous_source->buffer;
         const poly_float* to = source->buffer;
         mono_float delta = (input.fade.end - input.fade.start) / num_samples;
         mono_float gain = input.fade.start;
@@ -301,27 +297,27 @@ namespace modulith::graph {
           gain += delta;
           mix[s] = from[s] + (to[s] - from[s]) * gain;
         }
-        node->setAudioInput(input.index, input.mix.get());
+        node->setAudioInput(input.index, input.mixes[context].get());
       }
 
-      ProcessContext context;
-      context.num_samples = num_samples;
-      context.slot = slot;
+      ProcessContext process_context;
+      process_context.num_samples = num_samples;
+      process_context.slot = slot;
       if (measuring_) {
         auto start = std::chrono::steady_clock::now();
-        node->process(context);
+        node->process(process_context);
         node->meter_ns += static_cast<uint64_t>(
             std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count());
       }
       else
-        node->process(context);
+        node->process(process_context);
 
       for (int c = 0; c < step.num_captures; ++c)
-        capture(program, program.captures[step.first_capture + c], slot, num_samples, newest);
+        capture(program, program.captures[step.first_capture + c], slot, num_samples, newest, context);
 
       for (int f = 0; f < step.num_feedback; ++f) {
         const FeedbackWrite& write = program.feedback_writes[step.first_feedback + f];
-        utils::copyBuffer(write.store->buffer(slot)->buffer, write.source->buffer, num_samples);
+        utils::copyBuffer(write.store->buffer(slot)->buffer, write.sources[context]->buffer, num_samples);
       }
 
       for (int s = 0; s < step.num_sends; ++s) {
@@ -329,10 +325,11 @@ namespace modulith::graph {
         const poly_float* source = node->audioOutput(send.output)->buffer;
         Bus& bus = *program.buses[send.bus];
         if (voice_phase) {
-          poly_float start = voice_gain_start_ * send.fade.start;
-          poly_float end = voice_gain_end_ * send.fade.end;
-          poly_float* dest = bus.voice_accumulator.buffer;
-          if (voice_gain_flat_ && send.fade.start == 1.0f && send.fade.end == 1.0f) {
+          const VoiceGain& gain = voice_gains_[context];
+          poly_float start = gain.start * send.fade.start;
+          poly_float end = gain.end * send.fade.end;
+          poly_float* dest = bus.pair_accumulators[slot]->buffer;
+          if (gain.flat && send.fade.start == 1.0f && send.fade.end == 1.0f) {
             for (int i = 0; i < num_samples; ++i)
               dest[i] += source[i];
           }
@@ -353,8 +350,8 @@ namespace modulith::graph {
   }
 
   void GraphEngine::evaluateMod(Program& program, const ParamMod& mod, int slot, int num_samples,
-                                poly_mask reset_mask) {
-    ParamSlot* param = mod.slot;
+                                poly_mask reset_mask, int context) {
+    ParamSlot* param = mod.slots[context];
     poly_float* dest = param->output()->buffer;
     bool audio = param->audioRate();
     mono_float range = param->range();
@@ -373,12 +370,12 @@ namespace modulith::graph {
       poly_float source_value;
       if (ref.mode == SourceMode::kSnapshot)
         source_value = routing->snapshot(ref.snapshot_mono ? kMonoSlot : slot);
-      else if (audio && !ref.source->isControlRate()) {
-        routing->addAudioRate(dest, num_samples, slot, ref.source->buffer, range, fade, reset_mask);
+      else if (audio && !ref.sources[context]->isControlRate()) {
+        routing->addAudioRate(dest, num_samples, slot, ref.sources[context]->buffer, range, fade, reset_mask);
         continue;
       }
       else
-        source_value = ref.source->buffer[0];
+        source_value = ref.sources[context]->buffer[0];
 
       poly_float value = routing->controlValue(source_value, range, fade);
       if (audio)
@@ -391,9 +388,10 @@ namespace modulith::graph {
       dest[0] = param->scaled(total);
   }
 
-  void GraphEngine::capture(Program& program, const CaptureRef& capture_ref, int slot, int num_samples, bool newest) {
+  void GraphEngine::capture(Program& program, const CaptureRef& capture_ref, int slot, int num_samples, bool newest,
+                            int context) {
     RoutingRef& ref = program.routing_refs[capture_ref.routing];
-    const Output* source = ref.source;
+    const Output* source = ref.sources[context];
     poly_float value = source->isControlRate() ? source->buffer[0] : source->buffer[num_samples - 1];
     if (capture_ref.newest_voice) {
       if (!newest)
@@ -405,7 +403,7 @@ namespace modulith::graph {
     ref.routing->capture(ref.snapshot_mono ? kMonoSlot : slot, value);
   }
 
-  void GraphEngine::computeVoiceGain(VoicePair* pair, int num_samples) {
+  void GraphEngine::computeVoiceGain(VoicePair* pair, int num_samples, VoiceGain& gain) {
     mono_float delta = num_samples / (kVoiceEndFadeSeconds * sample_rate_ * oversample_);
     poly_float start = 1.0f;
     poly_float end = 1.0f;
@@ -426,9 +424,99 @@ namespace modulith::graph {
         flat = false;
       }
     }
-    voice_gain_start_ = start;
-    voice_gain_end_ = end;
-    voice_gain_flat_ = flat;
+    gain.start = start;
+    gain.end = end;
+    gain.flat = flat;
+  }
+
+  void GraphEngine::runVoices(Program& program, int num_samples) {
+    pass_program_ = &program;
+    pass_samples_ = num_samples;
+    pass_newest_ = voices_.newestPair();
+    int contexts = program.num_contexts;
+    for (int c = 0; c < contexts; ++c)
+      context_work_[c].num_pairs = 0;
+    // Pairs keep their order within a context; endPair below may change the active list.
+    std::array<VoicePair*, kMaxVoicePairs> pairs;
+    int num_pairs = voices_.numActivePairs();
+    for (int i = 0; i < num_pairs; ++i) {
+      VoicePair* pair = voices_.activePair(i);
+      pairs[i] = pair;
+      ContextWork& work = context_work_[pair->index % contexts];
+      work.pairs[work.num_pairs++] = pair;
+    }
+
+    int num_jobs = 0;
+    for (int c = 0; c < contexts; ++c) {
+      if (context_work_[c].num_pairs > 0)
+        jobs_[num_jobs++] = c;
+    }
+    VoiceExecutor* executor = executor_.load(std::memory_order_acquire);
+    bool parallel = executor && program.parallel_ok && num_jobs > 1 && executor->concurrency() > 1 &&
+                    voice_work_ns_ >= parallel_threshold_ns_;
+    if (parallel)
+      executor->run(num_jobs, &GraphEngine::runContextJob, this);
+    else {
+      for (int j = 0; j < num_jobs; ++j)
+        runContextJob(this, j);
+    }
+    double work = 0.0;
+    for (int j = 0; j < num_jobs; ++j)
+      work += job_ns_[j];
+    voice_work_ns_ = std::max(work, voice_work_ns_ * 0.97);
+
+    for (int i = 0; i < num_pairs; ++i)
+      endVoices(program, pairs[i]);
+
+    // Sum the pairs in voice order, then fold the two voice halves into the bus.
+    for (size_t b = 0; b < program.buses.size(); ++b) {
+      if (!program.bus_voice_sends[b])
+        continue;
+      Bus& bus = *program.buses[b];
+      poly_float* voices = bus.voice_accumulator.buffer;
+      utils::zeroBuffer(voices, num_samples);
+      for (int i = 0; i < num_pairs; ++i) {
+        const poly_float* pair = bus.pair_accumulators[pairs[i]->index]->buffer;
+        for (int s = 0; s < num_samples; ++s)
+          voices[s] += pair[s];
+      }
+      poly_float* dest = bus.buffer.buffer;
+      for (int s = 0; s < num_samples; ++s)
+        dest[s] += voices[s] + utils::swapVoices(voices[s]);
+    }
+  }
+
+  void GraphEngine::runContextJob(void* engine, int job) {
+    auto* self = static_cast<GraphEngine*>(engine);
+    auto start = std::chrono::steady_clock::now();
+    self->runContext(self->jobs_[job]);
+    self->job_ns_[job] = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count();
+  }
+
+  void GraphEngine::runContext(int context) {
+    Program& program = *pass_program_;
+    int num_samples = pass_samples_;
+    ContextWork& work = context_work_[context];
+    if (context > 0) {
+      for (ParamEntry& entry : program.context_params[context])
+        entry.slot->beginBlock(num_samples, entry.modulated);
+    }
+    for (int i = 0; i < work.num_pairs; ++i) {
+      VoicePair* pair = work.pairs[i];
+      voices_.preparePair(pair, num_samples, oversample_, context);
+      computeVoiceGain(pair, num_samples, voice_gains_[context]);
+      for (size_t b = 0; b < program.buses.size(); ++b) {
+        if (program.bus_voice_sends[b])
+          utils::zeroBuffer(program.buses[b]->pair_accumulators[pair->index]->buffer, num_samples);
+      }
+      bool is_newest = pair == pass_newest_;
+      if (is_newest) {
+        for (const CaptureRef& capture_ref : program.voice_captures)
+          capture(program, capture_ref, pair->index, num_samples, true, context);
+      }
+      runPhase(program, Phase::kVoice, pair->index, num_samples, voices_.signals(context).resetMask(), is_newest,
+               context);
+    }
   }
 
   void GraphEngine::endVoices(Program& program, VoicePair* pair) {
@@ -436,7 +524,7 @@ namespace modulith::graph {
     poly_mask envelopes_active = 0;
     if (has_lifetime) {
       for (Node* node : program.lifetime_nodes)
-        envelopes_active |= node->activeMask(pair->index);
+        envelopes_active |= node->twin(pair->index % node->numContexts())->activeMask(pair->index);
     }
 
     poly_mask alive = constants::kFullMask;

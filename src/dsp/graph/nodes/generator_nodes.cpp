@@ -107,6 +107,8 @@ namespace modulith::graph {
           Output* mutable_source = const_cast<Output*>(source);
           for (int pair = 0; pair < kMaxVoicePairs; ++pair) {
             auto* oscillator = static_cast<SynthOscillator*>(kernelFor(pair, 0));
+            if (oscillator == nullptr)
+              continue;
             if (index == kGeneratorFmA)
               oscillator->setFirstOscillatorOutput(mutable_source);
             else if (index == kGeneratorFmB)
@@ -117,6 +119,10 @@ namespace modulith::graph {
         }
 
       protected:
+        void shareStateFrom(Node& primary) override {
+          wavetable_ = static_cast<WavetableOscillatorNode&>(primary).wavetable_;
+        }
+
         void build(const PrepareInfo& info) override {
           auto* osc = addKernel(std::make_unique<SynthOscillator>(wavetable_.get()));
           osc->plug(&voice().reset, SynthOscillator::kReset);
@@ -193,9 +199,13 @@ namespace modulith::graph {
         }
 
       protected:
+        void shareStateFrom(Node& primary) override { primary_ = &static_cast<SamplerNode&>(primary); }
+
         void build(const PrepareInfo& info) override {
           auto* sampler = addKernel(std::make_unique<SampleSource>());
           sampler_raw_ = sampler;
+          if (primary_ && primary_->sampler_raw_)
+            sampler->shareSample(*primary_->sampler_raw_);
           sampler->plug(&voice().reset, SampleSource::kReset);
           sampler->plug(&voice().note_count, SampleSource::kNoteCount);
           bindAudioInput(kGeneratorPitch, sampler, SampleSource::kMidi);
@@ -217,6 +227,7 @@ namespace modulith::graph {
 
       private:
         SampleSource* sampler_raw_ = nullptr;
+        SamplerNode* primary_ = nullptr;
     };
 
     // ---------------------------------------------------------------- voice pitch
