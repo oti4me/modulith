@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include "module_face.h"
 #include "param_control.h"
 
 #include <memory>
@@ -38,10 +39,14 @@ namespace modulith::ui2 {
 
   class ModulePanel : public juce::Component, public juce::DragAndDropTarget {
     public:
-      ModulePanel(UiContext& context, const patch::Module& module, PanelRole role);
+      // `generic` shows every parameter in a grid (no face), for "All Parameters...".
+      ModulePanel(UiContext& context, const patch::Module& module, PanelRole role, bool generic = false);
       ~ModulePanel() override;
 
       int preferredHeight(int width) const;
+      // Width at a height (faces keep their proportions).
+      int preferredWidth(int height) const;
+      bool hasFace() const { return face_ != nullptr; }
       void refresh();
       // Updates the CPU readout in the header.
       void updateMeter();
@@ -51,6 +56,7 @@ namespace modulith::ui2 {
       void paint(juce::Graphics& g) override;
       void paintOverChildren(juce::Graphics& g) override;
       void mouseDrag(const juce::MouseEvent& event) override;
+      void mouseDown(const juce::MouseEvent& event) override;
 
       // Dragging a panel by its header onto another moves it there.
       bool isInterestedInDragSource(const SourceDetails& details) override;
@@ -70,6 +76,10 @@ namespace modulith::ui2 {
       void loadSample();
       void loadWavetableAudio(int style);
       void setFm(int slot, juce::ComboBox& box);
+      void stepBasicShape(int direction);
+      void stepFilterModel(int direction);
+      void showFilterModels();
+      void showAllParameters();
 
       UiContext& context_;
       std::string module_id_;
@@ -77,7 +87,7 @@ namespace modulith::ui2 {
       PanelRole role_;
       juce::Label name_;
       juce::Label meter_;
-      juce::ToggleButton power_;
+      PowerDot power_;
       juce::TextButton menu_{ "..." };
       std::unique_ptr<DragHandle> handle_;
       std::unique_ptr<Waveform> waveform_;
@@ -88,5 +98,8 @@ namespace modulith::ui2 {
       std::vector<std::unique_ptr<ParamControl>> controls_;
       std::unique_ptr<juce::FileChooser> chooser_;
       bool drop_hover_ = false;
+      std::unique_ptr<Face> face_;
+      juce::String meter_text_;
+      int basic_shape_ = 0;
   };
 } // namespace modulith::ui2

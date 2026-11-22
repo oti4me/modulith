@@ -51,6 +51,7 @@ namespace modulith::ui2 {
       std::string structureSignature() const;
       void rebuild();
       void layoutCanvas();
+      void showLaneMenu(const std::string& lane_id);
       void showAddMenu(juce::Component& anchor, const std::vector<std::pair<std::string, juce::String>>& types,
                        std::function<void(const std::string&)> add);
 
@@ -62,8 +63,18 @@ namespace modulith::ui2 {
       std::unique_ptr<WavetableEditor> wavetable_editor_;
       juce::Viewport main_view_;
       juce::Component canvas_;
+      juce::Viewport effects_view_;
+      juce::Component effects_canvas_;
+      std::unique_ptr<juce::Component> lane_tabs_;
+      std::string selected_lane_;
+      std::unique_ptr<juce::Component> strip_resizer_;
+      int modulator_height_ = 290;
       juce::Viewport modulator_view_;
       juce::Component modulator_canvas_;
+      juce::Component* macro_group_ = nullptr;
+      std::unique_ptr<juce::Component> macro_group_owned_;
+      std::vector<std::unique_ptr<juce::Component>> header_owned_;
+      std::vector<std::unique_ptr<ModulePanel>> header_faders_;
       std::vector<std::unique_ptr<Column>> columns_;
       std::vector<std::unique_ptr<ModulePanel>> modulator_panels_;
       std::vector<std::unique_ptr<ModulePanel>> macro_panels_;

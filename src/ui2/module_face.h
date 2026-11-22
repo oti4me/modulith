@@ -1,0 +1,92 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// Hand-made faces for module panels: each type's layout is a table in design units (the
+// reference layout's pixels), scaled to the panel. A face places the panel's parameter
+// controls in a style, adds displays (wavetable, sample, filter response, envelope, LFO
+// shape, random trace, effect graphs) and tempo controls, and paints the section chrome:
+// the side strip with the power dot and the vertical name, or the filter header. Parameters
+// a face does not show stay reachable through the panel's "All Parameters...".
+
+#pragma once
+
+#include "param_control.h"
+
+#include <map>
+#include <memory>
+#include <vector>
+
+namespace modulith::ui2 {
+  struct FaceSpec;
+
+  // What the face asks of its panel.
+  struct FaceHost {
+      std::function<void()> showModuleMenu;
+      std::function<void()> showWaveMenu;
+      std::function<void()> showShapeMenu;
+      std::function<void(int)> stepBasicShape; // -1 / +1 through the preset shapes
+      std::function<void()> editWavetable;
+      std::function<void()> loadSample;
+      std::function<void(int)> stepFilterModel; // -1 / +1 through the filter models
+      std::function<void()> showFilterModels;
+  };
+
+  class Face {
+    public:
+      enum class Chrome {
+        kNone,
+        kSourceStrip, // oscillators and samplers: dot and vertical name on the left
+        kEffectStrip, // effects: dot and vertical name in the effect colour
+        kModulatorStrip, // modulators: title and modulation handle on the left
+        kFilterHeader // filters: dot, name and model across the top
+      };
+
+      // Null when the type has no face (the panel keeps its generic grid).
+      static std::unique_ptr<Face> create(UiContext& context, juce::Component& panel, const patch::Module& module,
+                                          std::vector<ParamControl*> controls, FaceHost host);
+      ~Face();
+
+      Chrome chrome() const;
+      // Height for a width (or width for a height) at the face's proportions.
+      int heightForWidth(int width) const;
+      int widthForHeight(int height) const;
+
+      // Places the controls, displays, power dot and modulation handle.
+      void layout(juce::Rectangle<int> bounds, juce::Component* power, juce::Component* handle);
+      void paint(juce::Graphics& g, const juce::String& name, bool enabled, const juce::String& meter);
+      void refresh();
+      // The chrome area (drag to move, right-click for the menu).
+      bool inChrome(juce::Point<int> position) const;
+
+    private:
+      Face(UiContext& context, juce::Component& panel, const patch::Module& module, const FaceSpec& spec,
+           std::vector<ParamControl*> controls, FaceHost host);
+      juce::Rectangle<float> scaled(float x, float y, float w, float h) const;
+
+      UiContext& context_;
+      juce::Component& panel_;
+      std::string module_id_;
+      std::string type_;
+      const FaceSpec& spec_;
+      FaceHost host_;
+      juce::Colour colour_;
+      std::map<std::string, ParamControl*> controls_;
+      std::vector<std::unique_ptr<juce::Component>> parts_; // displays and tempo controls, in spec order
+      juce::Rectangle<int> bounds_;
+      float scale_x_ = 1.0f;
+      float scale_y_ = 1.0f;
+  };
+} // namespace modulith::ui2

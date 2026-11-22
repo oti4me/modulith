@@ -36,6 +36,8 @@ namespace modulith::patch {
   using json = nlohmann::json;
 
   constexpr int kFormatVersion = 3;
+  // Effect lanes a patch can have (the editor shows them as tabs).
+  constexpr int kMaxLanes = 5;
   constexpr int kNumMacros = 16;
   constexpr int kNumAutomationSlots = 128;
   constexpr int kMaxChainSources = 8;

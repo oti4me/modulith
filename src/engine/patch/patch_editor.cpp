@@ -228,6 +228,10 @@ namespace modulith::patch {
   }
 
   std::string PatchEditor::addLane() {
+    if (static_cast<int>(patch_.lanes.size()) >= kMaxLanes) {
+      fail("a patch has at most " + std::to_string(kMaxLanes) + " lanes");
+      return {};
+    }
     Patch next = patch_;
     Lane lane;
     lane.id = next.newId("lane");
@@ -456,6 +460,27 @@ namespace modulith::patch {
     if (!builder_.applyModuleState(*module))
       return fail("module " + module_id + " has no node");
     return true;
+  }
+
+  bool PatchEditor::setModuleType(const std::string& module_id, const std::string& type) {
+    Patch next = patch_;
+    Module* module = next.findModule(module_id);
+    if (!module)
+      return fail("no module " + module_id);
+    const graph::NodeType* node_type = graph::findNodeType(type);
+    if (!node_type)
+      return fail("unknown type " + type);
+    if (module->type == type)
+      return true;
+    std::map<std::string, float> kept;
+    for (const graph::ParamSpec& spec : node_type->params) {
+      auto found = module->params.find(spec.name);
+      if (found != module->params.end())
+        kept[spec.name] = std::clamp(found->second, spec.min, spec.max);
+    }
+    module->type = type;
+    module->params = kept;
+    return commit(std::move(next));
   }
 
   bool PatchEditor::pasteSettings(const std::string& module_id, const Module& source) {

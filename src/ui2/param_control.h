@@ -45,12 +45,42 @@ namespace modulith::ui2 {
       static constexpr int kWidth = 64;
       static constexpr int kHeight = 74;
 
+      // How the control looks (module faces pick one per parameter).
+      enum class Style {
+        kKnob, // knob with its label below
+        kBigKnob, // larger knob, white pointer, no label (the face labels it)
+        kValue, // draggable value text ("16v", "180", "100%")
+        kSelector, // "<  TEXT  >" for named choices
+        kChoiceText, // the choice's name only; click for the list
+        kHSlider, // horizontal bar
+        kVSlider, // vertical bar
+        kTextToggle, // a word lit in the section colour when on ("SYNC", "STEREO")
+        kIconToggle // an icon lit when on (keytrack, random phase, loop, bounce)
+      };
+      enum class Icon {
+        kNone,
+        kKeyboard,
+        kShuffle,
+        kLoop,
+        kBounce
+      };
+
       // `target` is the routing address prefix ("<module id>"); `param` the parameter.
       ParamControl(UiContext& context, std::string module_id, const graph::ParamSpec& spec, juce::Colour colour);
+      ~ParamControl() override;
 
       // Pulls the value from the patch (unless the user is dragging).
       void refresh();
       const std::string& moduleId() const { return module_id_; }
+      const graph::ParamSpec& spec() const { return spec_; }
+
+      void setStyle(Style style);
+      Style style() const { return style_; }
+      // Label text (shown under knobs); empty hides it.
+      void setLabel(const juce::String& text);
+      // Value text for kValue (and the popup while dragging).
+      void setFormatter(std::function<juce::String(float)> formatter);
+      void setIcon(Icon icon);
       // Grid cells this control takes (menus and toggles are wider).
       int span() const { return kind_ == Kind::kKnob ? 1 : 2; }
 
@@ -70,7 +100,11 @@ namespace modulith::ui2 {
         kToggle
       };
 
+      class Selector;
+      class Toggle;
+
       std::string address() const { return module_id_ + "." + spec_.name; }
+      juce::Colour colour_;
       void setValue(float value);
       void showMenu();
       void editAmount(const std::string& routing_id);
@@ -82,8 +116,10 @@ namespace modulith::ui2 {
       KnobSlider slider_;
       std::string depth_routing_;
       float depth_start_ = 0.0f;
-      juce::ComboBox choice_;
-      juce::ToggleButton toggle_;
+      std::unique_ptr<Selector> selector_;
+      std::unique_ptr<Toggle> toggle_;
+      Style style_ = Style::kKnob;
+      std::function<juce::String(float)> formatter_;
       juce::Label label_;
       bool drag_hover_ = false;
       bool dragging_ = false;

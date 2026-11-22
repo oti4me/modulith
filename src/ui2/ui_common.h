@@ -28,18 +28,48 @@
 
 namespace modulith::ui2 {
   namespace colours {
-    const juce::Colour kBackground(0xff15171c);
-    const juce::Colour kColumn(0xff1b1e24);
-    const juce::Colour kPanel(0xff23262e);
-    const juce::Colour kHeader(0xff2d313b);
-    const juce::Colour kOutline(0xff3a3f4b);
-    const juce::Colour kText(0xffe3e6ea);
-    const juce::Colour kDimText(0xff8d93a0);
-    const juce::Colour kAccent(0xff4fc3f7); // generators and values
-    const juce::Colour kEffect(0xff81c784); // lanes and effects
-    const juce::Colour kModulation(0xffffb74d); // modulators and routings
-    const juce::Colour kDisabled(0xff555a66);
+    const juce::Colour kBackground(0xff1c1d20); // window
+    const juce::Colour kColumn(0xff222326); // area behind panels
+    const juce::Colour kPanel(0xff2a2b2f); // section body
+    const juce::Colour kInset(0xff313237); // value boxes and selectors inside a section
+    const juce::Colour kDisplay(0xff2e2f34); // waveform, curve and graph backgrounds
+    const juce::Colour kGrid(0xff3a3b41);
+    const juce::Colour kHeader(0xff34353a);
+    const juce::Colour kOutline(0xff17181a);
+    const juce::Colour kKnobBody(0xff2f3035);
+    const juce::Colour kKnobTrack(0xff1b1c1f);
+    const juce::Colour kText(0xffd2d2d2); // labels
+    const juce::Colour kBrightText(0xffe9e9e9);
+    const juce::Colour kDimText(0xff8f9095);
+    const juce::Colour kAccent(0xffd18a2f); // oscillators and samplers (amber)
+    const juce::Colour kFilter(0xffe0602d);
+    const juce::Colour kEnvelope(0xffd4365e);
+    const juce::Colour kLfo(0xff3dbd3d);
+    const juce::Colour kEffect(0xff3fb38a); // lanes (default effect colour)
+    const juce::Colour kModulation(0xffd18a2f); // modulation handles and routing arcs
+    const juce::Colour kDisabled(0xff55565c);
   } // namespace colours
+
+  // Fonts: Lato for labels, Montserrat Light for large text and values (embedded).
+  namespace fonts {
+    juce::Font label(float size);
+    juce::Font light(float size);
+  } // namespace fonts
+
+  namespace skin {
+    // The colour of a module type's section (oscillators amber, envelopes red, LFOs green,
+    // each effect its own).
+    juce::Colour sectionColour(const std::string& type);
+    // "<" or ">" chevrons.
+    void drawChevron(juce::Graphics& g, juce::Rectangle<float> area, bool right, juce::Colour colour);
+    // The round on/off button sections have in their corner.
+    void drawPowerDot(juce::Graphics& g, juce::Rectangle<float> area, bool on, juce::Colour colour);
+    // Text rotated to read bottom to top, centred in `area`.
+    void drawVerticalText(juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area,
+                          const juce::Font& font, juce::Colour colour);
+    // A quarter note (tempo sync) icon; dotted or triplet marks.
+    void drawNote(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour, int sync_mode);
+  } // namespace skin
 
   // What the editor's components share.
   class UiContext {
@@ -108,6 +138,16 @@ namespace modulith::ui2 {
     return description.toString().fromFirstOccurrenceOf("mod:", false, false).toStdString();
   }
 
+  // The round on/off button in a section's corner.
+  class PowerDot : public juce::Button {
+    public:
+      PowerDot() : juce::Button({}) { setClickingTogglesState(true); }
+      juce::Colour colour = colours::kAccent;
+      void paintButton(juce::Graphics& g, bool highlighted, bool) override {
+        skin::drawPowerDot(g, getLocalBounds().toFloat(), getToggleState(), highlighted ? colour.brighter(0.2f) : colour);
+      }
+  };
+
   class LookAndFeel : public juce::LookAndFeel_V4 {
     public:
       LookAndFeel();
@@ -116,6 +156,9 @@ namespace modulith::ui2 {
       void drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& background,
                                 bool highlighted, bool down) override;
       juce::Font getTextButtonFont(juce::TextButton& button, int height) override;
+      void drawLinearSlider(juce::Graphics& g, int x, int y, int width, int height, float position, float min_position,
+                            float max_position, juce::Slider::SliderStyle style, juce::Slider& slider) override;
+      juce::Typeface::Ptr getTypefaceForFont(const juce::Font& font) override;
       juce::Font getLabelFont(juce::Label& label) override;
   };
 } // namespace modulith::ui2

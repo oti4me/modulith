@@ -51,8 +51,163 @@ namespace modulith::ui2 {
       depthEnd();
   }
 
+  // "<  TEXT  >": the arrows step through the choices, the text opens the list.
+  class ParamControl::Selector : public juce::Component {
+    public:
+      std::function<int()> index;
+      std::function<int()> count;
+      std::function<juce::String(int)> name;
+      std::function<void(int)> choose;
+      bool arrows = true;
+      juce::Colour colour = colours::kText;
+
+      void paint(juce::Graphics& g) override {
+        auto bounds = getLocalBounds().toFloat();
+        float arrow = arrows ? std::min(bounds.getHeight() * 0.9f, bounds.getWidth() * 0.18f) : 0.0f;
+        if (arrows) {
+          skin::drawChevron(g, bounds.removeFromLeft(arrow), false, hover_ == 1 ? colours::kBrightText : colours::kText);
+          skin::drawChevron(g, bounds.removeFromRight(arrow), true, hover_ == 3 ? colours::kBrightText : colours::kText);
+        } else {
+          g.setColour(colours::kInset.withAlpha(hover_ ? 0.6f : 0.0f));
+          g.fillRoundedRectangle(bounds, 3.0f);
+        }
+        g.setColour(hover_ == 2 ? colours::kBrightText : colour);
+        float size = arrows ? juce::jlimit(10.0f, 15.0f, bounds.getHeight() * 0.48f)
+                            : juce::jlimit(11.0f, 22.0f, bounds.getHeight() * 0.5f);
+        g.setFont(arrows ? fonts::label(size) : fonts::light(size));
+        juce::String text = name ? name(index ? index() : 0) : juce::String();
+        g.drawFittedText(arrows ? text.toUpperCase() : text, bounds.toNearestInt(), juce::Justification::centred, 1, 0.7f);
+      }
+
+      void mouseMove(const juce::MouseEvent& event) override { setHover(zone(event.position.x)); }
+      void mouseExit(const juce::MouseEvent&) override { setHover(0); }
+      void mouseDown(const juce::MouseEvent& event) override {
+        if (event.mods.isPopupMenu() || !count || !choose)
+          return;
+        int total = count();
+        int current = index ? index() : 0;
+        int where = zone(event.position.x);
+        if (where == 1)
+          choose((current + total - 1) % total);
+        else if (where == 3)
+          choose((current + 1) % total);
+        else {
+          juce::PopupMenu menu;
+          for (int i = 0; i < total; ++i)
+            menu.addItem(i + 1, name(i), true, i == current);
+          juce::Component::SafePointer<Selector> safe(this);
+          menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe](int result) {
+            if (safe != nullptr && result > 0)
+              safe->choose(result - 1);
+          });
+        }
+      }
+
+    private:
+      int zone(float x) const {
+        if (!arrows)
+          return 2;
+        float arrow = std::min(getHeight() * 0.9f, getWidth() * 0.18f);
+        return x < arrow ? 1 : x > getWidth() - arrow ? 3 : 2;
+      }
+      void setHover(int zone) {
+        if (zone != hover_) {
+          hover_ = zone;
+          repaint();
+        }
+      }
+      int hover_ = 0;
+  };
+
+  // A word or an icon, lit in the section colour when on.
+  class ParamControl::Toggle : public juce::Button {
+    public:
+      Toggle() : juce::Button({}) { setClickingTogglesState(true); }
+      bool as_text = false;
+      Icon icon = Icon::kNone;
+      juce::Colour colour = colours::kAccent;
+
+      void paintButton(juce::Graphics& g, bool highlighted, bool) override {
+        auto bounds = getLocalBounds().toFloat();
+        juce::Colour c = getToggleState() ? colour : colours::kDimText;
+        if (highlighted)
+          c = c.brighter(0.25f);
+        if (as_text) {
+          g.setColour(c);
+          g.setFont(fonts::label(juce::jlimit(10.0f, 15.0f, bounds.getHeight() * 0.42f)));
+          g.drawFittedText(getButtonText().toUpperCase(), bounds.toNearestInt(), juce::Justification::centred, 1, 0.7f);
+          return;
+        }
+        if (icon == Icon::kNone) {
+          // A small switch.
+          auto box = bounds.withSizeKeepingCentre(std::min(bounds.getWidth(), bounds.getHeight() * 1.8f),
+                                                  std::min(bounds.getHeight(), 16.0f));
+          g.setColour(colours::kInset);
+          g.fillRoundedRectangle(box, box.getHeight() * 0.5f);
+          auto knob = box.reduced(2.0f).withWidth(box.getHeight() - 4.0f);
+          if (getToggleState())
+            knob.setX(box.getRight() - 2.0f - knob.getWidth());
+          g.setColour(c);
+          g.fillEllipse(knob);
+          return;
+        }
+        auto box = bounds.withSizeKeepingCentre(std::min(bounds.getWidth(), bounds.getHeight()),
+                                                std::min(bounds.getWidth(), bounds.getHeight()))
+                       .reduced(bounds.getHeight() * 0.12f);
+        g.setColour(c);
+        float stroke = std::max(1.5f, box.getWidth() * 0.09f);
+        switch (icon) {
+          case Icon::kKeyboard: {
+            auto keys = box.withSizeKeepingCentre(box.getWidth(), box.getHeight() * 0.7f);
+            g.fillRoundedRectangle(keys, 2.0f);
+            g.setColour(colours::kPanel);
+            for (int i = 1; i < 4; ++i) {
+              float x = keys.getX() + keys.getWidth() * i / 4.0f;
+              g.drawLine(x, keys.getY() + keys.getHeight() * 0.45f, x, keys.getBottom(), stroke * 0.7f);
+              g.fillRect(x - keys.getWidth() * 0.06f, keys.getY(), keys.getWidth() * 0.12f, keys.getHeight() * 0.5f);
+            }
+            break;
+          }
+          case Icon::kShuffle: {
+            juce::Path p;
+            p.startNewSubPath(box.getX(), box.getY() + box.getHeight() * 0.25f);
+            p.cubicTo(box.getCentreX(), box.getY() + box.getHeight() * 0.25f, box.getCentreX(),
+                      box.getY() + box.getHeight() * 0.75f, box.getRight(), box.getY() + box.getHeight() * 0.75f);
+            p.startNewSubPath(box.getX(), box.getY() + box.getHeight() * 0.75f);
+            p.cubicTo(box.getCentreX(), box.getY() + box.getHeight() * 0.75f, box.getCentreX(),
+                      box.getY() + box.getHeight() * 0.25f, box.getRight(), box.getY() + box.getHeight() * 0.25f);
+            g.strokePath(p, juce::PathStrokeType(stroke));
+            break;
+          }
+          case Icon::kLoop: {
+            auto loop = box.withSizeKeepingCentre(box.getWidth(), box.getHeight() * 0.6f);
+            g.drawRoundedRectangle(loop, 3.0f, stroke);
+            juce::Path head;
+            head.addTriangle(loop.getCentreX() - stroke * 2.0f, loop.getY() - stroke * 2.0f,
+                             loop.getCentreX() + stroke * 1.5f, loop.getY(), loop.getCentreX() - stroke * 2.0f,
+                             loop.getY() + stroke * 2.0f);
+            g.fillPath(head);
+            break;
+          }
+          case Icon::kBounce: {
+            float y = box.getCentreY();
+            g.drawLine(box.getX() + stroke, y, box.getRight() - stroke, y, stroke);
+            juce::Path heads;
+            heads.addTriangle(box.getX(), y, box.getX() + stroke * 3.0f, y - stroke * 2.2f, box.getX() + stroke * 3.0f,
+                              y + stroke * 2.2f);
+            heads.addTriangle(box.getRight(), y, box.getRight() - stroke * 3.0f, y - stroke * 2.2f,
+                              box.getRight() - stroke * 3.0f, y + stroke * 2.2f);
+            g.fillPath(heads);
+            break;
+          }
+          default: break;
+        }
+      }
+  };
+
   ParamControl::ParamControl(UiContext& context, std::string module_id, const graph::ParamSpec& spec,
-                             juce::Colour colour) : context_(context), module_id_(std::move(module_id)), spec_(spec) {
+                             juce::Colour colour) :
+      context_(context), module_id_(std::move(module_id)), spec_(spec), colour_(colour) {
     const ValueDetails* details = spec.details;
     bool indexed = details && details->value_scale == ValueDetails::kIndexed;
     int steps = static_cast<int>(spec.max - spec.min);
@@ -62,10 +217,10 @@ namespace modulith::ui2 {
       kind_ = Kind::kToggle;
 
     juce::String name = paramLabel(spec);
-    label_.setText(name, juce::dontSendNotification);
+    label_.setText(name.toUpperCase(), juce::dontSendNotification);
     label_.setJustificationType(juce::Justification::centred);
-    label_.setFont(juce::Font(juce::FontOptions(11.0f)));
-    label_.setColour(juce::Label::textColourId, colours::kDimText);
+    label_.setFont(fonts::label(12.0f));
+    label_.setColour(juce::Label::textColourId, colours::kText);
     label_.setInterceptsMouseClicks(false, false);
     label_.setMinimumHorizontalScale(0.6f);
     addAndMakeVisible(label_);
@@ -78,7 +233,9 @@ namespace modulith::ui2 {
         slider_.setDoubleClickReturnValue(true, spec.default_value);
         slider_.setColour(juce::Slider::rotarySliderFillColourId, colour);
         slider_.setPopupDisplayEnabled(true, true, nullptr);
-        slider_.textFromValueFunction = [this](double value) { return formatValue(spec_, static_cast<float>(value)); };
+        slider_.textFromValueFunction = [this](double value) {
+          return formatter_ ? formatter_(static_cast<float>(value)) : formatValue(spec_, static_cast<float>(value));
+        };
         slider_.onDragStart = [this] {
           dragging_ = true;
           context_.editor().beginGesture();
@@ -116,23 +273,38 @@ namespace modulith::ui2 {
         addAndMakeVisible(slider_);
         break;
       case Kind::kChoice:
-        for (int i = 0; i <= steps; ++i)
-          choice_.addItem(details->string_lookup[i], i + 1);
-        choice_.onChange = [this] { setValue(spec_.min + choice_.getSelectedItemIndex()); };
-        choice_.addMouseListener(this, false);
-        addAndMakeVisible(choice_);
+        selector_ = std::make_unique<Selector>();
+        selector_->count = [steps] { return steps + 1; };
+        selector_->name = [details](int i) { return juce::String(details->string_lookup[i]); };
+        selector_->index = [this] {
+          const patch::Module* module = context_.patch().findModule(module_id_);
+          return module ? juce::roundToInt(paramValue(*module, spec_) - spec_.min) : 0;
+        };
+        selector_->choose = [this](int i) {
+          setValue(spec_.min + static_cast<float>(i));
+          selector_->repaint();
+        };
+        selector_->addMouseListener(this, false);
+        addAndMakeVisible(*selector_);
+        style_ = Style::kSelector;
         break;
       case Kind::kToggle:
-        toggle_.setButtonText(name);
-        toggle_.onClick = [this] { setValue(toggle_.getToggleState() ? spec_.max : spec_.min); };
-        toggle_.addMouseListener(this, false);
-        addAndMakeVisible(toggle_);
+        toggle_ = std::make_unique<Toggle>();
+        toggle_->setButtonText(name);
+        toggle_->colour = colour;
+        toggle_->onClick = [this] { setValue(toggle_->getToggleState() ? spec_.max : spec_.min); };
+        toggle_->addMouseListener(this, false);
+        addAndMakeVisible(*toggle_);
+        style_ = Style::kTextToggle;
+        toggle_->as_text = true;
         label_.setVisible(false);
         break;
     }
     setTooltip(details && !details->display_name.empty() ? juce::String(details->display_name) : name);
     refresh();
   }
+
+  ParamControl::~ParamControl() = default;
 
   void ParamControl::setValue(float value) {
     const patch::Module* module = context_.patch().findModule(module_id_);
@@ -152,26 +324,69 @@ namespace modulith::ui2 {
         if (!dragging_)
           slider_.setValue(value, juce::dontSendNotification);
         break;
-      case Kind::kChoice:
-        choice_.setSelectedItemIndex(juce::roundToInt(value - spec_.min), juce::dontSendNotification);
-        break;
-      case Kind::kToggle: toggle_.setToggleState(value > spec_.min, juce::dontSendNotification); break;
+      case Kind::kChoice: selector_->repaint(); break;
+      case Kind::kToggle: toggle_->setToggleState(value > spec_.min, juce::dontSendNotification); break;
     }
     repaint();
+  }
+
+  void ParamControl::setStyle(Style style) {
+    style_ = style;
+    if (kind_ == Kind::kKnob) {
+      slider_.getProperties().set("pointer", style == Style::kBigKnob ? "white" : "");
+      slider_.getProperties().set("style", style == Style::kValue ? "value" : "");
+      switch (style) {
+        case Style::kValue: slider_.setSliderStyle(juce::Slider::LinearBarVertical); break;
+        case Style::kHSlider: slider_.setSliderStyle(juce::Slider::LinearHorizontal); break;
+        case Style::kVSlider: slider_.setSliderStyle(juce::Slider::LinearVertical); break;
+        default: slider_.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag); break;
+      }
+      slider_.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
+      label_.setVisible(style == Style::kKnob && label_.getText().isNotEmpty());
+    } else if (kind_ == Kind::kChoice) {
+      selector_->arrows = style != Style::kChoiceText;
+      label_.setVisible(false);
+    } else if (kind_ == Kind::kToggle) {
+      toggle_->as_text = style == Style::kTextToggle;
+    }
+    resized();
+    repaint();
+  }
+
+  void ParamControl::setLabel(const juce::String& text) {
+    label_.setText(text.toUpperCase(), juce::dontSendNotification);
+    if (toggle_)
+      toggle_->setButtonText(text);
+    label_.setVisible(kind_ == Kind::kKnob && style_ == Style::kKnob && text.isNotEmpty());
+  }
+
+  void ParamControl::setFormatter(std::function<juce::String(float)> formatter) {
+    formatter_ = std::move(formatter);
+    repaint();
+  }
+
+  void ParamControl::setIcon(Icon icon) {
+    if (toggle_) {
+      toggle_->icon = icon;
+      toggle_->as_text = false;
+      style_ = Style::kIconToggle;
+      toggle_->repaint();
+    }
   }
 
   void ParamControl::resized() {
     auto bounds = getLocalBounds();
     switch (kind_) {
       case Kind::kKnob:
-        label_.setBounds(bounds.removeFromBottom(16));
+        if (label_.isVisible()) {
+          int label_height = juce::jlimit(15, 20, bounds.getHeight() / 5);
+          label_.setFont(fonts::label(juce::jlimit(11.5f, 14.0f, label_height * 0.85f)));
+          label_.setBounds(bounds.removeFromBottom(label_height));
+        }
         slider_.setBounds(bounds);
         break;
-      case Kind::kChoice:
-        label_.setBounds(bounds.removeFromBottom(16));
-        choice_.setBounds(bounds.withSizeKeepingCentre(bounds.getWidth() - 4, 24));
-        break;
-      case Kind::kToggle: toggle_.setBounds(bounds.withSizeKeepingCentre(bounds.getWidth(), 28)); break;
+      case Kind::kChoice: selector_->setBounds(bounds); break;
+      case Kind::kToggle: toggle_->setBounds(bounds); break;
     }
   }
 
@@ -182,10 +397,22 @@ namespace modulith::ui2 {
     }
     if (kind_ != Kind::kKnob)
       return;
+    if (style_ != Style::kKnob && style_ != Style::kBigKnob) {
+      // Bars and values: a modulation mark along the bottom edge.
+      bool modulated = false;
+      for (const patch::Routing& routing : context_.patch().routings)
+        modulated = modulated || routing.target == address();
+      if (modulated) {
+        g.setColour(colours::kModulation.withAlpha(0.7f));
+        auto mark = getLocalBounds().toFloat().removeFromBottom(2.0f);
+        g.fillEllipse(mark.withSizeKeepingCentre(4.0f, 4.0f).translated(0.0f, -1.0f));
+      }
+      return;
+    }
 
     // One arc per routing into this parameter, outside the knob's own arc.
-    auto knob = slider_.getBounds().toFloat().reduced(6.0f);
-    float radius = std::min(knob.getWidth(), knob.getHeight()) * 0.5f + 3.0f;
+    auto knob = slider_.getBounds().toFloat().reduced(2.0f);
+    float radius = std::min(knob.getWidth(), knob.getHeight()) * 0.5f + 2.0f;
     auto centre = knob.getCentre();
     auto params = slider_.getRotaryParameters();
     float range = spec_.max - spec_.min;

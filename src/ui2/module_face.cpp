@@ -1,0 +1,1498 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "module_face.h"
+
+#include "line_generator.h"
+#include "sample_source.h"
+#include "synth_parameters.h"
+#include "wavetable.h"
+
+#include <cmath>
+#include <random>
+
+namespace modulith::ui2 {
+  using Style = ParamControl::Style;
+  using Icon = ParamControl::Icon;
+
+  enum class Format {
+    kDefault, // the parameter's own display rules
+    kWhole, // the displayed number rounded, with its units
+    kVoices // "16v"
+  };
+
+  enum class Part {
+    kWave,
+    kSample,
+    kFilter,
+    kEnvelope,
+    kLfoShape,
+    kShapeName,
+    kRandom,
+    kCompressor,
+    kDelayTaps,
+    kDelayFilter,
+    kChorus,
+    kSweep,
+    kDistortion,
+    kReverb,
+    kEq,
+    kFilterModel,
+    kTempo
+  };
+
+  struct FaceItem {
+      const char* param;
+      Style style;
+      float x, y, w, h;
+      const char* label = nullptr;
+      Format format = Format::kDefault;
+      Icon icon = Icon::kNone;
+  };
+
+  struct FacePart {
+      Part kind;
+      float x, y, w, h;
+      // kTempo: frequency, tempo and sync parameter names.
+      const char* a = nullptr;
+      const char* b = nullptr;
+      const char* c = nullptr;
+  };
+
+  struct FaceText {
+      const char* text;
+      float x, y, w, h;
+  };
+
+  struct FaceSpec {
+      std::vector<std::string> types;
+      Face::Chrome chrome;
+      float width, height;
+      float strip; // width of the side strip (or height of the filter header)
+      std::vector<FaceItem> items;
+      std::vector<FacePart> parts;
+      std::vector<FaceText> texts;
+      std::vector<juce::Rectangle<float>> insets; // darker blocks behind groups
+  };
+
+  namespace {
+    // ---------------------------------------------------------------- face tables
+    // Design units follow the reference layout (its pixels); everything scales.
+
+    std::vector<FaceItem> envelopeKnobs() {
+      std::vector<FaceItem> items;
+      const char* names[] = { "delay", "attack", "hold", "decay", "sustain", "release" };
+      for (int i = 0; i < 6; ++i)
+        items.push_back({ names[i], Style::kKnob, 155.0f + 177.0f * i, 400, 160, 165 });
+      return items;
+    }
+
+    const std::vector<FaceSpec>& faceSpecs() {
+      static const std::vector<FaceSpec> specs = [] {
+        std::vector<FaceSpec> list;
+
+        // Oscillator row: pitch and level, the wavetable, unison and the two warps.
+        list.push_back({ { "gen.wavetable" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+                         {
+                           { "transpose", Style::kValue, 75, 30, 70, 55, nullptr, Format::kWhole },
+                           { "tune", Style::kValue, 260, 30, 70, 55, nullptr, Format::kWhole },
+                           { "level", Style::kKnob, 82, 100, 110, 135, "Level" },
+                           { "pan", Style::kKnob, 215, 100, 110, 135, "Pan" },
+                           { "stack_style", Style::kSelector, 78, 244, 250, 44 },
+                           { "wave_frame", Style::kHSlider, 340, 276, 530, 14 },
+                           { "unison_voices", Style::kValue, 885, 35, 75, 50, nullptr, Format::kVoices },
+                           { "unison_detune", Style::kValue, 1075, 35, 75, 50, nullptr, Format::kWhole },
+                           { "unison_blend", Style::kHSlider, 962, 82, 110, 12 },
+                           { "phase", Style::kValue, 1150, 35, 70, 50, nullptr, Format::kWhole },
+                           { "random_phase", Style::kValue, 1335, 35, 90, 50, nullptr, Format::kWhole },
+                           { "spectral_morph_amount", Style::kBigKnob, 946, 105, 142, 142 },
+                           { "spectral_morph_type", Style::kSelector, 893, 248, 250, 44 },
+                           { "distortion_amount", Style::kBigKnob, 1211, 105, 142, 142 },
+                           { "distortion_type", Style::kSelector, 1158, 248, 250, 44 },
+                         },
+                         { { Part::kWave, 340, 4, 530, 268 } },
+                         { { "PITCH", 155, 34, 100, 34 }, { "UNISON", 962, 34, 110, 34 }, { "PHASE", 1225, 34, 105, 34 } },
+                         { { 68, 4, 266, 282 }, { 878, 4, 552, 282 } } });
+
+        // Sampler row.
+        list.push_back({ { "gen.sampler" }, Face::Chrome::kSourceStrip, 1434, 132, 65,
+                         {
+                           { "transpose", Style::kValue, 75, 14, 64, 44, nullptr, Format::kWhole },
+                           { "tune", Style::kValue, 262, 14, 64, 44, nullptr, Format::kWhole },
+                           { "transpose_quantize", Style::kValue, 140, 62, 120, 0 },
+                           { "level", Style::kKnob, 915, 6, 105, 122, "Level" },
+                           { "pan", Style::kKnob, 1045, 6, 105, 122, "Pan" },
+                           { "keytrack", Style::kIconToggle, 1180, 14, 70, 50, nullptr, Format::kDefault, Icon::kKeyboard },
+                           { "random_phase", Style::kIconToggle, 1290, 14, 70, 50, nullptr, Format::kDefault, Icon::kShuffle },
+                           { "loop", Style::kIconToggle, 1180, 72, 70, 50, nullptr, Format::kDefault, Icon::kLoop },
+                           { "bounce", Style::kIconToggle, 1290, 72, 70, 50, nullptr, Format::kDefault, Icon::kBounce },
+                         },
+                         { { Part::kSample, 340, 8, 540, 116 } },
+                         { { "PITCH", 150, 16, 100, 34 } },
+                         { { 68, 4, 266, 124 } } });
+
+        // Filter (in a chain): header, response, sliders, knobs.
+        FaceSpec filter = { {}, Face::Chrome::kFilterHeader, 706, 450, 55,
+                            {
+                              { "blend", Style::kHSlider, 20, 60, 650, 14 },
+                              { "resonance", Style::kVSlider, 672, 82, 22, 203 },
+                              { "cutoff", Style::kHSlider, 10, 292, 652, 14 },
+                              { "style", Style::kSelector, 12, 345, 255, 48 },
+                              { "drive", Style::kKnob, 290, 318, 125, 128, "Drive" },
+                              { "mix", Style::kKnob, 430, 318, 125, 128, "Mix" },
+                              { "keytrack", Style::kKnob, 570, 318, 125, 128, "Key Trk" },
+                            },
+                            { { Part::kFilterModel, 280, 8, 416, 40 }, { Part::kFilter, 10, 82, 652, 203 } },
+                            {},
+                            {} };
+        for (const char* model : { "analog", "dirty", "ladder", "digital", "diode", "formant", "comb", "phaser" })
+          filter.types.push_back(std::string("filter.") + model);
+        list.push_back(filter);
+
+        // Effects: a 1071 x 270 panel, the first 58 units being the strip.
+        list.push_back({ { "fx.compressor" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                         {
+                           { "enabled_bands", Style::kChoiceText, 70, 22, 190, 60 },
+                           { "mix", Style::kKnob, 268, 2, 120, 128, "Mix" },
+                           { "low_gain", Style::kKnob, 70, 133, 105, 132, "Low" },
+                           { "band_gain", Style::kKnob, 170, 133, 105, 132, "Band" },
+                           { "high_gain", Style::kKnob, 270, 133, 105, 132, "High" },
+                           { "attack", Style::kKnob, 925, 2, 120, 128, "Attack" },
+                           { "release", Style::kKnob, 925, 133, 120, 132, "Release" },
+                         },
+                         { { Part::kCompressor, 405, 10, 495, 250 } },
+                         { { "MODE", 95, 92, 140, 30 } },
+                         {} });
+
+        list.push_back({ { "fx.delay" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                         {
+                           { "style", Style::kChoiceText, 70, 152, 310, 60 },
+                           { "feedback", Style::kKnob, 760, 2, 120, 128, "Feedback" },
+                           { "dry_wet", Style::kKnob, 925, 2, 120, 128, "Mix" },
+                           { "filter_cutoff", Style::kKnob, 760, 133, 120, 132, "Cutoff" },
+                           { "filter_spread", Style::kKnob, 925, 133, 120, 132, "Spread" },
+                         },
+                         { { Part::kTempo, 70, 22, 150, 58, "frequency", "tempo", "sync" },
+                           { Part::kTempo, 230, 22, 150, 58, "aux_frequency", "aux_tempo", "aux_sync" },
+                           { Part::kDelayTaps, 405, 10, 330, 120 },
+                           { Part::kDelayFilter, 405, 140, 330, 120 } },
+                         { { "FREQUENCY", 135, 92, 180, 30 }, { "MODE", 175, 222, 100, 30 } },
+                         {} });
+
+        list.push_back({ { "fx.chorus" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                         {
+                           { "voices", Style::kValue, 160, 152, 110, 60, nullptr, Format::kWhole },
+                           { "feedback", Style::kKnob, 715, 2, 115, 128, "Feedback" },
+                           { "dry_wet", Style::kKnob, 830, 2, 115, 128, "Mix" },
+                           { "mod_depth", Style::kKnob, 945, 2, 115, 128, "Depth" },
+                           { "delay_1", Style::kKnob, 715, 133, 115, 132, "Delay 1" },
+                           { "delay_2", Style::kKnob, 830, 133, 115, 132, "Delay 2" },
+                           { "cutoff", Style::kKnob, 945, 133, 115, 132, "Cutoff" },
+                         },
+                         { { Part::kTempo, 100, 22, 230, 58, "frequency", "tempo", "sync" },
+                           { Part::kChorus, 405, 10, 295, 250 } },
+                         { { "FREQUENCY", 125, 92, 180, 30 }, { "VOICES", 155, 222, 120, 30 } },
+                         {} });
+
+        list.push_back({ { "fx.flanger" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                         {
+                           { "phase_offset", Style::kKnob, 155, 133, 120, 132, "Offset" },
+                           { "feedback", Style::kKnob, 760, 2, 120, 128, "Feedback" },
+                           { "dry_wet", Style::kKnob, 925, 2, 120, 128, "Mix" },
+                           { "center", Style::kKnob, 760, 133, 120, 132, "Center" },
+                           { "mod_depth", Style::kKnob, 925, 133, 120, 132, "Depth" },
+                         },
+                         { { Part::kTempo, 100, 22, 230, 58, "frequency", "tempo", "sync" },
+                           { Part::kSweep, 405, 10, 330, 250 } },
+                         { { "FREQUENCY", 125, 92, 180, 30 } },
+                         {} });
+
+        list.push_back({ { "fx.phaser" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                         {
+                           { "phase_offset", Style::kKnob, 95, 133, 120, 132, "Offset" },
+                           { "blend", Style::kKnob, 225, 133, 120, 132, "Blend" },
+                           { "feedback", Style::kKnob, 760, 2, 120, 128, "Feedback" },
+                           { "dry_wet", Style::kKnob, 925, 2, 120, 128, "Mix" },
+                           { "center", Style::kKnob, 760, 133, 120, 132, "Center" },
+                           { "mod_depth", Style::kKnob, 925, 133, 120, 132, "Depth" },
+                         },
+                         { { Part::kTempo, 100, 22, 230, 58, "frequency", "tempo", "sync" },
+                           { Part::kSweep, 405, 10, 330, 250 } },
+                         { { "FREQUENCY", 125, 92, 180, 30 } },
+                         {} });
+
+        list.push_back({ { "fx.distortion", "insert.distortion" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                         {
+                           { "type", Style::kChoiceText, 70, 22, 300, 60 },
+                           { "drive", Style::kKnob, 95, 133, 120, 132, "Drive" },
+                           { "mix", Style::kKnob, 225, 133, 120, 132, "Mix" },
+                           { "filter_cutoff", Style::kKnob, 760, 2, 120, 128, "Cutoff" },
+                           { "filter_resonance", Style::kKnob, 925, 2, 120, 128, "Resonance" },
+                           { "filter_blend", Style::kKnob, 760, 133, 120, 132, "Blend" },
+                           { "filter_order", Style::kChoiceText, 900, 160, 165, 56 },
+                         },
+                         { { Part::kDistortion, 405, 10, 330, 250 } },
+                         { { "TYPE", 160, 92, 120, 30 }, { "FILTER", 925, 222, 120, 30 } },
+                         {} });
+
+        list.push_back({ { "fx.eq", "insert.eq" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                         {
+                           { "low_gain", Style::kKnob, 690, 2, 120, 128, "Low" },
+                           { "band_gain", Style::kKnob, 810, 2, 120, 128, "Band" },
+                           { "high_gain", Style::kKnob, 930, 2, 120, 128, "High" },
+                           { "low_cutoff", Style::kKnob, 690, 133, 120, 132, "Low Freq" },
+                           { "band_cutoff", Style::kKnob, 810, 133, 120, 132, "Band Freq" },
+                           { "high_cutoff", Style::kKnob, 930, 133, 120, 132, "High Freq" },
+                         },
+                         { { Part::kEq, 70, 10, 600, 250 } },
+                         {},
+                         {} });
+
+        list.push_back({ { "fx.reverb" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                         {
+                           { "size", Style::kKnob, 70, 2, 110, 128, "Size" },
+                           { "decay_time", Style::kKnob, 180, 2, 110, 128, "Decay" },
+                           { "delay", Style::kKnob, 290, 2, 110, 128, "Pre Delay" },
+                           { "pre_low_cutoff", Style::kKnob, 70, 133, 110, 132, "Low Cut" },
+                           { "pre_high_cutoff", Style::kKnob, 180, 133, 110, 132, "High Cut" },
+                           { "chorus_amount", Style::kKnob, 290, 133, 110, 132, "Chorus" },
+                           { "high_shelf_gain", Style::kKnob, 760, 2, 120, 128, "High Gain" },
+                           { "dry_wet", Style::kKnob, 925, 2, 120, 128, "Mix" },
+                           { "low_shelf_gain", Style::kKnob, 760, 133, 120, 132, "Low Gain" },
+                           { "chorus_frequency", Style::kKnob, 925, 133, 120, 132, "Chorus Rate" },
+                         },
+                         { { Part::kReverb, 410, 10, 330, 250 } },
+                         {},
+                         {} });
+
+        FaceSpec fx_filter = { {}, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                               {
+                                 { "style", Style::kSelector, 70, 152, 310, 56 },
+                                 { "cutoff", Style::kKnob, 760, 2, 120, 128, "Cutoff" },
+                                 { "resonance", Style::kKnob, 925, 2, 120, 128, "Resonance" },
+                                 { "drive", Style::kKnob, 760, 133, 120, 132, "Drive" },
+                                 { "mix", Style::kKnob, 925, 133, 120, 132, "Mix" },
+                               },
+                               { { Part::kFilterModel, 70, 22, 310, 56 }, { Part::kFilter, 405, 10, 330, 250 } },
+                               { { "MODEL", 165, 92, 120, 30 }, { "STYLE", 165, 222, 120, 30 } },
+                               {} };
+        for (const char* model : { "analog", "dirty", "ladder", "digital", "diode", "formant", "comb", "phaser" })
+          fx_filter.types.push_back(std::string("fx.filter.") + model);
+        list.push_back(fx_filter);
+
+        // Modulators: one height (570 units), the first 140 the strip.
+        FaceSpec envelope = { { "mod.envelope" }, Face::Chrome::kModulatorStrip, 1210, 570, 140,
+                              envelopeKnobs(),
+                              { { Part::kEnvelope, 148, 8, 1056, 385 } },
+                              {},
+                              {} };
+        list.push_back(envelope);
+
+        list.push_back({ { "mod.lfo", "mod.lfo.global" }, Face::Chrome::kModulatorStrip, 1210, 570, 140,
+                         {
+                           { "phase", Style::kHSlider, 150, 420, 1054, 14 },
+                           { "sync_type", Style::kChoiceText, 160, 446, 250, 64 },
+                           { "smooth_time", Style::kKnob, 705, 440, 160, 125, "Smooth" },
+                           { "delay_time", Style::kKnob, 875, 440, 160, 125, "Delay" },
+                           { "stereo", Style::kKnob, 1045, 440, 160, 125, "Stereo" },
+                         },
+                         { { Part::kShapeName, 700, 8, 505, 58 },
+                           { Part::kLfoShape, 150, 70, 1054, 342 },
+                           { Part::kTempo, 425, 446, 265, 64, "frequency", "tempo", "sync" } },
+                         { { "MODE", 210, 514, 150, 36 }, { "FREQUENCY", 450, 514, 215, 36 } },
+                         {} });
+
+        list.push_back({ { "mod.random", "mod.random.global" }, Face::Chrome::kModulatorStrip, 790, 570, 140,
+                         {
+                           { "sync_type", Style::kTextToggle, 175, 14, 260, 60, "Sync" },
+                           { "stereo", Style::kTextToggle, 470, 14, 260, 60, "Stereo" },
+                           { "style", Style::kChoiceText, 160, 368, 310, 82 },
+                         },
+                         { { Part::kRandom, 150, 84, 630, 262 },
+                           { Part::kTempo, 480, 368, 290, 82, "frequency", "tempo", "sync" } },
+                         { { "STYLE", 220, 458, 190, 36 }, { "FREQUENCY", 510, 458, 230, 36 } },
+                         {} });
+
+        list.push_back({ { "mod.macro" }, Face::Chrome::kNone, 200, 210, 0,
+                         { { "value", Style::kKnob, 15, 10, 170, 195 } },
+                         {},
+                         {},
+                         {} });
+
+        list.push_back({ { "mix.gain", "fx.gain" }, Face::Chrome::kNone, 640, 130, 0,
+                         {
+                           { "gain", Style::kKnob, 10, 4, 120, 124, "Level" },
+                           { "pan", Style::kKnob, 140, 4, 120, 124, "Pan" },
+                           { "mute", Style::kTextToggle, 280, 40, 120, 50, "Mute" },
+                         },
+                         {},
+                         {},
+                         {} });
+        return list;
+      }();
+      return specs;
+    }
+
+    const FaceSpec* findSpec(const std::string& type) {
+      for (const FaceSpec& spec : faceSpecs()) {
+        if (std::find(spec.types.begin(), spec.types.end(), type) != spec.types.end())
+          return &spec;
+      }
+      return nullptr;
+    }
+
+    // The value as the parameter displays it (scaling and units), as a number.
+    double displayNumber(const graph::ParamSpec& spec, float value) {
+      const ValueDetails* details = spec.details;
+      if (!details)
+        return value;
+      double adjusted = value;
+      switch (details->value_scale) {
+        case ValueDetails::kQuadratic: adjusted *= adjusted; break;
+        case ValueDetails::kCubic: adjusted *= adjusted * adjusted; break;
+        case ValueDetails::kQuartic: adjusted = adjusted * adjusted * adjusted * adjusted; break;
+        case ValueDetails::kExponential: adjusted = std::pow(2.0, adjusted); break;
+        case ValueDetails::kSquareRoot: adjusted = std::sqrt(std::max(adjusted, 0.0)); break;
+        default: break;
+      }
+      adjusted += details->post_offset;
+      if (details->display_invert && adjusted != 0.0)
+        adjusted = 1.0 / adjusted;
+      return adjusted * details->display_multiply;
+    }
+
+    float paramOf(UiContext& context, const std::string& module_id, const std::string& name, float fallback = 0.0f) {
+      const patch::Module* module = context.patch().findModule(module_id);
+      const graph::NodeType* type = module ? graph::findNodeType(module->type) : nullptr;
+      if (!type)
+        return fallback;
+      for (const graph::ParamSpec& spec : type->params) {
+        if (spec.name == name)
+          return paramValue(*module, spec);
+      }
+      return fallback;
+    }
+
+    const graph::ParamSpec* specOf(UiContext& context, const std::string& module_id, const std::string& name) {
+      const patch::Module* module = context.patch().findModule(module_id);
+      const graph::NodeType* type = module ? graph::findNodeType(module->type) : nullptr;
+      if (!type)
+        return nullptr;
+      for (const graph::ParamSpec& spec : type->params) {
+        if (spec.name == name)
+          return &spec;
+      }
+      return nullptr;
+    }
+
+    void fillDisplay(juce::Graphics& g, juce::Rectangle<float> area, int vertical_lines = 8) {
+      g.setColour(colours::kDisplay);
+      g.fillRoundedRectangle(area, 4.0f);
+      g.setColour(colours::kGrid.withAlpha(0.7f));
+      for (int i = 1; i < vertical_lines; ++i) {
+        float x = area.getX() + area.getWidth() * i / vertical_lines;
+        g.drawVerticalLine(juce::roundToInt(x), area.getY() + 2.0f, area.getBottom() - 2.0f);
+      }
+    }
+
+    // Fills under a curve with the section colour fading downwards, then strokes it.
+    void fillCurve(juce::Graphics& g, const juce::Path& curve, juce::Rectangle<float> area, juce::Colour colour,
+                   float baseline) {
+      juce::Path fill(curve);
+      fill.lineTo(curve.getCurrentPosition().x, baseline);
+      fill.lineTo(area.getX(), baseline);
+      fill.closeSubPath();
+      g.setGradientFill(juce::ColourGradient(colour.withAlpha(0.45f), 0.0f, area.getY(), colour.withAlpha(0.05f), 0.0f,
+                                             area.getBottom(), false));
+      g.fillPath(fill);
+      g.setColour(colour);
+      g.strokePath(curve, juce::PathStrokeType(std::max(1.5f, area.getHeight() * 0.012f)));
+    }
+
+    // ---------------------------------------------------------------- parts
+
+    class PartBase : public juce::Component {
+      public:
+        PartBase(UiContext& context, std::string module_id, juce::Colour colour) :
+            context_(context), module_id_(std::move(module_id)), colour_(colour) { }
+        float param(const char* name, float fallback = 0.0f) const {
+          return paramOf(context_, module_id_, name, fallback);
+        }
+
+      protected:
+        UiContext& context_;
+        std::string module_id_;
+        juce::Colour colour_;
+    };
+
+    // "<  name  >" over a display: arrows step, the name opens a menu.
+    void paintNameHeader(juce::Graphics& g, juce::Rectangle<float> header, const juce::String& name) {
+      skin::drawChevron(g, header.removeFromLeft(header.getHeight()), false, colours::kText);
+      skin::drawChevron(g, header.removeFromRight(header.getHeight()), true, colours::kText);
+      g.setColour(colours::kBrightText.withAlpha(0.9f));
+      g.setFont(fonts::light(juce::jlimit(12.0f, 26.0f, header.getHeight() * 0.72f)));
+      g.drawFittedText(name, header.toNearestInt(), juce::Justification::centred, 1, 0.7f);
+    }
+
+    int headerZone(juce::Rectangle<float> header, float x) {
+      if (x < header.getX() + header.getHeight())
+        return -1;
+      if (x > header.getRight() - header.getHeight())
+        return 1;
+      return 0;
+    }
+
+    class WavePart : public PartBase {
+      public:
+        WavePart(UiContext& context, std::string id, juce::Colour colour, FaceHost host) :
+            PartBase(context, std::move(id), colour), host_(std::move(host)) { }
+
+        juce::Rectangle<float> header() const {
+          return getLocalBounds().toFloat().removeFromTop(getHeight() * 0.2f).reduced(getWidth() * 0.02f, 0.0f);
+        }
+
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          fillDisplay(g, bounds, 0);
+          const patch::Module* module = context_.patch().findModule(module_id_);
+          juce::String name = "Init";
+          if (module && module->state.is_object() && module->state.count("name") && module->state["name"].is_string() &&
+              !module->state["name"].get<std::string>().empty())
+            name = module->state["name"].get<std::string>();
+
+          graph::Node* node = context_.host().builder().node(module_id_);
+          Wavetable* wavetable = node ? graph::nodeWavetable(*node) : nullptr;
+          auto plot = bounds.withTrimmedTop(bounds.getHeight() * 0.14f).withTrimmedBottom(bounds.getHeight() * 0.08f);
+          if (wavetable) {
+            int num_frames = std::max(1, wavetable->getAllData()->num_frames);
+            float position = param("wave_frame") / std::max(1.0f, specMax("wave_frame"));
+            int current = juce::jlimit(0, num_frames - 1, juce::roundToInt(position * (num_frames - 1)));
+            int size = Wavetable::kWaveformSize;
+            auto trace = [&](int frame_index, juce::Rectangle<float> area) {
+              juce::Path path;
+              const mono_float* frame = wavetable->getBuffer(frame_index);
+              float amplitude = area.getHeight() * 0.45f;
+              int step = std::max(1, size / std::max(64, juce::roundToInt(area.getWidth())));
+              for (int i = 0; i <= size; i += step) {
+                float x = area.getX() + area.getWidth() * i / size;
+                float y = area.getCentreY() - frame[i % size] * amplitude;
+                if (i == 0)
+                  path.startNewSubPath(x, y);
+                else
+                  path.lineTo(x, y);
+              }
+              return path;
+            };
+            if (three_d_ && num_frames > 1) {
+              int shown = std::min(16, num_frames);
+              float depth = plot.getHeight() * 0.3f;
+              auto back = plot.withTrimmedTop(depth).withTrimmedRight(depth);
+              for (int k = shown - 1; k >= 0; --k) {
+                int frame_index = k * (num_frames - 1) / (shown - 1);
+                float offset = depth * k / (shown - 1);
+                g.setColour(colour_.withAlpha(0.18f));
+                g.strokePath(trace(frame_index, back.translated(offset, -offset)), juce::PathStrokeType(1.0f));
+              }
+              float offset = depth * current / (num_frames - 1);
+              g.setColour(colour_);
+              g.strokePath(trace(current, back.translated(offset, -offset)), juce::PathStrokeType(1.8f));
+            } else {
+              fillCurve(g, trace(current, plot), plot, colour_, plot.getCentreY());
+            }
+          }
+          paintNameHeader(g, header(), name);
+
+          // "2D" / "3D" and the edit pencil.
+          auto footer = bounds.removeFromBottom(bounds.getHeight() * 0.2f).reduced(bounds.getWidth() * 0.02f, 0.0f);
+          g.setColour(colours::kBrightText);
+          g.setFont(fonts::label(juce::jlimit(11.0f, 20.0f, footer.getHeight() * 0.6f)));
+          g.drawText(three_d_ ? "3D" : "2D", footer, juce::Justification::centredLeft);
+          drawPencil(g, pencilArea());
+        }
+
+        void mouseDown(const juce::MouseEvent& event) override {
+          if (event.mods.isPopupMenu()) {
+            if (host_.showWaveMenu)
+              host_.showWaveMenu();
+            return;
+          }
+          auto position = event.position;
+          if (header().contains(position)) {
+            int zone = headerZone(header(), position.x);
+            if (zone != 0 && host_.stepBasicShape)
+              host_.stepBasicShape(zone);
+            else if (host_.showWaveMenu)
+              host_.showWaveMenu();
+            return;
+          }
+          if (pencilArea().contains(position)) {
+            if (host_.editWavetable)
+              host_.editWavetable();
+            return;
+          }
+          auto footer = getLocalBounds().toFloat().removeFromBottom(getHeight() * 0.2f);
+          if (footer.contains(position) && position.x < getWidth() * 0.15f) {
+            three_d_ = !three_d_;
+            repaint();
+          }
+        }
+
+        void mouseDoubleClick(const juce::MouseEvent&) override {
+          if (host_.editWavetable)
+            host_.editWavetable();
+        }
+
+      private:
+        float specMax(const char* name) const {
+          const graph::ParamSpec* spec = specOf(context_, module_id_, name);
+          return spec ? spec->max : 1.0f;
+        }
+
+        juce::Rectangle<float> pencilArea() const {
+          float size = getHeight() * 0.16f;
+          return { getWidth() - size * 1.4f, getHeight() - size * 1.25f, size, size };
+        }
+
+        static void drawPencil(juce::Graphics& g, juce::Rectangle<float> area) {
+          juce::Path pencil;
+          float w = area.getWidth();
+          pencil.addRectangle(-w * 0.12f, -w * 0.5f, w * 0.24f, w * 0.75f);
+          pencil.addTriangle(-w * 0.12f, w * 0.27f, w * 0.12f, w * 0.27f, 0.0f, w * 0.5f);
+          pencil.applyTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::pi * 0.25f)
+                                    .translated(area.getCentreX(), area.getCentreY()));
+          g.setColour(colours::kBrightText.withAlpha(0.85f));
+          g.fillPath(pencil);
+        }
+
+        FaceHost host_;
+        bool three_d_ = false;
+    };
+
+    class SamplePart : public PartBase {
+      public:
+        SamplePart(UiContext& context, std::string id, juce::Colour colour, FaceHost host) :
+            PartBase(context, std::move(id), colour), host_(std::move(host)) { }
+
+        juce::Rectangle<float> header() const {
+          return getLocalBounds().toFloat().removeFromTop(getHeight() * 0.24f).reduced(getWidth() * 0.02f, 0.0f);
+        }
+
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(colours::kDisplay);
+          g.fillRoundedRectangle(bounds, 3.0f);
+          graph::Node* node = context_.host().builder().node(module_id_);
+          Sample* sample = node ? graph::nodeSample(*node) : nullptr;
+          juce::String name = "Sample";
+          if (sample) {
+            name = sample->getName();
+            int length = sample->originalLength();
+            const mono_float* data = length > 0 ? sample->buffer() : nullptr;
+            auto plot = bounds.withTrimmedTop(bounds.getHeight() * 0.25f).reduced(2.0f);
+            if (data) {
+              int width = juce::roundToInt(plot.getWidth());
+              juce::Path path;
+              float mid = plot.getCentreY();
+              float half = plot.getHeight() * 0.5f;
+              for (int x = 0; x < width; ++x) {
+                int from = static_cast<int>(static_cast<int64_t>(x) * length / width);
+                int to = std::max(from + 1, static_cast<int>(static_cast<int64_t>(x + 1) * length / width));
+                float peak = 0.0f;
+                for (int i = from; i < to && i < length; i += std::max(1, (to - from) / 32))
+                  peak = std::max(peak, std::abs(data[i * 2]));
+                path.addRectangle(plot.getX() + x, mid - peak * half, 1.0f, std::max(1.0f, peak * half * 2.0f));
+              }
+              g.setGradientFill(juce::ColourGradient(colour_, 0.0f, plot.getY(), colour_.withAlpha(0.5f), 0.0f,
+                                                     plot.getBottom(), false));
+              g.fillPath(path);
+            }
+          }
+          paintNameHeader(g, header(), name);
+        }
+
+        void mouseDown(const juce::MouseEvent& event) override {
+          if (header().contains(event.position) && headerZone(header(), event.position.x) != 0)
+            return;
+          if (host_.loadSample)
+            host_.loadSample();
+        }
+
+      private:
+        FaceHost host_;
+    };
+
+    // Approximate response of the filter (12 dB state variable; blend morphs low, band, high).
+    class FilterPart : public PartBase {
+      public:
+        using PartBase::PartBase;
+
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          fillDisplay(g, bounds, 0);
+          auto plot = bounds.reduced(2.0f, bounds.getHeight() * 0.06f);
+          float cutoff = utils::midiNoteToFrequency(param("cutoff", 60.0f));
+          float resonance = juce::jlimit(0.0f, 1.0f, param("resonance", 0.5f));
+          float blend = juce::jlimit(0.0f, 2.0f, param("blend", 0.0f));
+          float q = 0.6f + resonance * resonance * 14.0f;
+          juce::Path curve;
+          int points = std::max(64, juce::roundToInt(plot.getWidth() / 2.0f));
+          for (int i = 0; i <= points; ++i) {
+            float t = static_cast<float>(i) / points;
+            float frequency = 20.0f * std::pow(1000.0f, t);
+            float w = frequency / cutoff;
+            std::complex<float> denominator(1.0f - w * w, w / q);
+            float lp = 1.0f / std::abs(denominator);
+            float bp = (w / q) / std::abs(denominator);
+            float hp = (w * w) / std::abs(denominator);
+            float gain = blend < 1.0f ? lp * (1.0f - blend) + bp * blend : bp * (2.0f - blend) + hp * (blend - 1.0f);
+            float db = juce::jlimit(-36.0f, 24.0f, 20.0f * std::log10(std::max(gain, 1e-4f)));
+            float y = plot.getY() + plot.getHeight() * (1.0f - (db + 36.0f) / 60.0f);
+            float x = plot.getX() + plot.getWidth() * t;
+            if (i == 0)
+              curve.startNewSubPath(x, y);
+            else
+              curve.lineTo(x, y);
+          }
+          fillCurve(g, curve, plot, colour_, bounds.getBottom());
+        }
+
+        // Drag: x sets the cutoff, y the resonance.
+        void mouseDown(const juce::MouseEvent&) override { context_.editor().beginGesture(); }
+        void mouseDrag(const juce::MouseEvent& event) override {
+          const graph::ParamSpec* cutoff = specOf(context_, module_id_, "cutoff");
+          const graph::ParamSpec* resonance = specOf(context_, module_id_, "resonance");
+          if (!cutoff || !resonance)
+            return;
+          float x = juce::jlimit(0.0f, 1.0f, event.position.x / std::max(1, getWidth()));
+          float y = juce::jlimit(0.0f, 1.0f, 1.0f - event.position.y / std::max(1, getHeight()));
+          float note = utils::frequencyToMidiNote(20.0f * std::pow(1000.0f, x));
+          context_.editor().setParam(module_id_, "cutoff", juce::jlimit(cutoff->min, cutoff->max, note));
+          context_.editor().setParam(module_id_, "resonance", resonance->min + y * (resonance->max - resonance->min));
+          repaint();
+        }
+        void mouseUp(const juce::MouseEvent&) override { context_.editor().endGesture(); }
+    };
+
+    // The envelope's shape, with draggable points: attack, decay/sustain and release.
+    class EnvelopePart : public PartBase {
+      public:
+        using PartBase::PartBase;
+
+        struct Shape {
+            float delay, attack, hold, decay, sustain, release, window;
+        };
+
+        Shape shape() const {
+          auto time = [&](const char* name) {
+            float v = param(name);
+            return v * v * v * v; // upstream quartic time curve
+          };
+          Shape s{ time("delay"), time("attack"), time("hold"), time("decay"), juce::jlimit(0.0f, 1.0f, param("sustain")),
+                   time("release"), 0.0f };
+          float total = s.delay + s.attack + s.hold + s.decay + s.release;
+          s.window = std::max(1.0f, total * 1.25f + 0.3f);
+          return s;
+        }
+
+        juce::Rectangle<float> plot() const { return getLocalBounds().toFloat().reduced(8.0f, 10.0f); }
+
+        // x positions of: attack end, hold end, decay end, release start, release end.
+        std::array<float, 5> points(const Shape& s) const {
+          auto area = plot();
+          float scale = area.getWidth() / s.window;
+          float sustain_time = s.window * 0.12f;
+          float a = area.getX() + (s.delay + s.attack) * scale;
+          float h = a + s.hold * scale;
+          float d = h + s.decay * scale;
+          float r = d + sustain_time * scale;
+          return { a, h, d, r, r + s.release * scale };
+        }
+
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          fillDisplay(g, bounds, 8);
+          Shape s = shape();
+          auto area = plot();
+          auto p = points(s);
+          auto y = [&](float level) { return area.getBottom() - level * area.getHeight(); };
+          // Time ticks along the bottom.
+          g.setColour(colours::kDimText.withAlpha(0.7f));
+          g.setFont(fonts::label(juce::jlimit(9.0f, 12.0f, bounds.getHeight() * 0.04f)));
+          for (int i = 1; i < 8; ++i) {
+            float seconds = s.window * i / 8.0f;
+            juce::String text = seconds < 1.0f ? juce::String(juce::roundToInt(seconds * 1000.0f)) + "ms"
+                                               : juce::String(seconds, 1) + "s";
+            g.drawText(text, juce::Rectangle<float>(bounds.getX() + bounds.getWidth() * i / 8.0f + 3.0f,
+                                                    bounds.getBottom() - 16.0f, 60.0f, 14.0f),
+                       juce::Justification::centredLeft);
+          }
+          float start = area.getX() + s.delay * (area.getWidth() / s.window);
+          juce::Path curve;
+          curve.startNewSubPath(area.getX(), y(0.0f));
+          curve.lineTo(start, y(0.0f));
+          curve.lineTo(p[0], y(1.0f));
+          curve.lineTo(p[1], y(1.0f));
+          curve.lineTo(p[2], y(s.sustain));
+          curve.lineTo(p[3], y(s.sustain));
+          curve.lineTo(p[4], y(0.0f));
+          fillCurve(g, curve, area, colour_, area.getBottom());
+          g.setColour(colour_);
+          float r = std::max(4.0f, bounds.getHeight() * 0.022f);
+          for (auto point : { juce::Point<float>(p[0], y(1.0f)), juce::Point<float>(p[2], y(s.sustain)),
+                              juce::Point<float>(p[4], y(0.0f)) }) {
+            g.setColour(colours::kDisplay);
+            g.fillEllipse(point.x - r, point.y - r, r * 2.0f, r * 2.0f);
+            g.setColour(colour_);
+            g.drawEllipse(point.x - r, point.y - r, r * 2.0f, r * 2.0f, 2.0f);
+          }
+        }
+
+        void mouseDown(const juce::MouseEvent& event) override {
+          Shape s = shape();
+          auto p = points(s);
+          auto area = plot();
+          auto y = [&](float level) { return area.getBottom() - level * area.getHeight(); };
+          dragging_ = -1;
+          float best = 14.0f;
+          juce::Point<float> candidates[] = { { p[0], y(1.0f) }, { p[2], y(s.sustain) }, { p[4], y(0.0f) } };
+          for (int i = 0; i < 3; ++i) {
+            float distance = candidates[i].getDistanceFrom(event.position);
+            if (distance < best) {
+              best = distance;
+              dragging_ = i;
+            }
+          }
+          window_ = s.window;
+          if (dragging_ >= 0)
+            context_.editor().beginGesture();
+        }
+
+        void mouseDrag(const juce::MouseEvent& event) override {
+          if (dragging_ < 0)
+            return;
+          Shape s = shape();
+          auto p = points(s);
+          auto area = plot();
+          float seconds_per_pixel = window_ / area.getWidth();
+          auto setTime = [&](const char* name, float seconds) {
+            context_.editor().setParam(module_id_, name, std::pow(std::max(0.0f, seconds), 0.25f));
+          };
+          if (dragging_ == 0)
+            setTime("attack", (event.position.x - (area.getX() + s.delay * area.getWidth() / s.window)) * seconds_per_pixel);
+          else if (dragging_ == 1) {
+            setTime("decay", (event.position.x - p[1]) * seconds_per_pixel);
+            context_.editor().setParam(module_id_, "sustain",
+                                       juce::jlimit(0.0f, 1.0f, (area.getBottom() - event.position.y) / area.getHeight()));
+          } else
+            setTime("release", (event.position.x - p[3]) * seconds_per_pixel);
+          repaint();
+        }
+
+        void mouseUp(const juce::MouseEvent&) override {
+          if (dragging_ >= 0)
+            context_.editor().endGesture();
+          dragging_ = -1;
+        }
+
+      private:
+        int dragging_ = -1;
+        float window_ = 1.0f;
+    };
+
+    // The LFO shape, editable in place: drag points, double-click to add, right-click to remove.
+    class LfoShapePart : public PartBase {
+      public:
+        using PartBase::PartBase;
+
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          fillDisplay(g, bounds, 8);
+          load();
+          auto area = plot();
+          juce::Path curve;
+          for (int i = 0; i <= 256; ++i) {
+            float phase = i / 256.0f;
+            float x = area.getX() + phase * area.getWidth();
+            float y = area.getBottom() - line_.valueAtPhase(phase) * area.getHeight();
+            if (i == 0)
+              curve.startNewSubPath(x, y);
+            else
+              curve.lineTo(x, y);
+          }
+          fillCurve(g, curve, area, colour_, area.getBottom());
+          float r = std::max(3.5f, bounds.getHeight() * 0.018f);
+          for (int i = 0; i < line_.getNumPoints(); ++i) {
+            auto point = toScreen(line_.getPoint(i));
+            g.setColour(i == dragging_ ? colours::kBrightText : colour_);
+            g.fillEllipse(point.x - r, point.y - r, r * 2.0f, r * 2.0f);
+          }
+        }
+
+        void mouseDown(const juce::MouseEvent& event) override {
+          load();
+          dragging_ = nearest(event.position);
+          if (event.mods.isPopupMenu() && dragging_ > 0 && dragging_ < line_.getNumPoints() - 1) {
+            line_.removePoint(dragging_);
+            dragging_ = -1;
+            commit();
+          }
+          if (dragging_ >= 0)
+            context_.editor().beginGesture();
+        }
+
+        void mouseDrag(const juce::MouseEvent& event) override {
+          if (dragging_ < 0)
+            return;
+          auto area = plot();
+          float x = juce::jlimit(0.0f, 1.0f, (event.position.x - area.getX()) / area.getWidth());
+          float y = juce::jlimit(0.0f, 1.0f, (event.position.y - area.getY()) / area.getHeight());
+          int last = line_.getNumPoints() - 1;
+          if (dragging_ == 0)
+            x = 0.0f;
+          else if (dragging_ == last)
+            x = 1.0f;
+          else
+            x = juce::jlimit(line_.getPoint(dragging_ - 1).first, line_.getPoint(dragging_ + 1).first, x);
+          line_.setPoint(dragging_, { x, y });
+          if (dragging_ == 0)
+            line_.setPoint(last, { 1.0f, y });
+          else if (dragging_ == last)
+            line_.setPoint(0, { 0.0f, y });
+          commit();
+        }
+
+        void mouseUp(const juce::MouseEvent&) override {
+          if (dragging_ >= 0)
+            context_.editor().endGesture();
+          dragging_ = -1;
+          repaint();
+        }
+
+        void mouseDoubleClick(const juce::MouseEvent& event) override {
+          load();
+          auto area = plot();
+          float x = juce::jlimit(0.0f, 1.0f, (event.position.x - area.getX()) / area.getWidth());
+          float y = juce::jlimit(0.0f, 1.0f, (event.position.y - area.getY()) / area.getHeight());
+          if (line_.getNumPoints() >= LineGenerator::kMaxPoints)
+            return;
+          int index = 1;
+          while (index < line_.getNumPoints() && line_.getPoint(index).first < x)
+            index++;
+          line_.addPoint(index, { x, y });
+          commit();
+        }
+
+      private:
+        juce::Rectangle<float> plot() const { return getLocalBounds().toFloat().reduced(6.0f, 8.0f); }
+        juce::Point<float> toScreen(std::pair<float, float> point) const {
+          auto area = plot();
+          return { area.getX() + point.first * area.getWidth(), area.getY() + point.second * area.getHeight() };
+        }
+        int nearest(juce::Point<float> position) const {
+          int best = -1;
+          float best_distance = 12.0f;
+          for (int i = 0; i < line_.getNumPoints(); ++i) {
+            float distance = toScreen(line_.getPoint(i)).getDistanceFrom(position);
+            if (distance < best_distance) {
+              best_distance = distance;
+              best = i;
+            }
+          }
+          return best;
+        }
+        void load() {
+          if (dragging_ >= 0)
+            return;
+          const patch::Module* module = context_.patch().findModule(module_id_);
+          if (module && module->state.is_object())
+            line_.jsonToState(module->state);
+          else
+            line_.initTriangle();
+          line_.render();
+        }
+        void commit() {
+          line_.render();
+          context_.check(context_.editor().setState(module_id_, line_.stateToJson()));
+          repaint();
+        }
+
+        LineGenerator line_;
+        int dragging_ = -1;
+    };
+
+    class ShapeNamePart : public PartBase {
+      public:
+        ShapeNamePart(UiContext& context, std::string id, juce::Colour colour, FaceHost host) :
+            PartBase(context, std::move(id), colour), host_(std::move(host)) { }
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(colours::kInset.withAlpha(0.6f));
+          g.fillRoundedRectangle(bounds, 3.0f);
+          const patch::Module* module = context_.patch().findModule(module_id_);
+          juce::String name = "Triangle";
+          if (module && module->state.is_object()) {
+            name = "Custom";
+            if (module->state.count("name") && module->state["name"].is_string() &&
+                !module->state["name"].get<std::string>().empty())
+              name = module->state["name"].get<std::string>();
+          }
+          paintNameHeader(g, bounds.reduced(4.0f, 0.0f), name);
+        }
+        void mouseDown(const juce::MouseEvent& event) override {
+          int zone = headerZone(getLocalBounds().toFloat().reduced(4.0f, 0.0f), event.position.x);
+          if (zone != 0 && host_.stepBasicShape)
+            host_.stepBasicShape(zone);
+          else if (host_.showShapeMenu)
+            host_.showShapeMenu();
+        }
+
+      private:
+        FaceHost host_;
+    };
+
+    class FilterModelPart : public PartBase {
+      public:
+        FilterModelPart(UiContext& context, std::string id, juce::Colour colour, FaceHost host, bool header) :
+            PartBase(context, std::move(id), colour), host_(std::move(host)), header_(header) { }
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          const patch::Module* module = context_.patch().findModule(module_id_);
+          juce::String model = module ? typeLabel(module->type).upToFirstOccurrenceOf(" ", false, false) : juce::String();
+          juce::String text = model;
+          if (header_) {
+            if (const graph::ParamSpec* style = specOf(context_, module_id_, "style"))
+              text << " : " << formatValue(*style, param("style"));
+          }
+          skin::drawChevron(g, bounds.removeFromLeft(bounds.getHeight()), false, colours::kText);
+          skin::drawChevron(g, bounds.removeFromRight(bounds.getHeight()), true, colours::kText);
+          g.setColour(colours::kText);
+          g.setFont(header_ ? fonts::label(juce::jlimit(11.0f, 15.0f, bounds.getHeight() * 0.55f))
+                            : fonts::light(juce::jlimit(11.0f, 22.0f, bounds.getHeight() * 0.5f)));
+          g.drawFittedText(text, bounds.toNearestInt(), juce::Justification::centred, 1, 0.7f);
+        }
+        void mouseDown(const juce::MouseEvent& event) override {
+          int zone = headerZone(getLocalBounds().toFloat(), event.position.x);
+          if (zone != 0 && host_.stepFilterModel)
+            host_.stepFilterModel(zone);
+          else if (host_.showFilterModels)
+            host_.showFilterModels();
+        }
+
+      private:
+        FaceHost host_;
+        bool header_;
+    };
+
+    class RandomPart : public PartBase {
+      public:
+        using PartBase::PartBase;
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(colours::kDisplay);
+          g.fillRoundedRectangle(bounds, 6.0f);
+          auto area = bounds.reduced(8.0f, bounds.getHeight() * 0.12f);
+          int style = juce::roundToInt(param("style"));
+          std::mt19937 random(static_cast<unsigned>(std::hash<std::string>{}(module_id_)));
+          std::uniform_real_distribution<float> next(0.0f, 1.0f);
+          juce::Path path;
+          int steps = 16;
+          std::vector<float> values(steps + 2);
+          for (float& value : values)
+            value = next(random);
+          for (int i = 0; i <= 200; ++i) {
+            float t = i / 200.0f;
+            float position = t * steps;
+            int index = static_cast<int>(position);
+            float frac = position - index;
+            float v = 0.5f;
+            switch (style) {
+              case 1: v = values[index]; break; // sample and hold
+              case 2: v = 0.5f + 0.5f * std::sin(t * juce::MathConstants<float>::twoPi * 3.0f); break; // sine
+              case 3: v = 0.5f + 0.45f * std::sin(t * 23.0f) * std::cos(t * 7.0f); break; // lorenz-like
+              default: { // perlin: smooth between points
+                float s = frac * frac * (3.0f - 2.0f * frac);
+                v = values[index] + (values[index + 1] - values[index]) * s;
+              }
+            }
+            float x = area.getX() + area.getWidth() * t;
+            float y = area.getBottom() - v * area.getHeight();
+            if (i == 0)
+              path.startNewSubPath(x, y);
+            else
+              path.lineTo(x, y);
+          }
+          g.setColour(colour_);
+          g.strokePath(path, juce::PathStrokeType(std::max(1.5f, bounds.getHeight() * 0.008f)));
+        }
+    };
+
+    // Effect displays: small pictures of what the effect does.
+    class EffectPart : public PartBase {
+      public:
+        EffectPart(UiContext& context, std::string id, juce::Colour colour, Part kind) :
+            PartBase(context, std::move(id), colour), kind_(kind) { }
+
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(colours::kDisplay);
+          g.fillRoundedRectangle(bounds, 8.0f);
+          auto area = bounds.reduced(bounds.getWidth() * 0.04f, bounds.getHeight() * 0.1f);
+          float stroke = std::max(1.5f, bounds.getHeight() * 0.012f);
+          switch (kind_) {
+            case Part::kCompressor: {
+              // Three bands: the gap between lower and upper thresholds, hatched.
+              const char* bands[] = { "low", "band", "high" };
+              float column = area.getWidth() / 3.0f;
+              for (int b = 0; b < 3; ++b) {
+                auto box = juce::Rectangle<float>(area.getX() + b * column, area.getY(), column, area.getHeight())
+                               .reduced(column * 0.06f, 0.0f);
+                g.setColour(colour_.withAlpha(0.15f));
+                g.fillRect(box);
+                auto level = [&](float db) {
+                  return box.getBottom() - juce::jlimit(0.0f, 1.0f, (db + 80.0f) / 80.0f) * box.getHeight();
+                };
+                float upper = level(param((std::string(bands[b]) + "_upper_threshold").c_str(), -10.0f));
+                float lower = level(param((std::string(bands[b]) + "_lower_threshold").c_str(), -35.0f));
+                g.setColour(colour_.withAlpha(0.55f));
+                for (float y = upper; y < lower; y += std::max(3.0f, box.getHeight() * 0.025f))
+                  g.drawHorizontalLine(juce::roundToInt(y), box.getX(), box.getRight());
+                g.setColour(colour_);
+                g.drawHorizontalLine(juce::roundToInt(upper), box.getX(), box.getRight());
+                g.drawHorizontalLine(juce::roundToInt(lower), box.getX(), box.getRight());
+              }
+              break;
+            }
+            case Part::kDelayTaps: {
+              float feedback = juce::jlimit(0.0f, 1.0f, param("feedback", 0.5f));
+              float level = 1.0f;
+              for (int i = 0; i < 10 && level > 0.02f; ++i) {
+                float x = area.getX() + area.getWidth() * i / 10.0f;
+                g.setColour(colour_.withAlpha(0.35f + 0.65f * level));
+                g.fillRect(x, area.getBottom() - level * area.getHeight(), std::max(2.0f, stroke * 1.8f),
+                           level * area.getHeight());
+                level *= feedback;
+              }
+              break;
+            }
+            case Part::kDelayFilter:
+            case Part::kReverb: {
+              juce::Path curve;
+              for (int i = 0; i <= 100; ++i) {
+                float t = i / 100.0f;
+                float v = kind_ == Part::kReverb ? std::exp(-t * (5.0f - 4.0f * juce::jlimit(0.0f, 1.0f, param("decay_time") / 4.0f)))
+                                                 : 0.8f * std::exp(-std::pow((t - 0.5f) * 2.6f, 4.0f));
+                float x = area.getX() + area.getWidth() * t;
+                float y = area.getBottom() - v * area.getHeight();
+                if (i == 0)
+                  curve.startNewSubPath(x, y);
+                else
+                  curve.lineTo(x, y);
+              }
+              fillCurve(g, curve, area, colour_, bounds.getBottom());
+              break;
+            }
+            case Part::kChorus:
+            case Part::kSweep: {
+              int lines = kind_ == Part::kChorus ? juce::jlimit(1, 4, juce::roundToInt(param("voices", 4.0f))) : 2;
+              for (int l = 0; l < lines; ++l) {
+                juce::Path wave;
+                float offset = static_cast<float>(l) / lines;
+                for (int i = 0; i <= 100; ++i) {
+                  float t = i / 100.0f;
+                  float v = 0.5f + 0.4f * std::sin((t * 2.0f + offset) * juce::MathConstants<float>::twoPi);
+                  float x = area.getX() + area.getWidth() * t;
+                  float y = area.getBottom() - v * area.getHeight();
+                  if (i == 0)
+                    wave.startNewSubPath(x, y);
+                  else
+                    wave.lineTo(x, y);
+                }
+                g.setColour(colour_.withAlpha(l == 0 ? 1.0f : 0.5f));
+                g.strokePath(wave, juce::PathStrokeType(stroke));
+              }
+              break;
+            }
+            case Part::kDistortion: {
+              float drive = std::pow(10.0f, param("drive", 0.0f) / 20.0f);
+              juce::Path curve;
+              for (int i = 0; i <= 100; ++i) {
+                float in = i / 50.0f - 1.0f;
+                float out = std::tanh(in * drive);
+                float x = area.getX() + area.getWidth() * (in + 1.0f) * 0.5f;
+                float y = area.getCentreY() - out * area.getHeight() * 0.5f;
+                if (i == 0)
+                  curve.startNewSubPath(x, y);
+                else
+                  curve.lineTo(x, y);
+              }
+              g.setColour(colours::kGrid);
+              g.drawHorizontalLine(juce::roundToInt(area.getCentreY()), area.getX(), area.getRight());
+              g.setColour(colour_);
+              g.strokePath(curve, juce::PathStrokeType(stroke * 1.4f));
+              break;
+            }
+            case Part::kEq: {
+              juce::Path curve;
+              auto band = [&](float f, const char* name) {
+                float cutoff = utils::midiNoteToFrequency(param((std::string(name) + "_cutoff").c_str(), 60.0f));
+                float gain = param((std::string(name) + "_gain").c_str(), 0.0f);
+                float distance = std::log2(f / cutoff);
+                return gain * std::exp(-distance * distance * 1.5f);
+              };
+              for (int i = 0; i <= 120; ++i) {
+                float t = i / 120.0f;
+                float f = 20.0f * std::pow(1000.0f, t);
+                float db = band(f, "low") + band(f, "band") + band(f, "high");
+                float x = area.getX() + area.getWidth() * t;
+                float y = area.getCentreY() - juce::jlimit(-1.0f, 1.0f, db / 24.0f) * area.getHeight() * 0.5f;
+                if (i == 0)
+                  curve.startNewSubPath(x, y);
+                else
+                  curve.lineTo(x, y);
+              }
+              fillCurve(g, curve, area, colour_, area.getCentreY());
+              break;
+            }
+            default: break;
+          }
+        }
+
+      private:
+        Part kind_;
+    };
+
+    // A rate: the tempo division (or Hz) as text, with a note button to choose the sync mode.
+    class TempoPart : public PartBase {
+      public:
+        TempoPart(UiContext& context, std::string id, juce::Colour colour, std::string frequency, std::string tempo,
+                  std::string sync) :
+            PartBase(context, std::move(id), colour),
+            frequency_(std::move(frequency)), tempo_(std::move(tempo)), sync_(std::move(sync)) { }
+
+        int syncMode() const { return juce::roundToInt(param(sync_.c_str(), 1.0f)); }
+        juce::Rectangle<float> noteArea() const {
+          auto bounds = getLocalBounds().toFloat();
+          return bounds.removeFromRight(std::min(bounds.getWidth() * 0.28f, bounds.getHeight()));
+        }
+
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          auto note = noteArea();
+          bounds.removeFromRight(note.getWidth());
+          int mode = syncMode();
+          juce::String text;
+          if (mode == 0) {
+            if (const graph::ParamSpec* spec = specOf(context_, module_id_, frequency_))
+              text = formatValue(*spec, param(frequency_.c_str()));
+          } else if (mode == 4) {
+            text = "Key";
+          } else if (const graph::ParamSpec* spec = specOf(context_, module_id_, tempo_)) {
+            text = formatValue(*spec, param(tempo_.c_str()));
+          }
+          g.setColour(hover_ ? colours::kBrightText : colours::kText.withAlpha(0.9f));
+          g.setFont(fonts::light(juce::jlimit(11.0f, 22.0f, bounds.getHeight() * 0.55f)));
+          g.drawFittedText(text, bounds.toNearestInt(), juce::Justification::centred, 1, 0.7f);
+          g.setColour(colours::kGrid);
+          g.drawVerticalLine(juce::roundToInt(note.getX()), note.getY() + note.getHeight() * 0.2f,
+                             note.getBottom() - note.getHeight() * 0.2f);
+          if (mode == 0) {
+            g.setColour(colours::kDimText);
+            g.setFont(fonts::label(note.getHeight() * 0.38f));
+            g.drawText("Hz", note, juce::Justification::centred);
+          } else {
+            skin::drawNote(g, note.reduced(note.getWidth() * 0.18f, note.getHeight() * 0.15f), colour_, mode);
+          }
+        }
+
+        void mouseEnter(const juce::MouseEvent&) override {
+          hover_ = true;
+          repaint();
+        }
+        void mouseExit(const juce::MouseEvent&) override {
+          hover_ = false;
+          repaint();
+        }
+
+        void mouseDown(const juce::MouseEvent& event) override {
+          if (noteArea().contains(event.position) || event.mods.isPopupMenu()) {
+            const graph::ParamSpec* spec = specOf(context_, module_id_, sync_);
+            if (!spec || !spec->details || !spec->details->string_lookup)
+              return;
+            juce::PopupMenu menu;
+            int count = static_cast<int>(spec->max - spec->min) + 1;
+            for (int i = 0; i < count; ++i)
+              menu.addItem(i + 1, spec->details->string_lookup[i], true, i == syncMode());
+            juce::Component::SafePointer<TempoPart> safe(this);
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe](int result) {
+              if (safe != nullptr && result > 0) {
+                safe->context_.check(
+                    safe->context_.editor().setParam(safe->module_id_, safe->sync_, static_cast<float>(result - 1)));
+                safe->repaint();
+              }
+            });
+            return;
+          }
+          start_y_ = event.position.y;
+          start_value_ = param(target().c_str());
+          context_.editor().beginGesture();
+          dragging_ = true;
+        }
+
+        void mouseDrag(const juce::MouseEvent& event) override {
+          if (!dragging_)
+            return;
+          const graph::ParamSpec* spec = specOf(context_, module_id_, target());
+          if (!spec)
+            return;
+          float range = spec->max - spec->min;
+          float delta = (start_y_ - event.position.y) / 150.0f * range;
+          float value = juce::jlimit(spec->min, spec->max, start_value_ + delta);
+          if (syncMode() != 0)
+            value = std::round(value);
+          context_.editor().setParam(module_id_, target(), value);
+          repaint();
+        }
+
+        void mouseUp(const juce::MouseEvent&) override {
+          if (dragging_)
+            context_.editor().endGesture();
+          dragging_ = false;
+        }
+
+        void mouseDoubleClick(const juce::MouseEvent&) override {
+          if (const graph::ParamSpec* spec = specOf(context_, module_id_, target()))
+            context_.check(context_.editor().setParam(module_id_, target(), spec->default_value));
+          repaint();
+        }
+
+      private:
+        std::string target() const { return syncMode() == 0 ? frequency_ : tempo_; }
+
+        std::string frequency_;
+        std::string tempo_;
+        std::string sync_;
+        bool hover_ = false;
+        bool dragging_ = false;
+        float start_y_ = 0.0f;
+        float start_value_ = 0.0f;
+    };
+  } // namespace
+
+  // ---------------------------------------------------------------- face
+
+  std::unique_ptr<Face> Face::create(UiContext& context, juce::Component& panel, const patch::Module& module,
+                                     std::vector<ParamControl*> controls, FaceHost host) {
+    const FaceSpec* spec = findSpec(module.type);
+    if (!spec)
+      return nullptr;
+    return std::unique_ptr<Face>(new Face(context, panel, module, *spec, std::move(controls), std::move(host)));
+  }
+
+  Face::Face(UiContext& context, juce::Component& panel, const patch::Module& module, const FaceSpec& spec,
+             std::vector<ParamControl*> controls, FaceHost host) :
+      context_(context), panel_(panel), module_id_(module.id), type_(module.type), spec_(spec), host_(std::move(host)) {
+    colour_ = skin::sectionColour(module.type);
+    for (ParamControl* control : controls) {
+      controls_[control->spec().name] = control;
+      control->setVisible(false);
+    }
+    for (const FaceItem& item : spec.items) {
+      auto found = controls_.find(item.param);
+      if (found == controls_.end() || item.h <= 0.0f)
+        continue;
+      ParamControl* control = found->second;
+      if (item.icon != Icon::kNone)
+        control->setIcon(item.icon);
+      else
+        control->setStyle(item.style);
+      if (item.label)
+        control->setLabel(item.label);
+      else if (item.style == Style::kKnob && type_ == "mod.macro")
+        control->setLabel(module.name);
+      else if (item.style == Style::kKnob)
+        control->setLabel(control->spec().details ? paramLabel(control->spec()) : juce::String());
+      if (item.format == Format::kVoices)
+        control->setFormatter([](float value) { return juce::String(juce::roundToInt(value)) + "v"; });
+      else if (item.format == Format::kWhole) {
+        const graph::ParamSpec* param = &control->spec();
+        control->setFormatter([param](float value) {
+          double number = displayNumber(*param, value);
+          juce::String units = param->details ? juce::String(param->details->display_units) : juce::String();
+          return juce::String(juce::roundToInt(number)) + units.trim();
+        });
+      }
+      control->setVisible(true);
+    }
+    for (const FacePart& part : spec.parts) {
+      std::unique_ptr<juce::Component> component;
+      switch (part.kind) {
+        case Part::kWave: component = std::make_unique<WavePart>(context, module.id, colour_, host_); break;
+        case Part::kSample: component = std::make_unique<SamplePart>(context, module.id, colour_, host_); break;
+        case Part::kFilter: component = std::make_unique<FilterPart>(context, module.id, colour_); break;
+        case Part::kEnvelope: component = std::make_unique<EnvelopePart>(context, module.id, colour_); break;
+        case Part::kLfoShape: component = std::make_unique<LfoShapePart>(context, module.id, colour_); break;
+        case Part::kShapeName: component = std::make_unique<ShapeNamePart>(context, module.id, colour_, host_); break;
+        case Part::kRandom: component = std::make_unique<RandomPart>(context, module.id, colour_); break;
+        case Part::kFilterModel:
+          component = std::make_unique<FilterModelPart>(context, module.id, colour_, host_,
+                                                        spec.chrome == Chrome::kFilterHeader);
+          break;
+        case Part::kTempo: component = std::make_unique<TempoPart>(context, module.id, colour_, part.a, part.b, part.c); break;
+        default: component = std::make_unique<EffectPart>(context, module.id, colour_, part.kind); break;
+      }
+      panel.addAndMakeVisible(*component);
+      parts_.push_back(std::move(component));
+    }
+  }
+
+  Face::~Face() = default;
+
+  Face::Chrome Face::chrome() const {
+    return spec_.chrome;
+  }
+
+  int Face::heightForWidth(int width) const {
+    return juce::roundToInt(width * spec_.height / spec_.width);
+  }
+
+  int Face::widthForHeight(int height) const {
+    return juce::roundToInt(height * spec_.width / spec_.height);
+  }
+
+  juce::Rectangle<float> Face::scaled(float x, float y, float w, float h) const {
+    return { bounds_.getX() + x * scale_x_, bounds_.getY() + y * scale_y_, w * scale_x_, h * scale_y_ };
+  }
+
+  void Face::layout(juce::Rectangle<int> bounds, juce::Component* power, juce::Component* handle) {
+    bounds_ = bounds;
+    scale_x_ = bounds.getWidth() / spec_.width;
+    scale_y_ = bounds.getHeight() / spec_.height;
+    for (const FaceItem& item : spec_.items) {
+      auto found = controls_.find(item.param);
+      if (found != controls_.end() && item.h > 0.0f)
+        found->second->setBounds(scaled(item.x, item.y, item.w, item.h).toNearestInt());
+    }
+    for (size_t i = 0; i < spec_.parts.size(); ++i) {
+      const FacePart& part = spec_.parts[i];
+      parts_[i]->setBounds(scaled(part.x, part.y, part.w, part.h).toNearestInt());
+    }
+    float strip = spec_.strip;
+    if (power) {
+      switch (spec_.chrome) {
+        case Chrome::kSourceStrip:
+        case Chrome::kEffectStrip: power->setBounds(scaled(strip * 0.2f, 14, strip * 0.6f, strip * 0.6f).toNearestInt()); break;
+        case Chrome::kFilterHeader: power->setBounds(scaled(10, 8, 40, 40).toNearestInt()); break;
+        default: power->setBounds({}); break;
+      }
+    }
+    if (handle) {
+      if (spec_.chrome == Chrome::kModulatorStrip)
+        handle->setBounds(scaled(18, 78, 50, 50).toNearestInt());
+      else
+        handle->setBounds({});
+    }
+  }
+
+  bool Face::inChrome(juce::Point<int> position) const {
+    auto local = position - bounds_.getPosition();
+    switch (spec_.chrome) {
+      case Chrome::kSourceStrip:
+      case Chrome::kEffectStrip:
+      case Chrome::kModulatorStrip: return local.x < spec_.strip * scale_x_;
+      case Chrome::kFilterHeader: return local.y < spec_.strip * scale_y_ && local.x < 280 * scale_x_;
+      default: return false;
+    }
+  }
+
+  namespace {
+    // Section titles as the reference shows them: "OSC 1", "ENV 2", "LFO 1".
+    juce::String shortName(const juce::String& name) {
+      juce::String result = name;
+      result = result.replace("Oscillator", "Osc").replace("Envelope", "Env").replace("Sampler", "Smp");
+      result = result.replace("Global LFO", "LFO").replace("Global Random", "Random");
+      return result.toUpperCase();
+    }
+  } // namespace
+
+  void Face::paint(juce::Graphics& g, const juce::String& full_name, bool enabled, const juce::String& meter) {
+    juce::String name = shortName(full_name);
+    auto area = bounds_.toFloat();
+    g.setColour(colours::kPanel);
+    g.fillRoundedRectangle(area, 4.0f);
+    for (const auto& inset : spec_.insets) {
+      g.setColour(colours::kInset.withAlpha(0.45f));
+      g.fillRoundedRectangle(scaled(inset.getX(), inset.getY(), inset.getWidth(), inset.getHeight()), 3.0f);
+    }
+    juce::Colour title = enabled ? colour_ : colours::kDisabled;
+    float strip = spec_.strip;
+    auto meterText = [&](juce::Rectangle<float> where) {
+      if (meter.isEmpty())
+        return;
+      g.setColour(colours::kDimText);
+      g.setFont(fonts::label(juce::jlimit(8.0f, 11.0f, where.getHeight() * 0.6f)));
+      g.drawText(meter, where, juce::Justification::centred);
+    };
+    switch (spec_.chrome) {
+      case Chrome::kSourceStrip:
+      case Chrome::kEffectStrip: {
+        auto side = scaled(0, 0, strip, spec_.height);
+        g.setColour(colours::kColumn.withAlpha(0.5f));
+        g.fillRoundedRectangle(side, 4.0f);
+        auto text = side.withTrimmedTop(strip * scale_y_ + 6.0f).withTrimmedBottom(12.0f);
+        // As large as the strip allows, shrinking long names to fit its height.
+        float size = juce::jlimit(9.0f, 24.0f, side.getWidth() * 0.55f);
+        juce::Font font = fonts::light(size);
+        float width = juce::GlyphArrangement::getStringWidth(font, name);
+        if (width > text.getHeight() && width > 0.0f)
+          font = fonts::light(std::max(8.0f, size * text.getHeight() / width));
+        skin::drawVerticalText(g, name, text, font, title.withAlpha(0.9f));
+        meterText(side.removeFromBottom(14.0f));
+        break;
+      }
+      case Chrome::kModulatorStrip: {
+        auto side = scaled(0, 0, strip, spec_.height);
+        g.setColour(colours::kColumn.withAlpha(0.6f));
+        g.fillRect(side);
+        g.setColour(enabled ? colours::kText : colours::kDimText);
+        g.setFont(fonts::label(juce::jlimit(11.0f, 15.0f, side.getWidth() * 0.22f)));
+        g.drawFittedText(name, side.removeFromTop(side.getWidth() * 0.42f).reduced(8.0f, 0.0f).toNearestInt(),
+                         juce::Justification::centredLeft, 1, 0.7f);
+        meterText(scaled(0, spec_.height - 40, strip, 30));
+        break;
+      }
+      case Chrome::kFilterHeader: {
+        auto header = scaled(55, 8, 220, 40);
+        g.setColour(title);
+        g.setFont(fonts::light(juce::jlimit(12.0f, 20.0f, header.getHeight() * 0.62f)));
+        g.drawFittedText(name, header.toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+        meterText(scaled(620, 290, 80, 0).withHeight(12.0f));
+        break;
+      }
+      default: break;
+    }
+    for (const FaceText& text : spec_.texts) {
+      auto where = scaled(text.x, text.y, text.w, text.h);
+      g.setColour(colours::kText);
+      g.setFont(fonts::label(juce::jlimit(11.5f, 14.0f, where.getHeight() * 0.62f)));
+      g.drawFittedText(text.text, where.toNearestInt(), juce::Justification::centred, 1, 0.75f);
+    }
+  }
+
+  void Face::refresh() {
+    for (auto& part : parts_)
+      part->repaint();
+  }
+} // namespace modulith::ui2

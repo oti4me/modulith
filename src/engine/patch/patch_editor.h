@@ -73,6 +73,9 @@ namespace modulith::patch {
       // slot: 0 = FM/RM A, 1 = B, 2 = sample.
       bool setFmSource(const std::string& oscillator_id, int slot, const std::string& source_id);
       bool setState(const std::string& module_id, const json& state);
+      // Changes a module's type in place (a filter's model), keeping its id, name, wiring and
+      // the values the new type shares.
+      bool setModuleType(const std::string& module_id, const std::string& type);
       // Copies another module's values and state (same type only), keeping id, name and wiring.
       bool pasteSettings(const std::string& module_id, const Module& source);
       bool setVoice(const VoiceSettings& voice);

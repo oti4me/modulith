@@ -327,7 +327,7 @@ namespace modulith::ui2 {
       int dragging_ = -1;
   };
 
-  ModulePanel::ModulePanel(UiContext& context, const patch::Module& module, PanelRole role) :
+  ModulePanel::ModulePanel(UiContext& context, const patch::Module& module, PanelRole role, bool generic) :
       context_(context), module_id_(module.id), type_(module.type), role_(role) {
     name_.setText(module.name, juce::dontSendNotification);
     name_.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
@@ -410,11 +410,46 @@ namespace modulith::ui2 {
     }
 
     if (type) {
+      juce::Colour colour = generic ? roleColour() : skin::sectionColour(module.type);
       for (const graph::ParamSpec& spec : type->params) {
-        auto control = std::make_unique<ParamControl>(context, module.id, spec, roleColour());
+        auto control = std::make_unique<ParamControl>(context, module.id, spec, colour);
         addAndMakeVisible(*control);
         controls_.push_back(std::move(control));
       }
+    }
+
+    if (!generic) {
+      std::vector<ParamControl*> raw;
+      for (auto& control : controls_)
+        raw.push_back(control.get());
+      FaceHost host;
+      juce::Component::SafePointer<ModulePanel> safe(this);
+      host.showModuleMenu = [safe] { if (safe) safe->showModuleMenu(); };
+      host.showWaveMenu = [safe] { if (safe) safe->showWaveMenu(); };
+      host.showShapeMenu = [safe] { if (safe) safe->showShapeMenu(); };
+      host.stepBasicShape = [safe](int direction) { if (safe) safe->stepBasicShape(direction); };
+      host.editWavetable = [safe] {
+        if (safe && safe->context_.openWavetableEditor)
+          safe->context_.openWavetableEditor(safe->module_id_);
+      };
+      host.loadSample = [safe] { if (safe) safe->loadSample(); };
+      host.stepFilterModel = [safe](int direction) { if (safe) safe->stepFilterModel(direction); };
+      host.showFilterModels = [safe] { if (safe) safe->showFilterModels(); };
+      face_ = Face::create(context, *this, module, raw, host);
+    }
+    if (face_) {
+      for (juce::Component* part : { static_cast<juce::Component*>(&name_), static_cast<juce::Component*>(&meter_),
+                                     static_cast<juce::Component*>(&menu_), static_cast<juce::Component*>(&extra_button_),
+                                     static_cast<juce::Component*>(&fm_a_), static_cast<juce::Component*>(&fm_b_) })
+        part->setVisible(false);
+      if (waveform_)
+        waveform_->setVisible(false);
+      power_.colour = skin::sectionColour(module.type);
+      bool dot = face_->chrome() == Face::Chrome::kSourceStrip || face_->chrome() == Face::Chrome::kEffectStrip ||
+          face_->chrome() == Face::Chrome::kFilterHeader;
+      power_.setVisible(can_toggle && dot);
+      if (handle_)
+        handle_->setVisible(face_->chrome() == Face::Chrome::kModulatorStrip || role == PanelRole::kMacro);
     }
   }
 
@@ -434,7 +469,13 @@ namespace modulith::ui2 {
     return std::max(1, (width - 2 * kPadding) / ParamControl::kWidth);
   }
 
+  int ModulePanel::preferredWidth(int height) const {
+    return face_ ? face_->widthForHeight(height) : height;
+  }
+
   int ModulePanel::preferredHeight(int width) const {
+    if (face_)
+      return face_->heightForWidth(width);
     int columns = columnsFor(width);
     int rows = 0;
     int column = columns;
@@ -455,6 +496,14 @@ namespace modulith::ui2 {
   }
 
   void ModulePanel::resized() {
+    if (face_) {
+      face_->layout(getLocalBounds(), power_.isVisible() ? &power_ : nullptr, handle_.get());
+      if (handle_ && role_ == PanelRole::kMacro) {
+        int size = std::max(14, getWidth() / 7);
+        handle_->setBounds(getWidth() - size - 2, 2, size, size);
+      }
+      return;
+    }
     auto bounds = getLocalBounds();
     auto header = bounds.removeFromTop(kHeaderHeight).reduced(4, 2);
     if (power_.isVisible())
@@ -500,6 +549,11 @@ namespace modulith::ui2 {
   }
 
   void ModulePanel::paint(juce::Graphics& g) {
+    if (face_) {
+      const patch::Module* module = context_.patch().findModule(module_id_);
+      face_->paint(g, module ? juce::String(module->name) : juce::String(), !module || module->enabled, meter_text_);
+      return;
+    }
     auto bounds = getLocalBounds().toFloat().reduced(1.0f);
     g.setColour(colours::kPanel);
     g.fillRoundedRectangle(bounds, 6.0f);
@@ -523,7 +577,7 @@ namespace modulith::ui2 {
     if (!movable || event.getDistanceFromDragStart() < 8)
       return;
     auto position = event.getEventRelativeTo(this).getMouseDownPosition();
-    if (position.y > kHeaderHeight)
+    if (face_ ? !face_->inChrome(position) : position.y > kHeaderHeight)
       return;
     if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this)) {
       if (!container->isDragAndDropActive())
@@ -568,12 +622,94 @@ namespace modulith::ui2 {
       control->refresh();
     if (waveform_)
       waveform_->repaint();
+    if (face_) {
+      const patch::Module* module = context_.patch().findModule(module_id_);
+      if (module)
+        power_.setToggleState(module->enabled, juce::dontSendNotification);
+      face_->refresh();
+      repaint();
+    }
   }
 
   void ModulePanel::updateMeter() {
     graph::Node* node = context_.host().builder().node(module_id_);
     float load = node ? node->cpuLoad() * 100.0f : 0.0f;
-    meter_.setText(load >= 0.05f ? juce::String(load, 1) + "%" : juce::String(), juce::dontSendNotification);
+    juce::String text = load >= 0.05f ? juce::String(load, 1) + "%" : juce::String();
+    meter_.setText(text, juce::dontSendNotification);
+    if (face_ && text != meter_text_) {
+      meter_text_ = text;
+      repaint();
+    }
+  }
+
+  void ModulePanel::mouseDown(const juce::MouseEvent& event) {
+    if (event.mods.isPopupMenu() && event.eventComponent == this)
+      showModuleMenu();
+  }
+
+  void ModulePanel::stepBasicShape(int direction) {
+    // Init, then the five basic shapes, wrapping.
+    constexpr int kChoices = 6;
+    basic_shape_ = (basic_shape_ + direction + kChoices) % kChoices;
+    if (type_ == "gen.wavetable") {
+      if (basic_shape_ == 0) {
+        context_.check(context_.editor().setState(module_id_, json()));
+        return;
+      }
+      LineGenerator line;
+      line.jsonToState(shapeState(basic_shape_ - 1));
+      line.render();
+      Wavetable wavetable(kNumOscillatorWaveFrames);
+      WavetableCreator creator(&wavetable);
+      creator.initFromLineGenerator(&line);
+      json state = creator.stateToJson();
+      state["name"] = kShapeNames[basic_shape_ - 1];
+      context_.check(context_.editor().setState(module_id_, state));
+    } else {
+      int shape = (basic_shape_ + kChoices - 1) % kChoices;
+      json state = shapeState(std::min(shape, 4));
+      state["name"] = kShapeNames[std::min(shape, 4)];
+      context_.check(context_.editor().setState(module_id_, state));
+    }
+  }
+
+  namespace {
+    const char* const kFilterModels[] = { "analog", "dirty", "ladder", "digital", "diode", "formant", "comb", "phaser" };
+  } // namespace
+
+  void ModulePanel::stepFilterModel(int direction) {
+    std::string prefix = type_.rfind("fx.filter.", 0) == 0 ? "fx.filter." : "filter.";
+    std::string model = type_.substr(prefix.size());
+    int index = 0;
+    for (int i = 0; i < 8; ++i) {
+      if (model == kFilterModels[i])
+        index = i;
+    }
+    index = (index + direction + 8) % 8;
+    context_.check(context_.editor().setModuleType(module_id_, prefix + kFilterModels[index]));
+  }
+
+  void ModulePanel::showFilterModels() {
+    std::string prefix = type_.rfind("fx.filter.", 0) == 0 ? "fx.filter." : "filter.";
+    juce::PopupMenu menu;
+    for (int i = 0; i < 8; ++i) {
+      std::string type = prefix + kFilterModels[i];
+      menu.addItem(i + 1, typeLabel(type), true, type == type_);
+    }
+    juce::Component::SafePointer<ModulePanel> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe, prefix](int result) {
+      if (safe && result > 0)
+        safe->context_.check(safe->context_.editor().setModuleType(safe->module_id_, prefix + kFilterModels[result - 1]));
+    });
+  }
+
+  void ModulePanel::showAllParameters() {
+    const patch::Module* module = context_.patch().findModule(module_id_);
+    if (!module || !context_.callOut)
+      return;
+    auto panel = std::make_unique<ModulePanel>(context_, *module, role_, true);
+    panel->setSize(420, panel->preferredHeight(420));
+    context_.callOut(std::move(panel), *this);
   }
 
   void ModulePanel::setFm(int slot, juce::ComboBox& box) {
@@ -585,6 +721,26 @@ namespace modulith::ui2 {
 
   void ModulePanel::showModuleMenu() {
     juce::PopupMenu menu;
+    const patch::Module* current = context_.patch().findModule(module_id_);
+    menu.addItem(7, "Rename...");
+    menu.addItem(8, "All Parameters...");
+    if (current && role_ == PanelRole::kModulator)
+      menu.addItem(9, current->enabled ? "Disable" : "Enable");
+    if (current && type_ == "gen.wavetable") {
+      // FM/RM sources for the FM and RM warp modes.
+      juce::PopupMenu fm_a, fm_b;
+      fm_a.addItem(100, "None", true, current->fm_a.empty());
+      fm_b.addItem(200, "None", true, current->fm_b.empty());
+      for (size_t i = 1; i < fm_choices_.size(); ++i) {
+        const patch::Module* source = context_.patch().findModule(fm_choices_[i]);
+        juce::String name = source ? juce::String(source->name) : juce::String(fm_choices_[i]);
+        fm_a.addItem(100 + static_cast<int>(i), name, true, current->fm_a == fm_choices_[i]);
+        fm_b.addItem(200 + static_cast<int>(i), name, true, current->fm_b == fm_choices_[i]);
+      }
+      menu.addSubMenu("FM/RM Source A", fm_a);
+      menu.addSubMenu("FM/RM Source B", fm_b);
+    }
+    menu.addSeparator();
     menu.addItem(5, "Copy Settings");
     menu.addItem(6, "Paste Settings", juce::SystemClipboard::getTextFromClipboard().contains("\"modulith_module\""));
     menu.addSeparator();
@@ -594,12 +750,42 @@ namespace modulith::ui2 {
     menu.addSeparator();
     menu.addItem(4, "Remove");
     juce::Component::SafePointer<ModulePanel> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&menu_), [safe](int result) {
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe](int result) {
       if (!safe || result == 0)
         return;
       UiContext& context = safe->context_;
       std::string id = safe->module_id_;
       const patch::Patch& patch = context.patch();
+      if (result >= 100 && result < 300) {
+        int slot = result >= 200 ? 1 : 0;
+        size_t index = static_cast<size_t>(result - (slot ? 200 : 100));
+        std::string source = index < safe->fm_choices_.size() ? safe->fm_choices_[index] : std::string();
+        context.check(context.editor().setFmSource(id, slot, index == 0 ? std::string() : source));
+        return;
+      }
+      if (result == 7) {
+        const patch::Module* module = patch.findModule(id);
+        auto* window = new juce::AlertWindow("Rename", "", juce::MessageBoxIconType::NoIcon, safe.getComponent());
+        window->addTextEditor("name", module ? juce::String(module->name) : juce::String());
+        window->addButton("Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
+        window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+        window->enterModalState(true, juce::ModalCallbackFunction::create([safe, window, id](int ok) {
+                                  if (safe && ok == 1 && window->getTextEditorContents("name").trim().isNotEmpty())
+                                    safe->context_.check(safe->context_.editor().rename(
+                                        id, window->getTextEditorContents("name").trim().toStdString()));
+                                }),
+                                true);
+        return;
+      }
+      if (result == 8) {
+        safe->showAllParameters();
+        return;
+      }
+      if (result == 9) {
+        if (const patch::Module* module = patch.findModule(id))
+          context.check(context.editor().setEnabled(id, !module->enabled));
+        return;
+      }
       if (result == 5) {
         if (const patch::Module* module = patch.findModule(id)) {
           json data;
@@ -665,7 +851,7 @@ namespace modulith::ui2 {
     import.addItem(5, "Pitch Splice...");
     menu.addSubMenu("Load Audio as Wavetable", import);
     juce::Component::SafePointer<ModulePanel> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&extra_button_), [safe](int result) {
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe](int result) {
       if (!safe || result == 0)
         return;
       if (result == 100) {
@@ -700,7 +886,7 @@ namespace modulith::ui2 {
     for (int shape = 0; shape < 5; ++shape)
       menu.addItem(shape + 1, kShapeNames[shape]);
     juce::Component::SafePointer<ModulePanel> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&extra_button_), [safe](int result) {
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe](int result) {
       if (!safe || result == 0)
         return;
       UiContext& context = safe->context_;

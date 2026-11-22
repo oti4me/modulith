@@ -39,6 +39,8 @@ int main(int argc, char* argv[]) {
   }
   bool wavetable_editor = args.contains("--wavetable");
   args.removeString("--wavetable");
+  bool gallery = args.contains("--gallery");
+  args.removeString("--gallery");
   if (args.isEmpty()) {
     std::cerr << "usage: modulith-ui-snapshot <out.png> [patch.modulith] [--browser <preset folder>]\n";
     return 2;
@@ -71,6 +73,16 @@ int main(int argc, char* argv[]) {
     editor.addModulator("mod.random.global");
     editor.addRouting(lfo, filter + ".cutoff", 0.4f);
     editor.addRouting("voice.velocity", osc + ".wave_frame", 0.3f);
+    if (gallery) {
+      // Every face: all effects in the first lane, a sampler, a second filter, random.
+      editor.addSource(chain, "gen.sampler");
+      editor.addInsert(chain, "filter.comb");
+      editor.addInsert(chain, "insert.eq");
+      for (const char* type : { "fx.compressor", "fx.delay", "fx.flanger", "fx.phaser", "fx.distortion", "fx.eq",
+                                "fx.reverb", "fx.filter.ladder" })
+        editor.addEffect(patch.lanes[0].id, type);
+      editor.addModulator("mod.random");
+    }
   }
   host.prepare(48000.0);
   host.idle();
@@ -79,7 +91,7 @@ int main(int argc, char* argv[]) {
   if (browser_root != juce::File())
     context.setLibraryRoot(browser_root);
   modulith::ui2::MainEditor main(context);
-  main.setSize(modulith::ui2::MainEditor::kDefaultWidth, modulith::ui2::MainEditor::kDefaultHeight);
+  main.setSize(modulith::ui2::MainEditor::kDefaultWidth, gallery ? 2300 : modulith::ui2::MainEditor::kDefaultHeight);
   if (browser_root != juce::File()) {
     main.showBrowser(true);
     juce::MessageManager::getInstance()->runDispatchLoopUntil(800); // the background scan

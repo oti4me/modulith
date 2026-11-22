@@ -195,7 +195,7 @@ namespace modulith::ui2 {
   LookAndFeel::LookAndFeel() {
     setColour(juce::ResizableWindow::backgroundColourId, colours::kBackground);
     setColour(juce::Label::textColourId, colours::kText);
-    setColour(juce::TextButton::buttonColourId, colours::kHeader);
+    setColour(juce::TextButton::buttonColourId, colours::kInset);
     setColour(juce::TextButton::textColourOffId, colours::kText);
     setColour(juce::TextButton::textColourOnId, colours::kText);
     setColour(juce::ComboBox::backgroundColourId, colours::kHeader);
@@ -216,20 +216,21 @@ namespace modulith::ui2 {
 
   void LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float position,
                                      float start_angle, float end_angle, juce::Slider& slider) {
-    auto bounds = juce::Rectangle<float>(x, y, width, height).reduced(6.0f);
+    // A dark body with a shadowed rim, the value as a coloured arc around it, and a pointer.
+    auto bounds = juce::Rectangle<float>(x, y, width, height).reduced(2.0f);
     float radius = std::min(bounds.getWidth(), bounds.getHeight()) * 0.5f;
     auto centre = bounds.getCentre();
-    float line = std::max(2.0f, radius * 0.16f);
+    float line = std::max(2.5f, radius * 0.13f);
     float arc_radius = radius - line * 0.5f;
     float angle = start_angle + position * (end_angle - start_angle);
     juce::Colour value_colour = slider.findColour(juce::Slider::rotarySliderFillColourId);
+    bool enabled = slider.isEnabled();
 
     juce::Path track;
     track.addCentredArc(centre.x, centre.y, arc_radius, arc_radius, 0.0f, start_angle, end_angle, true);
-    g.setColour(colours::kOutline);
-    g.strokePath(track, juce::PathStrokeType(line, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour(colours::kKnobTrack);
+    g.strokePath(track, juce::PathStrokeType(line, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
 
-    // Bipolar ranges fill from the centre.
     double minimum = slider.getMinimum();
     double maximum = slider.getMaximum();
     float origin = minimum < 0.0 && maximum > 0.0 ? static_cast<float>(-minimum / (maximum - minimum)) : 0.0f;
@@ -237,15 +238,65 @@ namespace modulith::ui2 {
     juce::Path value;
     value.addCentredArc(centre.x, centre.y, arc_radius, arc_radius, 0.0f, std::min(origin_angle, angle),
                         std::max(origin_angle, angle), true);
-    g.setColour(value_colour);
-    g.strokePath(value, juce::PathStrokeType(line, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour(enabled ? value_colour : colours::kDisabled);
+    g.strokePath(value, juce::PathStrokeType(line, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
 
-    float knob_radius = radius - line * 1.8f;
-    g.setColour(colours::kHeader);
-    g.fillEllipse(centre.x - knob_radius, centre.y - knob_radius, knob_radius * 2.0f, knob_radius * 2.0f);
-    juce::Point<float> tip = centre.getPointOnCircumference(knob_radius * 0.85f, angle);
-    g.setColour(colours::kText);
-    g.drawLine(centre.x + (tip.x - centre.x) * 0.35f, centre.y + (tip.y - centre.y) * 0.35f, tip.x, tip.y, 2.0f);
+    float body_radius = radius - line * 1.45f;
+    auto body = juce::Rectangle<float>(body_radius * 2.0f, body_radius * 2.0f).withCentre(centre);
+    g.setColour(juce::Colours::black.withAlpha(0.35f));
+    g.fillEllipse(body.translated(0.0f, body_radius * 0.06f).expanded(1.0f));
+    juce::ColourGradient shade(colours::kKnobBody.brighter(0.12f), body.getX(), body.getY(),
+                               colours::kKnobBody.darker(0.35f), body.getRight(), body.getBottom(), false);
+    g.setGradientFill(shade);
+    g.fillEllipse(body);
+    g.setColour(colours::kOutline);
+    g.drawEllipse(body, std::max(1.0f, body_radius * 0.05f));
+
+    bool white = slider.getProperties()["pointer"].toString() == "white";
+    juce::Colour pointer = !enabled ? colours::kDisabled : white ? colours::kBrightText : value_colour;
+    juce::Point<float> tip = centre.getPointOnCircumference(body_radius * 0.92f, angle);
+    juce::Point<float> base = centre.getPointOnCircumference(body_radius * (white ? 0.0f : 0.25f), angle);
+    g.setColour(pointer);
+    g.drawLine(juce::Line<float>(base, tip), std::max(2.0f, line * 0.75f));
+  }
+
+  void LookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int width, int height, float position,
+                                     float, float, juce::Slider::SliderStyle style, juce::Slider& slider) {
+    juce::String kind = slider.getProperties()["style"].toString();
+    auto bounds = juce::Rectangle<float>(x, y, width, height);
+    juce::Colour colour = slider.findColour(juce::Slider::rotarySliderFillColourId);
+    if (kind == "value") {
+      // Draggable value text ("16v", "180", "100%").
+      g.setColour(slider.isMouseOverOrDragging() ? colours::kBrightText : colours::kText.withAlpha(0.85f));
+      g.setFont(fonts::light(juce::jlimit(11.0f, 22.0f, bounds.getHeight() * 0.62f)));
+      g.drawText(slider.getTextFromValue(slider.getValue()), bounds, juce::Justification::centred, false);
+      return;
+    }
+    bool vertical = style == juce::Slider::LinearVertical || style == juce::Slider::LinearBarVertical;
+    float thickness = vertical ? std::min(bounds.getWidth(), 10.0f) : std::min(bounds.getHeight(), 10.0f);
+    auto track = vertical ? bounds.withSizeKeepingCentre(thickness, bounds.getHeight())
+                          : bounds.withSizeKeepingCentre(bounds.getWidth(), thickness);
+    g.setColour(colours::kGrid.darker(0.2f));
+    g.fillRoundedRectangle(track, thickness * 0.5f);
+    double range = slider.getMaximum() - slider.getMinimum();
+    float t = range > 0.0 ? static_cast<float>((slider.getValue() - slider.getMinimum()) / range) : 0.0f;
+    if (vertical) {
+      float length = std::max(thickness * 1.6f, track.getHeight() * 0.1f);
+      float centre = track.getBottom() - length * 0.5f - t * (track.getHeight() - length);
+      g.setColour(colour);
+      g.fillRoundedRectangle(track.withHeight(length).withCentre({ track.getCentreX(), centre }), thickness * 0.4f);
+    } else {
+      float length = std::max(thickness * 2.0f, track.getWidth() * 0.11f);
+      float centre = track.getX() + length * 0.5f + t * (track.getWidth() - length);
+      g.setColour(colour);
+      g.fillRoundedRectangle(track.withWidth(length).withCentre({ centre, track.getCentreY() }), thickness * 0.4f);
+    }
+  }
+
+  juce::Typeface::Ptr LookAndFeel::getTypefaceForFont(const juce::Font& font) {
+    if (font.getTypefaceName() == juce::Font::getDefaultSansSerifFontName())
+      return fonts::label(font.getHeight()).getTypefacePtr();
+    return juce::LookAndFeel_V4::getTypefaceForFont(font);
   }
 
   void LookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& background,
@@ -253,22 +304,120 @@ namespace modulith::ui2 {
     auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
     juce::Colour colour = background;
     if (button.getToggleState())
-      colour = colours::kAccent.withAlpha(0.45f);
+      colour = colours::kAccent.withAlpha(0.35f);
     if (down)
-      colour = colour.brighter(0.2f);
+      colour = colour.brighter(0.15f);
     else if (highlighted)
-      colour = colour.brighter(0.08f);
+      colour = colour.brighter(0.07f);
     g.setColour(colour);
-    g.fillRoundedRectangle(bounds, 4.0f);
-    g.setColour(colours::kOutline);
-    g.drawRoundedRectangle(bounds, 4.0f, 1.0f);
+    g.fillRoundedRectangle(bounds, 3.0f);
   }
 
   juce::Font LookAndFeel::getTextButtonFont(juce::TextButton&, int height) {
-    return juce::Font(juce::FontOptions(std::min(14.0f, height * 0.55f)));
+    return fonts::label(std::min(14.0f, height * 0.52f));
   }
 
   juce::Font LookAndFeel::getLabelFont(juce::Label& label) {
     return label.getFont();
   }
+} // namespace modulith::ui2
+
+#include "BinaryData.h"
+
+namespace modulith::ui2 {
+  namespace fonts {
+    namespace {
+      juce::Typeface::Ptr typeface(const char* data, int size) {
+        return juce::Typeface::createSystemTypefaceFor(data, static_cast<size_t>(size));
+      }
+    } // namespace
+
+    juce::Font label(float size) {
+      static juce::Typeface::Ptr face = typeface(BinaryData::LatoRegular_ttf, BinaryData::LatoRegular_ttfSize);
+      return juce::Font(juce::FontOptions(face).withHeight(size));
+    }
+
+    juce::Font light(float size) {
+      static juce::Typeface::Ptr face =
+          typeface(BinaryData::MontserratLight_otf, BinaryData::MontserratLight_otfSize);
+      return juce::Font(juce::FontOptions(face).withHeight(size));
+    }
+  } // namespace fonts
+
+  namespace skin {
+    juce::Colour sectionColour(const std::string& type) {
+      static const std::map<std::string, juce::Colour> colours_by_type = {
+        { "mod.envelope", colours::kEnvelope },     { "mod.lfo", colours::kLfo },
+        { "mod.lfo.global", colours::kLfo },        { "mod.random", juce::Colour(0xffd18a2f) },
+        { "mod.random.global", juce::Colour(0xffd18a2f) }, { "mod.macro", juce::Colour(0xffd18a2f) },
+        { "fx.chorus", juce::Colour(0xffb15bd9) },  { "fx.compressor", juce::Colour(0xff3fb38a) },
+        { "fx.delay", juce::Colour(0xffc27bc9) },   { "fx.distortion", juce::Colour(0xffe65a43) },
+        { "insert.distortion", juce::Colour(0xffe65a43) }, { "fx.eq", juce::Colour(0xff4f93e6) },
+        { "insert.eq", juce::Colour(0xff4f93e6) },  { "fx.flanger", juce::Colour(0xffe2b23d) },
+        { "fx.phaser", juce::Colour(0xff58c3e0) },  { "fx.reverb", juce::Colour(0xff5d7fe6) },
+        { "mix.gain", colours::kAccent },           { "fx.gain", colours::kEffect },
+      };
+      auto found = colours_by_type.find(type);
+      if (found != colours_by_type.end())
+        return found->second;
+      if (type.rfind("filter.", 0) == 0 || type.rfind("fx.filter.", 0) == 0)
+        return colours::kFilter;
+      return colours::kAccent;
+    }
+
+    void drawChevron(juce::Graphics& g, juce::Rectangle<float> area, bool right, juce::Colour colour) {
+      float size = std::min(area.getWidth(), area.getHeight()) * 0.5f;
+      auto box = area.withSizeKeepingCentre(size * 0.55f, size);
+      juce::Path path;
+      if (right) {
+        path.startNewSubPath(box.getX(), box.getY());
+        path.lineTo(box.getRight(), box.getCentreY());
+        path.lineTo(box.getX(), box.getBottom());
+      } else {
+        path.startNewSubPath(box.getRight(), box.getY());
+        path.lineTo(box.getX(), box.getCentreY());
+        path.lineTo(box.getRight(), box.getBottom());
+      }
+      g.setColour(colour);
+      g.strokePath(path, juce::PathStrokeType(std::max(1.5f, size * 0.16f), juce::PathStrokeType::mitered,
+                                              juce::PathStrokeType::square));
+    }
+
+    void drawPowerDot(juce::Graphics& g, juce::Rectangle<float> area, bool on, juce::Colour colour) {
+      float size = std::min(area.getWidth(), area.getHeight()) * 0.62f;
+      auto dot = area.withSizeKeepingCentre(size, size);
+      g.setColour(on ? colour : colours::kDisabled);
+      g.fillEllipse(dot);
+    }
+
+    void drawVerticalText(juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area,
+                          const juce::Font& font, juce::Colour colour) {
+      juce::Graphics::ScopedSaveState state(g);
+      g.addTransform(juce::AffineTransform::rotation(-juce::MathConstants<float>::halfPi, area.getCentreX(),
+                                                     area.getCentreY()));
+      auto rotated = juce::Rectangle<float>(area.getHeight(), area.getWidth()).withCentre(area.getCentre());
+      g.setColour(colour);
+      g.setFont(font);
+      g.drawText(text, rotated, juce::Justification::centred, false);
+    }
+
+    void drawNote(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour, int sync_mode) {
+      float h = std::min(area.getHeight(), area.getWidth() * 1.6f);
+      auto box = area.withSizeKeepingCentre(h * 0.6f, h);
+      float head_w = box.getWidth() * 0.62f;
+      float head_h = head_w * 0.72f;
+      auto head = juce::Rectangle<float>(box.getX(), box.getBottom() - head_h, head_w, head_h);
+      g.setColour(colour);
+      g.fillEllipse(head);
+      float stem_x = head.getRight() - std::max(1.5f, h * 0.06f);
+      g.fillRect(stem_x, box.getY(), std::max(1.5f, h * 0.07f), box.getHeight() - head_h * 0.5f);
+      if (sync_mode == 2) // dotted
+        g.fillEllipse(head.getRight() + h * 0.08f, head.getCentreY() - h * 0.05f, h * 0.1f, h * 0.1f);
+      else if (sync_mode == 3) { // triplet
+        g.setFont(fonts::label(h * 0.38f));
+        g.drawText("3", juce::Rectangle<float>(stem_x + h * 0.06f, box.getY(), h * 0.3f, h * 0.4f),
+                   juce::Justification::centredLeft);
+      }
+    }
+  } // namespace skin
 } // namespace modulith::ui2
