@@ -108,6 +108,8 @@ namespace modulith::ui2 {
       // The column's heading: switches between macros 1 to 8 and 9 to 16.
       std::unique_ptr<juce::TextButton> macro_page_;
       void showModulatorMenu(juce::Component* anchor);
+      void addInsert(const std::string& chain_id, const std::string& type);
+      std::string new_insert_; // scrolled into view by the next rebuild
       bool isEmptySpace(juce::Component* component) const;
       float& split_ = context_.layout().split;
       // Lane row: where the selected lane goes, its level, its options.

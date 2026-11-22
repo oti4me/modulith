@@ -315,6 +315,17 @@ namespace modulith::ui2 {
           view_.setScrollBarsShown(false, true);
           view_.setScrollBarThickness(5);
           addAndMakeVisible(view_);
+          view_.addMouseListener(this, true);
+        }
+        // Right-click on the row's bare space.
+        std::function<void()> onContext;
+        // Scrolls so this insert shows once the row is laid out (-1: leave the scroll alone).
+        int reveal = -1;
+        void mouseDown(const juce::MouseEvent& event) override {
+          juce::Component* at = event.eventComponent;
+          bool bare = at == this || at == &view_ || at == &canvas_ || (at && at->getParentComponent() == &view_);
+          if (bare && event.mods.isPopupMenu() && onContext)
+            onContext();
         }
         void add(std::unique_ptr<ModulePanel> panel) {
           canvas_.addAndMakeVisible(*panel);
@@ -331,6 +342,12 @@ namespace modulith::ui2 {
             x += width + 3;
           }
           canvas_.setSize(std::max(x - 3, 1), height);
+          if (reveal >= 0 && reveal < static_cast<int>(panels_.size()) && view_.getViewWidth() > 0) {
+            auto bounds = panels_[static_cast<size_t>(reveal)]->getBounds();
+            if (bounds.getRight() > view_.getViewPositionX() + view_.getViewWidth() || bounds.getX() < view_.getViewPositionX())
+              view_.setViewPosition(std::max(0, bounds.getRight() - view_.getViewWidth()), 0);
+            reveal = -1;
+          }
         }
 
       private:
@@ -797,6 +814,16 @@ namespace modulith::ui2 {
     return signature;
   }
 
+  // The new insert is shown: its row is unfolded and scrolled to it.
+  void MainEditor::addInsert(const std::string& chain_id, const std::string& type) {
+    std::string id = context_.editor().addInsert(chain_id, type);
+    if (!context_.check(!id.empty()))
+      return;
+    new_insert_ = id;
+    inserts_folded_.erase(chain_id);
+    rebuildSoon();
+  }
+
   // With no anchor the menu opens at the mouse.
   void MainEditor::showAddMenu(juce::Component* anchor, const juce::String& heading,
                                const std::vector<std::pair<std::string, juce::String>>& types,
@@ -922,7 +949,7 @@ namespace modulith::ui2 {
         menu.addSubMenu("Add Insert", inserts);
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&header_raw->add), [this, chain_id](int result) {
           if (result >= 100)
-            context_.check(!context_.editor().addInsert(chain_id, kInsertTypes[result - 100].first).empty());
+            addInsert(chain_id, kInsertTypes[result - 100].first);
           else if (result > 0)
             context_.check(!context_.editor().addSource(chain_id, kSourceTypes[result - 1].first).empty());
         });
@@ -1020,7 +1047,14 @@ namespace modulith::ui2 {
       // Inserts sit in one row that scrolls sideways, so a long chain stays one row tall.
       if (!chain.inserts.empty() && !folded) {
         auto row = std::make_unique<InsertRow>();
-        for (const patch::Module& insert : chain.inserts) {
+        row->onContext = [this, chain_id] {
+          showAddMenu(nullptr, "Add Insert", kInsertTypes,
+                      [this, chain_id](const std::string& type) { addInsert(chain_id, type); });
+        };
+        for (size_t i = 0; i < chain.inserts.size(); ++i) {
+          const patch::Module& insert = chain.inserts[i];
+          if (insert.id == new_insert_)
+            row->reveal = static_cast<int>(i);
           auto panel = std::make_unique<ModulePanel>(context_, insert, PanelRole::kInsert);
           generators->trackPanel(panel.get());
           row->add(std::move(panel));
@@ -1144,6 +1178,7 @@ namespace modulith::ui2 {
       macro_cells_.push_back(std::move(cell));
     }
 
+    new_insert_.clear();
     signature_ = structureSignature();
     revision_ = context_.editor().revision();
     top_bar_->refresh();
