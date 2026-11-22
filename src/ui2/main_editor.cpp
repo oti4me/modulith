@@ -534,7 +534,11 @@ namespace modulith::ui2 {
 
       void setStatus(const juce::String& text) { status_.setText(text, juce::dontSendNotification); }
       std::function<void()> onBrowse;
-      void setBrowsing(bool browsing) { browse_.setToggleState(browsing, juce::dontSendNotification); }
+      // While the browser is open its heading (with an X to close it) replaces the tabs.
+      void setBrowsing(bool browsing) {
+        browsing_ = browsing;
+        repaint();
+      }
       // Page tabs: the page shown, and the request to show another.
       int page = 0;
       std::function<void(int)> onPage;
@@ -544,6 +548,11 @@ namespace modulith::ui2 {
         return { kStart[index], 0, kStart[index + 1] - kStart[index], getHeight() };
       }
       void mouseDown(const juce::MouseEvent& event) override {
+        if (browsing_) {
+          if (event.x >= tab(0).getX() && event.x < tab(kTabs - 1).getRight() && onBrowse)
+            onBrowse(); // closes it
+          return;
+        }
         for (int i = 0; i < kTabs; ++i)
           if (tab(i).contains(event.getPosition()) && onPage)
             onPage(i);
@@ -632,10 +641,21 @@ namespace modulith::ui2 {
         g.fillRect(getLocalBounds());
         // Page tabs: a grey rail along the top edge, the active page in the accent colour.
         static const char* kNames[] = { "SYNTH", "MATRIX", "ADVANCED" };
+        if (browsing_) {
+          auto cross = juce::Rectangle<float>(tab(0).getX() + 4.0f, 0.0f, 24.0f, static_cast<float>(getHeight())).withSizeKeepingCentre(18.0f, 18.0f);
+          g.setColour(skin::kBodyText);
+          g.drawLine(cross.getX(), cross.getY(), cross.getRight(), cross.getBottom(), 1.3f);
+          g.drawLine(cross.getX(), cross.getBottom(), cross.getRight(), cross.getY(), 1.3f);
+          g.setFont(fonts::light(14.0f));
+          g.setColour(colours::kBrightText);
+          g.drawText("PRESET BROWSER", tab(0).getX() + 44, 0, 240, getHeight(), juce::Justification::centredLeft);
+        }
         g.setColour(juce::Colour(0xff55585e));
+        if (browsing_)
+          g.setColour(juce::Colours::transparentBlack);
         g.fillRect(tab(0).getX(), 0, tab(kTabs - 1).getRight() - tab(0).getX(), 3);
         g.setFont(fonts::light(13.0f));
-        for (int i = 0; i < kTabs; ++i) {
+        for (int i = 0; i < kTabs && !browsing_; ++i) {
           auto area = tab(i);
           if (i == page) {
             g.setColour(colours::kAccent);
@@ -779,6 +799,7 @@ namespace modulith::ui2 {
       FlatButton undo_{ "Undo" };
       FlatButton redo_{ "Redo" };
       FlatButton voice_{ "Voice" };
+      bool browsing_ = false;
       float peak_shown_[2] = { 0.0f, 0.0f };
       float peak_held_[2] = { 0.0f, 0.0f };
       int peak_hold_ticks_[2] = { 0, 0 };
@@ -1438,8 +1459,6 @@ namespace modulith::ui2 {
     constexpr int kPad = 3;
     auto bounds = getLocalBounds();
     top_bar_->setBounds(bounds.removeFromTop(kTopBarHeight));
-    if (browser_)
-      browser_->setBounds(bounds);
     if (wavetable_editor_)
       wavetable_editor_->setBounds(bounds);
     bounds.reduce(1, 1);
@@ -1467,6 +1486,9 @@ namespace modulith::ui2 {
                                    juce::roundToInt(each));
     }
     macro_resizer_->setBounds(bounds.removeFromLeft(6));
+    // The browser covers everything but the macros.
+    if (browser_)
+      browser_->setBounds(bounds.withTop(kTopBarHeight));
 
     // Modulators along the bottom, the voice bar pinned at their right.
     modulator_height_ = juce::jlimit(160, std::max(160, bounds.getHeight() - 240), modulator_height_);

@@ -44,7 +44,7 @@ namespace modulith::ui2 {
 
     private:
       class FolderModel;
-      class TagModel;
+      class TagGrid;
       class PresetModel;
 
       void scanFinished(std::vector<patch::PresetInfo> presets, std::vector<std::string> folders);
@@ -57,6 +57,11 @@ namespace modulith::ui2 {
       void importVital();
       void startImport(const juce::File& source, bool replace_all);
       std::string selectedFolder() const;
+      // Favourites: preset paths relative to the library, kept in a file beside the presets.
+      std::string favouriteKey(const juce::File& file) const;
+      void loadFavourites();
+      void toggleFavourite(const juce::File& file);
+      void sortBy(int column);
 
       UiContext& context_;
       std::vector<patch::PresetInfo> presets_;
@@ -65,6 +70,11 @@ namespace modulith::ui2 {
       std::vector<std::pair<std::string, int>> tags_;
       std::set<std::string> selected_tags_; // lower case
       std::string folder_;
+      std::set<std::string> favourites_;
+      std::vector<juce::String> shown_dates_; // one per shown preset
+      int sort_column_ = 1; // 0 star, 1 name, 2 style, 3 author, 4 date
+      bool sort_ascending_ = true;
+      juce::Rectangle<int> info_box_, find_box_, list_box_;
 
       juce::TextEditor search_;
       juce::TextButton init_{ "Init Patch" };
@@ -75,10 +85,9 @@ namespace modulith::ui2 {
       juce::TextButton close_{ "Close" };
       juce::Label count_;
       std::unique_ptr<FolderModel> folder_model_;
-      std::unique_ptr<TagModel> tag_model_;
+      std::unique_ptr<TagGrid> tag_grid_;
       std::unique_ptr<PresetModel> preset_model_;
       juce::ListBox folder_list_;
-      juce::ListBox tag_list_;
       juce::ListBox preset_list_;
 
       juce::Label info_title_;

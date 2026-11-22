@@ -158,6 +158,17 @@ int main(int argc, char* argv[]) {
   modulith::ui2::MainEditor main(context);
   main.setSize(modulith::ui2::MainEditor::kDefaultWidth, gallery ? 2300 : modulith::ui2::MainEditor::kDefaultHeight);
   if (browser_root != juce::File()) {
+    // A small library to look at, unless the folder already has one.
+    if (browser_root.findChildFiles(juce::File::findFiles, true, "*.modulith").isEmpty()) {
+      const char* presets[][4] = { { "Analog Pad", "Pad", "In The Mix", "Factory" }, { "Banana Wob", "Bass", "afro", "Afro" },
+                                   { "Ceramic", "Keys", "Databroth", "Databroth" }, { "Cursed Steps", "Sequence", "Mr. Bill", "Factory" },
+                                   { "Damped Horn", "Lead", "Level 8", "Factory" }, { "DIY", "Percussion", "Yuli Yolo", "Factory" },
+                                   { "Ah Eh Ee Oh", "Experiment", "Matt Tytel", "Factory" } };
+      for (const auto& preset : presets) {
+        editor.setInfo(preset[0], preset[2], "", { preset[1] });
+        context.savePreset(browser_root.getChildFile(preset[3]).getChildFile(juce::String(preset[0]) + ".modulith"));
+      }
+    }
     main.showBrowser(true);
     juce::MessageManager::getInstance()->runDispatchLoopUntil(800); // the background scan
   }

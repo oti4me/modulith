@@ -16,6 +16,8 @@
 
 #include "preset_browser.h"
 
+#include "side_panels.h"
+
 #include "vital_import.h"
 
 namespace modulith::ui2 {
@@ -44,41 +46,95 @@ namespace modulith::ui2 {
       return tags;
     }
 
+    // The pseudo-folder that lists the starred presets.
+    const std::string kFavourites = "\x01" "favourites";
+
     void styleEditor(juce::TextEditor& editor) {
-      editor.setColour(juce::TextEditor::backgroundColourId, colours::kPanel);
-      editor.setColour(juce::TextEditor::outlineColourId, colours::kOutline);
-      editor.setColour(juce::TextEditor::focusedOutlineColourId, colours::kAccent);
-      editor.setColour(juce::TextEditor::textColourId, colours::kText);
-      editor.setFont(juce::Font(juce::FontOptions(14.0f)));
+      editor.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+      editor.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+      editor.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+      editor.setColour(juce::TextEditor::textColourId, skin::kBodyText);
+      editor.setColour(juce::TextEditor::highlightColourId, colours::kAccent.withAlpha(0.35f));
+      editor.setColour(juce::CaretComponent::caretColourId, skin::kBodyText);
+      editor.setFont(fonts::label(14.0f));
     }
 
     void styleList(juce::ListBox& list) {
-      list.setColour(juce::ListBox::backgroundColourId, colours::kPanel);
-      list.setColour(juce::ListBox::outlineColourId, colours::kOutline);
-      list.setOutlineThickness(1);
+      list.setColour(juce::ListBox::backgroundColourId, colours::kDisplay);
+      list.setColour(juce::ListBox::outlineColourId, juce::Colours::transparentBlack);
+      list.setOutlineThickness(0);
       list.setRowHeight(kRowHeight);
     }
+
+    // A flat text button for the browser's quiet actions.
+    void styleQuiet(juce::TextButton& button) {
+      button.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+      button.setColour(juce::TextButton::buttonOnColourId, juce::Colours::transparentBlack);
+      button.setColour(juce::TextButton::textColourOffId, juce::Colour(0xff9a9ca0));
+      button.setColour(juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
+    }
+
+    void drawStar(juce::Graphics& g, juce::Rectangle<float> area, bool filled, juce::Colour colour) {
+      float outer = std::min(area.getWidth(), area.getHeight()) * 0.5f;
+      juce::Path star;
+      star.addStar(area.getCentre(), 5, outer * 0.45f, outer);
+      g.setColour(colour);
+      if (filled)
+        g.fillPath(star);
+      else
+        g.strokePath(star, juce::PathStrokeType(1.0f));
+    }
+
+    // Column edges of the preset list, shared by its heading and its rows.
+    struct Columns {
+        int star, name, style, author, date, end;
+        explicit Columns(int width) {
+          star = 0;
+          name = 36;
+          int rest = width - name;
+          style = name + rest * 38 / 100;
+          author = style + rest * 19 / 100;
+          date = author + rest * 26 / 100;
+          end = width - 12;
+        }
+    };
   } // namespace
 
   // ---------------------------------------------------------------- list models
 
-  // Column titles over the preset list (same proportions as PresetModel's rows).
+  // Column titles over the preset list; a click sorts by that column.
   class PresetHeader : public juce::Component {
     public:
+      std::function<void(int)> onSort;
+      int sorted = 1;
+      bool ascending = true;
       void paint(juce::Graphics& g) override {
-        int width = getWidth();
-        int name_width = width * 36 / 100;
-        int tags_width = width * 30 / 100;
-        int author_width = width * 14 / 100;
-        g.fillAll(colours::kHeader);
-        g.setColour(colours::kDimText);
-        g.setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
+        Columns columns(getWidth());
         int height = getHeight();
-        g.drawText("NAME", 10, 0, name_width - 14, height, juce::Justification::centredLeft);
-        g.drawText("TAGS", name_width, 0, tags_width, height, juce::Justification::centredLeft);
-        g.drawText("AUTHOR", name_width + tags_width, 0, author_width, height, juce::Justification::centredLeft);
-        g.drawText("FOLDER", name_width + tags_width + author_width, 0, width - name_width - tags_width - author_width,
-                   height, juce::Justification::centredLeft);
+        g.fillAll(skin::kBody);
+        drawStar(g, juce::Rectangle<float>(columns.star + 8.0f, 0.0f, 20.0f, static_cast<float>(height)).reduced(0.0f, 5.0f),
+                 true, skin::kBodyText);
+        g.setFont(fonts::label(14.5f));
+        auto title = [&](int column, const char* text, int from, int to, juce::Justification where) {
+          g.setColour(column == sorted ? colours::kBrightText : skin::kBodyText);
+          g.drawText(juce::String(text) + (column == sorted ? (ascending ? "  ^" : "  v") : ""), from, 0, to - from - 8,
+                     height, where);
+        };
+        title(1, "Name", columns.name, columns.style, juce::Justification::centredLeft);
+        title(2, "Style", columns.style, columns.author, juce::Justification::centredLeft);
+        title(3, "Author", columns.author, columns.date, juce::Justification::centredLeft);
+        title(4, "Date", columns.date, columns.end + 8, juce::Justification::centredRight);
+        g.setColour(juce::Colour(0xff1c1e22));
+        for (int x : { columns.style, columns.author, columns.date })
+          g.fillRect(x - 10, 0, 1, height);
+      }
+      void mouseDown(const juce::MouseEvent& event) override {
+        Columns columns(getWidth());
+        int column = event.x < columns.name ? 0 : event.x < columns.style - 10 ? 1 : event.x < columns.author - 10 ? 2
+                                                                           : event.x < columns.date - 10    ? 3
+                                                                                                            : 4;
+        if (onSort)
+          onSort(column);
       }
   };
 
@@ -92,16 +148,30 @@ namespace modulith::ui2 {
         if (row < 0 || row >= getNumRows())
           return;
         if (selected) {
-          g.setColour(colours::kHeader);
-          g.fillRect(0, 0, width, height);
+          g.setColour(colours::kAccent.withAlpha(0.45f));
+          g.fillRect(0, 0, width - 8, height);
         }
         const std::string& folder = browser_.folders_[row];
-        juce::String text = folder.empty() ? juce::String("All Presets")
+        bool favourites = folder == kFavourites;
+        juce::String text = folder.empty() ? juce::String("All")
+                            : favourites   ? juce::String("Favorites")
                                            : juce::String(folder).fromLastOccurrenceOf("/", false, false);
-        int depth = folder.empty() ? 0 : juce::String(folder).retainCharacters("/").length() + 1;
-        g.setColour(selected ? colours::kAccent : colours::kText);
-        g.setFont(juce::Font(juce::FontOptions(14.0f)));
-        g.drawText(text, 8 + depth * 12, 0, width - 12 - depth * 12, height, juce::Justification::centredLeft);
+        int depth = folder.empty() || favourites ? 0 : juce::String(folder).retainCharacters("/").length();
+        juce::Colour ink = selected ? colours::kBrightText : skin::kBodyText;
+        auto icon = juce::Rectangle<float>(8.0f + depth * 12.0f, 0.0f, 14.0f, static_cast<float>(height)).reduced(0.0f, 6.0f);
+        if (favourites) {
+          drawStar(g, icon, false, juce::Colour(0xff6a6c70));
+        } else if (!folder.empty()) {
+          // A folder: a tab over a box.
+          g.setColour(juce::Colour(0xff6a6c70));
+          juce::Path shape;
+          shape.addRoundedRectangle(icon.getX(), icon.getY() + 2.0f, icon.getWidth(), icon.getHeight() - 2.0f, 1.5f);
+          shape.addRectangle(icon.getX(), icon.getY(), icon.getWidth() * 0.45f, 2.5f);
+          g.strokePath(shape, juce::PathStrokeType(1.0f));
+        }
+        g.setColour(ink);
+        g.setFont(fonts::label(14.0f));
+        g.drawText(text, 30 + depth * 12, 0, width - 42 - depth * 12, height, juce::Justification::centredLeft);
       }
 
       void selectedRowsChanged(int row) override {
@@ -115,36 +185,47 @@ namespace modulith::ui2 {
       PresetBrowser& browser_;
   };
 
-  class PresetBrowser::TagModel : public juce::ListBoxModel {
+  // The styles as a grid of words, three across; a click filters by one (or several).
+  class PresetBrowser::TagGrid : public juce::Component {
     public:
-      explicit TagModel(PresetBrowser& browser) : browser_(browser) { }
+      explicit TagGrid(PresetBrowser& browser) : browser_(browser) { }
 
-      int getNumRows() override { return static_cast<int>(browser_.tags_.size()); }
+      // The usual styles first, then any others the library uses.
+      std::vector<std::string> tags() const {
+        std::vector<std::string> all = { "Bass", "Lead", "Keys", "Pad", "Percussion", "Sequence", "Experiment", "SFX", "Template" };
+        for (const auto& entry : browser_.tags_) {
+          bool known = false;
+          for (const std::string& tag : all)
+            known = known || lower(tag) == lower(entry.first);
+          if (!known && all.size() < 18)
+            all.push_back(entry.first);
+        }
+        return all;
+      }
+      int rows() const { return (static_cast<int>(tags().size()) + 2) / 3; }
+      static constexpr int kCell = 24;
 
-      void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool) override {
-        if (row < 0 || row >= getNumRows())
-          return;
-        const auto& [tag, count] = browser_.tags_[row];
-        bool on = browser_.selected_tags_.count(lower(tag)) > 0;
-        auto box = juce::Rectangle<float>(8.0f, (height - 12) / 2.0f, 12.0f, 12.0f);
-        g.setColour(on ? colours::kModulation : colours::kOutline);
-        if (on)
-          g.fillRoundedRectangle(box, 2.0f);
-        else
-          g.drawRoundedRectangle(box, 2.0f, 1.0f);
-        g.setColour(on ? colours::kText : colours::kDimText);
-        g.setFont(juce::Font(juce::FontOptions(13.0f)));
-        g.drawText(juce::String(tag) + "  (" + juce::String(count) + ")", 28, 0, width - 32, height,
-                   juce::Justification::centredLeft);
+      void paint(juce::Graphics& g) override {
+        std::vector<std::string> all = tags();
+        g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 14.0f, juce::Font::plain)));
+        for (size_t i = 0; i < all.size(); ++i) {
+          auto cell = juce::Rectangle<int>(static_cast<int>(i % 3) * getWidth() / 3, static_cast<int>(i / 3) * kCell,
+                                           getWidth() / 3, kCell);
+          bool on = browser_.selected_tags_.count(lower(all[i])) > 0;
+          g.setColour(on ? colours::kModulation : juce::Colour(0xff6a6c70));
+          g.drawText(all[i], cell, juce::Justification::centred);
+        }
       }
 
-      void listBoxItemClicked(int row, const juce::MouseEvent&) override {
-        if (row < 0 || row >= getNumRows())
+      void mouseDown(const juce::MouseEvent& event) override {
+        std::vector<std::string> all = tags();
+        int index = (event.y / kCell) * 3 + juce::jlimit(0, 2, event.x * 3 / std::max(1, getWidth()));
+        if (index < 0 || index >= static_cast<int>(all.size()))
           return;
-        std::string key = lower(browser_.tags_[row].first);
+        std::string key = lower(all[static_cast<size_t>(index)]);
         if (!browser_.selected_tags_.erase(key))
           browser_.selected_tags_.insert(key);
-        browser_.tag_list_.repaint();
+        repaint();
         browser_.applyFilter();
       }
 
@@ -162,30 +243,40 @@ namespace modulith::ui2 {
         if (row < 0 || row >= getNumRows())
           return;
         const patch::PresetInfo& preset = browser_.shown_[row];
-        if (selected) {
-          g.setColour(colours::kHeader);
+        bool current = preset.file == browser_.context_.current_preset;
+        if (selected || current) {
+          g.setColour(colours::kAccent.withAlpha(current ? 0.3f : 0.14f));
           g.fillRect(0, 0, width, height);
         }
-        bool current = preset.file == browser_.context_.current_preset;
-        int name_width = width * 36 / 100;
-        int tags_width = width * 30 / 100;
-        int author_width = width * 14 / 100;
-        g.setFont(juce::Font(juce::FontOptions(14.0f, current ? juce::Font::bold : juce::Font::plain)));
-        g.setColour(current ? colours::kAccent : colours::kText);
-        g.drawText(preset.name, 10, 0, name_width - 14, height, juce::Justification::centredLeft, true);
-        g.setFont(juce::Font(juce::FontOptions(12.0f)));
-        g.setColour(colours::kModulation.withAlpha(0.85f));
-        g.drawText(joinTags(preset.tags), name_width, 0, tags_width - 8, height, juce::Justification::centredLeft,
-                   true);
-        g.setColour(colours::kDimText);
-        g.drawText(preset.author, name_width + tags_width, 0, author_width - 8, height,
+        Columns columns(width);
+        bool favourite = browser_.favourites_.count(browser_.favouriteKey(preset.file)) > 0;
+        drawStar(g, juce::Rectangle<float>(columns.star + 8.0f, 0.0f, 20.0f, static_cast<float>(height)).reduced(0.0f, 4.0f),
+                 favourite, favourite ? colours::kModulation : juce::Colour(0xff55585e));
+        g.setFont(fonts::label(14.5f));
+        g.setColour(current ? colours::kBrightText : skin::kBodyText);
+        g.drawText(preset.name, columns.name, 0, columns.style - columns.name - 14, height, juce::Justification::centredLeft, true);
+        g.setColour(skin::kBodyText);
+        g.drawText(joinTags(preset.tags), columns.style, 0, columns.author - columns.style - 14, height,
                    juce::Justification::centredLeft, true);
-        g.drawText(preset.folder, name_width + tags_width + author_width, 0,
-                   width - name_width - tags_width - author_width - 8, height, juce::Justification::centredLeft, true);
+        g.drawText(preset.author, columns.author, 0, columns.date - columns.author - 14, height,
+                   juce::Justification::centredLeft, true);
+        if (row < static_cast<int>(browser_.shown_dates_.size()))
+          g.drawText(browser_.shown_dates_[static_cast<size_t>(row)], columns.date, 0, columns.end - columns.date, height,
+                     juce::Justification::centredRight, true);
+      }
+
+      // The star toggles the favourite; anywhere else loads the preset.
+      void listBoxItemClicked(int row, const juce::MouseEvent& event) override {
+        if (row < 0 || row >= getNumRows())
+          return;
+        if (event.x < 36)
+          browser_.toggleFavourite(browser_.shown_[row].file);
       }
 
       void selectedRowsChanged(int row) override {
-        if (!browser_.selecting_ && row >= 0)
+        // A click on the star column selects the row too, but must not load it.
+        bool on_star = browser_.preset_list_.getMouseXYRelative().x < 36 && juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown();
+        if (!browser_.selecting_ && row >= 0 && !on_star)
           browser_.loadRow(row);
       }
 
@@ -205,21 +296,24 @@ namespace modulith::ui2 {
 
   PresetBrowser::PresetBrowser(UiContext& context) : context_(context) {
     folder_model_ = std::make_unique<FolderModel>(*this);
-    tag_model_ = std::make_unique<TagModel>(*this);
+    tag_grid_ = std::make_unique<TagGrid>(*this);
+    addAndMakeVisible(*tag_grid_);
     preset_model_ = std::make_unique<PresetModel>(*this);
     folder_list_.setModel(folder_model_.get());
-    tag_list_.setModel(tag_model_.get());
     preset_list_.setModel(preset_model_.get());
     auto header = std::make_unique<PresetHeader>();
-    header->setSize(100, 22);
+    header->setSize(100, 34);
+    header->onSort = [this](int column) { sortBy(column); };
     preset_list_.setHeaderComponent(std::move(header));
-    for (auto* list : { &folder_list_, &tag_list_, &preset_list_ }) {
+    preset_list_.setRowHeight(26);
+    for (auto* list : { &folder_list_, &preset_list_ }) {
       styleList(*list);
       addAndMakeVisible(*list);
     }
 
     styleEditor(search_);
-    search_.setTextToShowWhenEmpty("Search name, author, tags, comments", colours::kDimText);
+    search_.setFont(fonts::light(19.0f));
+    search_.setTextToShowWhenEmpty("Search", juce::Colour(0xff55585e));
     search_.onTextChange = [this] { applyFilter(); };
     search_.onEscapeKey = [this] {
       if (search_.isEmpty() && onClose)
@@ -250,30 +344,32 @@ namespace modulith::ui2 {
     import_.setTooltip("Convert presets you have for the upstream synth (.vital files) into Modulith patches, "
                        "in the library's Imported folder. Your original files are not changed.");
     import_.onClick = [this] { importVital(); };
-    for (auto* button : { &init_, &rescan_, &new_folder_, &reveal_, &import_, &close_ })
+    for (auto* button : { &init_, &rescan_, &new_folder_, &reveal_, &import_, &save_, &save_as_ }) {
+      styleQuiet(*button);
       addAndMakeVisible(*button);
+    }
+    addChildComponent(close_); // the top bar's X closes the browser
     count_.setColour(juce::Label::textColourId, colours::kDimText);
     count_.setFont(juce::Font(juce::FontOptions(12.0f)));
     addAndMakeVisible(count_);
 
-    info_title_.setText("THIS PATCH", juce::dontSendNotification);
-    info_title_.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
-    info_title_.setColour(juce::Label::textColourId, colours::kAccent);
-    addAndMakeVisible(info_title_);
-    for (auto* label : { &name_label_, &author_label_, &tags_label_, &comments_label_ }) {
-      label->setColour(juce::Label::textColourId, colours::kDimText);
-      label->setFont(juce::Font(juce::FontOptions(12.0f)));
-      addAndMakeVisible(*label);
-    }
     for (auto* editor : { &name_, &author_, &tags_edit_, &comments_ }) {
       styleEditor(*editor);
       editor->onFocusLost = [this] { writeInfo(); };
       editor->onReturnKey = [this] { writeInfo(); };
       addAndMakeVisible(*editor);
     }
-    tags_edit_.setTextToShowWhenEmpty("bass, dark, mono", colours::kDimText);
+    juce::Colour hint(0xff55585e);
+    name_.setFont(fonts::light(22.0f));
+    name_.setTextToShowWhenEmpty("Preset name", hint);
+    author_.setFont(fonts::light(16.0f));
+    author_.setTextToShowWhenEmpty("Author", hint);
+    tags_edit_.setFont(fonts::light(16.0f));
+    tags_edit_.setTextToShowWhenEmpty("Style (bass, pad, lead...)", hint);
     comments_.setMultiLine(true, true);
     comments_.setReturnKeyStartsNewLine(true);
+    comments_.setTextToShowWhenEmpty("Comments", hint);
+    comments_.setIndents(8, 8);
     save_.setTooltip("Save into the selected folder under the patch name");
     save_.onClick = [this] { save(false); };
     save_as_.onClick = [this] { save(true); };
@@ -401,6 +497,9 @@ namespace modulith::ui2 {
     scanning_ = false;
     presets_ = std::move(presets);
     folders_ = std::move(folders);
+    // "All" comes first; the favourites sit straight after it.
+    folders_.insert(folders_.begin() + (folders_.empty() ? 0 : 1), kFavourites);
+    loadFavourites();
     tags_ = patch::PresetLibrary::tagCounts(presets_);
     std::sort(tags_.begin(), tags_.end(), [](const auto& a, const auto& b) { return lower(a.first) < lower(b.first); });
     // Drop selections that no longer exist.
@@ -413,7 +512,8 @@ namespace modulith::ui2 {
       folder_.clear();
 
     folder_list_.updateContent();
-    tag_list_.updateContent();
+    tag_grid_->repaint();
+    resized();
     selecting_ = true;
     auto folder = std::find(folders_.begin(), folders_.end(), folder_);
     folder_list_.selectRow(static_cast<int>(folder - folders_.begin()), true, true);
@@ -429,8 +529,41 @@ namespace modulith::ui2 {
     patch::PresetFilter filter;
     filter.query = search_.getText().toStdString();
     filter.tags = selected_tags_;
-    filter.folder = folder_;
+    bool only_favourites = folder_ == kFavourites;
+    filter.folder = only_favourites ? std::string() : folder_;
     shown_ = patch::PresetLibrary::filter(presets_, filter);
+    if (only_favourites)
+      shown_.erase(std::remove_if(shown_.begin(), shown_.end(),
+                                  [this](const patch::PresetInfo& preset) { return favourites_.count(favouriteKey(preset.file)) == 0; }),
+                   shown_.end());
+
+    // Sort by the chosen column (names break ties), reading each file's date once.
+    std::vector<std::pair<patch::PresetInfo, juce::Time>> rows;
+    for (patch::PresetInfo& preset : shown_)
+      rows.push_back({ preset, preset.file.getLastModificationTime() });
+    auto text = [this](const std::pair<patch::PresetInfo, juce::Time>& row) {
+      const patch::PresetInfo& preset = row.first;
+      switch (sort_column_) {
+        case 0: return std::string(favourites_.count(favouriteKey(preset.file)) ? "0" : "1");
+        case 2: return lower(joinTags(preset.tags).toStdString());
+        case 3: return lower(preset.author);
+        default: return lower(preset.name);
+      }
+    };
+    std::stable_sort(rows.begin(), rows.end(), [&](const auto& a, const auto& b) {
+      if (sort_column_ == 4 && a.second != b.second)
+        return sort_ascending_ ? a.second < b.second : b.second < a.second;
+      std::string left = text(a), right = text(b);
+      if (left != right)
+        return sort_ascending_ ? left < right : right < left;
+      return lower(a.first.name) < lower(b.first.name);
+    });
+    shown_.clear();
+    shown_dates_.clear();
+    for (auto& row : rows) {
+      shown_.push_back(row.first);
+      shown_dates_.push_back(row.second.formatted("%d %b %Y"));
+    }
 
     context_.preset_order.clear();
     int current = -1;
@@ -448,10 +581,11 @@ namespace modulith::ui2 {
     }
     selecting_ = false;
     preset_list_.repaint();
-    juce::String count = juce::String(shown_.size()) + " of " + juce::String(presets_.size()) + " presets";
+    juce::String count = juce::String(shown_.size()) + " of " + juce::String(presets_.size());
     if (presets_.empty())
-      count = "No presets yet in " + context_.library().root().getFullPathName();
+      count = "No presets yet";
     count_.setText(count, juce::dontSendNotification);
+    repaint();
   }
 
   void PresetBrowser::loadRow(int row) {
@@ -483,7 +617,47 @@ namespace modulith::ui2 {
   }
 
   std::string PresetBrowser::selectedFolder() const {
-    return folder_;
+    return folder_ == kFavourites ? std::string() : folder_;
+  }
+
+  std::string PresetBrowser::favouriteKey(const juce::File& file) const {
+    return file.getRelativePathFrom(context_.library().root()).replaceCharacter('\\', '/').toStdString();
+  }
+
+  void PresetBrowser::loadFavourites() {
+    favourites_.clear();
+    juce::File list = context_.library().root().getChildFile(".favourites");
+    juce::StringArray lines;
+    list.readLines(lines);
+    for (const juce::String& line : lines)
+      if (line.trim().isNotEmpty())
+        favourites_.insert(line.trim().toStdString());
+  }
+
+  void PresetBrowser::toggleFavourite(const juce::File& file) {
+    std::string key = favouriteKey(file);
+    if (!favourites_.erase(key))
+      favourites_.insert(key);
+    juce::StringArray lines;
+    for (const std::string& favourite : favourites_)
+      lines.add(favourite);
+    context_.library().root().createDirectory();
+    context_.library().root().getChildFile(".favourites").replaceWithText(lines.joinIntoString("\n"));
+    if (folder_ == kFavourites)
+      applyFilter();
+    else
+      preset_list_.repaint();
+  }
+
+  void PresetBrowser::sortBy(int column) {
+    sort_ascending_ = column == sort_column_ ? !sort_ascending_ : true;
+    sort_column_ = column;
+    if (auto* header = dynamic_cast<PresetHeader*>(preset_list_.getHeaderComponent())) {
+      header->sorted = column;
+      header->ascending = sort_ascending_;
+      header->repaint();
+    }
+    applyFilter();
   }
 
   void PresetBrowser::save(bool as_new) {
@@ -564,49 +738,63 @@ namespace modulith::ui2 {
   }
 
   void PresetBrowser::paint(juce::Graphics& g) {
-    g.fillAll(colours::kBackground);
-    g.setColour(colours::kColumn);
-    g.fillRect(getLocalBounds().removeFromRight(280));
+    g.fillAll(skin::kBody);
+    for (const auto& box : { info_box_, find_box_, list_box_ })
+      drawSectionBox(g, box.toFloat());
+    // Hairlines under the name and the author, and wells for the comments, the search and
+    // the folders.
+    g.setColour(juce::Colour(0xff33363a));
+    g.fillRect(name_.getX(), name_.getBottom() + 2, name_.getWidth(), 1);
+    g.fillRect(author_.getX(), author_.getBottom() + 2, author_.getWidth(), 1);
+    g.setColour(juce::Colour(0xff33363a));
+    g.drawRoundedRectangle(comments_.getBounds().toFloat().expanded(0.5f), 5.0f, 1.0f);
+    g.drawRoundedRectangle(search_.getBounds().toFloat().expanded(0.5f), 5.0f, 1.0f);
+    g.setFont(fonts::label(11.0f));
+    g.setColour(juce::Colour(0xff6a6c70));
+    // How many presets the filters leave, at the right of the search field.
+    g.drawText(count_.getText().toUpperCase(), search_.getBounds().reduced(10, 0), juce::Justification::centredRight);
   }
 
   void PresetBrowser::resized() {
-    auto bounds = getLocalBounds();
-    auto info = bounds.removeFromRight(280).reduced(12, 10);
-    bounds = bounds.reduced(10);
+    // Left: this patch's details over search, styles and folders. Right: the presets.
+    auto bounds = getLocalBounds().reduced(2);
+    auto left = bounds.removeFromLeft(juce::jlimit(280, 520, bounds.getWidth() * 32 / 100));
+    bounds.removeFromLeft(3);
+    list_box_ = bounds;
+    preset_list_.setBounds(list_box_.reduced(3));
 
-    auto top = bounds.removeFromTop(30);
-    close_.setBounds(top.removeFromRight(70).reduced(2, 0));
-    reveal_.setBounds(top.removeFromRight(100).reduced(2, 0));
-    import_.setBounds(top.removeFromRight(120).reduced(2, 0));
-    new_folder_.setBounds(top.removeFromRight(96).reduced(2, 0));
-    rescan_.setBounds(top.removeFromRight(76).reduced(2, 0));
-    init_.setBounds(top.removeFromRight(92).reduced(2, 0));
-    top.removeFromRight(8);
-    search_.setBounds(top.removeFromLeft(std::min(top.getWidth(), 420)));
-    count_.setBounds(top.reduced(8, 0));
-    bounds.removeFromTop(8);
+    info_box_ = left.removeFromTop(left.getHeight() * 40 / 100);
+    left.removeFromTop(3);
+    find_box_ = left;
 
-    auto side = bounds.removeFromLeft(210);
-    bounds.removeFromLeft(8);
-    folder_list_.setBounds(side.removeFromTop(side.getHeight() / 2));
-    side.removeFromTop(8);
-    tag_list_.setBounds(side);
-    preset_list_.setBounds(bounds);
-
-    info_title_.setBounds(info.removeFromTop(24));
-    auto field = [&](juce::Label& label, juce::Component& editor, int height) {
-      label.setBounds(info.removeFromTop(18));
-      editor.setBounds(info.removeFromTop(height));
-      info.removeFromTop(8);
-    };
-    field(name_label_, name_, 28);
-    field(author_label_, author_, 28);
-    field(tags_label_, tags_edit_, 28);
-    auto buttons = info.removeFromBottom(30);
-    save_.setBounds(buttons.removeFromLeft(buttons.getWidth() / 2).reduced(2, 0));
-    save_as_.setBounds(buttons.reduced(2, 0));
-    info.removeFromBottom(8);
-    comments_label_.setBounds(info.removeFromTop(18));
+    auto info = info_box_.reduced(18, 14);
+    name_.setBounds(info.removeFromTop(34));
+    info.removeFromTop(8);
+    auto line = info.removeFromTop(28);
+    author_.setBounds(line.removeFromLeft(line.getWidth() / 2 - 6));
+    line.removeFromLeft(12);
+    tags_edit_.setBounds(line);
+    info.removeFromTop(12);
+    auto actions = info.removeFromBottom(24);
+    save_as_.setBounds(actions.removeFromRight(84));
+    save_.setBounds(actions.removeFromRight(60));
+    info.removeFromBottom(6);
     comments_.setBounds(info);
+
+    auto find = find_box_.reduced(18, 14);
+    search_.setBounds(find.removeFromTop(32));
+    find.removeFromTop(14);
+    tag_grid_->setBounds(find.removeFromTop(tag_grid_->rows() * 24));
+    find.removeFromTop(12);
+    // Quiet actions along the bottom, the count at their right.
+    auto quiet = find.removeFromBottom(22).translated(0, 8);
+    // The five share the row in proportion to their words.
+    int total = quiet.getWidth();
+    for (auto [button, share] : { std::pair<juce::TextButton*, int>{ &init_, 18 }, { &new_folder_, 21 }, { &reveal_, 22 },
+                                  { &import_, 25 }, { &rescan_, 14 } })
+      button->setBounds(quiet.removeFromLeft(total * share / 100));
+    find.removeFromBottom(4);
+    folder_list_.setBounds(find);
+    count_.setBounds(0, 0, 0, 0); // painted inside the search field
   }
 } // namespace modulith::ui2
