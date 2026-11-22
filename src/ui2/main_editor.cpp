@@ -188,6 +188,8 @@ namespace modulith::ui2 {
           }
           g.setColour(!isEnabled() ? colours::kDisabled : highlighted ? colours::kBrightText : colours::kText);
           if (getButtonText() == "<" || getButtonText() == ">") {
+            // The arrow stays the same size however large its clickable area is.
+            bounds = bounds.withSizeKeepingCentre(std::min(bounds.getWidth(), 24.0f), std::min(bounds.getHeight(), 22.0f));
             skin::drawChevron(g, bounds, getButtonText() == ">",
                               highlighted ? colours::kBrightText : colours::kText);
             return;
@@ -626,11 +628,14 @@ namespace modulith::ui2 {
         int name_width = juce::jlimit(120, 340, group_right - tabs_end - 24 * 2 - 74);
         int group_width = 24 + name_width + 24 + 74;
         int x = juce::jlimit(tabs_end, std::max(tabs_end, group_right - group_width), bounds.getCentreX() - 24 - name_width / 2);
-        previous_.setBounds(x, 10, 24, 22);
+        // The arrows keep their places whatever the preset is called, and take the bar's
+        // full height and a generous width, clear of the name's box, so a click meant for an
+        // arrow does not land on the name.
+        previous_.setBounds(x - 12, 0, 36, bounds.getHeight());
         juce::Rectangle<int> name(x + 24, 4, name_width, 30);
         name_.setBounds(name);
-        name_button_.setBounds(name);
-        next_.setBounds(name.getRight(), 10, 24, 22);
+        name_button_.setBounds(name.reduced(10, 0));
+        next_.setBounds(name.getRight(), 0, 36, bounds.getHeight());
         save_icon_.setBounds(juce::Rectangle<int>(name.getRight() + 38, 12, 20, 20).withSizeKeepingCentre(16, 16));
         more_.setBounds(juce::Rectangle<int>(name.getRight() + 70, 12, 20, 20).withSizeKeepingCentre(16, 16));
         status_.setBounds(name.getX(), 31, name_width, 12);

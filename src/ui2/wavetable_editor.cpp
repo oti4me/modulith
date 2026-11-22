@@ -827,36 +827,52 @@ namespace modulith::ui2 {
   }
 
   void WavetableEditor::addControl(const ControlSpec& spec) {
+    // The controls wear the editor's theme: its knob, quiet text, and the accent colour.
+    const juce::Colour ink = skin::kBodyText;
+    const juce::Colour quiet(0xff9a9ca0);
+    const juce::Colour edge(0xff3a3c40);
     std::shared_ptr<ControlSpec> shared = std::make_shared<ControlSpec>(spec);
     auto holder = std::make_unique<juce::Component>();
-    holder->setSize(spec.kind == ControlSpec::kChoice ? 150 : (spec.kind == ControlSpec::kSlider ? 86 : 120), 84);
-    auto label = std::make_unique<juce::Label>(juce::String(), spec.name);
-    label->setFont(juce::Font(juce::FontOptions(12.0f)));
-    label->setColour(juce::Label::textColourId, colours::kDimText);
+    holder->setSize(spec.kind == ControlSpec::kChoice ? 150 : (spec.kind == ControlSpec::kSlider ? 86 : 110), 84);
+    auto label = std::make_unique<juce::Label>(juce::String(), spec.name.toUpperCase());
+    label->setFont(fonts::label(11.0f));
+    label->setColour(juce::Label::textColourId, quiet);
     label->setJustificationType(juce::Justification::centred);
-    label->setBounds(0, 0, holder->getWidth(), 16);
+    label->setBounds(0, 66, holder->getWidth(), 16);
     holder->addAndMakeVisible(*label);
 
     std::unique_ptr<juce::Component> control;
     if (spec.kind == ControlSpec::kSlider) {
+      // The knob with its value underneath, then its name.
       auto slider = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
+      slider->setLookAndFeel(&knob_look_);
+      slider->setRotaryParameters(juce::MathConstants<float>::pi * 1.2f, juce::MathConstants<float>::pi * 2.8f, true);
       slider->setRange(spec.min, spec.max, spec.step);
       slider->setValue(spec.get(), juce::dontSendNotification);
       slider->setDoubleClickReturnValue(true, spec.reset);
-      slider->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 70, 16);
+      slider->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 70, 15);
       slider->setNumDecimalPlacesToDisplay(spec.step >= 1.0 ? 0 : (spec.max - spec.min > 50.0 ? 1 : 2));
+      slider->setColour(juce::Slider::rotarySliderFillColourId, colours::kAccent);
+      slider->setColour(juce::Slider::textBoxTextColourId, ink);
+      slider->setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+      slider->setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+      slider->setColour(juce::Slider::textBoxHighlightColourId, colours::kAccent.withAlpha(0.4f));
       juce::Slider* raw = slider.get();
       slider->onValueChange = [this, shared, raw] {
         shared->set(raw->getValue());
         edited(!raw->isMouseButtonDown());
       };
       slider->onDragEnd = [this] { edited(true); };
-      slider->setBounds(0, 16, holder->getWidth(), 68);
+      slider->setBounds(0, 0, holder->getWidth(), 66);
       control = std::move(slider);
     } else if (spec.kind == ControlSpec::kChoice) {
       auto combo = std::make_unique<juce::ComboBox>();
       combo->addItemList(spec.choices, 1);
       combo->setSelectedItemIndex(static_cast<int>(spec.get()), juce::dontSendNotification);
+      combo->setColour(juce::ComboBox::backgroundColourId, colours::kDisplay);
+      combo->setColour(juce::ComboBox::outlineColourId, edge);
+      combo->setColour(juce::ComboBox::textColourId, ink);
+      combo->setColour(juce::ComboBox::arrowColourId, quiet);
       juce::ComboBox* raw = combo.get();
       combo->onChange = [this, shared, raw] {
         shared->set(raw->getSelectedItemIndex());
@@ -867,23 +883,35 @@ namespace modulith::ui2 {
               safe->buildControls();
           });
       };
-      combo->setBounds(4, 34, holder->getWidth() - 8, 26);
+      combo->setBounds(4, 22, holder->getWidth() - 8, 26);
       control = std::move(combo);
     } else if (spec.kind == ControlSpec::kToggle) {
-      auto toggle = std::make_unique<juce::ToggleButton>("On");
+      // A word that lights in the accent colour when on.
+      auto toggle = std::make_unique<juce::TextButton>();
+      toggle->setClickingTogglesState(true);
       toggle->setToggleState(spec.get() > 0.5, juce::dontSendNotification);
-      juce::ToggleButton* raw = toggle.get();
+      toggle->setButtonText(toggle->getToggleState() ? "ON" : "OFF");
+      toggle->setColour(juce::TextButton::buttonColourId, colours::kDisplay);
+      toggle->setColour(juce::TextButton::buttonOnColourId, colours::kDisplay);
+      toggle->setColour(juce::TextButton::textColourOffId, quiet);
+      toggle->setColour(juce::TextButton::textColourOnId, colours::kModulation);
+      toggle->setColour(juce::ComboBox::outlineColourId, edge);
+      juce::TextButton* raw = toggle.get();
       toggle->onClick = [this, shared, raw] {
+        raw->setButtonText(raw->getToggleState() ? "ON" : "OFF");
         shared->set(raw->getToggleState() ? 1.0 : 0.0);
         edited(true);
       };
-      toggle->setBounds(20, 34, holder->getWidth() - 24, 26);
+      toggle->setBounds(24, 22, holder->getWidth() - 48, 26);
       control = std::move(toggle);
     } else {
       label->setText({}, juce::dontSendNotification);
       auto button = std::make_unique<juce::TextButton>(spec.name);
+      button->setColour(juce::TextButton::buttonColourId, colours::kDisplay);
+      button->setColour(juce::TextButton::textColourOffId, ink);
+      button->setColour(juce::ComboBox::outlineColourId, edge);
       button->onClick = [shared] { shared->set(1.0); };
-      button->setBounds(6, 32, holder->getWidth() - 12, 28);
+      button->setBounds(4, 22, holder->getWidth() - 8, 26);
       control = std::move(button);
     }
     holder->addAndMakeVisible(*control);
@@ -1255,8 +1283,8 @@ namespace modulith::ui2 {
   juce::Rectangle<int> WavetableEditor::headerZone(int which) const {
     int centre = getWidth() / 2;
     switch (which) {
-      case 0: return { centre - 160, 10, 26, 26 }; // previous preset
-      case 1: return { centre + 134, 10, 26, 26 }; // next preset
+      case 0: return { centre - 172, 0, 40, 46 }; // previous preset (a generous target)
+      case 1: return { centre + 132, 0, 40, 46 }; // next preset
       case 2: return { getWidth() - 44, 8, 30, 30 }; // close
       default: return { 6, displayBottom_ + 6, 20, 20 }; // gear: show or hide the controls
     }
@@ -1283,8 +1311,8 @@ namespace modulith::ui2 {
   void WavetableEditor::paint(juce::Graphics& g) {
     g.fillAll(skin::kBody);
     // Header.
-    skin::drawChevron(g, headerZone(0).toFloat().reduced(4.0f), false, skin::kBodyText);
-    skin::drawChevron(g, headerZone(1).toFloat().reduced(4.0f), true, skin::kBodyText);
+    skin::drawChevron(g, headerZone(0).toFloat().withSizeKeepingCentre(18.0f, 18.0f), false, skin::kBodyText);
+    skin::drawChevron(g, headerZone(1).toFloat().withSizeKeepingCentre(18.0f, 18.0f), true, skin::kBodyText);
     g.setFont(fonts::light(21.0f));
     g.setColour(skin::kBodyText);
     g.drawFittedText(context_.patch().name, getWidth() / 2 - 130, 6, 260, 34, juce::Justification::centred, 1, 0.7f);
