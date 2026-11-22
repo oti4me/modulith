@@ -42,12 +42,12 @@ namespace modulith::ui2 {
     const juce::Colour kText(0xffbbbbbb); // labels
     const juce::Colour kBrightText(0xffe4e5e7);
     const juce::Colour kDimText(0xff808286);
-    const juce::Colour kAccent(0xffcc8520); // oscillators and samplers (amber)
+    const juce::Colour kAccent(0xffd07f14); // oscillators and samplers (amber, matched to the reference by eye)
     const juce::Colour kFilter(0xffff6000);
     const juce::Colour kEnvelope(0xffbb2545);
     const juce::Colour kLfo(0xff10aa00);
     const juce::Colour kEffect(0xff3aa684); // lanes (default effect colour)
-    const juce::Colour kModulation(0xffbb7520); // modulation handles and routing arcs
+    const juce::Colour kModulation(0xffbe7012); // modulation handles and routing arcs
     const juce::Colour kDisabled(0xff606265);
   } // namespace colours
 
@@ -97,7 +97,7 @@ namespace modulith::ui2 {
     const juce::Colour kBodyBorder(0x30bb7500);
     const juce::Colour kSliderTrack(0x20bbbbbb);
     const juce::Colour kPowerOff(0xff606265);
-    const juce::Colour kModulationMeter(0xffbb7520);
+    const juce::Colour kModulationMeter(0xffbe7012);
     const juce::Colour kModulationSelected(0xb93f3a37);
     // The colour of a module type's section (oscillators amber, envelopes red, LFOs green,
     // each effect its own).

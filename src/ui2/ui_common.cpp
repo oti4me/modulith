@@ -257,8 +257,10 @@ namespace modulith::ui2 {
   KnobGeometry knobGeometry(juce::Rectangle<float> slider_bounds) {
     auto bounds = slider_bounds.reduced(1.0f);
     KnobGeometry knob;
-    // 0.86 of the space: the rings outside the arc reach 23.4 units from the centre.
-    float diameter = std::min(bounds.getWidth(), bounds.getHeight() / 1.26f) * 0.86f;
+    // 0.86 of the width: the rings outside the arc reach 23.4 units from the centre. The
+    // height needs only a little more than the width (1.08), for the shadow under the knob,
+    // so a knob fills its box the way the reference's do.
+    float diameter = std::min(bounds.getWidth(), bounds.getHeight() / 1.08f) * 0.86f;
     knob.u = diameter / 40.0f;
     knob.centre = { bounds.getCentreX(), bounds.getY() + 23.6f * knob.u };
     knob.arc_radius = 19.3f * knob.u;
@@ -343,7 +345,8 @@ namespace modulith::ui2 {
       juce::String thumb = slider.getProperties()["thumb"].toString();
       if (thumb.isNotEmpty())
         return juce::Colour(static_cast<juce::uint32>(thumb.getHexValue64()));
-      return colour.withMultipliedBrightness(0.78f);
+      // The section colour at the skin's 60%, over the body: the reference's thumb.
+      return skin::kBody.interpolatedWith(colour.withAlpha(1.0f), 0.6f);
     }
   } // namespace
 
@@ -545,8 +548,11 @@ namespace modulith::ui2 {
         return make(0x99000000 | rgb, 0x99000000 | rgb, line_alpha | rgb, line_alpha | rgb, 0x45000000 | rgb,
                     0x99000000 | rgb, 0x99000000 | rgb, 0x99000000 | rgb, 10.0f, 1.0f);
       };
-      static const SectionTheme oscillator = make(0x99cc8520, 0xffbbbbbb, 0x99cc8520, 0xffcc8520, 0x45cc8520, 0x99cc8520,
-                                                  0x99cc8520, 0x99cc8520, 0.0f, 1.6f, 0xff2a2c30);
+      // The amber here is the skin's cc8520 shifted to d07f14: the reference draws without
+      // colour management, so on a wide-gamut display its amber shows deeper than the same
+      // numbers drawn by us. Sampled side by side, this is the value that matches.
+      static const SectionTheme oscillator = make(0x99d07f14, 0xffbbbbbb, 0x99d07f14, 0xffd07f14, 0x45d07f14, 0x99d07f14,
+                                                  0x99d07f14, 0x99d07f14, 0.0f, 1.6f, 0xff2a2c30);
       static const SectionTheme filter = make(0x99ff6000, 0xffbbbbbb, 0xffff6000, 0xffff6000, 0x45ff6000, 0xffbbbbbb,
                                               0xffff6000, 0x99ff6000, 10.0f);
       static const SectionTheme envelope = make(0x99bb2545, 0xffbb2545, 0xffbb2545, 0xffbb2545, 0x60bb2545, 0xffbbbbbb,

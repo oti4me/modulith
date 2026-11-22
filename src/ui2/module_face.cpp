@@ -114,8 +114,10 @@ namespace modulith::ui2 {
                            // Positions measured from the reference panel (1410 x 280 px, scaled to these units).
                            { "transpose", Style::kValue, 68, 19, 70, 50, nullptr, Format::kWhole },
                            { "tune", Style::kValue, 259, 19, 70, 50, nullptr, Format::kWhole },
-                           { "level", Style::kKnob, 70, 94, 120, 122, "Level" },
-                           { "pan", Style::kKnob, 206, 94, 120, 122, "Pan" },
+                           // Knob sizes from the reference: the small pair's arcs are 87 units
+                           // across, the large pair's 127.
+                           { "level", Style::kKnob, 65, 90, 131, 137, "Level" },
+                           { "pan", Style::kKnob, 201, 90, 131, 137, "Pan" },
                            { "stack_style", Style::kSelector, 76, 236, 246, 44 },
                            { "wave_frame", Style::kVSlider, 879, 0, 11, 290 },
                            { "unison_voices", Style::kValue, 891, 19, 78, 50, nullptr, Format::kVoices },
@@ -123,9 +125,9 @@ namespace modulith::ui2 {
                            { "unison_blend", Style::kHSlider, 968, 66, 115, 15 },
                            { "phase", Style::kValue, 1161, 19, 78, 50, nullptr, Format::kWhole },
                            { "random_phase", Style::kValue, 1353, 19, 78, 50, nullptr, Format::kWhole },
-                           { "spectral_morph_amount", Style::kBigKnob, 954, 95, 142, 142 },
+                           { "spectral_morph_amount", Style::kBigKnob, 948, 86, 154, 166 },
                            { "spectral_morph_type", Style::kSelector, 901, 240, 248, 44 },
-                           { "distortion_amount", Style::kBigKnob, 1225, 95, 142, 142 },
+                           { "distortion_amount", Style::kBigKnob, 1219, 86, 154, 166 },
                            { "distortion_type", Style::kSelector, 1172, 240, 248, 44 },
                          },
                          { { Part::kWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
@@ -2031,6 +2033,13 @@ namespace modulith::ui2 {
       auto found = controls_.find(item.param);
       if (found != controls_.end() && item.h > 0.0f)
         found->second->setBounds(scaled(item.x, item.y, item.w, item.h).toNearestInt());
+    }
+    // A large knob's box may reach under a selector or a value beside it (only its shadow is
+    // there): those stay in front so they keep their clicks.
+    for (const FaceItem& item : spec_.items) {
+      auto found = controls_.find(item.param);
+      if (found != controls_.end() && item.h > 0.0f && item.style != Style::kKnob && item.style != Style::kBigKnob)
+        found->second->toFront(false);
     }
     for (size_t i = 0; i < spec_.parts.size(); ++i) {
       const FacePart& part = spec_.parts[i];

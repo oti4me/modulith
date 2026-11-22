@@ -391,7 +391,8 @@ namespace modulith::ui2 {
     switch (kind_) {
       case Kind::kKnob:
         if (label_.isVisible()) {
-          int label_height = juce::jlimit(15, 24, bounds.getHeight() * 2 / 9);
+          // The label sits close under the knob, taking a sixth of the height.
+          int label_height = juce::jlimit(13, 22, bounds.getHeight() * 16 / 100);
           label_.setFont(fonts::label(juce::jlimit(12.0f, 17.0f, label_height * 0.88f)));
           label_.setBounds(bounds.removeFromBottom(label_height));
         }
@@ -503,7 +504,7 @@ namespace modulith::ui2 {
       // Shared travel in the meter colour; where one side goes further, its own colour.
       bool same_side = (left - position) * (right - position) >= 0.0f;
       float shared = same_side ? (std::abs(left - position) < std::abs(right - position) ? left : right) : position;
-      arc(knob.meter_radius, position, shared, juce::Colour(0xffbb7520), thickness);
+      arc(knob.meter_radius, position, shared, juce::Colour(0xffbe7012), thickness);
       arc(knob.meter_radius, shared, left, juce::Colour(0xff109999), thickness);
       arc(knob.meter_radius, shared, right, juce::Colour(0xff991025), thickness);
     }

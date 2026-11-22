@@ -222,7 +222,7 @@ namespace modulith::ui2 {
         void paint(juce::Graphics& g) override {
           auto bounds = getLocalBounds().reduced(10, 0);
           g.setFont(fonts::label(11.0f));
-          g.setColour(juce::Colour(0xffb07a2a));
+          g.setColour(juce::Colour(0xffa66c1a));
           juce::String name = name_.toUpperCase();
           int name_width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), name)) + 12;
           g.drawText(name, bounds.removeFromLeft(name_width), juce::Justification::centredLeft);

@@ -23,7 +23,7 @@ namespace modulith::ui2 {
     const juce::Colour kLine(0xff161614);
     const juce::Colour kIcon(0xff9a9ca0);
     const juce::Colour kConnectedCell(0xff4a3a1f);
-    const juce::Colour kConnectedInk(0xffe0a040);
+    const juce::Colour kConnectedInk(0xffd28a24);
     const juce::Colour kIdleCell(0xff2a2c30);
     const juce::Colour kIdleInk(0xff6a6c70);
 
@@ -43,7 +43,7 @@ namespace modulith::ui2 {
       public:
         explicit TextToggle(const juce::String& text) : juce::Button(text) { setClickingTogglesState(true); }
         void paintButton(juce::Graphics& g, bool highlighted, bool) override {
-          juce::Colour colour = getToggleState() ? juce::Colour(0xffbb8020) : colours::kDimText;
+          juce::Colour colour = getToggleState() ? juce::Colour(0xffbe7c14) : colours::kDimText;
           g.setColour(highlighted ? colour.brighter(0.25f) : colour);
           g.setFont(fonts::label(10.5f));
           g.drawFittedText(getName().toUpperCase(), getLocalBounds(), juce::Justification::centred, 1, 0.8f);
