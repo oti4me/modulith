@@ -1203,14 +1203,28 @@ namespace modulith::ui2 {
       menu.addSectionHeader("Add Modulator");
     for (size_t i = 0; i < kModulatorTypes.size(); ++i)
       menu.addItem(static_cast<int>(i) + 1, kModulatorTypes[i].second);
+    const std::vector<patch::Module>& modulators = context_.patch().modulators;
+    size_t collapsed = 0;
+    for (const patch::Module& modulator : modulators)
+      collapsed += collapsed_.count(modulator.id);
     menu.addSeparator();
-    menu.addItem(100, "Remove All Modulators", !context_.patch().modulators.empty());
+    menu.addItem(101, "Expand All Modulators", collapsed > 0);
+    menu.addItem(102, "Collapse All Modulators", collapsed < modulators.size());
+    menu.addSeparator();
+    menu.addItem(100, "Remove All Modulators", !modulators.empty());
     juce::PopupMenu::Options options;
     if (anchor)
       options = options.withTargetComponent(anchor);
     menu.showMenuAsync(options, [this](int result) {
       if (result == 100)
         context_.check(context_.editor().clearModulators());
+      else if (result == 101 || result == 102) {
+        collapsed_.clear();
+        if (result == 102)
+          for (const patch::Module& modulator : context_.patch().modulators)
+            collapsed_.insert(modulator.id);
+        rebuildSoon();
+      }
       else if (result > 0)
         context_.check(!context_.editor().addModulator(kModulatorTypes[result - 1].first).empty());
     });
@@ -1231,8 +1245,33 @@ namespace modulith::ui2 {
       return;
     juce::Point<int> at = event.getEventRelativeTo(this).getPosition();
     if (generator_frame_.contains(at)) {
-      showAddMenu(nullptr, "Add Generator", kSourceTypes,
-                  [this](const std::string& type) { context_.check(!context_.editor().addChain(type).empty()); });
+      // The types to add, then what acts on every generator.
+      juce::PopupMenu menu;
+      menu.addSectionHeader("Add Generator");
+      for (size_t i = 0; i < kSourceTypes.size(); ++i)
+        menu.addItem(static_cast<int>(i) + 1, kSourceTypes[i].second);
+      const std::vector<patch::Chain>& chains = context_.patch().chains;
+      size_t collapsed = 0;
+      for (const patch::Chain& chain : chains)
+        collapsed += generators_collapsed_.count(chain.id);
+      menu.addSeparator();
+      menu.addItem(1001, "Expand All Generators", collapsed > 0);
+      menu.addItem(1002, "Collapse All Generators", collapsed < chains.size());
+      menu.addSeparator();
+      menu.addItem(1000, "Remove All Generators", !chains.empty());
+      menu.showMenuAsync(juce::PopupMenu::Options(), [this](int result) {
+        if (result == 1000)
+          context_.check(context_.editor().clearChains());
+        else if (result == 1001 || result == 1002) {
+          generators_collapsed_.clear();
+          if (result == 1002)
+            for (const patch::Chain& chain : context_.patch().chains)
+              generators_collapsed_.insert(chain.id);
+          rebuildSoon();
+        }
+        else if (result > 0)
+          context_.check(!context_.editor().addChain(kSourceTypes[static_cast<size_t>(result) - 1].first).empty());
+      });
     } else if (lane_frame_.contains(at)) {
       std::string lane_id = selected_lane_;
       showAddMenu(nullptr, "Add Effect", kEffectTypes, [this, lane_id](const std::string& type) {
