@@ -47,6 +47,11 @@ namespace modulith::graph {
   const NodeType& samplerType();
   const NodeType& analogOscillatorType(); // gen.analog: the classic oscillator
   const NodeType& noiseType(); // gen.noise
+  const NodeType& stringType(); // gen.string: Karplus-Strong
+  const NodeType& fmType(); // gen.fm
+  const NodeType& sineType(); // gen.sine
+  const NodeType& aliasType(); // gen.alias
+  const NodeType& modalType(); // gen.modal
 
   enum GeneratorInput {
     kGeneratorPitch,

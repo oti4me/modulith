@@ -54,6 +54,8 @@ int main(int argc, char* argv[]) {
   args.removeString("--menu");
   bool generators = args.contains("--generators");
   args.removeString("--generators");
+  bool generators2 = args.contains("--generators2");
+  args.removeString("--generators2");
   bool reopen = args.contains("--reopen");
   args.removeString("--reopen");
   if (args.isEmpty()) {
@@ -98,6 +100,18 @@ int main(int argc, char* argv[]) {
         editor.addEffect(patch.lanes[0].id, type);
       editor.addModulator("mod.random");
     }
+  }
+  if (generators2) {
+    // The five parameter-only generators, each moved off its defaults so the displays show.
+    std::string chain = editor.addChain("gen.string");
+    std::string fm = editor.addSource(chain, "gen.fm");
+    editor.setParam(fm, "m2_amount", 0.3f);
+    std::string sine = editor.addSource(chain, "gen.sine");
+    editor.setParam(sine, "shape", 1.0f);
+    editor.setParam(sine, "feedback", 0.4f);
+    std::string alias = editor.addSource(chain, "gen.alias");
+    editor.setParam(alias, "bitcrush", 0.6f);
+    editor.addSource(chain, "gen.modal");
   }
   if (generators) {
     // The newer generator types, set as the design shows them.
@@ -171,7 +185,7 @@ int main(int argc, char* argv[]) {
     context.layout().page = 1;
   }
   modulith::ui2::MainEditor main(context);
-  main.setSize(modulith::ui2::MainEditor::kDefaultWidth, gallery ? 2300 : modulith::ui2::MainEditor::kDefaultHeight);
+  main.setSize(modulith::ui2::MainEditor::kDefaultWidth, gallery || generators2 ? 2300 : modulith::ui2::MainEditor::kDefaultHeight);
   if (browser_root != juce::File()) {
     // A small library to look at, unless the folder already has one.
     if (browser_root.findChildFiles(juce::File::findFiles, true, "*.modulith").isEmpty()) {

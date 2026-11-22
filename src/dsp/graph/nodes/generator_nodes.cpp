@@ -19,6 +19,7 @@
 
 #include "analog_oscillator.h"
 #include "noise_generator.h"
+#include "simple_generators.h"
 #include "synth_parameters.h"
 #include "node_library.h"
 #include "node_params.h"
@@ -393,6 +394,120 @@ namespace modulith::graph {
         }
     };
 
+    // ---------------------------------------------------------------- generators on the shared frame
+    // The parameters every one of them starts with (GeneratorKernel's common inputs), then
+    // its own, in its kernel's input order.
+    std::vector<ParamSpec> framedParams(std::initializer_list<const ValueDetails*> own,
+                                        std::initializer_list<ParamDef> unison = {}) {
+      std::vector<ParamSpec> all = buildParams(
+          "sample",
+          { control("transpose"), control("tune"), audio("level", true), control("pan"), plain("transpose_quantize") });
+      for (const ValueDetails* details : own)
+        all.push_back(custom(*details));
+      if (unison.size() > 0) {
+        std::vector<ParamSpec> extra = buildParams("osc_1", unison);
+        all.insert(all.end(), extra.begin(), extra.end());
+      }
+      return all;
+    }
+
+    template <typename Kernel>
+    class FramedGeneratorNode : public KernelNode {
+      public:
+        using KernelNode::KernelNode;
+
+        void setAudioInput(int index, const Output* source) override {
+          if (index == kGeneratorPitch && source == Node::silence())
+            source = &voice().note;
+          KernelNode::setAudioInput(index, source);
+        }
+
+      protected:
+        void build(const PrepareInfo& info) override {
+          auto* kernel = addKernel(std::make_unique<Kernel>());
+          kernel->plug(&voice().reset, GeneratorKernel::kReset);
+          bindAudioInput(kGeneratorPitch, kernel, GeneratorKernel::kMidi);
+          // Parameter p feeds kernel input kTranspose + p.
+          for (int p = 0; p < numParams(); ++p)
+            kernel->plug(paramOut(p), GeneratorKernel::kTranspose + p);
+          setAudioOutput(kGeneratorLevelled, kernel->output(GeneratorKernel::kLevelled));
+          setAudioOutput(kGeneratorRaw, kernel->output(GeneratorKernel::kRaw));
+        }
+    };
+
+    const std::vector<ParamSpec>& stringParams() {
+      static const std::string kExciters[] = { "Pluck", "Strike", "Bow", "Burst" };
+      static const ValueDetails exciter_type = makeDetails("exciter_type", 0, 3, 0, 1, "", "Exciter", kExciters);
+      static const ValueDetails exciter = makeDetails("exciter", 0, 1, 0.7f, 100, "%", "Exciter Level");
+      static const ValueDetails decay = makeDetails("decay", 0, 1, 0.6f, 100, "%", "Decay");
+      static const ValueDetails damping = makeDetails("damping", 0, 1, 0.35f, 100, "%", "Damping");
+      static const ValueDetails detune = makeDetails("detune", -1, 1, 0, 50, " cents", "Detune");
+      static const ValueDetails balance = makeDetails("balance", 0, 1, 0.5f, 100, "%", "Balance");
+      static const ValueDetails stiffness = makeDetails("stiffness", 0, 1, 0, 100, "%", "Stiffness");
+      static const std::vector<ParamSpec> params =
+          framedParams({ &exciter_type, &exciter, &decay, &damping, &detune, &balance, &stiffness });
+      return params;
+    }
+
+    const std::vector<ParamSpec>& fmParams() {
+      static const std::string kAlgorithms[] = { "Parallel", "Chain", "Split" };
+      static const ValueDetails algorithm = makeDetails("algorithm", 0, 2, 0, 1, "", "Wiring", kAlgorithms);
+      static const ValueDetails m1_amount = makeDetails("m1_amount", 0, 1, 0.5f, 100, "%", "M1");
+      static const ValueDetails m1_ratio = makeDetails("m1_ratio", 0.5f, 16, 2, 1, "x", "M1 Ratio");
+      static const ValueDetails m2_amount = makeDetails("m2_amount", 0, 1, 0, 100, "%", "M2");
+      static const ValueDetails m2_ratio = makeDetails("m2_ratio", 0.5f, 16, 3, 1, "x", "M2 Ratio");
+      static const ValueDetails m3_amount = makeDetails("m3_amount", 0, 1, 0, 100, "%", "M3");
+      static const ValueDetails m3_frequency = makeDetails("m3_frequency", 0, 1, 0.5f, 1, "", "M3 Frequency");
+      static const ValueDetails feedback = makeDetails("feedback", 0, 1, 0, 100, "%", "Feedback");
+      static const std::vector<ParamSpec> params = framedParams(
+          { &algorithm, &m1_amount, &m1_ratio, &m2_amount, &m2_ratio, &m3_amount, &m3_frequency, &feedback });
+      return params;
+    }
+
+    const std::vector<ParamSpec>& sineParams() {
+      static const std::string kShapes[] = { "Sine", "Half Sine", "Abs Sine", "Quarter", "Pulse Sine", "Double" };
+      static const ValueDetails shape = makeDetails("shape", 0, 5, 0, 1, "", "Shape", kShapes);
+      static const ValueDetails feedback = makeDetails("feedback", 0, 1, 0, 100, "%", "Feedback");
+      static const ValueDetails low_cut = makeDetails("low_cut", 0, 1, 0, 100, "%", "Low Cut");
+      static const ValueDetails high_cut = makeDetails("high_cut", 0, 1, 1, 100, "%", "High Cut");
+      static const ValueDetails voices = makeDetails("unison_voices", 1, 16, 1, 1, "v", "Voices");
+      static const ValueDetails detune = makeDetails("unison_detune", 0, 1, 0.2f, 100, "%", "Detune");
+      static const std::vector<ParamSpec> params = framedParams({ &shape, &feedback, &low_cut, &high_cut, &voices, &detune });
+      return params;
+    }
+
+    const std::vector<ParamSpec>& aliasParams() {
+      static const std::string kShapes[] = { "Saw", "Pulse", "Triangle", "Sine", "Noise" };
+      static const ValueDetails shape = makeDetails("shape", 0, 4, 0, 1, "", "Shape", kShapes);
+      static const ValueDetails wrap = makeDetails("wrap", 0, 1, 0, 100, "%", "Wrap");
+      static const ValueDetails mask = makeDetails("mask", 0, 1, 0, 255, "", "Mask");
+      static const ValueDetails threshold = makeDetails("threshold", 0, 1, 0.5f, 100, "%", "Threshold");
+      static const ValueDetails bitcrush = makeDetails("bitcrush", 0, 1, 0, 100, "%", "Bitcrush");
+      static const ValueDetails voices = makeDetails("unison_voices", 1, 16, 1, 1, "v", "Voices");
+      static const ValueDetails detune = makeDetails("unison_detune", 0, 1, 0.2f, 100, "%", "Detune");
+      static const std::vector<ParamSpec> params =
+          framedParams({ &shape, &wrap, &mask, &threshold, &bitcrush, &voices, &detune });
+      return params;
+    }
+
+    const std::vector<ParamSpec>& modalParams() {
+      static const std::string kBodies[] = { "String", "Bar", "Plate", "Membrane", "Tube", "Bell" };
+      static const std::string kExciters[] = { "Mallet", "Noise", "Bow" };
+      static const ValueDetails body = makeDetails("body", 0, 5, 1, 1, "", "Body", kBodies);
+      static const ValueDetails exciter_type = makeDetails("exciter_type", 0, 2, 0, 1, "", "Exciter", kExciters);
+      static const ValueDetails modes = makeDetails("modes", 1, 24, 16, 1, "", "Modes");
+      static const ValueDetails hardness = makeDetails("hardness", 0, 1, 0.6f, 100, "%", "Hardness");
+      static const ValueDetails position = makeDetails("position", 0, 1, 0.3f, 100, "%", "Position");
+      static const ValueDetails decay = makeDetails("decay", 0, 1, 0.6f, 100, "%", "Decay");
+      static const ValueDetails damping = makeDetails("damping", 0, 1, 0.4f, 100, "%", "Damping");
+      static const ValueDetails inharmonic = makeDetails("inharmonic", 0, 1, 0, 100, "%", "Inharm");
+      static const ValueDetails noise = makeDetails("noise", 0, 1, 0.1f, 100, "%", "Noise");
+      static const ValueDetails sustain = makeDetails("sustain", 0, 1, 0, 0, "", "Sustain");
+      static const std::vector<ParamSpec> params = framedParams(
+          { &body, &exciter_type, &modes, &hardness, &position, &decay, &damping, &inharmonic, &noise, &sustain });
+      return params;
+    }
+
     // ---------------------------------------------------------------- voice pitch
     enum VoiceParam {
       kPortamentoTime,
@@ -476,6 +591,36 @@ namespace modulith::graph {
   const NodeType& noiseType() {
     static const NodeType type = { "gen.noise", Polyphony::kPoly,  noiseParams(), 1, 2, 0,
                                    kNoFlags,    &create<NoiseNode> };
+    return type;
+  }
+
+  const NodeType& stringType() {
+    static const NodeType type = { "gen.string", Polyphony::kPoly, stringParams(), 1, 2, 0, kNoFlags,
+                                   &create<FramedGeneratorNode<StringGenerator>> };
+    return type;
+  }
+
+  const NodeType& fmType() {
+    static const NodeType type = { "gen.fm", Polyphony::kPoly, fmParams(), 1, 2, 0, kNoFlags,
+                                   &create<FramedGeneratorNode<FmGenerator>> };
+    return type;
+  }
+
+  const NodeType& sineType() {
+    static const NodeType type = { "gen.sine", Polyphony::kPoly, sineParams(), 1, 2, 0, kNoFlags,
+                                   &create<FramedGeneratorNode<SineGenerator>> };
+    return type;
+  }
+
+  const NodeType& aliasType() {
+    static const NodeType type = { "gen.alias", Polyphony::kPoly, aliasParams(), 1, 2, 0, kNoFlags,
+                                   &create<FramedGeneratorNode<AliasGenerator>> };
+    return type;
+  }
+
+  const NodeType& modalType() {
+    static const NodeType type = { "gen.modal", Polyphony::kPoly, modalParams(), 1, 2, 0, kNoFlags,
+                                   &create<FramedGeneratorNode<ModalGenerator>> };
     return type;
   }
 

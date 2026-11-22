@@ -21,6 +21,7 @@
 #include "fourier_transform.h"
 #include "noise_generator.h"
 #include "sample_source.h"
+#include "simple_generators.h"
 #include "synth_oscillator.h"
 #include "synth_parameters.h"
 #include "wavetable.h"
@@ -35,7 +36,9 @@ namespace modulith::ui2 {
   enum class Format {
     kDefault, // the parameter's own display rules
     kWhole, // the displayed number rounded, with its units
-    kVoices // "16v"
+    kVoices, // "16v"
+    kRatio, // a modulator's ratio to the note: "x2", "x0.5"
+    kFixedHertz // the FM generator's fixed modulator: "110 Hz"
   };
 
   enum class Part {
@@ -58,7 +61,12 @@ namespace modulith::ui2 {
     kTempo,
     kKeyDots, // the octave of pitch-snap keys under PITCH
     kAnalogWave, // the classic oscillator's wave, as it sounds
-    kNoise // the noise generator's spectrum or trace
+    kNoise, // the noise generator's spectrum or trace
+    kString, // the string generator's ring, dying away
+    kFmWave, // the FM generator's wave
+    kSineWave, // the sine generator's shape
+    kAliasWave, // the alias generator's steps
+    kModes // the modal generator's modes: where they sit and how long they ring
   };
 
   struct FaceItem {
@@ -205,6 +213,110 @@ namespace modulith::ui2 {
                          { { "PITCH", 142, 16, 112, 34 } },
                          { { 63, 0, 271, 196 } },
                          { { 69, 8, 259, 54 } } });
+
+        // The pitch frame every remaining generator shares: transpose, key dots, tune, then
+        // level and pan over a selector.
+        auto framed = [](const char* selector) {
+          return std::vector<FaceItem>{
+            { "transpose", Style::kValue, 68, 19, 70, 50, nullptr, Format::kWhole },
+            { "tune", Style::kValue, 259, 19, 70, 50, nullptr, Format::kWhole },
+            { "level", Style::kKnob, 65, 90, 131, 137, "Level" },
+            { "pan", Style::kKnob, 201, 90, 131, 137, "Pan" },
+            { selector, Style::kSelector, 76, 236, 246, 44 },
+          };
+        };
+        auto with = [](std::vector<FaceItem> items, std::vector<FaceItem> more) {
+          items.insert(items.end(), more.begin(), more.end());
+          return items;
+        };
+
+        // String: the exciter's kind on the left, six knobs in two rows on the right.
+        list.push_back({ { "gen.string" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+                         with(framed("exciter_type"),
+                              {
+                                { "exciter", Style::kKnob, 902, 6, 170, 137, "Exciter" },
+                                { "decay", Style::kKnob, 1078, 6, 170, 137, "Decay" },
+                                { "damping", Style::kKnob, 1254, 6, 170, 137, "Damping" },
+                                { "detune", Style::kKnob, 902, 148, 170, 137, "Detune" },
+                                { "balance", Style::kKnob, 1078, 148, 170, 137, "Balance" },
+                                { "stiffness", Style::kKnob, 1254, 148, 170, 137, "Stiffness" },
+                              }),
+                         { { Part::kString, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 } },
+                         { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 69, 8, 259, 54 } } });
+
+        // FM: the wiring on the left; the modulators' ratios over their amounts on the right.
+        list.push_back({ { "gen.fm" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+                         with(framed("algorithm"),
+                              {
+                                { "m1_ratio", Style::kValue, 960, 19, 100, 50, nullptr, Format::kRatio },
+                                { "m2_ratio", Style::kValue, 1136, 19, 100, 50, nullptr, Format::kRatio },
+                                { "m3_frequency", Style::kValue, 1306, 19, 118, 50, nullptr, Format::kFixedHertz },
+                                { "m1_amount", Style::kKnob, 896, 90, 131, 150, "M1" },
+                                { "m2_amount", Style::kKnob, 1030, 90, 131, 150, "M2" },
+                                { "m3_amount", Style::kKnob, 1164, 90, 131, 150, "M3" },
+                                { "feedback", Style::kKnob, 1298, 90, 131, 150, "Feedback" },
+                              }),
+                         { { Part::kFmWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "M1", 902, 16, 58, 34 }, { "M2", 1078, 16, 58, 34 },
+                           { "M3", 1250, 16, 56, 34 } },
+                         { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
+
+        // Alias: unison over the four ways of spoiling the wave.
+        list.push_back({ { "gen.alias" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+                         with(framed("shape"),
+                              {
+                                { "unison_voices", Style::kValue, 1016, 19, 78, 50, nullptr, Format::kVoices },
+                                { "unison_detune", Style::kValue, 1232, 19, 78, 50, nullptr, Format::kWhole },
+                                { "wrap", Style::kKnob, 896, 90, 131, 150, "Wrap" },
+                                { "mask", Style::kKnob, 1030, 90, 131, 150, "Mask" },
+                                { "threshold", Style::kKnob, 1164, 90, 131, 150, "Threshold" },
+                                { "bitcrush", Style::kKnob, 1298, 90, 131, 150, "Bitcrush" },
+                              }),
+                         { { Part::kAliasWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 1105, 16, 115, 34 } },
+                         { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
+
+        // Modal: the body on the left; exciter, mode count and sustain over six knobs.
+        list.push_back({ { "gen.modal" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+                         with(framed("body"),
+                              {
+                                { "exciter_type", Style::kChoiceText, 1000, 18, 110, 34 },
+                                { "modes", Style::kValue, 1198, 19, 60, 50, nullptr, Format::kWhole },
+                                { "sustain", Style::kTextToggle, 1288, 18, 132, 34, "Sustain" },
+                                { "hardness", Style::kKnob, 902, 66, 170, 110, "Hardness" },
+                                { "position", Style::kKnob, 1078, 66, 170, 110, "Position" },
+                                { "decay", Style::kKnob, 1254, 66, 170, 110, "Decay" },
+                                { "damping", Style::kKnob, 902, 178, 170, 110, "Damping" },
+                                { "inharmonic", Style::kKnob, 1078, 178, 170, 110, "Inharm" },
+                                { "noise", Style::kKnob, 1254, 178, 170, 110, "Noise" },
+                              }),
+                         { { Part::kModes, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "EXCITER", 902, 16, 96, 34 }, { "MODES", 1118, 16, 80, 34 } },
+                         { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
+
+        // Sine: the noise generator's small row, with a narrower display.
+        list.push_back({ { "gen.sine" }, Face::Chrome::kSourceStrip, 1434, 196, 65,
+                         {
+                           { "transpose", Style::kValue, 68, 19, 70, 50, nullptr, Format::kWhole },
+                           { "tune", Style::kValue, 259, 19, 70, 50, nullptr, Format::kWhole },
+                           { "shape", Style::kSelector, 76, 128, 246, 44 },
+                           { "unison_voices", Style::kValue, 940, 19, 78, 50, nullptr, Format::kVoices },
+                           { "unison_detune", Style::kValue, 1150, 19, 78, 50, nullptr, Format::kWhole },
+                           { "feedback", Style::kKnob, 756, 68, 130, 122, "Feedback" },
+                           { "low_cut", Style::kKnob, 890, 68, 130, 122, "Low Cut" },
+                           { "high_cut", Style::kKnob, 1024, 68, 130, 122, "High Cut" },
+                           { "level", Style::kKnob, 1158, 68, 130, 122, "Level" },
+                           { "pan", Style::kKnob, 1292, 68, 130, 122, "Pan" },
+                         },
+                         { { Part::kSineWave, 340, 8, 400, 180 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 1026, 16, 115, 34 } },
+                         { { 63, 0, 271, 196 }, { 750, 0, 684, 196 } },
+                         { { 69, 8, 259, 54 }, { 756, 8, 672, 54 } } });
 
         // Filter (in a chain): header, response, sliders, knobs.
         FaceSpec filter = { {}, Face::Chrome::kFilterHeader, 706, 450, 55,
@@ -1735,6 +1847,203 @@ namespace modulith::ui2 {
         }
     };
 
+    // Shared by the generators that show a wave: two cycles of `value(t)` filling the height.
+    class CyclePart : public PartBase {
+      public:
+        using PartBase::PartBase;
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(theme_.widget);
+          if (rounded_)
+            g.fillRoundedRectangle(bounds, 3.0f);
+          else
+            g.fillRect(bounds);
+          auto plot = bounds.reduced(rounded_ ? 2.0f : 0.0f, bounds.getHeight() * 0.2f);
+          g.setColour(juce::Colour(0x14bbbbbb));
+          g.fillRect(plot.getX(), plot.getCentreY(), plot.getWidth(), 1.0f);
+          prepare();
+          int points = std::max(64, juce::roundToInt(plot.getWidth() * 2.0f));
+          std::vector<float> values(static_cast<size_t>(points) + 1);
+          float peak = 0.05f;
+          for (int i = 0; i <= points; ++i) {
+            float cycle = 2.0f * i / points;
+            values[static_cast<size_t>(i)] = value(std::min(0.9999f, cycle - std::floor(cycle)), cycle);
+            peak = std::max(peak, std::abs(values[static_cast<size_t>(i)]));
+          }
+          juce::Path wave;
+          for (int i = 0; i <= points; ++i) {
+            float x = plot.getX() + plot.getWidth() * i / points;
+            float y = plot.getCentreY() - values[static_cast<size_t>(i)] / peak * plot.getHeight() * 0.42f;
+            if (i == 0)
+              wave.startNewSubPath(x, y);
+            else
+              wave.lineTo(x, y);
+          }
+          glowCurve(g, wave, plot, colour_, plot.getCentreY());
+        }
+
+      protected:
+        // Read the parameters once a paint.
+        virtual void prepare() = 0;
+        // The wave at phase `t` in [0, 1); `cycles` counts on across the display.
+        virtual float value(float t, float cycles) = 0;
+        bool rounded_ = false;
+    };
+
+    class FmWavePart : public CyclePart {
+      public:
+        using CyclePart::CyclePart;
+
+      protected:
+        void prepare() override {
+          algorithm_ = juce::jlimit(0, FmGenerator::kNumAlgorithms - 1, juce::roundToInt(param("algorithm")));
+          auto index = [this](const char* name) {
+            float amount = juce::jlimit(0.0f, 1.0f, param(name));
+            return amount * amount * FmGenerator::kMaxIndex;
+          };
+          m1_ = index("m1_amount");
+          m2_ = index("m2_amount");
+          m3_ = index("m3_amount");
+          r1_ = param("m1_ratio", 2.0f);
+          r2_ = param("m2_ratio", 3.0f);
+          // The fixed modulator against a 220 Hz note.
+          r3_ = FmGenerator::fixedFrequency(param("m3_frequency", 0.5f)) / 220.0f;
+        }
+        float value(float, float cycles) override {
+          return FmGenerator::preview(algorithm_, cycles, m1_, r1_, m2_, r2_, m3_, r3_);
+        }
+
+      private:
+        int algorithm_ = 0;
+        float m1_ = 0.0f, m2_ = 0.0f, m3_ = 0.0f, r1_ = 2.0f, r2_ = 3.0f, r3_ = 0.5f;
+    };
+
+    class SineWavePart : public CyclePart {
+      public:
+        SineWavePart(UiContext& context, std::string module_id, juce::Colour colour) :
+            CyclePart(context, std::move(module_id), colour) {
+          rounded_ = true;
+        }
+
+      protected:
+        void prepare() override {
+          shape_ = juce::jlimit(0, SineGenerator::kNumShapes - 1, juce::roundToInt(param("shape")));
+          feedback_ = juce::jlimit(0.0f, 1.0f, param("feedback")) * 1.4f;
+          last_ = 0.0f;
+        }
+        float value(float t, float) override {
+          // Feedback bends the phase by the last value, as the generator does.
+          float bent = t + feedback_ * last_ / juce::MathConstants<float>::twoPi;
+          last_ = SineGenerator::shape(shape_, bent - std::floor(bent));
+          return last_;
+        }
+
+      private:
+        int shape_ = 0;
+        float feedback_ = 0.0f, last_ = 0.0f;
+    };
+
+    class AliasWavePart : public CyclePart {
+      public:
+        using CyclePart::CyclePart;
+
+      protected:
+        void prepare() override {
+          shape_ = juce::jlimit(0, AliasGenerator::kNumShapes - 1, juce::roundToInt(param("shape")));
+          wrap_ = param("wrap");
+          mask_ = param("mask");
+          threshold_ = param("threshold", 0.5f);
+          bitcrush_ = param("bitcrush");
+        }
+        float value(float t, float cycles) override {
+          // The noise shape holds one level a cycle: two fixed ones here.
+          float held = cycles < 1.0f ? 0.6f : -0.35f;
+          return AliasGenerator::sample(shape_, t, wrap_, mask_, threshold_, bitcrush_, held);
+        }
+
+      private:
+        int shape_ = 0;
+        float wrap_ = 0.0f, mask_ = 0.0f, threshold_ = 0.5f, bitcrush_ = 0.0f;
+    };
+
+    // The string's ring: its harmonics dying away, the high ones first.
+    class StringPart : public PartBase {
+      public:
+        using PartBase::PartBase;
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(theme_.widget);
+          g.fillRect(bounds);
+          auto plot = bounds.reduced(0.0f, bounds.getHeight() * 0.2f);
+          g.setColour(juce::Colour(0x14bbbbbb));
+          g.fillRect(plot.getX(), plot.getCentreY(), plot.getWidth(), 1.0f);
+          int exciter = juce::roundToInt(param("exciter_type"));
+          float decay = juce::jlimit(0.0f, 1.0f, param("decay", 0.6f));
+          float damping = juce::jlimit(0.0f, 1.0f, param("damping", 0.35f));
+          float level = juce::jlimit(0.0f, 1.0f, param("exciter", 0.7f));
+          float stiffness = juce::jlimit(0.0f, 1.0f, param("stiffness"));
+          bool bowed = exciter == StringGenerator::kBow;
+          // How fast the display's width dies away: short decays are gone by the middle.
+          float fade = bowed ? 0.0f : 0.4f + (1.0f - decay) * 9.0f;
+          const float cycles = 10.0f;
+          int points = std::max(128, juce::roundToInt(plot.getWidth() * 2.0f));
+          juce::Path wave;
+          for (int i = 0; i <= points; ++i) {
+            float across = static_cast<float>(i) / points;
+            float value = 0.0f;
+            for (int n = 1; n <= 10; ++n) {
+              // A pluck's harmonics fall as 1/n; a strike's are flatter; stiffness sharpens them.
+              float weight = exciter == StringGenerator::kStrike ? 1.0f / std::sqrt(static_cast<float>(n)) : 1.0f / n;
+              float sharp = n * std::sqrt(1.0f + stiffness * 0.02f * n * n);
+              float dying = std::exp(-across * (fade + damping * (n - 1) * (bowed ? 0.0f : 3.0f)));
+              if (bowed)
+                weight *= 1.0f - damping * (n - 1) / 10.0f;
+              value += weight * dying * std::sin(juce::MathConstants<float>::twoPi * cycles * across * sharp);
+            }
+            float x = plot.getX() + plot.getWidth() * across;
+            float y = plot.getCentreY() - value * 0.62f * (0.5f + 0.5f * level) * plot.getHeight() * 0.42f;
+            if (i == 0)
+              wave.startNewSubPath(x, y);
+            else
+              wave.lineTo(x, y);
+          }
+          glowCurve(g, wave, plot, colour_, plot.getCentreY());
+        }
+    };
+
+    // The modal generator's modes: a bar each, placed by pitch, as tall as it is woken and
+    // fading with how soon it dies.
+    class ModesPart : public PartBase {
+      public:
+        using PartBase::PartBase;
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(theme_.widget);
+          g.fillRect(bounds);
+          auto plot = bounds.reduced(bounds.getWidth() * 0.05f, bounds.getHeight() * 0.16f);
+          g.setColour(juce::Colour(0x14bbbbbb));
+          g.fillRect(plot.getX(), plot.getBottom(), plot.getWidth(), 1.0f);
+          int body = juce::jlimit(0, ModalGenerator::kNumBodies - 1, juce::roundToInt(param("body", 1.0f)));
+          int modes = juce::jlimit(1, ModalGenerator::kMaxModes, juce::roundToInt(param("modes", 16.0f)));
+          float position = 0.02f + 0.48f * juce::jlimit(0.0f, 1.0f, param("position", 0.3f));
+          float damping = juce::jlimit(0.0f, 1.0f, param("damping", 0.4f));
+          float inharmonic = juce::jlimit(0.0f, 1.0f, param("inharmonic"));
+          float top = std::log2(std::max(2.0f, ModalGenerator::ratio(body, modes - 1, inharmonic)));
+          for (int m = 0; m < modes; ++m) {
+            float multiple = ModalGenerator::ratio(body, m, inharmonic);
+            float woken = std::abs(std::sin(juce::MathConstants<float>::pi * position * (m + 1)));
+            float lasting = 1.0f / (1.0f + damping * 4.0f * (multiple - 1.0f));
+            float x = plot.getX() + plot.getWidth() * std::log2(std::max(1.0f, multiple)) / top;
+            float height = plot.getHeight() * (0.06f + 0.94f * woken);
+            g.setColour(colour_.withAlpha(0.3f + 0.7f * std::sqrt(lasting)));
+            g.fillRoundedRectangle(x - 1.5f, plot.getBottom() - height, 3.0f, height, 1.5f);
+          }
+        }
+    };
+
     class RandomPart : public PartBase {
       public:
         using PartBase::PartBase;
@@ -2189,6 +2498,17 @@ namespace modulith::ui2 {
         control->setLabel(control->spec().details ? paramLabel(control->spec()) : juce::String());
       if (item.format == Format::kVoices)
         control->setFormatter([](float value) { return juce::String(juce::roundToInt(value)) + "v"; });
+      else if (item.format == Format::kRatio)
+        control->setFormatter([](float value) {
+          bool whole = std::abs(value - std::round(value)) < 0.005f;
+          juce::String number = whole ? juce::String(juce::roundToInt(value)) : juce::String(value, 2);
+          return juce::String(juce::CharPointer_UTF8("\xc3\x97")) + number;
+        });
+      else if (item.format == Format::kFixedHertz)
+        control->setFormatter([](float value) {
+          float hertz = FmGenerator::fixedFrequency(value);
+          return (hertz < 10.0f ? juce::String(hertz, 1) : juce::String(juce::roundToInt(hertz))) + " Hz";
+        });
       else if (item.format == Format::kWhole) {
         const graph::ParamSpec* param = &control->spec();
         control->setFormatter([param](float value) {
@@ -2215,6 +2535,11 @@ namespace modulith::ui2 {
           break;
         case Part::kAnalogWave: component = std::make_unique<AnalogWavePart>(context, module.id, colour_); break;
         case Part::kNoise: component = std::make_unique<NoisePart>(context, module.id, colour_); break;
+        case Part::kString: component = std::make_unique<StringPart>(context, module.id, colour_); break;
+        case Part::kFmWave: component = std::make_unique<FmWavePart>(context, module.id, colour_); break;
+        case Part::kSineWave: component = std::make_unique<SineWavePart>(context, module.id, colour_); break;
+        case Part::kAliasWave: component = std::make_unique<AliasWavePart>(context, module.id, colour_); break;
+        case Part::kModes: component = std::make_unique<ModesPart>(context, module.id, colour_); break;
         case Part::kKeyDots:
           component = std::make_unique<KeyDotsPart>(context, module.id, colour_);
           component->setMouseCursor(juce::MouseCursor::PointingHandCursor);

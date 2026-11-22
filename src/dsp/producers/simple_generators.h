@@ -1,0 +1,263 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// Generators written for Modulith (the feature sets follow Surge XT's String, FM, Sine and
+// Alias oscillators and Pigments' Modal engine: researched, not ported). They share one
+// frame: the played note with transpose, key snapping and tune; a raw output and a levelled,
+// panned one; two voices per kernel (a pair of lanes each).
+
+#pragma once
+
+#include "processor.h"
+#include "utils.h"
+
+#include <vector>
+
+namespace modulith {
+  class GeneratorKernel : public Processor {
+    public:
+      static constexpr mono_float kMaxAmplitude = 1.41421356237f;
+
+      // Every generator's first inputs; its own follow from kNumCommonInputs.
+      enum {
+        kReset,
+        kMidi,
+        kTranspose,
+        kTune,
+        kLevel,
+        kPan,
+        kTransposeQuantize,
+        kNumCommonInputs
+      };
+
+      enum {
+        kRaw,
+        kLevelled,
+        kNumOutputs
+      };
+
+    protected:
+      explicit GeneratorKernel(int num_inputs) : Processor(num_inputs, kNumOutputs), pan_amplitude_(0.0f) { }
+
+      // A setting's value for a voice (0 or 1): its left lane's.
+      force_inline mono_float setting(int index, int voice) const { return input(index)->at(0)[voice * 2]; }
+      force_inline mono_float unit(int index, int voice) const {
+        return std::min(1.0f, std::max(0.0f, setting(index, voice)));
+      }
+      force_inline int choice(int index, int voice, int count) const {
+        return utils::iclamp(static_cast<int>(std::round(setting(index, voice))), 0, count - 1);
+      }
+      // Whether a voice starts a new note this block.
+      bool starting(poly_mask reset_mask, int voice) const { return reset_mask[voice * 2] != 0; }
+
+      // The frequency each lane plays: note, transpose (snapped to the chosen keys), tune.
+      poly_float noteFrequency() const;
+      // After the raw output is written: silence before a new note's start, then the
+      // levelled, panned output.
+      void finish(int num_samples, poly_mask reset_mask);
+      // Writes both voices' stereo samples for one frame.
+      static force_inline void write(poly_float* raw, int i, const mono_float* lanes) {
+        raw[i] = poly_float(lanes[0], lanes[1], lanes[2], lanes[3]);
+      }
+
+    private:
+      poly_float pan_amplitude_;
+  };
+
+  // ---------------------------------------------------------------- string
+  // Two Karplus-Strong strings: a delay line a period long, fed back through a low-pass
+  // (damping), an all-pass (stiffness) and a gain (decay).
+  class StringGenerator : public GeneratorKernel {
+    public:
+      enum {
+        kExciterType = kNumCommonInputs,
+        kExciter,
+        kDecay,
+        kDamping,
+        kDetune,
+        kBalance,
+        kStiffness,
+        kNumInputs
+      };
+      enum Exciter { kPluck, kStrike, kBow, kBurst, kNumExciters };
+      static constexpr int kLineSize = 16384;
+
+      StringGenerator();
+      void process(int num_samples) override;
+      Processor* clone() const override { return new StringGenerator(*this); }
+
+    private:
+      struct String {
+          std::vector<mono_float> line = std::vector<mono_float>(kLineSize, 0.0f);
+          int write = 0;
+          mono_float low = 0.0f;
+          mono_float all_in = 0.0f, all_out = 0.0f;
+      };
+      struct Voice {
+          String strings[2];
+          int excite_left = 0; // samples of excitation still to go
+          int excite_total = 1;
+          mono_float burst_low = 0.0f;
+          bool primed = false;
+      };
+      Voice voices_[2];
+      uint32_t noise_ = 0x1234567u;
+  };
+
+  // ---------------------------------------------------------------- FM
+  // A sine carrier with three sine modulators: two at ratios of the note, one at a fixed
+  // frequency.
+  class FmGenerator : public GeneratorKernel {
+    public:
+      enum {
+        kAlgorithm = kNumCommonInputs,
+        kM1Amount,
+        kM1Ratio,
+        kM2Amount,
+        kM2Ratio,
+        kM3Amount,
+        kM3Frequency,
+        kFeedback,
+        kNumInputs
+      };
+      enum Algorithm { kParallel, kChain, kSplit, kNumAlgorithms };
+      static constexpr mono_float kMaxIndex = 12.0f; // radians of phase modulation at full amount
+
+      FmGenerator();
+      void process(int num_samples) override;
+      Processor* clone() const override { return new FmGenerator(*this); }
+
+      // The fixed modulator's frequency for its 0..1 setting: 1 Hz to about 2 kHz.
+      static mono_float fixedFrequency(mono_float setting) { return std::pow(2.0f, setting * 11.0f); }
+      // One sample of the wave for carrier phase `t` (what the editor draws).
+      static mono_float preview(int algorithm, mono_float t, mono_float m1, mono_float r1, mono_float m2, mono_float r2,
+                                mono_float m3, mono_float r3);
+
+    private:
+      struct Voice {
+          mono_float carrier = 0.0f, m1 = 0.0f, m2 = 0.0f, m3 = 0.0f;
+          mono_float last_m1 = 0.0f;
+          mono_float amounts[3] = {};
+          bool primed = false;
+      };
+      Voice voices_[2];
+  };
+
+  // ---------------------------------------------------------------- sine
+  class SineGenerator : public GeneratorKernel {
+    public:
+      enum {
+        kShape = kNumCommonInputs,
+        kFeedback,
+        kLowCut,
+        kHighCut,
+        kUnisonVoices,
+        kUnisonDetune,
+        kNumInputs
+      };
+      enum Shape { kSine, kHalf, kAbsolute, kQuarter, kPulse, kDouble, kNumShapes };
+      static constexpr int kMaxUnison = 16;
+
+      SineGenerator();
+      void process(int num_samples) override;
+      Processor* clone() const override { return new SineGenerator(*this); }
+      // A shape at phase `t` in [0, 1).
+      static mono_float shape(int shape, mono_float t);
+
+    private:
+      struct Voice {
+          mono_float phase[kMaxUnison] = {};
+          mono_float last[kMaxUnison] = {};
+          mono_float low[2] = {}, high[2] = {};
+          bool primed = false;
+      };
+      Voice voices_[2];
+  };
+
+  // ---------------------------------------------------------------- alias
+  // Naive digital waves, with the mangling that makes them cruder still.
+  class AliasGenerator : public GeneratorKernel {
+    public:
+      enum {
+        kShape = kNumCommonInputs,
+        kWrap,
+        kMask,
+        kThreshold,
+        kBitcrush,
+        kUnisonVoices,
+        kUnisonDetune,
+        kNumInputs
+      };
+      enum Shape { kSaw, kPulse, kTriangle, kSine, kNoise, kNumShapes };
+      static constexpr int kMaxUnison = 16;
+
+      AliasGenerator();
+      void process(int num_samples) override;
+      Processor* clone() const override { return new AliasGenerator(*this); }
+      // One mangled sample for phase `t` (also what the editor draws); `random` feeds the
+      // noise shape.
+      static mono_float sample(int shape, mono_float t, mono_float wrap, mono_float mask, mono_float threshold,
+                               mono_float bitcrush, mono_float random);
+
+    private:
+      struct Voice {
+          mono_float phase[kMaxUnison] = {};
+          mono_float held[kMaxUnison] = {};
+          bool primed = false;
+      };
+      Voice voices_[2];
+      uint32_t noise_ = 0x7654321u;
+  };
+
+  // ---------------------------------------------------------------- modal
+  // An exciter (a mallet's knock, noise, or both) rings a bank of resonators tuned to the
+  // modes of a body.
+  class ModalGenerator : public GeneratorKernel {
+    public:
+      enum {
+        kBody = kNumCommonInputs,
+        kExciterType,
+        kModes,
+        kHardness,
+        kPosition,
+        kDecay,
+        kDamping,
+        kInharmonic,
+        kNoise,
+        kSustain,
+        kNumInputs
+      };
+      enum Body { kString, kBar, kPlate, kMembrane, kTube, kBell, kNumBodies };
+      enum Exciter { kMallet, kNoiseBurst, kBow, kNumExciters };
+      static constexpr int kMaxModes = 24;
+
+      ModalGenerator();
+      void process(int num_samples) override;
+      Processor* clone() const override { return new ModalGenerator(*this); }
+      // Mode `index`'s frequency as a multiple of the note, for a body.
+      static mono_float ratio(int body, int index, mono_float inharmonic);
+
+    private:
+      struct Voice {
+          mono_float y1[kMaxModes] = {}, y2[kMaxModes] = {};
+          int knock_left = 0, knock_total = 1;
+          int burst_left = 0, burst_total = 1;
+          bool primed = false;
+      };
+      Voice voices_[2];
+      uint32_t noise_ = 0x2468aceu;
+  };
+} // namespace modulith

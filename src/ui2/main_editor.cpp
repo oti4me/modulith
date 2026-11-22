@@ -25,7 +25,12 @@ namespace modulith::ui2 {
     const std::vector<std::pair<std::string, juce::String>> kSourceTypes = { { "gen.wavetable", "Wavetable" },
                                                                              { "gen.analog", "Analog" },
                                                                              { "gen.sampler", "Sampler" },
-                                                                             { "gen.noise", "Noise" } };
+                                                                             { "gen.noise", "Noise" },
+                                                                             { "gen.sine", "Sine" },
+                                                                             { "gen.fm", "FM" },
+                                                                             { "gen.string", "String" },
+                                                                             { "gen.modal", "Modal" },
+                                                                             { "gen.alias", "Alias" } };
     const std::vector<std::pair<std::string, juce::String>> kInsertTypes = {
       { "filter.analog", "Analog Filter" },   { "filter.ladder", "Ladder Filter" },
       { "filter.digital", "Digital Filter" }, { "filter.diode", "Diode Filter" },

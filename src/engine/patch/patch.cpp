@@ -44,6 +44,11 @@ namespace modulith::patch {
         { "gen.sampler", "Sampler" },
         { "gen.analog", "Analog" },
         { "gen.noise", "Noise" },
+        { "gen.string", "String" },
+        { "gen.fm", "FM" },
+        { "gen.sine", "Sine" },
+        { "gen.alias", "Alias" },
+        { "gen.modal", "Modal" },
         { "voice.pitch", "Voice" },
         { "mod.envelope", "Envelope" },
         { "mod.lfo", "LFO" },
@@ -244,6 +249,8 @@ namespace modulith::patch {
       return "ana";
     if (type == "gen.noise")
       return "noi";
+    if (type.rfind("gen.", 0) == 0)
+      return type.substr(4, 3); // "str", "fm", "sin", "ali", "mod"...
     if (type.rfind("filter.", 0) == 0)
       return "flt";
     if (type.rfind("insert.", 0) == 0)

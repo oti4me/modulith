@@ -1049,3 +1049,139 @@ TEST_CASE("patch v3: the new generators are part of the patch like any other", "
   host.editor().undo();
   CHECK(host.editor().patch().findModule(analog) == nullptr);
 }
+
+namespace {
+  // The pitch of a steady or ringing tone: the lag (in the range around `expected` hertz)
+  // at which it best matches itself.
+  double pitchOf(const std::vector<float>& samples, double expected) {
+    int low = static_cast<int>(kSampleRate / (expected * 1.5));
+    int high = static_cast<int>(kSampleRate / (expected / 1.5));
+    size_t length = std::min<size_t>(samples.size() - static_cast<size_t>(high) - 2, 16000);
+    double mean = 0.0;
+    for (float sample : samples)
+      mean += sample;
+    mean /= static_cast<double>(samples.size());
+    double best = -1e30, best_lag = low;
+    for (int lag = low; lag <= high; ++lag) {
+      double sum = 0.0;
+      for (size_t i = 0; i < length; ++i)
+        sum += (samples[i] - mean) * (samples[i + static_cast<size_t>(lag)] - mean);
+      if (sum > best) {
+        best = sum;
+        best_lag = lag;
+      }
+    }
+    return kSampleRate / best_lag;
+  }
+
+  using Setup = std::function<void(PatchEditor&, const std::string&)>;
+  Setup with(std::vector<std::pair<std::string, float>> values) {
+    return [values](PatchEditor& editor, const std::string& id) {
+      for (const auto& [name, value] : values)
+        REQUIRE(editor.setParam(id, name, value));
+    };
+  }
+} // namespace
+
+TEST_CASE("patch v3: the string generator rings in tune and answers its controls", "[patch3]") {
+  std::vector<float> pluck = playGenerator("gen.string", with({ { "decay", 0.9f } }), 57, 120);
+  REQUIRE(finite(pluck));
+  REQUIRE(rms(pluck) > 0.005f);
+  CHECK(std::abs(pitchOf(pluck, 220.0) - 220.0) < 220.0 * 0.02); // A3, within 2%
+
+  // A short decay dies away; a long one is still ringing.
+  auto tail = [](float decay) {
+    std::vector<float> out = playGenerator("gen.string", with({ { "decay", decay } }), 57, 220);
+    std::vector<float> end(out.end() - 4800, out.end());
+    return rms(end);
+  };
+  CHECK(tail(0.2f) < tail(0.9f) * 0.2f);
+  // More damping, darker.
+  std::vector<float> bright = playGenerator("gen.string", with({ { "damping", 0.05f }, { "decay", 0.9f } }), 57, 60);
+  std::vector<float> dull = playGenerator("gen.string", with({ { "damping", 0.9f }, { "decay", 0.9f } }), 57, 60);
+  CHECK(brightness(dull) < brightness(bright) * 0.6f);
+  // Every exciter makes sound, and the bow keeps it going.
+  for (int exciter = 0; exciter < 4; ++exciter) {
+    std::vector<float> out =
+        playGenerator("gen.string", with({ { "exciter_type", static_cast<float>(exciter) }, { "decay", 0.8f } }), 57, 120);
+    CHECK(finite(out));
+    CHECK(rms(out) > 0.002f);
+    CHECK(*std::max_element(out.begin(), out.end()) < 6.0f);
+  }
+}
+
+TEST_CASE("patch v3: the FM generator is a sine until modulated, in every wiring", "[patch3]") {
+  std::vector<float> plain = playGenerator("gen.fm", with({ { "m1_amount", 0.0f } }));
+  REQUIRE(rms(plain) > 0.01f);
+  double seconds = static_cast<double>(plain.size()) / kSampleRate;
+  CHECK(std::abs(risingCrossings(plain) / seconds - 440.0) < 3.0);
+  for (int wiring = 0; wiring < 3; ++wiring) {
+    std::vector<float> out = playGenerator(
+        "gen.fm", with({ { "algorithm", static_cast<float>(wiring) }, { "m1_amount", 0.6f }, { "m2_amount", 0.5f },
+                         { "m3_amount", 0.4f }, { "feedback", 0.5f } }));
+    CHECK(finite(out));
+    CHECK(rms(out) > 0.01f);
+    CHECK(brightness(out) > brightness(plain) * 1.5f); // modulation adds partials
+    CHECK(*std::max_element(out.begin(), out.end()) < 2.0f);
+  }
+}
+
+TEST_CASE("patch v3: the sine and alias generators play their shapes in tune", "[patch3]") {
+  std::vector<float> sine = playGenerator("gen.sine", nullptr);
+  REQUIRE(rms(sine) > 0.01f);
+  double seconds = static_cast<double>(sine.size()) / kSampleRate;
+  CHECK(std::abs(risingCrossings(sine) / seconds - 440.0) < 3.0);
+  for (int shape = 0; shape < 6; ++shape) {
+    std::vector<float> out =
+        playGenerator("gen.sine", with({ { "shape", static_cast<float>(shape) }, { "feedback", 0.4f } }));
+    CHECK(finite(out));
+    CHECK(rms(out) > 0.005f);
+    // A rectified sine repeats twice a cycle: it sounds an octave up.
+    double expected = shape == 2 ? 880.0 : 440.0;
+    CHECK(std::abs(pitchOf(out, expected) - expected) < expected * 0.02);
+  }
+  // High cut darkens; unison widens the level's movement without breaking it.
+  std::vector<float> saw_like = playGenerator("gen.sine", with({ { "shape", 4.0f }, { "feedback", 0.8f } }));
+  std::vector<float> cut =
+      playGenerator("gen.sine", with({ { "shape", 4.0f }, { "feedback", 0.8f }, { "high_cut", 0.4f } }));
+  CHECK(brightness(cut) < brightness(saw_like) * 0.8f);
+  CHECK(finite(playGenerator("gen.sine", with({ { "unison_voices", 7.0f }, { "unison_detune", 0.5f } }))));
+
+  for (int shape = 0; shape < 5; ++shape) {
+    std::vector<float> out = playGenerator("gen.alias", with({ { "shape", static_cast<float>(shape) } }));
+    CHECK(finite(out));
+    CHECK(rms(out) > 0.005f);
+    if (shape < 4) {
+      CAPTURE(shape);
+      CHECK(std::abs(pitchOf(out, 440.0) - 440.0) < 440.0 * 0.02);
+    }
+  }
+  // The mangling adds grit to a sine.
+  std::vector<float> clean = playGenerator("gen.alias", with({ { "shape", 3.0f } }));
+  std::vector<float> mangled =
+      playGenerator("gen.alias", with({ { "shape", 3.0f }, { "wrap", 0.6f }, { "bitcrush", 0.7f }, { "mask", 0.3f } }));
+  CHECK(finite(mangled));
+  CHECK(brightness(mangled) > brightness(clean) * 2.0f);
+}
+
+TEST_CASE("patch v3: the modal generator rings every body in tune and dies away", "[patch3]") {
+  for (int body = 0; body < 6; ++body) {
+    std::vector<float> out =
+        playGenerator("gen.modal", with({ { "body", static_cast<float>(body) }, { "decay", 0.8f } }), 57, 120);
+    CHECK(finite(out));
+    CHECK(rms(out) > 0.001f);
+    CHECK(*std::max_element(out.begin(), out.end()) < 6.0f);
+  }
+  // A string body rings at the note (its modes are whole multiples).
+  std::vector<float> string = playGenerator(
+      "gen.modal", with({ { "body", 0.0f }, { "decay", 0.9f }, { "damping", 0.1f }, { "noise", 0.0f } }), 57, 120);
+  CHECK(std::abs(pitchOf(string, 220.0) - 220.0) < 220.0 * 0.02);
+  // Decay sets how long it rings; sustain keeps it sounding.
+  auto tail = [](float decay, float sustain) {
+    std::vector<float> out = playGenerator("gen.modal", with({ { "decay", decay }, { "sustain", sustain } }), 57, 220);
+    std::vector<float> end(out.end() - 4800, out.end());
+    return rms(end);
+  };
+  CHECK(tail(0.2f, 0.0f) < tail(0.9f, 0.0f) * 0.2f);
+  CHECK(tail(0.2f, 1.0f) > tail(0.2f, 0.0f) * 5.0f);
+}
