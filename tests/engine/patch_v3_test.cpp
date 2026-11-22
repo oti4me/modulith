@@ -787,3 +787,25 @@ TEST_CASE("patch v3: clearing a lane's effects is one undoable step and drops th
   CHECK(editor.patch().master.effects.empty());
   CHECK_FALSE(editor.clearEffects("nope"));
 }
+
+TEST_CASE("patch v3: a generator's inserts, or every generator, can be removed in one step", "[patch3]") {
+  Host host;
+  PatchEditor& editor = *host.editor;
+  std::string chain = editor.patch().chains[0].id;
+  REQUIRE_FALSE(editor.addInsert(chain, "filter.ladder").empty());
+  REQUIRE_FALSE(editor.addInsert(chain, "insert.distortion").empty());
+  REQUIRE_FALSE(editor.addChain("gen.wavetable").empty());
+
+  REQUIRE(editor.clearInserts(chain));
+  CHECK(editor.patch().findChain(chain)->inserts.empty());
+  CHECK(editor.patch().findChain(chain)->sources.size() == 1);
+  REQUIRE(editor.undo());
+  CHECK(editor.patch().findChain(chain)->inserts.size() == 2);
+
+  REQUIRE(editor.clearChains());
+  CHECK(editor.patch().chains.empty());
+  host.engine.voices().noteOn(60, 1.0f, 0, 0);
+  CHECK(finite(host.render(20))); // an empty patch still runs (silently)
+  REQUIRE(editor.undo());
+  CHECK(editor.patch().chains.size() == 2);
+}

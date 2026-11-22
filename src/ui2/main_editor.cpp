@@ -829,7 +829,10 @@ namespace modulith::ui2 {
           inputs.addItem(100 + static_cast<int>(i), other.name, true, taken);
         }
         menu.addSubMenu("Input From", inputs, inputs.getNumItems() > 0);
+        menu.addSeparator();
+        menu.addItem(3, "Remove All Inserts", !target->inserts.empty());
         menu.addItem(2, "Remove Generator");
+        menu.addItem(4, "Remove All Generators");
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(options_raw), [this, chain_id](int result) {
           const patch::Patch& now = context_.patch();
           const patch::Chain* chain = now.findChain(chain_id);
@@ -837,6 +840,14 @@ namespace modulith::ui2 {
             return;
           if (result == 2) {
             context_.check(context_.editor().removeChain(chain_id));
+            return;
+          }
+          if (result == 3) {
+            context_.check(context_.editor().clearInserts(chain_id));
+            return;
+          }
+          if (result == 4) {
+            context_.check(context_.editor().clearChains());
             return;
           }
           if (result >= 100) {

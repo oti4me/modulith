@@ -294,6 +294,25 @@ namespace modulith::patch {
     return commit(std::move(next));
   }
 
+  bool PatchEditor::clearInserts(const std::string& chain_id) {
+    Patch next = patch_;
+    Chain* chain = next.findChain(chain_id);
+    if (!chain)
+      return fail("no chain " + chain_id);
+    if (chain->inserts.empty())
+      return true;
+    chain->inserts.clear();
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::clearChains() {
+    if (patch_.chains.empty())
+      return true;
+    Patch next = patch_;
+    next.chains.clear();
+    return commit(std::move(next));
+  }
+
   bool PatchEditor::clearEffects(const std::string& container) {
     Patch next = patch_;
     std::vector<Module>* effects = nullptr;
