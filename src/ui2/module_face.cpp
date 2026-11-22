@@ -316,32 +316,38 @@ namespace modulith::ui2 {
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
                          { { 69, 8, 259, 54 } } });
 
-        // Granular: a narrower sample display, then how many grains and three switches over
-        // the five main knobs, and under RANDOM how far each grain strays.
+        // Granular: a narrow sample display; grains, unison and four switches over the seven
+        // main knobs, and under RANDOM how far each grain strays.
         list.push_back({ { "gen.grain" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
                          with(plain(),
                               {
-                                { "grains", Style::kValue, 866, 19, 60, 50, nullptr, Format::kWhole },
-                                { "tempo_sync", Style::kTextToggle, 990, 18, 120, 34, "Sync" },
-                                { "reverse", Style::kTextToggle, 1130, 18, 140, 34, "Reverse" },
-                                { "freeze", Style::kTextToggle, 1290, 18, 126, 34, "Freeze" },
-                                { "position", Style::kKnob, 764, 60, 132, 92, "Position" },
-                                { "scan", Style::kKnob, 898, 60, 132, 92, "Scan" },
-                                { "size", Style::kKnob, 1032, 60, 132, 92, "Size" },
-                                { "density", Style::kKnob, 1166, 60, 132, 92, "Density" },
-                                { "shape", Style::kKnob, 1300, 60, 132, 92, "Shape" },
-                                { "spray", Style::kKnob, 764, 184, 110, 96, "Position" },
-                                { "size_random", Style::kKnob, 875, 184, 110, 96, "Size" },
-                                { "level_random", Style::kKnob, 986, 184, 110, 96, "Level" },
-                                { "pitch_random", Style::kKnob, 1097, 184, 110, 96, "Pitch" },
-                                { "pan_random", Style::kKnob, 1208, 184, 110, 96, "Pan" },
-                                { "direction_random", Style::kKnob, 1319, 184, 110, 96, "Direction" },
+                                { "grains", Style::kValue, 794, 19, 50, 50, nullptr, Format::kWhole },
+                                { "unison_voices", Style::kValue, 850, 19, 56, 50, nullptr, Format::kVoices },
+                                { "unison_detune", Style::kValue, 996, 19, 64, 50, nullptr, Format::kWhole },
+                                { "tempo_sync", Style::kTextToggle, 1064, 18, 66, 34, "Sync" },
+                                { "size_sync", Style::kTextToggle, 1130, 18, 110, 34, "Size Sync" },
+                                { "reverse", Style::kTextToggle, 1240, 18, 92, 34, "Reverse" },
+                                { "freeze", Style::kTextToggle, 1334, 18, 84, 34, "Freeze" },
+                                { "position", Style::kKnob, 706, 60, 104, 92, "Position" },
+                                { "scan", Style::kKnob, 810, 60, 104, 92, "Scan" },
+                                { "size", Style::kKnob, 914, 60, 104, 92, "Size" },
+                                { "density", Style::kKnob, 1018, 60, 104, 92, "Density" },
+                                { "shape", Style::kKnob, 1122, 60, 104, 92, "Shape" },
+                                { "filter", Style::kKnob, 1226, 60, 104, 92, "Filter" },
+                                { "resonance", Style::kKnob, 1330, 60, 104, 92, "Reso" },
+                                { "spray", Style::kKnob, 706, 184, 104, 96, "Position" },
+                                { "size_random", Style::kKnob, 810, 184, 104, 96, "Size" },
+                                { "level_random", Style::kKnob, 914, 184, 104, 96, "Level" },
+                                { "pitch_random", Style::kKnob, 1018, 184, 104, 96, "Pitch" },
+                                { "pan_random", Style::kKnob, 1122, 184, 104, 96, "Pan" },
+                                { "direction_random", Style::kKnob, 1226, 184, 104, 96, "Dir" },
+                                { "filter_random", Style::kKnob, 1330, 184, 104, 96, "Filter" },
                               }),
-                         { { Part::kSample, 334, 0, 412, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
-                         { { "PITCH", 142, 16, 112, 34 }, { "GRAINS", 772, 16, 92, 34 },
-                           { "RANDOM", 1040, 153, 120, 30 } },
-                         { { 63, 0, 271, 290 }, { 760, 0, 674, 290 } },
-                         { { 69, 8, 259, 54 }, { 766, 8, 662, 54 }, { 766, 156, 662, 24 } } });
+                         { { Part::kSample, 334, 0, 360, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "GRAINS", 710, 16, 84, 34 }, { "UNISON", 906, 16, 90, 34 },
+                           { "RANDOM", 1010, 153, 120, 30 } },
+                         { { 63, 0, 271, 290 }, { 704, 0, 730, 290 } },
+                         { { 69, 8, 259, 54 }, { 708, 8, 720, 54 }, { 708, 156, 720, 24 } } });
 
         // Harmonic: how many partials on the left, the bars to draw them, four knobs.
         list.push_back({ { "gen.harmonic" }, Face::Chrome::kSourceStrip, 1434, 290, 65,

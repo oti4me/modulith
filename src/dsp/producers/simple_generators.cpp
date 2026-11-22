@@ -865,6 +865,10 @@ namespace modulith {
         double last, centre, spray, step;
         mono_float grain_length, target, chance, spacing, pitch_random, pan_random, smoothness, slope, gain_target;
         mono_float size_random, level_random, direction_random;
+        mono_float cutoff, damping, filter_random;
+        mono_float unison_ratio[kMaxUnison], unison_side[kMaxUnison];
+        int unison;
+        bool filtering;
         double scan;
         bool reverse, frozen, regular;
     };
@@ -887,13 +891,34 @@ namespace modulith {
       block.scan = rate * std::min(kMaxScan, std::max(-kMaxScan, setting(kScan, v)));
       mono_float shape = unit(kShape, v);
       envelopeShape(shape, block.smoothness, block.slope);
-      block.grain_length = std::max(32.0f, sizeSeconds(unit(kSize, v)) * sample_rate);
+      mono_float seconds = sizeSeconds(unit(kSize, v));
+      if (setting(kSizeSync, v) != 0.0f)
+        seconds = sizeBeats(unit(kSize, v)) / std::max(0.05f, input(kBps)->at(0)[0]);
+      block.grain_length = std::max(32.0f, std::min(8.0f, seconds) * sample_rate);
+
+      // Unison: grains are dealt among detuned streams, spread left and right.
+      block.unison = utils::iclamp(static_cast<int>(std::round(setting(kUnisonVoices, v))), 1, kMaxUnison);
+      mono_float detune = unit(kUnisonDetune, v);
+      for (int u = 0; u < block.unison; ++u) {
+        mono_float place = block.unison == 1 ? 0.0f : -1.0f + 2.0f * u / (block.unison - 1.0f);
+        block.unison_ratio[u] = std::exp2(place * detune * 100.0f / 1200.0f);
+        block.unison_side[u] = block.unison == 1 ? 0.0f : (u % 2 == 0 ? -1.0f : 1.0f) * std::abs(place) * 0.4f;
+      }
+
+      // Each grain's own low-pass: off with the cutoff fully up, no resonance and no straying.
+      mono_float cutoff = unit(kFilter, v);
+      mono_float resonance = unit(kResonance, v);
+      block.filter_random = unit(kFilterRandom, v) * kMaxFilterRandom;
+      block.filtering = cutoff < 0.999f || resonance > 0.001f || block.filter_random > 0.0f;
+      block.cutoff = filterHertz(cutoff);
+      block.damping = 2.0f - 1.9f * resonance;
 
       // How many grains should sound at once; each sample then has that many chances in a
       // grain's length of starting one, so they arrive at random and the cloud has no beat
       // of its own. Tempo sync starts them on a regular division instead.
       mono_float density = unit(kDensity, v);
-      block.target = overlap(density, block.grains);
+      // (Each unison stream is a cloud of its own, as far as the grains allowed go round.)
+      block.target = std::min<mono_float>(block.grains, overlap(density, block.grains) * block.unison);
       block.chance = block.target / block.grain_length;
       block.regular = setting(kTempoSync, v) != 0.0f;
       block.spacing = block.grain_length / block.target;
@@ -966,10 +991,22 @@ namespace modulith {
             Grain& grain = voice.grains[g];
             if (grain.active)
               continue;
-            mono_float bend_by = bend(pitch_drive, i, v) *
+            int stream = block.unison == 1 ? 0
+                                           : std::min(block.unison - 1,
+                                                      static_cast<int>((white(noise_) * 0.5f + 0.5f) * block.unison));
+            mono_float bend_by = bend(pitch_drive, i, v) * block.unison_ratio[stream] *
                 std::exp2(white(noise_) * block.pitch_random * (1.0f / 12.0f));
             grain.step = block.step * bend_by;
             grain.phase = 0.0f;
+            grain.filtered = block.filtering;
+            if (grain.filtered) {
+              mono_float hertz = block.cutoff * std::exp2(white(noise_) * block.filter_random);
+              mono_float g_ = std::tan(kPi * std::min(0.45f, std::max(30.0f, hertz) / sample_rate));
+              grain.a1 = 1.0f / (1.0f + g_ * (g_ + block.damping));
+              grain.a2 = g_ * grain.a1;
+              grain.a3 = g_ * grain.a2;
+              grain.state[0][0] = grain.state[0][1] = grain.state[1][0] = grain.state[1][1] = 0.0f;
+            }
             // Its own length, level and direction, each as far from the settings as its
             // random amount allows.
             mono_float grain_length =
@@ -988,7 +1025,8 @@ namespace modulith {
             }
             grain.position = from;
             // Where it sits: scattered about the middle by Pan Rnd.
-            mono_float pan = 0.5f + block.pan_random * (white(noise_) * 0.5f);
+            mono_float pan = std::min(1.0f, std::max(0.0f, 0.5f + block.pan_random * (white(noise_) * 0.5f) +
+                                                               block.unison_side[stream]));
             if (block.right == block.left) {
               grain.left = 1.41421356237f * std::cos(pan * 0.5f * kPi);
               grain.right = 1.41421356237f * std::sin(pan * 0.5f * kPi);
@@ -1015,13 +1053,29 @@ namespace modulith {
           if (grain.position >= 0.0 && grain.position < block.last) {
             mono_float folded = grain.phase >= 1.0f ? 2.0f - grain.phase : grain.phase;
             mono_float level = grainEnvelope(folded, grain.smoothness, grain.slope) * grain.level;
-            mono_float l = read(block.left, grain.position, block.shift) * level;
+            // Filtered before its envelope, so the envelope still closes it to silence.
+            auto low_pass = [&grain, &block](mono_float in, int side) {
+              mono_float* state = grain.state[side];
+              mono_float v3 = in - state[1];
+              mono_float v1 = grain.a1 * state[0] + grain.a2 * v3;
+              mono_float v2 = state[1] + grain.a2 * state[0] + grain.a3 * v3;
+              state[0] = 2.0f * v1 - state[0];
+              state[1] = 2.0f * v2 - state[1];
+              return v2;
+            };
+            mono_float l = read(block.left, grain.position, block.shift);
+            if (grain.filtered)
+              l = low_pass(l, 0);
+            l *= level;
             if (block.right == block.left) {
               left += l * grain.left;
               right += l * grain.right;
             }
             else {
-              mono_float r = read(block.right, grain.position, block.shift) * level;
+              mono_float r = read(block.right, grain.position, block.shift);
+              if (grain.filtered)
+                r = low_pass(r, 1);
+              r *= level;
               left += l * grain.left + r * (1.0f - grain.right);
               right += r * grain.right + l * (1.0f - grain.left);
             }

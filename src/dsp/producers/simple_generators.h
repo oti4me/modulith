@@ -359,16 +359,24 @@ namespace modulith {
         kLevelRandom,
         kDirectionRandom,
         kScan,
+        kSizeSync,
+        kUnisonVoices,
+        kUnisonDetune,
+        kFilter,
+        kResonance,
+        kFilterRandom,
         kBps, // not parameters: the host tempo, and the voice's note count for the playhead
         kNoteCount,
         kNumInputs
       };
-      static constexpr int kMaxGrains = 48;
+      static constexpr int kMaxGrains = 96;
+      static constexpr int kMaxUnison = 8;
       static constexpr mono_float kRootNote = 60.0f; // the key that plays grains as recorded
       static constexpr mono_float kMaxPitchRandom = 12.0f; // semitones either way
       static constexpr int kNumDivisions = 7;
       static constexpr mono_float kMaxSizeRandom = 2.0f; // octaves of length either way
       static constexpr mono_float kMaxScan = 4.0f; // times the recorded speed, either way
+      static constexpr mono_float kMaxFilterRandom = 3.0f; // octaves of cutoff either way
 
       // A grain's length for the size knob: 5 ms to a second.
       static mono_float sizeSeconds(mono_float setting) { return 0.005f * std::pow(200.0f, setting); }
@@ -382,6 +390,11 @@ namespace modulith {
         return utils::iclamp(static_cast<int>(setting * kNumDivisions), 0, kNumDivisions - 1);
       }
       static mono_float grainsPerBeat(int division) { return 0.25f * static_cast<mono_float>(1 << division); }
+      // With size sync the size knob picks a note length: a 64th note up to a whole bar.
+      static mono_float sizeBeats(mono_float setting) { return 0.0625f * static_cast<mono_float>(1 << division(setting)); }
+      // The per-grain filter's cutoff for its knob: 60 Hz to 20 kHz (fully up: no filter).
+      static mono_float filterHertz(mono_float setting) { return 60.0f * std::pow(20000.0f / 60.0f, setting); }
+
       // A grain's level `t` (0..1) of the way through it, for the shape knob: square-edged
       // at none, a triangle half-way, a smooth bell at full.
       static mono_float window(mono_float shape, mono_float t);
@@ -399,6 +412,9 @@ namespace modulith {
           // The envelope: a phase running 0..2 (up, then down), shaped by slope or smoothness.
           mono_float phase = 2.0f, phase_step = 0.0f, smoothness = 0.0f, slope = 0.0f;
           mono_float left = 0.0f, right = 0.0f, level = 1.0f;
+          // Its own low-pass filter (a state-variable filter), when it has one.
+          mono_float a1 = 0.0f, a2 = 0.0f, a3 = 0.0f, state[2][2] = {};
+          bool filtered = false;
           bool active = false;
       };
       struct Voice {

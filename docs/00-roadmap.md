@@ -510,10 +510,11 @@ Twist (12, `gen.twist`). Left out of what was built:
 - The granular generator was rebuilt on 2026-11-22 on the open-source "Clouds" granular
   player (MIT, Emilie Gillet): grains seeded at random moments from an overlap setting, a
   continuous envelope shape, and a level correction that follows the count of sounding
-  grains. Still missing against Pigments and Serum 2, most audible first (from the research
-  of the same day): grain size as a ratio of density or tempo-synced; unison grain streams; a
-  per-grain filter. (Per-grain random size, level and direction and a signed scan rate were
-  added the same day.)
+  grains. The gaps the same day's research found against Pigments and Serum 2 were then
+  filled: per-grain random size, level, direction and filter cutoff, a signed scan rate,
+  tempo-synced grain size, unison grain streams and a per-grain resonant low-pass. Not done:
+  grain size as a ratio of the density period (density here already is an overlap), loop-
+  aware grains, and choosing among several samples per grain.
   Other MIT sources worth porting from: the same author's "Beads" (staged grain envelope,
   voice-stealing fades).
 - Unison modes worth considering for every generator that has unison (from Phase Plant):

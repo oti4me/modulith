@@ -1449,6 +1449,37 @@ TEST_CASE("patch v3: the granular generator plays grains of its sample in tune",
   CHECK(ending(-1.0f) < 0.005f); // has gone back into the silence
   CHECK(ending(0.25f) > 0.02f); // creeps forward, still in the sine
 
+  // A per-grain low-pass darkens; resonance and a straying cutoff stay in bounds.
+  auto buzz = [](float t) {
+    float value = 0.0f;
+    for (int k = 1; k <= 24; ++k)
+      value += std::sin(6.2831853f * 120.0f * k * t) / k;
+    return value * 0.4f;
+  };
+  std::vector<float> open = playGenerator("gen.grain", sampled(buzz, 0.5f, {}), 60);
+  std::vector<float> closed = playGenerator("gen.grain", sampled(buzz, 0.5f, { { "filter", 0.3f } }), 60);
+  CHECK(brightness(closed) < brightness(open) * 0.6f);
+  std::vector<float> ringing = playGenerator(
+      "gen.grain", sampled(buzz, 0.5f, { { "filter", 0.5f }, { "resonance", 1.0f }, { "filter_random", 1.0f } }), 60);
+  CHECK(finite(ringing));
+  CHECK(rms(ringing) > 0.005f);
+  CHECK(*std::max_element(ringing.begin(), ringing.end()) < 6.0f);
+  // Unison streams detune the cloud: a steady sine becomes a beating one, still at its pitch.
+  std::vector<float> streams = playGenerator(
+      "gen.grain", sampled(sine, 0.5f, { { "size", 0.9f }, { "spray", 0.0f }, { "unison_voices", 6.0f },
+                                         { "unison_detune", 0.5f }, { "grains", 96.0f } }),
+      60);
+  CHECK(finite(streams));
+  CHECK(rms(streams) > 0.02f);
+  CHECK(std::abs(pitchOf(streams, 240.0) - 240.0) < 240.0 * 0.05);
+  CHECK(*std::max_element(streams.begin(), streams.end()) < 4.0f);
+  // Size sync takes the grain's length from the tempo (120 at rest): a 64th note is far
+  // shorter than the size knob's own shortest half-way setting, so the same density leaves gaps.
+  float timed = rms(playGenerator("gen.grain", sampled(sine, 0.5f, { { "size", 0.0f }, { "size_sync", 1.0f },
+                                                                       { "density", 0.3f }, { "grains", 4.0f } }), 60));
+  CHECK(timed > 0.001f);
+  CHECK(finite(playGenerator("gen.grain", sampled(sine, 0.5f, { { "size", 1.0f }, { "size_sync", 1.0f } }), 60)));
+
   // Grains arrive at random moments: the cloud has no beat of its own. A regular train of
   // short grains would repeat exactly; this one does not.
   std::vector<float> cloud = playGenerator(

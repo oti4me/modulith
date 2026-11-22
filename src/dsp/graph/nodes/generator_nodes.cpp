@@ -464,7 +464,7 @@ namespace modulith::graph {
 
     // ---------------------------------------------------------------- granular
     const std::vector<ParamSpec>& grainParams() {
-      static const ValueDetails grains = makeDetails("grains", 1, 48, 24, 1, "", "Grains");
+      static const ValueDetails grains = makeDetails("grains", 1, 96, 24, 1, "", "Grains");
       static const ValueDetails shape = makeDetails("shape", 0, 1, 0.8f, 100, "%", "Shape");
       static const ValueDetails position = makeDetails("position", 0, 1, 0.25f, 100, "%", "Position");
       static const ValueDetails size = makeDetails("size", 0, 1, 0.55f, 100, "%", "Size");
@@ -479,9 +479,16 @@ namespace modulith::graph {
       static const ValueDetails level_random = makeDetails("level_random", 0, 1, 0, 100, "%", "Level Rnd");
       static const ValueDetails direction_random = makeDetails("direction_random", 0, 1, 0, 100, "%", "Direction Rnd");
       static const ValueDetails scan = makeDetails("scan", -4, 4, 1, 100, "%", "Scan");
+      static const ValueDetails size_sync = makeDetails("size_sync", 0, 1, 0, 0, "", "Size Sync");
+      static const ValueDetails voices = makeDetails("unison_voices", 1, 8, 1, 1, "v", "Voices");
+      static const ValueDetails detune = makeDetails("unison_detune", 0, 1, 0.2f, 100, "%", "Detune");
+      static const ValueDetails filter = makeDetails("filter", 0, 1, 1, 100, "%", "Filter");
+      static const ValueDetails resonance = makeDetails("resonance", 0, 1, 0, 100, "%", "Reso");
+      static const ValueDetails filter_random = makeDetails("filter_random", 0, 1, 0, 100, "%", "Filter Rnd");
       static const std::vector<ParamSpec> params =
           framedParams({ &grains, &shape, &position, &size, &density, &spray, &pitch_random, &pan_random, &tempo_sync,
-                         &reverse, &freeze, &size_random, &level_random, &direction_random, &scan });
+                         &reverse, &freeze, &size_random, &level_random, &direction_random, &scan, &size_sync, &voices,
+                         &detune, &filter, &resonance, &filter_random });
       return params;
     }
 
