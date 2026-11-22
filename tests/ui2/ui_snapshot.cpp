@@ -41,6 +41,8 @@ int main(int argc, char* argv[]) {
   args.removeString("--wavetable");
   bool gallery = args.contains("--gallery");
   args.removeString("--gallery");
+  bool macros2 = args.contains("--macros2");
+  args.removeString("--macros2");
   bool reopen = args.contains("--reopen");
   args.removeString("--reopen");
   if (args.isEmpty()) {
@@ -106,6 +108,8 @@ int main(int argc, char* argv[]) {
     layout.split = 0.4f;
     layout.modulator_height = 300;
   }
+  if (macros2)
+    context.layout().macro_page = 1;
   modulith::ui2::MainEditor main(context);
   main.setSize(modulith::ui2::MainEditor::kDefaultWidth, gallery ? 2300 : modulith::ui2::MainEditor::kDefaultHeight);
   if (browser_root != juce::File()) {

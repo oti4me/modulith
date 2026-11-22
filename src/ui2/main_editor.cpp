@@ -688,6 +688,15 @@ namespace modulith::ui2 {
       repaint();
     };
     addAndMakeVisible(*macro_toggle_);
+    macro_page_ = std::make_unique<FlatButton>("MACROS 1-8");
+    macro_page_->setTooltip("Switch between macros 1 to 8 and 9 to 16");
+    macro_page_->onClick = [this] {
+      context_.layout().macro_page = 1 - context_.layout().macro_page;
+      rebuildSoon();
+    };
+    addAndMakeVisible(*macro_page_);
+    for (juce::Viewport* view : { &main_view_, &effects_view_, &modulator_view_ })
+      view->addMouseListener(this, true);
     voice_bar_ = std::make_unique<VoiceBar>(context);
     voice_bar_->onCollapseChanged = [this] { resized(); };
     addAndMakeVisible(*voice_bar_);
@@ -788,15 +797,68 @@ namespace modulith::ui2 {
     return signature;
   }
 
-  void MainEditor::showAddMenu(juce::Component& anchor, const std::vector<std::pair<std::string, juce::String>>& types,
+  // With no anchor the menu opens at the mouse.
+  void MainEditor::showAddMenu(juce::Component* anchor, const juce::String& heading,
+                               const std::vector<std::pair<std::string, juce::String>>& types,
                                std::function<void(const std::string&)> add) {
     juce::PopupMenu menu;
+    if (heading.isNotEmpty())
+      menu.addSectionHeader(heading);
     for (size_t i = 0; i < types.size(); ++i)
       menu.addItem(static_cast<int>(i) + 1, types[i].second);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&anchor), [types, add](int result) {
+    juce::PopupMenu::Options options;
+    if (anchor)
+      options = options.withTargetComponent(anchor);
+    menu.showMenuAsync(options, [types, add](int result) {
       if (result > 0)
         add(types[result - 1].first);
     });
+  }
+
+  void MainEditor::showModulatorMenu(juce::Component* anchor) {
+    juce::PopupMenu menu;
+    if (!anchor)
+      menu.addSectionHeader("Add Modulator");
+    for (size_t i = 0; i < kModulatorTypes.size(); ++i)
+      menu.addItem(static_cast<int>(i) + 1, kModulatorTypes[i].second);
+    menu.addSeparator();
+    menu.addItem(100, "Remove All Modulators", !context_.patch().modulators.empty());
+    juce::PopupMenu::Options options;
+    if (anchor)
+      options = options.withTargetComponent(anchor);
+    menu.showMenuAsync(options, [this](int result) {
+      if (result == 100)
+        context_.check(context_.editor().clearModulators());
+      else if (result > 0)
+        context_.check(!context_.editor().addModulator(kModulatorTypes[result - 1].first).empty());
+    });
+  }
+
+  // The board itself, a section's backdrop or column, or the bare part of a section's view.
+  bool MainEditor::isEmptySpace(juce::Component* component) const {
+    if (component == this || dynamic_cast<Backdrop*>(component) || dynamic_cast<Column*>(component))
+      return true;
+    for (const juce::Viewport* view : { &main_view_, &effects_view_, &modulator_view_ })
+      if (component == view || (component && component->getParentComponent() == view))
+        return true;
+    return false;
+  }
+
+  void MainEditor::mouseDown(const juce::MouseEvent& event) {
+    if (!event.mods.isPopupMenu() || !isEmptySpace(event.eventComponent))
+      return;
+    juce::Point<int> at = event.getEventRelativeTo(this).getPosition();
+    if (generator_frame_.contains(at)) {
+      showAddMenu(nullptr, "Add Generator", kSourceTypes,
+                  [this](const std::string& type) { context_.check(!context_.editor().addChain(type).empty()); });
+    } else if (lane_frame_.contains(at)) {
+      std::string lane_id = selected_lane_;
+      showAddMenu(nullptr, "Add Effect", kEffectTypes, [this, lane_id](const std::string& type) {
+        context_.check(!context_.editor().addEffect(lane_id, type).empty());
+      });
+    } else if (modulator_frame_.contains(at)) {
+      showModulatorMenu(nullptr);
+    }
   }
 
   void MainEditor::rebuild() {
@@ -969,7 +1031,7 @@ namespace modulith::ui2 {
     // "+ Generator" stays visible under the generator list (placed in resized()).
     add_chain_ = std::make_unique<FlatButton>("+ Generator");
     add_chain_->onClick = [this] {
-      showAddMenu(*add_chain_, kSourceTypes,
+      showAddMenu(add_chain_.get(), {}, kSourceTypes,
                   [this](const std::string& type) { context_.check(!context_.editor().addChain(type).empty()); });
     };
     addAndMakeVisible(*add_chain_);
@@ -1013,7 +1075,7 @@ namespace modulith::ui2 {
       effects->addPanel(std::make_unique<ModulePanel>(context_, effect, PanelRole::kEffect));
     auto& add_effect = effects->addFixed(std::make_unique<FlatButton>("+ Effect"), 19);
     add_effect.onClick = [this, lane_id, &add_effect] {
-      showAddMenu(add_effect, kEffectTypes, [this, lane_id](const std::string& type) {
+      showAddMenu(&add_effect, {}, kEffectTypes, [this, lane_id](const std::string& type) {
         context_.check(!context_.editor().addEffect(lane_id, type).empty());
       });
     };
@@ -1069,23 +1131,14 @@ namespace modulith::ui2 {
     auto add_modulator = std::make_unique<IconButton>(IconButton::Kind::kPlus);
     add_modulator->setTooltip("Add a modulator");
     add_modulator_ = std::move(add_modulator);
-    add_modulator_->onClick = [this] {
-      juce::PopupMenu menu;
-      for (size_t i = 0; i < kModulatorTypes.size(); ++i)
-        menu.addItem(static_cast<int>(i) + 1, kModulatorTypes[i].second);
-      menu.addSeparator();
-      menu.addItem(100, "Remove All Modulators", !context_.patch().modulators.empty());
-      menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(add_modulator_.get()), [this](int result) {
-        if (result == 100)
-          context_.check(context_.editor().clearModulators());
-        else if (result > 0)
-          context_.check(!context_.editor().addModulator(kModulatorTypes[result - 1].first).empty());
-      });
-    };
+    add_modulator_->onClick = [this] { showModulatorMenu(add_modulator_.get()); };
     addAndMakeVisible(*add_modulator_); // pinned at the right of the strip (placed in resized())
 
-    // ---- Macros (left column): the first eight ----
-    for (int i = 0; i < 8 && i < patch::kNumMacros; ++i) {
+    // ---- Macros (left column): eight at a time ----
+    int& page = context_.layout().macro_page;
+    page = juce::jlimit(0, std::max(0, (patch::kNumMacros - 1) / 8), page);
+    macro_page_->setButtonText(page == 0 ? "MACROS 1-8" : "MACROS 9-16");
+    for (int i = page * 8; i < page * 8 + 8 && i < patch::kNumMacros; ++i) {
       auto cell = std::make_unique<MacroCell>(context_, i);
       addAndMakeVisible(*cell);
       macro_cells_.push_back(std::move(cell));
@@ -1206,6 +1259,7 @@ namespace modulith::ui2 {
     for (auto& cell : macro_cells_)
       cell->setVisible(!macro_collapsed_);
     macro_resizer_->setVisible(!macro_collapsed_);
+    macro_page_->setVisible(!macro_collapsed_);
     if (macro_collapsed_) {
       macro_toggle_->setBounds(macro_frame_.withHeight(26).withSizeKeepingCentre(12, 12));
     } else {
@@ -1213,6 +1267,7 @@ namespace modulith::ui2 {
       // Heading row: "MACROS" (painted) and the collapse button.
       auto heading = column.removeFromTop(18);
       macro_toggle_->setBounds(heading.removeFromRight(16).withSizeKeepingCentre(11, 11));
+      macro_page_->setBounds(heading);
       column.removeFromTop(kPad - 1);
       int count = std::max<int>(1, static_cast<int>(macro_cells_.size()));
       float each = (column.getHeight() - (count - 1) * kPad) / static_cast<float>(count);
@@ -1273,12 +1328,6 @@ namespace modulith::ui2 {
       g.drawRoundedRectangle(box.expanded(1.0f), 5.0f, 1.0f);
       g.setColour(juce::Colour(0xff161614));
       g.drawRoundedRectangle(box, 4.0f, 1.0f);
-    }
-    if (!macro_collapsed_) {
-      g.setColour(juce::Colour(0xff9a9ca0));
-      g.setFont(fonts::label(11.0f));
-      g.drawText("MACROS", macro_frame_.reduced(3).withHeight(18).withTrimmedLeft(6).withTrimmedRight(18),
-                 juce::Justification::centredLeft);
     }
   }
 

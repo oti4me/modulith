@@ -48,6 +48,8 @@ namespace modulith::ui2 {
       void resized() override;
       void paint(juce::Graphics& g) override;
       bool keyPressed(const juce::KeyPress& key) override;
+      // Right-click on a section's empty space offers what can be added there.
+      void mouseDown(const juce::MouseEvent& event) override;
       void showBrowser(bool show);
       // Opens the wavetable editor for an oscillator ("" closes it).
       void showWavetableEditor(const std::string& oscillator_id);
@@ -61,7 +63,7 @@ namespace modulith::ui2 {
       void rebuild();
       void layoutCanvas();
       void showLaneMenu(const std::string& lane_id);
-      void showAddMenu(juce::Component& anchor, const std::vector<std::pair<std::string, juce::String>>& types,
+      void showAddMenu(juce::Component* anchor, const juce::String& heading, const std::vector<std::pair<std::string, juce::String>>& types,
                        std::function<void(const std::string&)> add);
 
       UiContext& context_;
@@ -103,6 +105,10 @@ namespace modulith::ui2 {
       int& macro_width_ = context_.layout().macro_width;
       bool& macro_collapsed_ = context_.layout().macro_collapsed;
       std::unique_ptr<IconButton> macro_toggle_;
+      // The column's heading: switches between macros 1 to 8 and 9 to 16.
+      std::unique_ptr<juce::TextButton> macro_page_;
+      void showModulatorMenu(juce::Component* anchor);
+      bool isEmptySpace(juce::Component* component) const;
       float& split_ = context_.layout().split;
       // Lane row: where the selected lane goes, its level, its options.
       juce::Label lane_route_;

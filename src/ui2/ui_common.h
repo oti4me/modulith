@@ -110,6 +110,7 @@ namespace modulith::ui2 {
     int modulator_height = 232;
     int macro_width = 76; // opens at its narrowest
     bool macro_collapsed = false;
+    int macro_page = 0; // 0: macros 1 to 8, 1: macros 9 to 16
     bool voice_collapsed = false;
     float split = 0.52f; // generators' share of the width
     std::set<std::string> collapsed_modulators;

@@ -113,6 +113,7 @@ void ModulithProcessor::getStateInformation(juce::MemoryBlock& dest) {
                         { "modulator_height", layout_.modulator_height },
                         { "macro_width", layout_.macro_width },
                         { "macro_collapsed", layout_.macro_collapsed },
+                        { "macro_page", layout_.macro_page },
                         { "voice_collapsed", layout_.voice_collapsed },
                         { "split", layout_.split },
                         { "collapsed_modulators", layout_.collapsed_modulators },
@@ -140,6 +141,7 @@ void ModulithProcessor::setStateInformation(const void* data, int size) {
           layout.modulator_height = saved_layout.value("modulator_height", layout.modulator_height);
           layout.macro_width = saved_layout.value("macro_width", layout.macro_width);
           layout.macro_collapsed = saved_layout.value("macro_collapsed", false);
+          layout.macro_page = saved_layout.value("macro_page", 0);
           layout.voice_collapsed = saved_layout.value("voice_collapsed", false);
           layout.split = juce::jlimit(0.3f, 0.7f, saved_layout.value("split", layout.split));
           layout.collapsed_modulators = saved_layout.value("collapsed_modulators", std::set<std::string>());
