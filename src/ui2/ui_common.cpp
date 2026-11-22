@@ -220,32 +220,34 @@ namespace modulith::ui2 {
     // thickness 2, body size 36, hand 0.8 of the body radius from the rim inwards, shadow
     // offset 8 with width 15. Order: shadow, unselected arc, value arc, body, border, hand.
     auto bounds = juce::Rectangle<float>(x, y, width, height).reduced(1.0f);
-    float diameter = std::min(bounds.getWidth(), bounds.getHeight() / 1.22f);
+    float diameter = std::min(bounds.getWidth(), bounds.getHeight() / 1.26f);
     float u = diameter / 40.0f;
     juce::Point<float> centre(bounds.getCentreX(), bounds.getY() + 20.0f * u + 1.0f);
-    float arc_radius = 19.0f * u;
-    float body_radius = 18.0f * u;
-    float thickness = std::max(1.5f, 2.0f * u);
+    // The ring sits just outside the body with a small gap, as in the reference.
+    float arc_radius = 19.3f * u;
+    float body_radius = 16.8f * u;
+    float thickness = std::max(1.3f, 1.4f * u);
     float angle = start_angle + position * (end_angle - start_angle);
     juce::Colour arc_colour = slider.findColour(juce::Slider::rotarySliderFillColourId);
     bool enabled = slider.isEnabled();
 
     {
-      // Shadow: the body's disc moved down, blurred over the shadow width.
+      // Shadow: the body's disc moved down and blurred, so it shows below the knob only.
       juce::Point<float> focus(centre.x, centre.y + 4.0f * u);
-      float outer = body_radius + 11.0f * u;
+      float outer = 22.5f * u;
       juce::ColourGradient shadow(skin::kShadow, focus.x, focus.y, skin::kShadow.withAlpha(0.0f), focus.x,
                                   focus.y + outer, true);
-      shadow.addColour(body_radius * 0.92f / outer, skin::kShadow);
-      shadow.addColour((body_radius + 4.0f * u) / outer, skin::kShadow.withAlpha(0.4f));
+      shadow.addColour(15.5f / 22.5f, skin::kShadow);
+      shadow.addColour(18.5f / 22.5f, skin::kShadow.withAlpha(0.42f));
+      shadow.addColour(20.5f / 22.5f, skin::kShadow.withAlpha(0.14f));
       g.setGradientFill(shadow);
       g.fillEllipse(juce::Rectangle<float>(outer * 2.0f, outer * 2.0f).withCentre(focus));
     }
 
     juce::Path track;
     track.addCentredArc(centre.x, centre.y, arc_radius, arc_radius, 0.0f, start_angle, end_angle, true);
-    g.setColour(skin::kArcUnselected);
-    g.strokePath(track, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour(juce::Colour(0xff39332e)); // the unselected arc over the body border's warm tint
+    g.strokePath(track, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
 
     double minimum = slider.getMinimum();
     double maximum = slider.getMaximum();
@@ -256,15 +258,14 @@ namespace modulith::ui2 {
       juce::Path value;
       value.addCentredArc(centre.x, centre.y, arc_radius, arc_radius, 0.0f, std::min(origin_angle, angle),
                           std::max(origin_angle, angle), true);
-      g.setColour(enabled ? arc_colour : juce::Colour(0x30bbbbbb));
-      g.strokePath(value, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+      g.setColour(enabled ? arc_colour.withAlpha(1.0f).interpolatedWith(juce::Colour(0xff39332e), 1.0f - arc_colour.getFloatAlpha())
+                          : juce::Colour(0xff4a4744));
+      g.strokePath(value, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
     }
 
     auto body = juce::Rectangle<float>(body_radius * 2.0f, body_radius * 2.0f).withCentre(centre);
     g.setColour(skin::kBody);
     g.fillEllipse(body);
-    g.setColour(skin::kBodyBorder);
-    g.drawEllipse(body.reduced(0.5f), 1.0f);
 
     juce::Colour hand = juce::Colour(0xffbbbbbb);
     juce::String hand_text = slider.getProperties()["hand"].toString();
@@ -275,7 +276,7 @@ namespace modulith::ui2 {
     juce::Point<float> tip = centre.getPointOnCircumference(body_radius, angle);
     juce::Point<float> base = centre.getPointOnCircumference(body_radius * 0.2f, angle);
     g.setColour(hand);
-    g.drawLine(juce::Line<float>(base, tip), std::max(1.8f, 1.1f * u));
+    g.drawLine(juce::Line<float>(base, tip), std::max(1.8f, 1.0f * u));
   }
 
   void LookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int width, int height, float position,
@@ -292,7 +293,7 @@ namespace modulith::ui2 {
     }
     bool vertical = style == juce::Slider::LinearVertical || style == juce::Slider::LinearBarVertical;
     // A flat bar one step lighter than the panel, with a narrow marker.
-    g.setColour(skin::kSliderTrack);
+    g.setColour(juce::Colour(0x0cbbbbbb));
     g.fillRect(bounds);
     double range = slider.getMaximum() - slider.getMinimum();
     float t = range > 0.0 ? static_cast<float>((slider.getValue() - slider.getMinimum()) / range) : 0.0f;
