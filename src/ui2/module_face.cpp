@@ -134,21 +134,22 @@ namespace modulith::ui2 {
                          true });
 
         // Sampler row.
-        list.push_back({ { "gen.sampler" }, Face::Chrome::kSourceStrip, 1434, 132, 65,
+        list.push_back({ { "gen.sampler" }, Face::Chrome::kSourceStrip, 1434, 196, 65,
                          {
-                           { "transpose", Style::kValue, 75, 14, 64, 44, nullptr, Format::kWhole },
-                           { "tune", Style::kValue, 262, 14, 64, 44, nullptr, Format::kWhole },
-                           { "transpose_quantize", Style::kValue, 140, 62, 120, 0 },
-                           { "level", Style::kKnob, 915, 6, 105, 122, "Level" },
-                           { "pan", Style::kKnob, 1045, 6, 105, 122, "Pan" },
-                           { "keytrack", Style::kIconToggle, 1180, 14, 70, 50, nullptr, Format::kDefault, Icon::kKeyboard },
-                           { "random_phase", Style::kIconToggle, 1290, 14, 70, 50, nullptr, Format::kDefault, Icon::kShuffle },
-                           { "loop", Style::kIconToggle, 1180, 72, 70, 50, nullptr, Format::kDefault, Icon::kLoop },
-                           { "bounce", Style::kIconToggle, 1290, 72, 70, 50, nullptr, Format::kDefault, Icon::kBounce },
+                           { "transpose", Style::kValue, 68, 19, 70, 50, nullptr, Format::kWhole },
+                           { "tune", Style::kValue, 259, 19, 70, 50, nullptr, Format::kWhole },
+                           { "transpose_quantize", Style::kValue, 140, 72, 120, 0 },
+                           { "level", Style::kKnob, 912, 32, 124, 132, "Level" },
+                           { "pan", Style::kKnob, 1046, 32, 124, 132, "Pan" },
+                           { "keytrack", Style::kIconToggle, 1190, 38, 76, 54, nullptr, Format::kDefault, Icon::kKeyboard },
+                           { "random_phase", Style::kIconToggle, 1306, 38, 76, 54, nullptr, Format::kDefault, Icon::kShuffle },
+                           { "loop", Style::kIconToggle, 1190, 106, 76, 54, nullptr, Format::kDefault, Icon::kLoop },
+                           { "bounce", Style::kIconToggle, 1306, 106, 76, 54, nullptr, Format::kDefault, Icon::kBounce },
                          },
-                         { { Part::kSample, 340, 8, 540, 116 } },
-                         { { "PITCH", 150, 16, 100, 34 } },
-                         { { 68, 4, 266, 124 } } });
+                         { { Part::kSample, 340, 8, 540, 180 } },
+                         { { "PITCH", 142, 16, 112, 34 } },
+                         { { 63, 0, 271, 196 } },
+                         { { 69, 8, 259, 54 } } });
 
         // Filter (in a chain): header, response, sliders, knobs.
         FaceSpec filter = { {}, Face::Chrome::kFilterHeader, 706, 450, 55,
