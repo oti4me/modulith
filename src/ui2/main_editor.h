@@ -41,8 +41,8 @@ namespace modulith::ui2 {
 
   class MainEditor : public juce::Component, public juce::DragAndDropContainer, private juce::Timer {
     public:
-      static constexpr int kDefaultWidth = 1500;
-      static constexpr int kDefaultHeight = 860;
+      static constexpr int kDefaultWidth = 1400; // the reference synth's default window
+      static constexpr int kDefaultHeight = 820;
 
       explicit MainEditor(UiContext& context);
       ~MainEditor() override;
