@@ -65,15 +65,17 @@ namespace modulith::ui2 {
         auto bounds = getLocalBounds().toFloat();
         float arrow = arrows ? std::min(bounds.getHeight() * 0.9f, bounds.getWidth() * 0.18f) : 0.0f;
         if (arrows) {
-          skin::drawChevron(g, bounds.removeFromLeft(arrow), false, hover_ == 1 ? colours::kBrightText : colours::kText);
-          skin::drawChevron(g, bounds.removeFromRight(arrow), true, hover_ == 3 ? colours::kBrightText : colours::kText);
+          skin::drawChevron(g, bounds.removeFromLeft(arrow), false, hover_ == 1 ? colours::kBrightText : colours::kText,
+                            true);
+          skin::drawChevron(g, bounds.removeFromRight(arrow), true, hover_ == 3 ? colours::kBrightText : colours::kText,
+                            true);
         } else {
           g.setColour(colours::kInset.withAlpha(hover_ ? 0.6f : 0.0f));
           g.fillRoundedRectangle(bounds, 3.0f);
         }
         g.setColour(hover_ == 2 ? colours::kBrightText : colour);
-        float size = arrows ? juce::jlimit(10.0f, 15.0f, bounds.getHeight() * 0.48f)
-                            : juce::jlimit(11.0f, 22.0f, bounds.getHeight() * 0.5f);
+        float size = arrows ? juce::jlimit(10.5f, 14.0f, bounds.getHeight() * 0.5f)
+                            : juce::jlimit(11.0f, 19.0f, bounds.getHeight() * 0.42f);
         g.setFont(arrows ? fonts::label(size) : fonts::light(size));
         juce::String text = name ? name(index ? index() : 0) : juce::String();
         g.drawFittedText(arrows ? text.toUpperCase() : text, bounds.toNearestInt(), juce::Justification::centred, 1, 0.7f);
@@ -300,6 +302,13 @@ namespace modulith::ui2 {
         label_.setVisible(false);
         break;
     }
+    if (const patch::Module* owner = context_.patch().findModule(module_id_)) {
+      // Sources, filters and faders have light pointers; modulators and effects coloured ones.
+      const std::string& type = owner->type;
+      white_pointer_ = type.rfind("gen.", 0) == 0 || type.rfind("filter.", 0) == 0 || type == "mix.gain" ||
+          type == "fx.gain" || type == "voice.pitch" || type == "mod.macro";
+      slider_.getProperties().set("pointer", white_pointer_ ? "white" : "");
+    }
     setTooltip(details && !details->display_name.empty() ? juce::String(details->display_name) : name);
     refresh();
   }
@@ -333,7 +342,7 @@ namespace modulith::ui2 {
   void ParamControl::setStyle(Style style) {
     style_ = style;
     if (kind_ == Kind::kKnob) {
-      slider_.getProperties().set("pointer", style == Style::kBigKnob ? "white" : "");
+      slider_.getProperties().set("pointer", style == Style::kBigKnob || white_pointer_ ? "white" : "");
       slider_.getProperties().set("style", style == Style::kValue ? "value" : "");
       switch (style) {
         case Style::kValue: slider_.setSliderStyle(juce::Slider::LinearBarVertical); break;
@@ -380,10 +389,14 @@ namespace modulith::ui2 {
       case Kind::kKnob:
         if (label_.isVisible()) {
           int label_height = juce::jlimit(15, 20, bounds.getHeight() / 5);
-          label_.setFont(fonts::label(juce::jlimit(11.5f, 14.0f, label_height * 0.85f)));
+          label_.setFont(fonts::label(juce::jlimit(11.0f, 13.5f, label_height * 0.8f)));
           label_.setBounds(bounds.removeFromBottom(label_height));
         }
-        slider_.setBounds(bounds);
+        // The knob is narrower than its label (the reference leaves air between knobs).
+        if (style_ == Style::kKnob)
+          slider_.setBounds(bounds.withSizeKeepingCentre(juce::roundToInt(bounds.getWidth() * 0.8f), bounds.getHeight()));
+        else
+          slider_.setBounds(bounds);
         break;
       case Kind::kChoice: selector_->setBounds(bounds); break;
       case Kind::kToggle: toggle_->setBounds(bounds); break;

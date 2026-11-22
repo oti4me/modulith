@@ -28,25 +28,25 @@
 
 namespace modulith::ui2 {
   namespace colours {
-    const juce::Colour kBackground(0xff1c1d20); // window
-    const juce::Colour kColumn(0xff222326); // area behind panels
-    const juce::Colour kPanel(0xff2a2b2f); // section body
-    const juce::Colour kInset(0xff313237); // value boxes and selectors inside a section
-    const juce::Colour kDisplay(0xff2e2f34); // waveform, curve and graph backgrounds
-    const juce::Colour kGrid(0xff3a3b41);
-    const juce::Colour kHeader(0xff34353a);
+    const juce::Colour kBackground(0xff1b1c1e); // window
+    const juce::Colour kColumn(0xff222428); // area behind panels
+    const juce::Colour kPanel(0xff25272c); // section body
+    const juce::Colour kInset(0xff2d2f34); // value boxes and selectors inside a section
+    const juce::Colour kDisplay(0xff2c3034); // waveform, curve and graph backgrounds
+    const juce::Colour kGrid(0xff3f4145);
+    const juce::Colour kHeader(0xff2f3136);
     const juce::Colour kOutline(0xff17181a);
-    const juce::Colour kKnobBody(0xff2f3035);
-    const juce::Colour kKnobTrack(0xff1b1c1f);
-    const juce::Colour kText(0xffd2d2d2); // labels
-    const juce::Colour kBrightText(0xffe9e9e9);
-    const juce::Colour kDimText(0xff8f9095);
-    const juce::Colour kAccent(0xffd18a2f); // oscillators and samplers (amber)
-    const juce::Colour kFilter(0xffe0602d);
-    const juce::Colour kEnvelope(0xffd4365e);
-    const juce::Colour kLfo(0xff3dbd3d);
-    const juce::Colour kEffect(0xff3fb38a); // lanes (default effect colour)
-    const juce::Colour kModulation(0xffd18a2f); // modulation handles and routing arcs
+    const juce::Colour kKnobBody(0xff26282d);
+    const juce::Colour kKnobTrack(0xff1d1b19);
+    const juce::Colour kText(0xffc2c4c7); // labels
+    const juce::Colour kBrightText(0xffe4e5e7);
+    const juce::Colour kDimText(0xff85878c);
+    const juce::Colour kAccent(0xffb9812c); // oscillators and samplers (amber)
+    const juce::Colour kFilter(0xffc8562a);
+    const juce::Colour kEnvelope(0xffc02a55);
+    const juce::Colour kLfo(0xff2fae38);
+    const juce::Colour kEffect(0xff3aa684); // lanes (default effect colour)
+    const juce::Colour kModulation(0xffb9812c); // modulation handles and routing arcs
     const juce::Colour kDisabled(0xff55565c);
   } // namespace colours
 
@@ -61,7 +61,8 @@ namespace modulith::ui2 {
     // each effect its own).
     juce::Colour sectionColour(const std::string& type);
     // "<" or ">" chevrons.
-    void drawChevron(juce::Graphics& g, juce::Rectangle<float> area, bool right, juce::Colour colour);
+    void drawChevron(juce::Graphics& g, juce::Rectangle<float> area, bool right, juce::Colour colour,
+                     bool bold = false);
     // The round on/off button sections have in their corner.
     void drawPowerDot(juce::Graphics& g, juce::Rectangle<float> area, bool on, juce::Colour colour);
     // Text rotated to read bottom to top, centred in `area`.

@@ -119,6 +119,7 @@ namespace modulith::ui2 {
       std::unique_ptr<Selector> selector_;
       std::unique_ptr<Toggle> toggle_;
       Style style_ = Style::kKnob;
+      bool white_pointer_ = false;
       std::function<juce::String(float)> formatter_;
       juce::Label label_;
       bool drag_hover_ = false;

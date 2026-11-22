@@ -96,7 +96,7 @@ namespace modulith::ui2 {
       std::vector<FaceItem> items;
       const char* names[] = { "delay", "attack", "hold", "decay", "sustain", "release" };
       for (int i = 0; i < 6; ++i)
-        items.push_back({ names[i], Style::kKnob, 155.0f + 177.0f * i, 400, 160, 165 });
+        items.push_back({ names[i], Style::kKnob, 167.0f + 177.0f * i, 418, 135, 140 });
       return items;
     }
 
@@ -109,8 +109,8 @@ namespace modulith::ui2 {
                          {
                            { "transpose", Style::kValue, 75, 30, 70, 55, nullptr, Format::kWhole },
                            { "tune", Style::kValue, 260, 30, 70, 55, nullptr, Format::kWhole },
-                           { "level", Style::kKnob, 82, 100, 110, 135, "Level" },
-                           { "pan", Style::kKnob, 215, 100, 110, 135, "Pan" },
+                           { "level", Style::kKnob, 84, 98, 112, 138, "Level" },
+                           { "pan", Style::kKnob, 213, 98, 112, 138, "Pan" },
                            { "stack_style", Style::kSelector, 78, 244, 250, 44 },
                            { "wave_frame", Style::kHSlider, 340, 276, 530, 14 },
                            { "unison_voices", Style::kValue, 885, 35, 75, 50, nullptr, Format::kVoices },
@@ -151,9 +151,9 @@ namespace modulith::ui2 {
                               { "resonance", Style::kVSlider, 672, 82, 22, 203 },
                               { "cutoff", Style::kHSlider, 10, 292, 652, 14 },
                               { "style", Style::kSelector, 12, 345, 255, 48 },
-                              { "drive", Style::kKnob, 290, 318, 125, 128, "Drive" },
-                              { "mix", Style::kKnob, 430, 318, 125, 128, "Mix" },
-                              { "keytrack", Style::kKnob, 570, 318, 125, 128, "Key Trk" },
+                              { "drive", Style::kKnob, 295, 322, 115, 122, "Drive" },
+                              { "mix", Style::kKnob, 435, 322, 115, 122, "Mix" },
+                              { "keytrack", Style::kKnob, 575, 322, 115, 122, "Key Trk" },
                             },
                             { { Part::kFilterModel, 280, 8, 416, 40 }, { Part::kFilter, 10, 82, 652, 203 } },
                             {},
@@ -305,9 +305,9 @@ namespace modulith::ui2 {
                          {
                            { "phase", Style::kHSlider, 150, 420, 1054, 14 },
                            { "sync_type", Style::kChoiceText, 160, 446, 250, 64 },
-                           { "smooth_time", Style::kKnob, 705, 440, 160, 125, "Smooth" },
-                           { "delay_time", Style::kKnob, 875, 440, 160, 125, "Delay" },
-                           { "stereo", Style::kKnob, 1045, 440, 160, 125, "Stereo" },
+                           { "smooth_time", Style::kKnob, 718, 440, 135, 122, "Smooth" },
+                           { "delay_time", Style::kKnob, 888, 440, 135, 122, "Delay" },
+                           { "stereo", Style::kKnob, 1058, 440, 135, 122, "Stereo" },
                          },
                          { { Part::kShapeName, 700, 8, 505, 58 },
                            { Part::kLfoShape, 150, 70, 1054, 342 },
@@ -398,10 +398,31 @@ namespace modulith::ui2 {
       return nullptr;
     }
 
+    // A glow hugging the line on the side towards `baseline` (wavetables in the reference).
+    void glowCurve(juce::Graphics& g, const juce::Path& curve, juce::Rectangle<float> area, juce::Colour colour,
+                   float baseline) {
+      juce::Path region(curve);
+      region.lineTo(curve.getCurrentPosition().x, baseline);
+      region.lineTo(area.getX(), baseline);
+      region.closeSubPath();
+      {
+        juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(region);
+        float reach = area.getHeight() * 0.42f;
+        for (int i = 6; i >= 1; --i) {
+          g.setColour(colour.withAlpha(0.055f));
+          g.strokePath(curve, juce::PathStrokeType(reach * i / 6.0f * 2.0f, juce::PathStrokeType::curved,
+                                                   juce::PathStrokeType::rounded));
+        }
+      }
+      g.setColour(colour.withAlpha(0.9f));
+      g.strokePath(curve, juce::PathStrokeType(1.2f));
+    }
+
     void fillDisplay(juce::Graphics& g, juce::Rectangle<float> area, int vertical_lines = 8) {
       g.setColour(colours::kDisplay);
-      g.fillRoundedRectangle(area, 4.0f);
-      g.setColour(colours::kGrid.withAlpha(0.7f));
+      g.fillRoundedRectangle(area, 6.0f);
+      g.setColour(colours::kGrid.withAlpha(0.55f));
       for (int i = 1; i < vertical_lines; ++i) {
         float x = area.getX() + area.getWidth() * i / vertical_lines;
         g.drawVerticalLine(juce::roundToInt(x), area.getY() + 2.0f, area.getBottom() - 2.0f);
@@ -415,11 +436,11 @@ namespace modulith::ui2 {
       fill.lineTo(curve.getCurrentPosition().x, baseline);
       fill.lineTo(area.getX(), baseline);
       fill.closeSubPath();
-      g.setGradientFill(juce::ColourGradient(colour.withAlpha(0.45f), 0.0f, area.getY(), colour.withAlpha(0.05f), 0.0f,
+      g.setGradientFill(juce::ColourGradient(colour.withAlpha(0.62f), 0.0f, area.getY(), colour.withAlpha(0.03f), 0.0f,
                                              area.getBottom(), false));
       g.fillPath(fill);
       g.setColour(colour);
-      g.strokePath(curve, juce::PathStrokeType(std::max(1.5f, area.getHeight() * 0.012f)));
+      g.strokePath(curve, juce::PathStrokeType(juce::jlimit(1.2f, 2.0f, area.getHeight() * 0.008f)));
     }
 
     // ---------------------------------------------------------------- parts
@@ -442,8 +463,8 @@ namespace modulith::ui2 {
     void paintNameHeader(juce::Graphics& g, juce::Rectangle<float> header, const juce::String& name) {
       skin::drawChevron(g, header.removeFromLeft(header.getHeight()), false, colours::kText);
       skin::drawChevron(g, header.removeFromRight(header.getHeight()), true, colours::kText);
-      g.setColour(colours::kBrightText.withAlpha(0.9f));
-      g.setFont(fonts::light(juce::jlimit(12.0f, 26.0f, header.getHeight() * 0.72f)));
+      g.setColour(colours::kText);
+      g.setFont(fonts::light(juce::jlimit(12.0f, 22.0f, header.getHeight() * 0.66f)));
       g.drawFittedText(name, header.toNearestInt(), juce::Justification::centred, 1, 0.7f);
     }
 
@@ -466,7 +487,8 @@ namespace modulith::ui2 {
 
         void paint(juce::Graphics& g) override {
           auto bounds = getLocalBounds().toFloat();
-          fillDisplay(g, bounds, 0);
+          g.setColour(juce::Colour(0xff2a2c2f));
+          g.fillRect(bounds);
           const patch::Module* module = context_.patch().findModule(module_id_);
           juce::String name = "Init";
           if (module && module->state.is_object() && module->state.count("name") && module->state["name"].is_string() &&
@@ -510,7 +532,7 @@ namespace modulith::ui2 {
               g.setColour(colour_);
               g.strokePath(trace(current, back.translated(offset, -offset)), juce::PathStrokeType(1.8f));
             } else {
-              fillCurve(g, trace(current, plot), plot, colour_, plot.getCentreY());
+              glowCurve(g, trace(current, plot), plot, colour_, plot.getCentreY());
             }
           }
           paintNameHeader(g, header(), name);
@@ -1048,9 +1070,9 @@ namespace modulith::ui2 {
         void paint(juce::Graphics& g) override {
           auto bounds = getLocalBounds().toFloat();
           g.setColour(colours::kDisplay);
-          g.fillRoundedRectangle(bounds, 8.0f);
+          g.fillRoundedRectangle(bounds, 10.0f);
           auto area = bounds.reduced(bounds.getWidth() * 0.04f, bounds.getHeight() * 0.1f);
-          float stroke = std::max(1.5f, bounds.getHeight() * 0.012f);
+          float stroke = juce::jlimit(1.2f, 2.0f, bounds.getHeight() * 0.008f);
           switch (kind_) {
             case Part::kCompressor: {
               // Three bands: the gap between lower and upper thresholds, hatched.
@@ -1433,8 +1455,7 @@ namespace modulith::ui2 {
     g.setColour(colours::kPanel);
     g.fillRoundedRectangle(area, 4.0f);
     for (const auto& inset : spec_.insets) {
-      g.setColour(colours::kInset.withAlpha(0.45f));
-      g.fillRoundedRectangle(scaled(inset.getX(), inset.getY(), inset.getWidth(), inset.getHeight()), 3.0f);
+      (void)inset;
     }
     juce::Colour title = enabled ? colour_ : colours::kDisabled;
     float strip = spec_.strip;
@@ -1449,7 +1470,7 @@ namespace modulith::ui2 {
       case Chrome::kSourceStrip:
       case Chrome::kEffectStrip: {
         auto side = scaled(0, 0, strip, spec_.height);
-        g.setColour(colours::kColumn.withAlpha(0.5f));
+        g.setColour(juce::Colour(0xff282a2f));
         g.fillRoundedRectangle(side, 4.0f);
         auto text = side.withTrimmedTop(strip * scale_y_ + 6.0f).withTrimmedBottom(12.0f);
         // As large as the strip allows, shrinking long names to fit its height.
@@ -1464,7 +1485,7 @@ namespace modulith::ui2 {
       }
       case Chrome::kModulatorStrip: {
         auto side = scaled(0, 0, strip, spec_.height);
-        g.setColour(colours::kColumn.withAlpha(0.6f));
+        g.setColour(juce::Colour(0xff342f29)); // the reference's selected modulator tab
         g.fillRect(side);
         g.setColour(enabled ? colours::kText : colours::kDimText);
         g.setFont(fonts::label(juce::jlimit(11.0f, 15.0f, side.getWidth() * 0.22f)));
@@ -1486,7 +1507,7 @@ namespace modulith::ui2 {
     for (const FaceText& text : spec_.texts) {
       auto where = scaled(text.x, text.y, text.w, text.h);
       g.setColour(colours::kText);
-      g.setFont(fonts::label(juce::jlimit(11.5f, 14.0f, where.getHeight() * 0.62f)));
+      g.setFont(fonts::label(juce::jlimit(11.0f, 13.5f, where.getHeight() * 0.6f)));
       g.drawFittedText(text.text, where.toNearestInt(), juce::Justification::centred, 1, 0.75f);
     }
   }
