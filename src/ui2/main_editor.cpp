@@ -532,8 +532,7 @@ namespace modulith::ui2 {
         return { kStart[index], 0, kStart[index + 1] - kStart[index], getHeight() };
       }
       void mouseDown(const juce::MouseEvent& event) override {
-        // Advanced has no page yet, so only the first two answer.
-        for (int i = 0; i < 2; ++i)
+        for (int i = 0; i < kTabs; ++i)
           if (tab(i).contains(event.getPosition()) && onPage)
             onPage(i);
       }
@@ -596,7 +595,7 @@ namespace modulith::ui2 {
             g.setColour(colours::kAccent);
             g.fillRect(area.withHeight(3));
           }
-          g.setColour(i == page ? colours::kModulation : i == 2 ? juce::Colour(0xff6a6c70) : juce::Colour(0xff9a9ca0));
+          g.setColour(i == page ? colours::kModulation : juce::Colour(0xff9a9ca0));
           g.drawText(kNames[i], area.withTrimmedTop(3), juce::Justification::centred);
         }
       }
@@ -746,6 +745,8 @@ namespace modulith::ui2 {
     };
     matrix_ = std::make_unique<MatrixPage>(context);
     addChildComponent(*matrix_);
+    advanced_ = std::make_unique<AdvancedPage>(context);
+    addChildComponent(*advanced_);
     addAndMakeVisible(*top_bar_);
     main_view_.setViewedComponent(&canvas_, false);
     main_view_.setScrollBarsShown(true, false);
@@ -1406,11 +1407,14 @@ namespace modulith::ui2 {
       modulator_view_.setBounds(strip);
     }
 
-    // The matrix page takes the place of the generators and the lanes.
-    bool matrix = context_.layout().page == 1;
+    // The matrix and advanced pages take the place of the generators and the lanes.
+    int page = context_.layout().page;
+    bool matrix = page != 0;
     matrix_frame_ = matrix ? bounds : juce::Rectangle<int>();
-    matrix_->setVisible(matrix);
+    matrix_->setVisible(page == 1);
     matrix_->setBounds(bounds);
+    advanced_->setVisible(page == 2);
+    advanced_->setBounds(bounds);
     main_view_.setVisible(!matrix);
     effects_view_.setVisible(!matrix);
     column_resizer_->setVisible(!matrix);
@@ -1505,6 +1509,7 @@ namespace modulith::ui2 {
     }
     revision_ = revision;
     matrix_->refresh();
+    advanced_->refresh();
     if (browser_ && browser_->isVisible())
       browser_->refreshInfo();
     if (wavetable_editor_ && !wavetable_editor_->patchChanged())

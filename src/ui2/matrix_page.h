@@ -26,6 +26,12 @@
 #include <string>
 
 namespace modulith::ui2 {
+  // "Filter 1 > Cutoff" for "<module id>.<param>" (or a routing's amount).
+  juce::String describeTarget(const patch::Patch& patch, const std::string& target);
+  // Every module's parameters as sub-menus; `choose` gets "<module id>.<param>".
+  void addParameterMenu(juce::PopupMenu& menu, const patch::Patch& patch, const std::string& current,
+                        std::function<void(const std::string&)> choose);
+
   class MatrixPage : public juce::Component {
     public:
       explicit MatrixPage(UiContext& context);

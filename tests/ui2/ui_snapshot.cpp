@@ -46,6 +46,8 @@ int main(int argc, char* argv[]) {
   args.removeString("--macros2");
   bool matrix = args.contains("--matrix");
   args.removeString("--matrix");
+  bool advanced = args.contains("--advanced");
+  args.removeString("--advanced");
   bool reopen = args.contains("--reopen");
   args.removeString("--reopen");
   if (args.isEmpty()) {
@@ -113,6 +115,16 @@ int main(int argc, char* argv[]) {
   }
   if (macros2)
     context.layout().macro_page = 1;
+  if (advanced) {
+    const modulith::patch::Patch& now = editor.patch();
+    std::string osc = now.chains[0].sources[0].id;
+    editor.setInfo(now.name, "", "Macro 1 opens the filter and widens the unison.", { "lead", "pluck", "wide" });
+    editor.setMidiMapping(1, osc + ".wave_frame");
+    editor.setMidiMapping(74, osc + ".pan");
+    editor.setAutomationSlot(0, now.macros[0].id + ".value");
+    editor.setAutomationSlot(1, osc + ".level");
+    context.layout().page = 2;
+  }
   if (matrix) {
     // A few routings of each kind, one bypassed, one with a curved remap.
     const modulith::patch::Patch& now = editor.patch();

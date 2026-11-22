@@ -122,6 +122,25 @@ namespace modulith::ui2 {
     }
   } // namespace
 
+  juce::String describeTarget(const patch::Patch& patch, const std::string& target) { return targetName(patch, target); }
+
+  void addParameterMenu(juce::PopupMenu& menu, const patch::Patch& patch, const std::string& current,
+                        std::function<void(const std::string&)> choose) {
+    for (const patch::Module* module : patch.allModules()) {
+      const graph::NodeType* type = graph::findNodeType(module->type);
+      if (!type || type->params.empty())
+        continue;
+      juce::PopupMenu params;
+      bool holds_current = false;
+      for (const graph::ParamSpec& spec : type->params) {
+        std::string target = module->id + "." + spec.name;
+        holds_current = holds_current || target == current;
+        params.addItem(paramLabel(spec), true, target == current, [choose, target] { choose(target); });
+      }
+      menu.addSubMenu(module->name, params, true, nullptr, holds_current);
+    }
+  }
+
   // ---------------------------------------------------------------- table
 
   class MatrixPage::Table : public juce::Component {

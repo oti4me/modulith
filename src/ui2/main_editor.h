@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include "advanced_page.h"
 #include "matrix_page.h"
 #include "module_panel.h"
 #include "preset_browser.h"
@@ -119,6 +120,7 @@ namespace modulith::ui2 {
       std::unique_ptr<juce::Button> lane_options_;
       juce::Rectangle<int> macro_frame_, generator_frame_, lane_frame_, modulator_frame_, matrix_frame_;
       std::unique_ptr<MatrixPage> matrix_;
+      std::unique_ptr<AdvancedPage> advanced_;
       void rebuildSoon();
       std::unique_ptr<juce::TextButton> add_chain_;
       std::unique_ptr<juce::TextButton> add_lane_;
