@@ -26,6 +26,7 @@
 #include "patch_builder.h"
 #include "patch_editor.h"
 #include "sample_source.h"
+#include "simple_generators.h"
 #include "utils.h"
 #include "line_generator.h"
 #include "wavetable.h"
@@ -1411,17 +1412,42 @@ TEST_CASE("patch v3: the granular generator plays grains of its sample in tune",
                           sampled(late, 0.5f, { { "position", 0.2f }, { "spray", 0.0f }, { "freeze", 0.0f } }), 60)) >
         0.02f);
 
-  // Every shape and switch plays without breaking.
-  for (int shape = 0; shape < 4; ++shape) {
-    std::vector<float> out = playGenerator(
-        "gen.grain", sampled(sine, 0.5f, { { "shape", static_cast<float>(shape) }, { "reverse", 1.0f },
-                                           { "tempo_sync", 1.0f }, { "pitch_random", 0.5f }, { "grains", 32.0f },
-                                           { "density", 1.0f } }),
-        60);
-    CHECK(finite(out));
-    CHECK(rms(out) > 0.005f);
-    CHECK(*std::max_element(out.begin(), out.end()) < 4.0f);
+  // Every shape and switch plays without breaking, and the level holds as grains pile up.
+  for (float shape : { 0.0f, 0.3f, 0.5f, 1.0f }) {
+    for (float sync : { 0.0f, 1.0f }) {
+      CAPTURE(shape, sync);
+      std::vector<float> out = playGenerator(
+          "gen.grain", sampled(sine, 0.5f, { { "shape", shape }, { "reverse", 1.0f }, { "tempo_sync", sync },
+                                             { "pitch_random", 0.5f }, { "grains", 48.0f }, { "density", 1.0f } }),
+          60);
+      CHECK(finite(out));
+      CHECK(rms(out) > 0.005f);
+      CHECK(*std::max_element(out.begin(), out.end()) < 4.0f);
+    }
   }
+  // Grains arrive at random moments: the cloud has no beat of its own. A regular train of
+  // short grains would repeat exactly; this one does not.
+  std::vector<float> cloud = playGenerator(
+      "gen.grain", sampled(sine, 0.5f, { { "size", 0.25f }, { "density", 0.6f }, { "spray", 0.0f },
+                                         { "pan_random", 0.0f }, { "grains", 8.0f } }),
+      60);
+  auto level_in = [&](size_t from) {
+    return rms(std::vector<float>(cloud.begin() + static_cast<long>(from), cloud.begin() + static_cast<long>(from + 2400)));
+  };
+  float lowest = 1e9f, highest = 0.0f;
+  for (size_t from = 0; from + 2400 <= cloud.size(); from += 2400) {
+    lowest = std::min(lowest, level_in(from));
+    highest = std::max(highest, level_in(from));
+  }
+  CHECK(highest > lowest * 1.15f);
+  // The envelope's ends are silent and its middle full, whatever the shape.
+  for (float shape : { 0.0f, 0.5f, 1.0f }) {
+    CHECK(modulith::GrainGenerator::window(shape, 0.0f) == 0.0f);
+    CHECK(std::abs(modulith::GrainGenerator::window(shape, 0.5f) - 1.0f) < 1e-4f);
+    CHECK(modulith::GrainGenerator::window(shape, 1.0f) < 1e-4f);
+  }
+  CHECK(modulith::GrainGenerator::window(0.0f, 0.1f) > modulith::GrainGenerator::window(0.5f, 0.1f)); // squarer
+  CHECK(modulith::GrainGenerator::window(1.0f, 0.1f) < modulith::GrainGenerator::window(0.5f, 0.1f)); // smoother
 }
 
 TEST_CASE("patch v3: the harmonic generator sums its drawn partials", "[patch3]") {

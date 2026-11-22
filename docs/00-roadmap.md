@@ -507,6 +507,14 @@ Twist (12, `gen.twist`). Left out of what was built:
   Gillet; every vendored file's notice was checked). It offers all 24 of the library's
   models: the classic sixteen, then the eight added later. The models' own low-pass gate
   and decay settings are not on the panel, and the generator answers level drives only.
+- The granular generator was rebuilt on 2026-11-22 on the open-source "Clouds" granular
+  player (MIT, Emilie Gillet): grains seeded at random moments from an overlap setting, a
+  continuous envelope shape, and a level correction that follows the count of sounding
+  grains. Still missing against Pigments and Serum 2, most audible first (from the research
+  of the same day): per-grain random size, level and direction; a signed, variable scan rate;
+  grain size as a ratio of density or tempo-synced; unison grain streams; a per-grain filter.
+  Other MIT sources worth porting from: the same author's "Beads" (staged grain envelope,
+  voice-stealing fades).
 - Unison modes worth considering for every generator that has unison (from Phase Plant):
   Hard, Smooth, Synthetic, Frequency Stack, Pitch Stack, Shepard, Chords.
 - Surge XT's Window oscillator (a wavetable frame multiplied by a window shape) is not

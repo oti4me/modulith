@@ -316,20 +316,21 @@ namespace modulith::ui2 {
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
                          { { 69, 8, 259, 54 } } });
 
-        // Granular: the grain's shape on the left; how many, and three switches, over six knobs.
+        // Granular: how many grains, and three switches, over seven knobs.
         list.push_back({ { "gen.grain" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
-                         with(framed("shape"),
+                         with(plain(),
                               {
                                 { "grains", Style::kValue, 990, 19, 60, 50, nullptr, Format::kWhole },
                                 { "tempo_sync", Style::kTextToggle, 1066, 18, 110, 34, "Sync" },
                                 { "reverse", Style::kTextToggle, 1182, 18, 124, 34, "Reverse" },
                                 { "freeze", Style::kTextToggle, 1312, 18, 110, 34, "Freeze" },
-                                { "position", Style::kKnob, 902, 66, 170, 110, "Position" },
-                                { "size", Style::kKnob, 1078, 66, 170, 110, "Size" },
-                                { "density", Style::kKnob, 1254, 66, 170, 110, "Density" },
-                                { "spray", Style::kKnob, 902, 178, 170, 110, "Spray" },
-                                { "pitch_random", Style::kKnob, 1078, 178, 170, 110, "Pitch Rnd" },
-                                { "pan_random", Style::kKnob, 1254, 178, 170, 110, "Pan Rnd" },
+                                { "position", Style::kKnob, 896, 66, 131, 110, "Position" },
+                                { "size", Style::kKnob, 1030, 66, 131, 110, "Size" },
+                                { "density", Style::kKnob, 1164, 66, 131, 110, "Density" },
+                                { "shape", Style::kKnob, 1298, 66, 131, 110, "Shape" },
+                                { "spray", Style::kKnob, 963, 178, 131, 110, "Spray" },
+                                { "pitch_random", Style::kKnob, 1097, 178, 131, 110, "Pitch Rnd" },
+                                { "pan_random", Style::kKnob, 1231, 178, 131, 110, "Pan Rnd" },
                               }),
                          { { Part::kSample, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
                          { { "PITCH", 142, 16, 112, 34 }, { "GRAINS", 902, 16, 88, 34 } },

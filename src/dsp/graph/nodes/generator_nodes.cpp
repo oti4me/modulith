@@ -464,15 +464,14 @@ namespace modulith::graph {
 
     // ---------------------------------------------------------------- granular
     const std::vector<ParamSpec>& grainParams() {
-      static const std::string kShapes[] = { "Hann", "Triangle", "Trapezoid", "Decay" };
-      static const ValueDetails grains = makeDetails("grains", 1, 32, 12, 1, "", "Grains");
-      static const ValueDetails shape = makeDetails("shape", 0, 3, 0, 1, "", "Shape", kShapes);
+      static const ValueDetails grains = makeDetails("grains", 1, 48, 24, 1, "", "Grains");
+      static const ValueDetails shape = makeDetails("shape", 0, 1, 0.8f, 100, "%", "Shape");
       static const ValueDetails position = makeDetails("position", 0, 1, 0.25f, 100, "%", "Position");
-      static const ValueDetails size = makeDetails("size", 0, 1, 0.5f, 100, "%", "Size");
-      static const ValueDetails density = makeDetails("density", 0, 1, 0.6f, 100, "%", "Density");
+      static const ValueDetails size = makeDetails("size", 0, 1, 0.55f, 100, "%", "Size");
+      static const ValueDetails density = makeDetails("density", 0, 1, 0.7f, 100, "%", "Density");
       static const ValueDetails spray = makeDetails("spray", 0, 1, 0.1f, 100, "%", "Spray");
       static const ValueDetails pitch_random = makeDetails("pitch_random", 0, 1, 0, 100, "%", "Pitch Rnd");
-      static const ValueDetails pan_random = makeDetails("pan_random", 0, 1, 0.3f, 100, "%", "Pan Rnd");
+      static const ValueDetails pan_random = makeDetails("pan_random", 0, 1, 0.5f, 100, "%", "Pan Rnd");
       static const ValueDetails tempo_sync = makeDetails("tempo_sync", 0, 1, 0, 0, "", "Tempo Sync");
       static const ValueDetails reverse = makeDetails("reverse", 0, 1, 0, 0, "", "Reverse");
       static const ValueDetails freeze = makeDetails("freeze", 0, 1, 1, 0, "", "Freeze");

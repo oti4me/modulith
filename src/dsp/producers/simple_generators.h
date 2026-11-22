@@ -336,8 +336,11 @@ namespace modulith {
   };
 
   // ---------------------------------------------------------------- granular
-  // Plays short, windowed grains of a sample from around a position. The position holds
-  // still (freeze) or travels through the sample at its recorded speed, whatever the pitch.
+  // Plays overlapping, windowed grains of a sample from around a position. The position
+  // holds still (freeze) or travels through the sample at its recorded speed, whatever the
+  // pitch. How grains are seeded, their envelope and how the level is kept steady as they
+  // pile up follow the granular player of the "Clouds" texture synthesizer by Emilie Gillet
+  // (MIT; notice in simple_generators.cpp).
   class GrainGenerator : public GeneratorKernel {
     public:
       enum {
@@ -356,23 +359,26 @@ namespace modulith {
         kNoteCount,
         kNumInputs
       };
-      enum Shape { kHann, kTriangle, kTrapezoid, kDecay, kNumShapes };
-      static constexpr int kMaxGrains = 32;
+      static constexpr int kMaxGrains = 48;
       static constexpr mono_float kRootNote = 60.0f; // the key that plays grains as recorded
       static constexpr mono_float kMaxPitchRandom = 12.0f; // semitones either way
       static constexpr int kNumDivisions = 7;
 
-      // A grain's length for the size knob: 5 ms to half a second.
-      static mono_float sizeSeconds(mono_float setting) { return 0.005f * std::pow(100.0f, setting); }
-      // Grains a second for the density knob: 1 to 200.
-      static mono_float densityHertz(mono_float setting) { return std::pow(200.0f, setting); }
+      // A grain's length for the size knob: 5 ms to a second.
+      static mono_float sizeSeconds(mono_float setting) { return 0.005f * std::pow(200.0f, setting); }
+      // How many grains sound at once, of those allowed, for the density knob: it rises
+      // slowly at first (a sparse scatter) and fast at the top (a dense cloud).
+      static mono_float overlap(mono_float setting, int grains) {
+        return 0.25f + (static_cast<mono_float>(grains) - 0.25f) * setting * setting * setting;
+      }
       // With tempo sync the knob picks a division: grains a beat, from one a bar to 1/64 notes.
       static int division(mono_float setting) {
         return utils::iclamp(static_cast<int>(setting * kNumDivisions), 0, kNumDivisions - 1);
       }
       static mono_float grainsPerBeat(int division) { return 0.25f * static_cast<mono_float>(1 << division); }
-      // A grain's level `t` of the way through it.
-      static mono_float window(int shape, mono_float t);
+      // A grain's level `t` (0..1) of the way through it, for the shape knob: square-edged
+      // at none, a triangle half-way, a smooth bell at full.
+      static mono_float window(mono_float shape, mono_float t);
 
       GrainGenerator();
       void process(int num_samples) override;
@@ -384,14 +390,19 @@ namespace modulith {
     private:
       struct Grain {
           double position = 0.0, step = 0.0;
-          int age = 0, length = 0;
+          // The envelope: a phase running 0..2 (up, then down), shaped by slope or smoothness.
+          mono_float phase = 2.0f, phase_step = 0.0f, smoothness = 0.0f, slope = 0.0f;
           mono_float left = 0.0f, right = 0.0f;
           bool active = false;
       };
       struct Voice {
           Grain grains[kMaxGrains];
           double travel = 0.0;
-          mono_float until_next = 0.0f;
+          mono_float since_seed = 0.0f; // samples since the last grain started
+          mono_float sounding = 0.0f; // grains sounding, smoothed
+          mono_float gain = 1.0f; // the level correction, smoothed
+          int active = 0;
+          bool strike = false; // a new note: seed a grain at once
           bool primed = false;
       };
 
