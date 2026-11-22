@@ -299,7 +299,8 @@ namespace modulith::ui2 {
     juce::Colour colour = slider.findColour(juce::Slider::rotarySliderFillColourId);
     if (kind == "value") {
       // Draggable value text ("16v", "180", "100%").
-      g.setColour(slider.isMouseOverOrDragging() ? colours::kBrightText : skin::kBodyText);
+      // A step greyer than the headings they sit beside.
+      g.setColour(slider.isMouseOverOrDragging() ? colours::kBrightText : skin::kBodyText.withMultipliedAlpha(0.7f));
       g.setFont(fonts::label(juce::jlimit(12.5f, 20.0f, bounds.getHeight() * 0.62f)));
       g.drawText(slider.getTextFromValue(slider.getValue()), bounds, juce::Justification::centred, false);
       return;

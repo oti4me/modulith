@@ -110,27 +110,27 @@ namespace modulith::ui2 {
         list.push_back({ { "gen.wavetable" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
                          {
                            // Positions measured from the reference panel (1410 x 280 px, scaled to these units).
-                           { "transpose", Style::kValue, 68, 12, 70, 50, nullptr, Format::kWhole },
-                           { "tune", Style::kValue, 259, 12, 70, 50, nullptr, Format::kWhole },
+                           { "transpose", Style::kValue, 68, 19, 70, 50, nullptr, Format::kWhole },
+                           { "tune", Style::kValue, 259, 19, 70, 50, nullptr, Format::kWhole },
                            { "level", Style::kKnob, 70, 94, 120, 122, "Level" },
                            { "pan", Style::kKnob, 206, 94, 120, 122, "Pan" },
                            { "stack_style", Style::kSelector, 76, 236, 246, 44 },
                            { "wave_frame", Style::kVSlider, 879, 0, 11, 290 },
-                           { "unison_voices", Style::kValue, 891, 12, 78, 50, nullptr, Format::kVoices },
-                           { "unison_detune", Style::kValue, 1083, 12, 78, 50, nullptr, Format::kWhole },
+                           { "unison_voices", Style::kValue, 891, 19, 78, 50, nullptr, Format::kVoices },
+                           { "unison_detune", Style::kValue, 1083, 19, 78, 50, nullptr, Format::kWhole },
                            { "unison_blend", Style::kHSlider, 968, 66, 115, 15 },
-                           { "phase", Style::kValue, 1161, 12, 78, 50, nullptr, Format::kWhole },
-                           { "random_phase", Style::kValue, 1353, 12, 78, 50, nullptr, Format::kWhole },
+                           { "phase", Style::kValue, 1161, 19, 78, 50, nullptr, Format::kWhole },
+                           { "random_phase", Style::kValue, 1353, 19, 78, 50, nullptr, Format::kWhole },
                            { "spectral_morph_amount", Style::kBigKnob, 954, 95, 142, 142 },
                            { "spectral_morph_type", Style::kSelector, 901, 240, 248, 44 },
                            { "distortion_amount", Style::kBigKnob, 1225, 95, 142, 142 },
                            { "distortion_type", Style::kSelector, 1172, 240, 248, 44 },
                          },
                          { { Part::kWave, 334, 0, 543, 290 } },
-                         { { "PITCH", 142, 20, 112, 34 }, { "UNISON", 968, 20, 115, 34 }, { "PHASE", 1239, 20, 114, 34 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 968, 16, 115, 34 }, { "PHASE", 1239, 16, 114, 34 } },
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
                          // One band per block, running the whole row.
-                         { { 69, 10, 259, 50 }, { 898, 10, 530, 50 } },
+                         { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } },
                          true });
 
         // Sampler row.
