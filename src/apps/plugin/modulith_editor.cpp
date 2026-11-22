@@ -19,15 +19,27 @@
 ModulithEditor::ModulithEditor(ModulithProcessor& processor) :
     juce::AudioProcessorEditor(processor), processor_(processor),
     context_(processor.host(), [&processor](int oversample) { processor.setOversampling(oversample); }) {
+  context_.setLayout(&processor.layout());
   main_ = std::make_unique<modulith::ui2::MainEditor>(context_);
   addAndMakeVisible(*main_);
   setResizable(true, true);
   setResizeLimits(900, 600, 3000, 2000);
-  setSize(modulith::ui2::MainEditor::kDefaultWidth, modulith::ui2::MainEditor::kDefaultHeight);
+  const modulith::ui2::EditorLayout& layout = processor.layout();
+  if (layout.width > 0 && layout.height > 0)
+    setSize(juce::jlimit(900, 3000, layout.width), juce::jlimit(600, 2000, layout.height));
+  else
+    setSize(modulith::ui2::MainEditor::kDefaultWidth, modulith::ui2::MainEditor::kDefaultHeight);
+  sized_ = true;
 }
 
 ModulithEditor::~ModulithEditor() = default;
 
 void ModulithEditor::resized() {
+  if (!main_)
+    return;
   main_->setBounds(getLocalBounds());
+  if (sized_) {
+    processor_.layout().width = getWidth();
+    processor_.layout().height = getHeight();
+  }
 }

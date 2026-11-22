@@ -41,6 +41,8 @@ int main(int argc, char* argv[]) {
   args.removeString("--wavetable");
   bool gallery = args.contains("--gallery");
   args.removeString("--gallery");
+  bool reopen = args.contains("--reopen");
+  args.removeString("--reopen");
   if (args.isEmpty()) {
     std::cerr << "usage: modulith-ui-snapshot <out.png> [patch.modulith] [--browser <preset folder>]\n";
     return 2;
@@ -90,6 +92,20 @@ int main(int argc, char* argv[]) {
   modulith::ui2::UiContext context(host, [&host](int) { });
   if (browser_root != juce::File())
     context.setLibraryRoot(browser_root);
+  if (reopen) {
+    // An editor is opened, arranged and closed; the one below must come up the same way.
+    modulith::ui2::MainEditor first(context);
+    first.setSize(modulith::ui2::MainEditor::kDefaultWidth, modulith::ui2::MainEditor::kDefaultHeight);
+    modulith::ui2::EditorLayout& layout = context.layout();
+    for (const modulith::patch::Chain& chain : editor.patch().chains)
+      layout.folded_inserts.insert(chain.id);
+    for (const modulith::patch::Module& module : editor.patch().modulators)
+      layout.collapsed_modulators.insert(module.id);
+    layout.macro_collapsed = true;
+    layout.voice_collapsed = true;
+    layout.split = 0.4f;
+    layout.modulator_height = 300;
+  }
   modulith::ui2::MainEditor main(context);
   main.setSize(modulith::ui2::MainEditor::kDefaultWidth, gallery ? 2300 : modulith::ui2::MainEditor::kDefaultHeight);
   if (browser_root != juce::File()) {

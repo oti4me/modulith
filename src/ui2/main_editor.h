@@ -75,9 +75,10 @@ namespace modulith::ui2 {
       juce::Viewport effects_view_;
       Backdrop effects_canvas_;
       std::unique_ptr<juce::Component> lane_tabs_;
-      std::string selected_lane_;
+      std::string& selected_lane_ = context_.layout().selected_lane;
       std::unique_ptr<juce::Component> strip_resizer_;
-      int modulator_height_ = 232;
+      int& modulator_height_ = context_.layout().modulator_height;
+      int layout_revision_ = context_.layout().revision;
       juce::Viewport modulator_view_;
       Backdrop modulator_canvas_;
       juce::Component* macro_group_ = nullptr;
@@ -93,16 +94,16 @@ namespace modulith::ui2 {
       // Modulator strip, in order: expanded panels and collapsed strips.
       std::vector<juce::Component*> modulator_items_;
       std::vector<std::unique_ptr<CollapsedModulator>> collapsed_panels_;
-      std::set<std::string> collapsed_;
+      std::set<std::string>& collapsed_ = context_.layout().collapsed_modulators;
       // Generators whose insert row is hidden.
-      std::set<std::string> inserts_folded_;
+      std::set<std::string>& inserts_folded_ = context_.layout().folded_inserts;
       std::unique_ptr<VoiceBar> voice_bar_;
       std::unique_ptr<juce::Component> column_resizer_;
       std::unique_ptr<juce::Component> macro_resizer_;
-      int macro_width_ = 76; // opens at its narrowest
-      bool macro_collapsed_ = false;
+      int& macro_width_ = context_.layout().macro_width;
+      bool& macro_collapsed_ = context_.layout().macro_collapsed;
       std::unique_ptr<IconButton> macro_toggle_;
-      float split_ = 0.52f; // generators' share of the width
+      float& split_ = context_.layout().split;
       // Lane row: where the selected lane goes, its level, its options.
       juce::Label lane_route_;
       std::unique_ptr<ParamControl> lane_level_;

@@ -91,7 +91,7 @@ namespace modulith::ui2 {
     private:
       class Content;
       UiContext& context_;
-      bool collapsed_ = false;
+      bool& collapsed_ = context_.layout().voice_collapsed;
       juce::Viewport view_;
       std::unique_ptr<Content> content_;
       IconButton toggle_{ IconButton::Kind::kPanel };

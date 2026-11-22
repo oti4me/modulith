@@ -21,6 +21,7 @@
 
 #include "juce_ui.h"
 #include "engine_host.h"
+#include "ui_common.h"
 
 #include <array>
 #include <memory>
@@ -56,6 +57,8 @@ class ModulithProcessor : public juce::AudioProcessor, private juce::Timer {
     void setStateInformation(const void* data, int size) override;
 
     modulith::patch::EngineHost& host() { return host_; }
+    // How the editor is arranged: kept here so it survives the window, and saved with the project.
+    modulith::ui2::EditorLayout& layout() { return layout_; }
     // Changing the oversampling prepares every node again, so audio is suspended briefly.
     void setOversampling(int oversample);
 
@@ -66,6 +69,7 @@ class ModulithProcessor : public juce::AudioProcessor, private juce::Timer {
     void reprepareIfNeeded();
 
     modulith::patch::EngineHost host_;
+    modulith::ui2::EditorLayout layout_;
     std::vector<HostParameter*> parameters_;
     double sample_rate_ = 44100.0;
     bool prepared_ = false;

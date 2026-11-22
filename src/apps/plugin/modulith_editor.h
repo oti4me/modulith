@@ -29,6 +29,7 @@ class ModulithEditor : public juce::AudioProcessorEditor {
     ModulithProcessor& processor_;
     modulith::ui2::UiContext context_;
     std::unique_ptr<modulith::ui2::MainEditor> main_;
+    bool sized_ = false; // the opening size is set; later sizes are the user's
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulithEditor)
 };

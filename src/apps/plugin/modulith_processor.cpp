@@ -101,16 +101,58 @@ void ModulithProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   midi.clear();
 }
 
+namespace {
+  constexpr const char* kLayoutKey = "editor_layout";
+}
+
 void ModulithProcessor::getStateInformation(juce::MemoryBlock& dest) {
-  std::string state = host_.editor().saveJson().dump();
+  json patch = host_.editor().saveJson();
+  // The editor's arrangement rides along under a key the patch format does not use.
+  patch[kLayoutKey] = { { "width", layout_.width },
+                        { "height", layout_.height },
+                        { "modulator_height", layout_.modulator_height },
+                        { "macro_width", layout_.macro_width },
+                        { "macro_collapsed", layout_.macro_collapsed },
+                        { "voice_collapsed", layout_.voice_collapsed },
+                        { "split", layout_.split },
+                        { "collapsed_modulators", layout_.collapsed_modulators },
+                        { "folded_inserts", layout_.folded_inserts },
+                        { "selected_lane", layout_.selected_lane } };
+  std::string state = patch.dump();
   dest.replaceAll(state.data(), state.size());
 }
 
 void ModulithProcessor::setStateInformation(const void* data, int size) {
   try {
     json state = json::parse(std::string(static_cast<const char*>(data), static_cast<size_t>(size)));
-    if (host_.editor().loadJson(state))
+    json saved_layout;
+    if (state.is_object() && state.count(kLayoutKey) > 0) {
+      saved_layout = state[kLayoutKey];
+      state.erase(kLayoutKey);
+    }
+    if (host_.editor().loadJson(state)) {
       reprepareIfNeeded();
+      if (saved_layout.is_object()) {
+        modulith::ui2::EditorLayout layout;
+        try {
+          layout.width = saved_layout.value("width", 0);
+          layout.height = saved_layout.value("height", 0);
+          layout.modulator_height = saved_layout.value("modulator_height", layout.modulator_height);
+          layout.macro_width = saved_layout.value("macro_width", layout.macro_width);
+          layout.macro_collapsed = saved_layout.value("macro_collapsed", false);
+          layout.voice_collapsed = saved_layout.value("voice_collapsed", false);
+          layout.split = juce::jlimit(0.3f, 0.7f, saved_layout.value("split", layout.split));
+          layout.collapsed_modulators = saved_layout.value("collapsed_modulators", std::set<std::string>());
+          layout.folded_inserts = saved_layout.value("folded_inserts", std::set<std::string>());
+          layout.selected_lane = saved_layout.value("selected_lane", std::string());
+        }
+        catch (const std::exception&) {
+          layout = modulith::ui2::EditorLayout(); // a damaged layout is not worth failing over
+        }
+        layout.revision = layout_.revision + 1;
+        layout_ = layout;
+      }
+    }
   }
   catch (const std::exception&) {
     // Not a format 3 patch: keep the current one.

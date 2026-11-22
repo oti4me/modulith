@@ -1309,6 +1309,13 @@ namespace modulith::ui2 {
       for (auto& panel : header_faders_)
         panel->updateMeter();
     }
+    if (layout_revision_ != context_.layout().revision) {
+      // The layout was replaced (a project was loaded with the editor open).
+      layout_revision_ = context_.layout().revision;
+      rebuild();
+      resized();
+      repaint();
+    }
     int revision = context_.editor().revision();
     if (revision == revision_) {
       return;

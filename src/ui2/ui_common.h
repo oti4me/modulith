@@ -23,6 +23,7 @@
 #include "node_library.h"
 #include "preset_library.h"
 
+#include <set>
 #include <functional>
 #include <string>
 
@@ -101,12 +102,31 @@ namespace modulith::ui2 {
   } // namespace skin
 
   // What the editor's components share.
+  // How the editor is arranged. It outlives the editor window (the plugin keeps it and saves
+  // it with the project), so closing and reopening the editor changes nothing.
+  struct EditorLayout {
+    int width = 0; // 0: the default size
+    int height = 0;
+    int modulator_height = 232;
+    int macro_width = 76; // opens at its narrowest
+    bool macro_collapsed = false;
+    bool voice_collapsed = false;
+    float split = 0.52f; // generators' share of the width
+    std::set<std::string> collapsed_modulators;
+    std::set<std::string> folded_inserts; // generators whose insert row is hidden
+    std::string selected_lane;
+    int revision = 0; // raised when the layout is replaced from outside the editor
+  };
+
   class UiContext {
     public:
       UiContext(patch::EngineHost& host, std::function<void(int)> set_oversampling) :
           host_(host), set_oversampling_(std::move(set_oversampling)) { }
 
       patch::EngineHost& host() { return host_; }
+      EditorLayout& layout() { return *layout_; }
+      // Uses a layout kept elsewhere (it must outlive this context).
+      void setLayout(EditorLayout* layout) { layout_ = layout ? layout : &own_layout_; }
       patch::PatchEditor& editor() { return host_.editor(); }
       const patch::Patch& patch() { return host_.editor().patch(); }
       // Changing the oversampling re-prepares every node, with audio suspended.
@@ -140,6 +160,8 @@ namespace modulith::ui2 {
     private:
       patch::EngineHost& host_;
       std::function<void(int)> set_oversampling_;
+      EditorLayout own_layout_;
+      EditorLayout* layout_ = &own_layout_;
       std::unique_ptr<patch::PresetLibrary> library_ = std::make_unique<patch::PresetLibrary>();
   };
 
