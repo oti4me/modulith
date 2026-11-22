@@ -118,7 +118,7 @@ namespace modulith::ui2 {
                            { "wave_frame", Style::kVSlider, 879, 0, 11, 290 },
                            { "unison_voices", Style::kValue, 891, 12, 78, 50, nullptr, Format::kVoices },
                            { "unison_detune", Style::kValue, 1083, 12, 78, 50, nullptr, Format::kWhole },
-                           { "unison_blend", Style::kHSlider, 968, 63, 115, 17 },
+                           { "unison_blend", Style::kHSlider, 968, 66, 115, 15 },
                            { "phase", Style::kValue, 1161, 12, 78, 50, nullptr, Format::kWhole },
                            { "random_phase", Style::kValue, 1353, 12, 78, 50, nullptr, Format::kWhole },
                            { "spectral_morph_amount", Style::kBigKnob, 954, 95, 142, 142 },
@@ -129,7 +129,8 @@ namespace modulith::ui2 {
                          { { Part::kWave, 334, 0, 543, 290 } },
                          { { "PITCH", 142, 20, 112, 34 }, { "UNISON", 968, 20, 115, 34 }, { "PHASE", 1239, 20, 114, 34 } },
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
-                         { { 142, 10, 112, 74 }, { 968, 10, 115, 72 }, { 1239, 10, 114, 54 } },
+                         // One band per block, running the whole row.
+                         { { 69, 10, 259, 50 }, { 898, 10, 530, 50 } },
                          true });
 
         // Sampler row.
@@ -1505,10 +1506,10 @@ namespace modulith::ui2 {
       g.setColour(juce::Colour(0x0abbbbbb));
       g.fillRoundedRectangle(scaled(header.getX(), header.getY(), header.getWidth(), header.getHeight()), 3.0f);
     }
-    if (spec_.key_dots && !spec_.headers.empty()) {
-      // An octave of keys as dots: five above, seven below.
-      auto box = spec_.headers[0];
-      auto area = scaled(box.getX() + 12.0f, box.getBottom() - 24.0f, box.getWidth() - 24.0f, 17.0f);
+    if (spec_.key_dots && !spec_.texts.empty()) {
+      // An octave of keys as dots under the first heading: five above, seven below.
+      const FaceText& heading = spec_.texts[0];
+      auto area = scaled(heading.x + 12.0f, 66.0f, heading.w - 24.0f, 17.0f);
       float cell = area.getWidth() / 7.0f;
       float dot = std::min(cell * 0.72f, area.getHeight() * 0.44f);
       g.setColour(juce::Colour(0x38bbbbbb));
