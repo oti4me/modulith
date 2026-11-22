@@ -14,6 +14,7 @@
  * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "vital_import.h"
 #include "module_panel.h"
 
 #include "line_generator.h"
@@ -910,6 +911,10 @@ namespace modulith::ui2 {
                                       safe->loadWavetableFile(chooser.getResult());
                                   });
     });
+    menu.addItem("Import Wavetables from Folder...", [safe] {
+      if (safe)
+        safe->importWavetables();
+    });
     menu.addItem("Resynthesize Preset to Wavetable", [safe] {
       if (safe)
         safe->resynthesize();
@@ -1116,16 +1121,11 @@ namespace modulith::ui2 {
   }
 
   void ModulePanel::loadWavetableFile(const juce::File& file) {
-    try {
-      json state = json::parse(file.loadFileAsString().toStdString());
-      if (!WavetableCreator::isValidJson(state))
-        throw std::runtime_error("not a wavetable");
-      state["name"] = file.getFileNameWithoutExtension().toStdString();
+    json state;
+    if (patch::readWavetableFile(file, state))
       context_.check(context_.editor().setState(module_id_, state));
-    } catch (const std::exception&) {
-      if (context_.report)
-        context_.report("Not a wavetable file: " + file.getFileName().toStdString());
-    }
+    else if (context_.report)
+      context_.report("Not a wavetable file: " + file.getFileName().toStdString());
   }
 
   void ModulePanel::saveWavetable() {
@@ -1151,6 +1151,30 @@ namespace modulith::ui2 {
                                 safe->context_.check(safe->context_.editor().setState(safe->module_id_, state));
                             }),
                             true);
+  }
+
+  void ModulePanel::importWavetables() {
+    // Any folder: every wavetable under it comes across, subfolders kept. It starts in the
+    // upstream synth's user folder, where its packs keep theirs.
+    juce::File start = patch::defaultVitalFolder();
+    chooser_ = std::make_unique<juce::FileChooser>("Choose a folder of wavetables to import (subfolders are included)",
+                                                   start.isDirectory() ? start : juce::File());
+    juce::Component::SafePointer<ModulePanel> safe(this);
+    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [safe](const juce::FileChooser& chooser) {
+                            juce::File folder = chooser.getResult();
+                            if (safe == nullptr || !folder.isDirectory())
+                              return;
+                            patch::VitalImportSummary summary =
+                                patch::importWavetableFolder(folder, safe->libraryFolder("Wavetables"));
+                            std::string message = "Imported " + std::to_string(summary.converted) + " wavetables";
+                            if (summary.skipped > 0)
+                              message += ", " + std::to_string(summary.skipped) + " already there";
+                            if (!summary.failures.empty())
+                              message += ", " + std::to_string(summary.failures.size()) + " could not be read";
+                            if (safe->context_.report)
+                              safe->context_.report(message);
+                          });
   }
 
   void ModulePanel::resynthesize() {

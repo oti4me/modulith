@@ -63,4 +63,15 @@ namespace modulith::patch {
   VitalImportSummary importVitalFolder(const File& source, const File& destination,
                                        const std::function<bool(int, int)>& progress = nullptr,
                                        bool replace_all = false);
+
+  // Copies every wavetable under `source` into `destination` as .modtable files (any thread):
+  // .vitaltable and .modtable files anywhere, and .wav files that sit in a folder whose path
+  // names wavetables (so a pack's samples are not mistaken for them; a .wav is read as
+  // 2048-sample frames). Subfolders are kept, without the "Wavetables" level itself. Files
+  // already there are left alone unless `replace_all`.
+  // Reads one .modtable or .vitaltable file (any age) as a current wavetable state, named
+  // after the file.
+  bool readWavetableFile(const File& file, json& state, std::string* error = nullptr);
+
+  VitalImportSummary importWavetableFolder(const File& source, const File& destination, bool replace_all = false);
 } // namespace modulith::patch

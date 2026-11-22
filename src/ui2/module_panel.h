@@ -84,6 +84,7 @@ namespace modulith::ui2 {
       juce::Array<juce::File> libraryFiles(const juce::String& name, const juce::String& patterns) const;
       void loadWavetableFile(const juce::File& file);
       void saveWavetable();
+      void importWavetables();
       // Plays the whole patch on a low note, offline, and turns the result into this
       // oscillator's wavetable.
       void resynthesize();

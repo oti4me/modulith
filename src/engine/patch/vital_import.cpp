@@ -16,9 +16,14 @@
 
 #include "vital_import.h"
 
+#include "file_source.h"
+#include "line_generator.h"
 #include "node_library.h"
+#include "wavetable.h"
+#include "wavetable_creator.h"
 
 #include <algorithm>
+#include <cstring>
 #include <cmath>
 #include <map>
 #include <set>
@@ -596,6 +601,217 @@ namespace modulith::patch {
     }
     if (progress)
       progress(done, files.size());
+    return summary;
+  }
+  namespace {
+    // -1, 0 or 1 as version string `a` is before, the same as or after `b`.
+    int compareVersions(String a, String b) {
+      a = a.trim();
+      b = b.trim();
+      if (a.isEmpty() && b.isEmpty())
+        return 0;
+      String major_a = a.upToFirstOccurrenceOf(".", false, true);
+      String major_b = b.upToFirstOccurrenceOf(".", false, true);
+      int value_a = major_a.containsOnly("0123456789") ? major_a.getIntValue() : 0;
+      int value_b = major_b.containsOnly("0123456789") ? major_b.getIntValue() : 0;
+      if (value_a != value_b)
+        return value_a > value_b ? 1 : -1;
+      return compareVersions(a.fromFirstOccurrenceOf(".", false, true), b.fromFirstOccurrenceOf(".", false, true));
+    }
+
+    // A base64 buffer of floats rewritten as 16-bit PCM, and back.
+    void floatsToPcm(json& data, const std::string& field) {
+      if (data.count(field) == 0)
+        return;
+      MemoryOutputStream decoded;
+      Base64::convertFromBase64(decoded, data[field].get<std::string>());
+      int size = static_cast<int>(decoded.getDataSize() / sizeof(float));
+      std::vector<float> floats(static_cast<size_t>(size));
+      std::memcpy(floats.data(), decoded.getData(), static_cast<size_t>(size) * sizeof(float));
+      std::vector<int16_t> pcm(static_cast<size_t>(size));
+      utils::floatToPcmData(pcm.data(), floats.data(), size);
+      data[field] = Base64::toBase64(pcm.data(), sizeof(int16_t) * static_cast<size_t>(size)).toStdString();
+    }
+    void pcmToFloats(json& data, const std::string& field) {
+      if (data.count(field) == 0)
+        return;
+      MemoryOutputStream decoded;
+      Base64::convertFromBase64(decoded, data[field].get<std::string>());
+      int size = static_cast<int>(decoded.getDataSize() / sizeof(int16_t));
+      std::vector<int16_t> pcm(static_cast<size_t>(size));
+      std::memcpy(pcm.data(), decoded.getData(), static_cast<size_t>(size) * sizeof(int16_t));
+      std::vector<float> floats(static_cast<size_t>(size));
+      utils::pcmToFloatData(floats.data(), pcm.data(), size);
+      data[field] = Base64::toBase64(floats.data(), sizeof(float) * static_cast<size_t>(size)).toStdString();
+    }
+
+    // Rewrites every component of every group through `edit`.
+    void eachComponent(json& data, const std::function<void(json&)>& edit) {
+      json groups = json::array();
+      for (json group : data["groups"]) {
+        json components = json::array();
+        for (json component : group["components"]) {
+          edit(component);
+          components.push_back(component);
+        }
+        group["components"] = components;
+        groups.push_back(group);
+      }
+      data["groups"] = groups;
+    }
+
+    // Wavetable files written by old versions of the upstream synth, brought up to the layout
+    // the wavetable creator reads (the upstream format upgrades, kept here for the importer
+    // only: the engine itself reads the current layout).
+    json upgradeWavetable(json data) {
+      String version = data.count("version") && data["version"].is_string() ? String(data["version"].get<std::string>())
+                                                                            : String("0.0.0");
+      if (compareVersions(version, "0.3.3") < 0) {
+        static const char* kOldOrder[] = { "Wave Source",  "Line Source",      "Audio File Source",
+                                           "Phase Shift",  "Wave Window",      "Frequency Filter",
+                                           "Slew Limiter", "Wave Folder",      "Wave Warp" };
+        eachComponent(data, [](json& component) {
+          if (component["type"].is_number()) {
+            int type = component["type"];
+            if (type < 0 || type >= 9)
+              throw std::runtime_error("unknown component type");
+            component["type"] = kOldOrder[type];
+          }
+        });
+      }
+      if (compareVersions(version, "0.3.7") < 0) {
+        eachComponent(data, [](json& component) {
+          if (component["type"] == "Audio File Source")
+            floatsToPcm(component, "audio_file");
+        });
+      }
+      if (compareVersions(version, "0.3.8") < 0)
+        data["remove_all_dc"] = false;
+      if (compareVersions(version, "0.3.9") < 0 && compareVersions(version, "0.3.7") >= 0) {
+        eachComponent(data, [](json& component) {
+          if (component["type"] != "Wave Source" && component["type"] != "Shepard Tone Source")
+            return;
+          json keyframes = json::array();
+          for (json keyframe : component["keyframes"]) {
+            pcmToFloats(keyframe, "wave_data");
+            keyframes.push_back(keyframe);
+          }
+          component["keyframes"] = keyframes;
+        });
+      }
+      if (compareVersions(version, "0.4.7") < 0)
+        data["full_normalize"] = false;
+      if (compareVersions(version, "0.7.7") < 0) {
+        eachComponent(data, [](json& component) {
+          if (component["type"] != "Line Source")
+            return;
+          // Lines gain an end point at each side, and their values move from -1..1 to 0..1.
+          LineGenerator line;
+          int num_points = component["num_points"];
+          component["num_points"] = num_points + 2;
+          line.setNumPoints(num_points + 2);
+          json keyframes = json::array();
+          for (json keyframe : component["keyframes"]) {
+            json points = keyframe["points"];
+            json powers = keyframe["powers"];
+            for (int i = 0; i < num_points; ++i) {
+              float x = points[static_cast<size_t>(2 * i)];
+              float y = points[static_cast<size_t>(2 * i + 1)];
+              line.setPoint(i + 1, { x, y * 0.5f + 0.5f });
+              line.setPower(i + 1, powers[static_cast<size_t>(i)]);
+            }
+            float start_x = points[0];
+            float start_y = points[1];
+            float end_x = points[static_cast<size_t>(2 * (num_points - 1))];
+            float end_y = points[static_cast<size_t>(2 * (num_points - 1) + 1)];
+            float range_x = start_x - end_x + 1.0f;
+            float y = range_x < 0.001f ? 0.5f * (start_y + end_y)
+                                       : end_y + (start_y - end_y) * ((1.0f - end_x) / range_x);
+            line.setPoint(0, { 0.0f, y * 0.5f + 0.5f });
+            line.setPoint(num_points + 1, { 1.0f, y * 0.5f + 0.5f });
+            line.setPower(0, 0.0f);
+            line.setPower(num_points + 1, 0.0f);
+            keyframe["line"] = line.stateToJson();
+            keyframes.push_back(keyframe);
+          }
+          component["keyframes"] = keyframes;
+        });
+      }
+      return data;
+    }
+  } // namespace
+
+  bool readWavetableFile(const File& file, json& state, std::string* error) {
+    try {
+      json read = json::parse(file.loadFileAsString().toStdString());
+      if (!read.is_object() || !read.count("groups") || !read["groups"].is_array())
+        throw std::runtime_error("not a wavetable");
+      // Old files are upgraded, then the table goes through the creator, so the result is
+      // always the current layout (and anything it cannot load fails here).
+      Wavetable wavetable(kNumOscillatorWaveFrames);
+      WavetableCreator creator(&wavetable);
+      creator.jsonToState(upgradeWavetable(read));
+      state = creator.stateToJson();
+      state["name"] = file.getFileNameWithoutExtension().toStdString();
+      return true;
+    } catch (const std::exception& e) {
+      if (error)
+        *error = e.what();
+      return false;
+    }
+  }
+
+  VitalImportSummary importWavetableFolder(const File& source, const File& destination, bool replace_all) {
+    VitalImportSummary summary;
+    Array<File> files = source.findChildFiles(File::findFiles, true, "*.vitaltable;*.modtable;*.wav");
+    files.sort();
+    AudioFormatManager formats;
+    formats.registerBasicFormats();
+    for (const File& file : files) {
+      String relative = file.getRelativePathFrom(source).replaceCharacter('\\', '/');
+      bool audio = file.hasFileExtension("wav");
+      // A .wav counts only where the path says it is a wavetable.
+      if (audio && !(source.getFullPathName() + "/" + relative).containsIgnoreCase("wavetable"))
+        continue;
+      // Keep the pack and subfolder names, without the "Wavetables" level.
+      StringArray parts = StringArray::fromTokens(relative, "/", "");
+      for (int i = parts.size() - 2; i >= 0; --i)
+        if (parts[i].equalsIgnoreCase("Wavetables"))
+          parts.remove(i);
+      File target = destination.getChildFile(parts.joinIntoString("/")).withFileExtension(".modtable");
+      if (target.existsAsFile() && !replace_all) {
+        summary.skipped++;
+        continue;
+      }
+      std::string error;
+      try {
+        json state;
+        if (audio) {
+          std::unique_ptr<AudioFormatReader> reader(formats.createReaderFor(file));
+          if (!reader || reader->lengthInSamples <= 0)
+            throw std::runtime_error("could not read the audio");
+          int samples = static_cast<int>(std::min<int64>(reader->lengthInSamples, 1 << 22));
+          AudioBuffer<float> buffer(1, samples);
+          reader->read(&buffer, 0, samples, 0, true, false);
+          Wavetable wavetable(kNumOscillatorWaveFrames);
+          WavetableCreator creator(&wavetable);
+          creator.initFromAudioFile(buffer.getReadPointer(0), samples, static_cast<int>(reader->sampleRate),
+                                    WavetableCreator::kWavetableSplice, FileSource::kWaveBlend);
+          state = creator.stateToJson();
+        } else {
+          std::string reason;
+          if (!readWavetableFile(file, state, &reason))
+            throw std::runtime_error(reason);
+        }
+        state["name"] = file.getFileNameWithoutExtension().toStdString();
+        target.getParentDirectory().createDirectory();
+        if (!target.replaceWithText(state.dump()))
+          throw std::runtime_error("could not write " + target.getFullPathName().toStdString());
+        summary.converted++;
+      } catch (const std::exception& e) {
+        summary.failures.push_back(relative.toStdString() + ": " + e.what());
+      }
+    }
     return summary;
   }
 } // namespace modulith::patch

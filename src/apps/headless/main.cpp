@@ -66,7 +66,10 @@ namespace {
                  "\n"
                  "  modulith-headless --import-vital <folder> --import-out <folder> [--check] [--import-replace]\n"
                  "converts the .vital presets under a folder (subfolders kept); --check plays a\n"
-                 "chord through each converted patch and reports silent or broken ones.\n";
+                 "chord through each converted patch and reports silent or broken ones.\n"
+                 "\n"
+                 "  modulith-headless --import-wavetables <folder> --import-out <folder> [--import-replace]\n"
+                 "copies the wavetables under a folder (subfolders kept) as .modtable files.\n";
   }
 
   String getArgumentValue(int argc, const char* argv[], const String& flag, const String& full_flag) {
@@ -354,6 +357,21 @@ namespace {
 int main(int argc, const char* argv[]) {
   if (hasFlag(argc, argv, "--import-vital", "--import-vital")) {
     return runImport(argc, argv);
+  }
+  if (hasFlag(argc, argv, "--import-wavetables", "--import-wavetables")) {
+    File source = getFileArgument(argc, argv, "--import-wavetables", "--import-wavetables");
+    File destination = getFileArgument(argc, argv, "--import-out", "--import-out");
+    if (!source.isDirectory() || destination == File()) {
+      std::cerr << "--import-wavetables needs a folder and --import-out a destination folder\n";
+      return kExitUsage;
+    }
+    modulith::patch::VitalImportSummary summary = modulith::patch::importWavetableFolder(
+        source, destination, hasFlag(argc, argv, "--import-replace", "--import-replace"));
+    std::cout << "imported " << summary.converted << ", already there " << summary.skipped << ", failed "
+              << summary.failures.size() << std::endl;
+    for (const std::string& failure : summary.failures)
+      std::cout << "  FAILED " << failure << std::endl;
+    return summary.failures.empty() ? kExitOk : 1;
   }
   if (hasFlag(argc, argv, "-h", "--help") ||
       !hasFlag(argc, argv, "--spec", "--spec") && !hasFlag(argc, argv, "--build-info", "--build-info")) {
