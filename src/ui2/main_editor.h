@@ -69,6 +69,7 @@ namespace modulith::ui2 {
                        std::function<void(const std::string&)> add);
 
       UiContext& context_;
+      juce::SharedResourcePointer<SharedLook> shared_look_; // the default look, for ownerless pop-ups
       LookAndFeel look_;
       juce::TooltipWindow tooltips_{ this, 600 };
       std::unique_ptr<TopBar> top_bar_;

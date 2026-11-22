@@ -389,6 +389,87 @@ namespace modulith::ui2 {
       g.fillRoundedRectangle(bounds.withWidth(length).withX(bounds.getX() + t * (bounds.getWidth() - length)), radius);
   }
 
+  // ---- pop-up menus and dropdowns ----
+
+  void LookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, int height) {
+    auto panel = juce::Rectangle<float>(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)).reduced(0.5f);
+    g.setColour(juce::Colour(0xfa25272c));
+    g.fillRoundedRectangle(panel, 9.0f);
+    g.setColour(juce::Colour(0xff3a3c40));
+    g.drawRoundedRectangle(panel, 9.0f, 1.0f);
+  }
+
+  juce::Font LookAndFeel::getPopupMenuFont() {
+    return fonts::light(16.0f);
+  }
+
+  void LookAndFeel::getIdealPopupMenuItemSize(const juce::String& text, bool is_separator, int, int& ideal_width,
+                                              int& ideal_height) {
+    if (is_separator) {
+      ideal_width = 60;
+      ideal_height = 17;
+      return;
+    }
+    ideal_height = 27;
+    ideal_width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(getPopupMenuFont(), text)) + 44;
+  }
+
+  void LookAndFeel::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool is_separator, bool is_active,
+                                      bool is_highlighted, bool is_ticked, bool has_sub_menu, const juce::String& text,
+                                      const juce::String& shortcut, const juce::Drawable*, const juce::Colour* text_colour) {
+    if (is_separator) {
+      g.setColour(juce::Colour(0xff3a3c40));
+      g.fillRect(area.reduced(8, 0).withSizeKeepingCentre(area.getWidth() - 16, 1));
+      return;
+    }
+    if (is_highlighted && is_active) {
+      g.setColour(juce::Colour(0x18bbbbbb));
+      g.fillRoundedRectangle(area.reduced(4, 1).toFloat(), 5.0f);
+    }
+    juce::Colour ink = text_colour ? *text_colour : colours::kBrightText.withAlpha(0.92f);
+    if (is_ticked)
+      ink = colours::kModulation;
+    if (!is_active)
+      ink = juce::Colour(0xff6a6c70);
+    g.setColour(ink);
+    g.setFont(getPopupMenuFont());
+    auto row = area.reduced(14, 0);
+    if (has_sub_menu)
+      skin::drawChevron(g, row.removeFromRight(12).toFloat().withSizeKeepingCentre(10.0f, 10.0f), true, ink);
+    if (shortcut.isNotEmpty()) {
+      g.setFont(fonts::label(12.0f));
+      g.drawText(shortcut, row, juce::Justification::centredRight);
+      g.setFont(getPopupMenuFont());
+    }
+    g.drawFittedText(text, row, juce::Justification::centredLeft, 1, 0.85f);
+  }
+
+  void LookAndFeel::drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& name) {
+    g.setFont(fonts::label(11.0f));
+    g.setColour(juce::Colour(0xff9a9ca0));
+    g.drawFittedText(name.toUpperCase(), area.reduced(14, 0), juce::Justification::centredLeft, 1, 0.8f);
+  }
+
+  void LookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, bool, int, int, int, int, juce::ComboBox& box) {
+    auto bounds = juce::Rectangle<float>(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)).reduced(0.5f);
+    g.setColour(colours::kDisplay);
+    g.fillRoundedRectangle(bounds, 5.0f);
+    g.setColour(juce::Colour(box.hasKeyboardFocus(true) ? 0xff55585e : 0xff3a3c40));
+    g.drawRoundedRectangle(bounds, 5.0f, 1.0f);
+    // A small chevron pointing down.
+    auto arrow = juce::Rectangle<float>(width - 22.0f, 0.0f, 12.0f, static_cast<float>(height)).withSizeKeepingCentre(9.0f, 5.0f);
+    juce::Path chevron;
+    chevron.startNewSubPath(arrow.getX(), arrow.getY());
+    chevron.lineTo(arrow.getCentreX(), arrow.getBottom());
+    chevron.lineTo(arrow.getRight(), arrow.getY());
+    g.setColour(juce::Colour(0xff9a9ca0));
+    g.strokePath(chevron, juce::PathStrokeType(1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+  }
+
+  juce::Font LookAndFeel::getComboBoxFont(juce::ComboBox&) {
+    return fonts::label(14.0f);
+  }
+
   juce::Typeface::Ptr LookAndFeel::getTypefaceForFont(const juce::Font& font) {
     if (font.getTypefaceName() == juce::Font::getDefaultSansSerifFontName())
       return fonts::label(font.getHeight()).getTypefacePtr();

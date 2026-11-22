@@ -118,7 +118,6 @@ namespace modulith::ui2 {
       std::unique_ptr<Spectrum> spectrum_;
       juce::Rectangle<int> upper_, lower_;
       int displayBottom_ = 0;
-      bool controls_shown_ = true;
       LookAndFeel knob_look_; // the theme's knob, whoever hosts the editor
       juce::Component controls_;
       std::vector<std::unique_ptr<juce::Component>> control_items_;

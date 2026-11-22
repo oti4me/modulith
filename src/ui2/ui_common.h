@@ -241,5 +241,31 @@ namespace modulith::ui2 {
                             float max_position, juce::Slider::SliderStyle style, juce::Slider& slider) override;
       juce::Typeface::Ptr getTypefaceForFont(const juce::Font& font) override;
       juce::Font getLabelFont(juce::Label& label) override;
+
+      // Pop-up menus and dropdowns, after the reference: a dark rounded panel with a hairline
+      // edge, light type with room around it, thin rules, and no tick marks (the chosen item
+      // is written in the accent colour).
+      void drawPopupMenuBackground(juce::Graphics& g, int width, int height) override;
+      void drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool is_separator, bool is_active,
+                             bool is_highlighted, bool is_ticked, bool has_sub_menu, const juce::String& text,
+                             const juce::String& shortcut, const juce::Drawable* icon, const juce::Colour* text_colour) override;
+      void drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& name) override;
+      juce::Font getPopupMenuFont() override;
+      void getIdealPopupMenuItemSize(const juce::String& text, bool is_separator, int standard_height, int& ideal_width,
+                                     int& ideal_height) override;
+      int getPopupMenuBorderSize() override { return 8; }
+      void preparePopupMenuWindow(juce::Component& window) override { window.setOpaque(false); }
+      int getMenuWindowFlags() override { return 0; } // no system shadow round the rounded panel
+      void drawComboBox(juce::Graphics& g, int width, int height, bool down, int button_x, int button_y, int button_w,
+                        int button_h, juce::ComboBox& box) override;
+      juce::Font getComboBoxFont(juce::ComboBox& box) override;
+  };
+
+  // One look for the whole plugin, set as the default while any editor is open so pop-up
+  // menus opened without an owner wear it too.
+  struct SharedLook {
+      SharedLook() { juce::LookAndFeel::setDefaultLookAndFeel(&look); }
+      ~SharedLook() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
+      LookAndFeel look;
   };
 } // namespace modulith::ui2

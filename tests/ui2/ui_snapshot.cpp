@@ -50,6 +50,8 @@ int main(int argc, char* argv[]) {
   args.removeString("--advanced");
   bool play = args.contains("--play");
   args.removeString("--play");
+  bool menu_look = args.contains("--menu");
+  args.removeString("--menu");
   bool reopen = args.contains("--reopen");
   args.removeString("--reopen");
   if (args.isEmpty()) {
@@ -207,7 +209,42 @@ int main(int argc, char* argv[]) {
     }
   }
   juce::Image image;
-  if (wavetable_editor) {
+  if (menu_look) {
+    // The pop-up menu's look, drawn item by item as the menu window would.
+    modulith::ui2::LookAndFeel look;
+    struct Row {
+        const char* text;
+        bool separator, ticked, sub, active;
+    };
+    const Row rows[] = { { "Browse Presets", false, false, false, true },   { "Save Preset", false, false, false, true },
+                         { "Open External Preset...", false, false, false, true }, { "", true, false, false, true },
+                         { "Initialize Preset", false, false, false, true }, { "", true, false, false, true },
+                         { "Power Scale", false, true, false, true },      { "Modulators", false, false, true, true },
+                         { "Unavailable", false, false, false, false } };
+    int width = 0, height = 16;
+    for (const Row& row : rows) {
+      int w = 0, h = 0;
+      look.getIdealPopupMenuItemSize(row.text, row.separator, 24, w, h);
+      width = std::max(width, w);
+      height += h;
+    }
+    width += 16;
+    image = juce::Image(juce::Image::ARGB, width + 40, height + 40, true);
+    juce::Graphics g(image);
+    g.fillAll(juce::Colour(0xff2c2f33));
+    g.setOrigin(20, 20);
+    look.drawPopupMenuBackground(g, width, height);
+    int y = 8;
+    int index = 0;
+    for (const Row& row : rows) {
+      int w = 0, h = 0;
+      look.getIdealPopupMenuItemSize(row.text, row.separator, 24, w, h);
+      look.drawPopupMenuItem(g, { 8, y, width - 16, h }, row.separator, row.active, index == 1, row.ticked, row.sub, row.text, {},
+                             nullptr, nullptr);
+      y += h;
+      ++index;
+    }
+  } else if (wavetable_editor) {
     // Exercise every component type's editor and controls, then show the result.
     std::string osc = editor.patch().chains[0].sources[0].id;
     modulith::ui2::WavetableEditor wavetable(context, osc);

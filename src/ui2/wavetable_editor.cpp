@@ -590,51 +590,182 @@ namespace modulith::ui2 {
   // ---------------------------------------------------------------- frame strip
 
   // Every eighth rendered frame as a thumbnail; click one to move the cursor there.
-  // The frame at the cursor as harmonics: a row of amplitude bars over a row of phase bars.
+  // The frame as harmonics: a row of amplitude bars over a row of phase bars. With a wave
+  // source's keyframe selected the bars are that keyframe's and can be drawn on; otherwise
+  // they show what the whole chain renders at the frame cursor.
   class WavetableEditor::Spectrum : public juce::Component {
     public:
-      static constexpr int kHarmonics = 128;
+      // The reference's bar scaling: heights are square roots, and "power scale" also
+      // multiplies by harmonic number over 5 so a natural 1/n roll-off reads level.
+      static constexpr float kScaleConstant = 5.0f;
+      static constexpr int kMaxBars = WaveFrame::kWaveformSize / 2;
 
       explicit Spectrum(WavetableEditor& editor) : editor_(editor) { }
 
+      bool power_scale = true;
+      int zoom = 8; // 1, 2, 4, 8 or 16: how much of the harmonic series is spread across
+
+      int bars() const { return std::max(16, kMaxBars / zoom); }
+
       void paint(juce::Graphics& g) override {
-        const float* rendered = editor_.wavetable().getBuffer(editor_.frame());
-        for (int i = 0; i < kWaveSize; ++i)
-          frame_.time_domain[i] = rendered[i];
-        frame_.toFrequencyDomain();
-        auto bounds = getLocalBounds().toFloat();
-        auto amplitudes = bounds.removeFromTop(bounds.getHeight() * 0.36f);
-        bounds.removeFromTop(bounds.getHeight() * 0.16f);
-        auto phases = bounds;
-        // Amplitudes are shown times the harmonic number and square-rooted, so the natural
-        // 1/n fall of a bright wave reads level and quiet harmonics stay visible.
-        float loudest = 1e-6f;
-        for (int h = 1; h <= kHarmonics; ++h)
-          loudest = std::max(loudest, std::abs(frame_.frequency_domain[h]) * h);
-        float step = (bounds.getWidth() - 14.0f) / kHarmonics;
-        juce::Colour bar = colours::kAccent.withMultipliedBrightness(0.55f).withAlpha(0.85f);
-        for (int h = 1; h <= kHarmonics; ++h) {
-          std::complex<float> value = frame_.frequency_domain[h];
-          float x = bounds.getX() + 14.0f + (h - 1) * step;
-          float level = std::sqrt(std::abs(value) * h / loudest);
-          g.setColour(bar);
-          if (level > 0.01f)
-            g.fillRect(x, amplitudes.getBottom() - level * amplitudes.getHeight(), std::max(1.0f, step - 0.8f),
-                       level * amplitudes.getHeight());
-          // Phase from the bottom: -pi at the floor, +pi at the top; silent harmonics have none.
-          float phase = std::abs(value) * h / loudest > 0.001f ? (std::arg(value) + juce::MathConstants<float>::pi) /
-                                                                     juce::MathConstants<float>::twoPi
-                                                               : 0.0f;
-          float height = std::max(0.3f, phase) * phases.getHeight();
-          g.fillRect(x + step * 0.25f, phases.getBottom() - height, std::max(1.0f, step * 0.5f), height);
+        WaveFrame* frame = source();
+        bool editable = editableFrame() != nullptr;
+        juce::Colour bar = colours::kAccent.withMultipliedBrightness(0.55f).withAlpha(editable ? 0.9f : 0.55f);
+        int count = bars();
+        auto amplitudes = amplitudeArea(), phases = phaseArea();
+        float step = amplitudes.getWidth() / count;
+        g.setColour(bar);
+        for (int index = 1; index <= count; ++index) {
+          std::complex<float> value = frame->frequency_domain[index];
+          float x = amplitudes.getX() + (index - 1) * step;
+          float width = std::max(1.0f, step - (step > 3.0f ? 1.0f : 0.0f));
+          float level = toHeight(std::abs(value) / WaveFrame::kWaveformSize, index);
+          if (level > 0.004f)
+            g.fillRect(x, amplitudes.getBottom() - level * amplitudes.getHeight(), width, level * amplitudes.getHeight());
+          // Phase: -pi at the floor, +pi at the top.
+          float phase = (std::arg(value) / juce::MathConstants<float>::pi) * 0.5f + 0.5f;
+          g.fillRect(x, phases.getBottom() - phase * phases.getHeight(), width, phase * phases.getHeight());
         }
-        // The shared floor of the phase row.
-        g.fillRect(bounds.getX(), phases.getBottom() - phases.getHeight() * 0.3f, bounds.getWidth(), phases.getHeight() * 0.3f);
+      }
+
+      void mouseDown(const juce::MouseEvent& event) override {
+        row_ = amplitudeArea().expanded(0.0f, 4.0f).contains(event.position) ? 0 : phaseArea().expanded(0.0f, 4.0f).contains(event.position) ? 1 : -1;
+        last_ = event.position;
+        if (row_ < 0 || !editableFrame())
+          return;
+        if (event.mods.isPopupMenu()) {
+          showClearMenu(indexAt(event.position.x));
+          row_ = -1;
+          return;
+        }
+        draw(event.position, event.position);
+      }
+
+      void mouseDrag(const juce::MouseEvent& event) override {
+        if (row_ < 0 || !editableFrame())
+          return;
+        draw(last_, event.position);
+        last_ = event.position;
+      }
+
+      void mouseUp(const juce::MouseEvent&) override {
+        if (row_ >= 0 && editableFrame())
+          editor_.edited(true);
+        row_ = -1;
       }
 
     private:
+      juce::Rectangle<float> amplitudeArea() const {
+        auto bounds = getLocalBounds().toFloat().withTrimmedLeft(14.0f);
+        return bounds.removeFromTop(bounds.getHeight() * 0.62f);
+      }
+      juce::Rectangle<float> phaseArea() const {
+        auto bounds = getLocalBounds().toFloat().withTrimmedLeft(14.0f);
+        return bounds.removeFromBottom(bounds.getHeight() * 0.31f);
+      }
+      // Amplitude (as a fraction of full scale) to a bar's height, and back.
+      float toHeight(float amplitude, int index) const {
+        float value = amplitude;
+        if (power_scale)
+          value *= std::max(index, 1) / kScaleConstant;
+        return juce::jlimit(0.0f, 1.0f, std::sqrt(std::max(0.0f, value)));
+      }
+      float toAmplitude(float height, int index) const {
+        float value = height * height;
+        if (power_scale)
+          value /= std::max(index, 1) / kScaleConstant;
+        return value;
+      }
+      int indexAt(float x) const {
+        auto area = amplitudeArea();
+        return juce::jlimit(1, bars(), 1 + static_cast<int>((x - area.getX()) / area.getWidth() * bars()));
+      }
+
+      // The selected wave source keyframe's frame, when there is one to edit.
+      WaveFrame* editableFrame() const {
+        WavetableComponent* component = editor_.selectedComponent();
+        if (!component || component->getType() != Factory::kWaveSource)
+          return nullptr;
+        auto* keyframe = dynamic_cast<WaveSourceKeyframe*>(editor_.selectedKeyframe());
+        return keyframe ? keyframe->wave_frame() : nullptr;
+      }
+      // What the bars show: that keyframe, else the rendered frame at the cursor.
+      WaveFrame* source() {
+        if (WaveFrame* frame = editableFrame())
+          return frame;
+        const float* rendered = editor_.wavetable().getBuffer(editor_.frame());
+        for (int i = 0; i < kWaveSize; ++i)
+          rendered_.time_domain[i] = rendered[i];
+        rendered_.toFrequencyDomain();
+        return &rendered_;
+      }
+
+      void setBar(WaveFrame& frame, int index, int row, float height) {
+        std::complex<float> value = frame.frequency_domain[index];
+        float amplitude = std::abs(value), phase = std::arg(value);
+        if (row == 0)
+          amplitude = toAmplitude(juce::jlimit(0.0f, 1.0f, height), index) * WaveFrame::kWaveformSize;
+        else
+          phase = (juce::jlimit(0.0f, 1.0f, height) * 2.0f - 1.0f) * juce::MathConstants<float>::pi;
+        frame.frequency_domain[index] = std::polar(amplitude, phase);
+      }
+
+      // Sets every bar between two mouse positions, sliding the height between them.
+      void draw(juce::Point<float> from, juce::Point<float> to) {
+        WaveFrame* frame = editableFrame();
+        if (!frame)
+          return;
+        auto area = row_ == 0 ? amplitudeArea() : phaseArea();
+        auto height = [&](float y) { return (area.getBottom() - y) / area.getHeight(); };
+        int start = indexAt(from.x), end = indexAt(to.x);
+        float start_height = height(from.y), end_height = height(to.y);
+        if (start > end) {
+          std::swap(start, end);
+          std::swap(start_height, end_height);
+        }
+        for (int index = start; index <= end; ++index) {
+          float t = end == start ? 1.0f : (index - start) / static_cast<float>(end - start);
+          setBar(*frame, index, row_, start_height + (end_height - start_height) * t);
+        }
+        frame->toTimeDomain();
+        editor_.edited(false);
+      }
+
+      void showClearMenu(int at) {
+        juce::PopupMenu menu;
+        int row = row_;
+        juce::Component::SafePointer<Spectrum> safe(this);
+        auto item = [&](const char* name, std::function<bool(int)> which, bool random = false) {
+          menu.addItem(name, [safe, row, at, which, random] {
+            WaveFrame* frame = safe != nullptr ? safe->editableFrame() : nullptr;
+            if (!frame)
+              return;
+            juce::Random generator;
+            for (int index = 1; index <= kMaxBars - 1; ++index) {
+              if (!which(index - at))
+                continue;
+              // Cleared amplitudes are silent; cleared phases rest a quarter turn back.
+              float height = random ? generator.nextFloat() : (row == 0 ? 0.0f : 0.25f);
+              safe->setBar(*frame, index, row, height);
+            }
+            frame->toTimeDomain();
+            safe->editor_.edited(true);
+          });
+        };
+        item("Clear", [](int) { return true; });
+        item("Clear Left", [](int offset) { return offset < 0; });
+        item("Clear Right", [](int offset) { return offset > 0; });
+        int base = at;
+        item("Clear Odd", [base](int offset) { return (offset + base) % 2 == 1; });
+        item("Clear Even", [base](int offset) { return (offset + base) % 2 == 0; });
+        item("Randomize", [](int) { return true; }, true);
+        menu.showMenuAsync(juce::PopupMenu::Options());
+      }
+
       WavetableEditor& editor_;
-      WaveFrame frame_;
+      WaveFrame rendered_;
+      int row_ = -1;
+      juce::Point<float> last_;
   };
 
   // ---------------------------------------------------------------- controls
@@ -1286,7 +1417,7 @@ namespace modulith::ui2 {
       case 0: return { centre - 172, 0, 40, 46 }; // previous preset (a generous target)
       case 1: return { centre + 132, 0, 40, 46 }; // next preset
       case 2: return { getWidth() - 44, 8, 30, 30 }; // close
-      default: return { 6, displayBottom_ + 6, 20, 20 }; // gear: show or hide the controls
+      default: return { 6, displayBottom_ + 6, 20, 20 }; // gear: the harmonic bars' scale and zoom
     }
   }
 
@@ -1297,9 +1428,28 @@ namespace modulith::ui2 {
       return;
     }
     if (headerZone(3).contains(event.getPosition())) {
-      controls_shown_ = !controls_shown_;
-      resized();
-      repaint();
+      // The gear: how the harmonic bars are scaled and how many are spread across.
+      juce::PopupMenu menu;
+      juce::Component::SafePointer<WavetableEditor> safe(this);
+      auto scale = [&](const char* name, bool power) {
+        menu.addItem(name, true, spectrum_->power_scale == power, [safe, power] {
+          if (safe != nullptr) {
+            safe->spectrum_->power_scale = power;
+            safe->spectrum_->repaint();
+          }
+        });
+      };
+      scale("Power Scale", true);
+      scale("Amplitude Scale", false);
+      menu.addSeparator();
+      for (int zoom : { 1, 2, 4, 8, 16 })
+        menu.addItem("Zoom " + juce::String(zoom) + "x", true, spectrum_->zoom == zoom, [safe, zoom] {
+          if (safe != nullptr) {
+            safe->spectrum_->zoom = zoom;
+            safe->spectrum_->repaint();
+          }
+        });
+      menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(headerZone(3))));
       return;
     }
     // The arrows load the previous or next preset; the editor follows to its oscillator.
@@ -1339,7 +1489,7 @@ namespace modulith::ui2 {
 
     // The gear.
     auto gear = headerZone(3).toFloat().reduced(3.0f);
-    g.setColour(controls_shown_ ? colours::kBrightText : skin::kBodyText);
+    g.setColour(skin::kBodyText);
     juce::Path cog;
     cog.addStar(gear.getCentre(), 8, gear.getWidth() * 0.36f, gear.getWidth() * 0.5f);
     g.fillPath(cog);
@@ -1365,15 +1515,18 @@ namespace modulith::ui2 {
                                    static_cast<juce::Component*>(line_view_.get()),
                                    static_cast<juce::Component*>(audio_view_.get()) })
       view->setBounds(wave);
-    auto spectrum = upper.removeFromBottom(std::max(60, upper.getHeight() - 100));
-    spectrum_->setBounds(spectrum.reduced(2, 4));
-    controls_.setVisible(controls_shown_);
-    controls_.setBounds(upper.withTrimmedLeft(34).reduced(0, 4));
+    // The bars take everything under the wave, as in the reference: the amplitude row is
+    // tall, so a full-scale harmonic has room. The controls sit over its top-left corner.
+    spectrum_->setBounds(upper.reduced(2, 4));
+    controls_.setBounds(upper.withHeight(std::min(92, upper.getHeight())).withTrimmedLeft(34).reduced(0, 4));
+    controls_.toFront(false);
     int x = 0;
     for (juce::Component* child : controls_.getChildren()) {
       child->setTopLeftPosition(x, std::max(0, (controls_.getHeight() - child->getHeight()) / 2));
       x += child->getWidth() + 6;
     }
+    // Only as wide as its controls, so the bars beside it can still be drawn on.
+    controls_.setSize(std::max(1, x), controls_.getHeight());
 
     tracks_view_.setBounds(lower_.reduced(1));
     int height = std::max(tracks_->preferredHeight(), tracks_view_.getHeight());

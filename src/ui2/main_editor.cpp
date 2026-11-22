@@ -510,7 +510,7 @@ namespace modulith::ui2 {
         };
         addAndMakeVisible(name_button_, 0); // behind the name it carries
         save_icon_.setTooltip("Save the preset");
-        save_icon_.onClick = [this] { savePatch(); };
+        save_icon_.onClick = [this] { saveInPlace(); };
         undo_icon_.setTooltip("Undo");
         redo_icon_.setTooltip("Redo");
         undo_icon_.onClick = [this] { context_.editor().undo(); };
@@ -522,11 +522,17 @@ namespace modulith::ui2 {
             if (onBrowse)
               onBrowse();
           });
+          menu.addItem("Save Preset", [this] { saveInPlace(); });
+          menu.addItem("Save Preset As...", [this] { savePatch(); });
+          menu.addItem("Open External Preset...", [this] { loadPatch(); });
+          menu.addItem("Rename Preset", [this] { name_.showEditor(); });
           menu.addSeparator();
-          menu.addItem("Init Patch", [this] { context_.check(context_.editor().reset()); });
-          menu.addItem("Load File...", [this] { loadPatch(); });
-          menu.addItem("Save As...", [this] { savePatch(); });
-          menu.addItem("Rename", [this] { name_.showEditor(); });
+          menu.addItem("Initialize Preset", [this] {
+            if (context_.check(context_.editor().reset()))
+              context_.current_preset = juce::File();
+          });
+          menu.addSeparator();
+          menu.addItem("Load Tuning File...", [this] { showTuningMenu(); });
           menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&more_));
         };
         for (auto* icon : { &save_icon_, &more_, &undo_icon_, &redo_icon_ })
@@ -722,6 +728,14 @@ namespace modulith::ui2 {
                               });
       }
 
+      // Saves over the file the preset came from; a preset that has none asks where to go.
+      void saveInPlace() {
+        if (context_.current_preset.existsAsFile())
+          context_.savePreset(context_.current_preset);
+        else
+          savePatch();
+      }
+
       void savePatch() {
         juce::File root = context_.library().root();
         root.createDirectory();
@@ -782,7 +796,7 @@ namespace modulith::ui2 {
                                 });
         });
         menu.addItem("Default (12-TET)", !name.isEmpty(), false, [this] { setTuning(json()); });
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&tuning_));
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&more_));
       }
 
       void showVoicePanel() {
