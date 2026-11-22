@@ -698,6 +698,20 @@ namespace modulith::graph {
         }
     };
 
+    const std::vector<ParamSpec>& twistParams() {
+      static const std::string kModels[] = { "Waveforms",   "Waveshaper",   "2-Op FM",      "Formants",
+                                             "Harmonics",   "Wavetable",    "Chords",       "Speech",
+                                             "Swarm",       "Tuned Noise",  "Particles",    "Plucked String",
+                                             "Struck Bar",  "Kick",         "Snare",        "Hi-Hat" };
+      static const ValueDetails model = makeDetails("model", 0, 15, 0, 1, "", "Model", kModels);
+      static const ValueDetails harmonics = makeDetails("harmonics", 0, 1, 0.5f, 100, "%", "Harmonics");
+      static const ValueDetails timbre = makeDetails("timbre", 0, 1, 0.5f, 100, "%", "Timbre");
+      static const ValueDetails morph = makeDetails("morph", 0, 1, 0.5f, 100, "%", "Morph");
+      static const ValueDetails aux_mix = makeDetails("aux_mix", 0, 1, 0, 100, "%", "Aux Mix");
+      static const std::vector<ParamSpec> params = framedParams({ &model, &harmonics, &timbre, &morph, &aux_mix });
+      return params;
+    }
+
     const std::vector<ParamSpec>& stringParams() {
       static const std::string kExciters[] = { "Pluck", "Strike", "Bow", "Burst" };
       static const ValueDetails exciter_type = makeDetails("exciter_type", 0, 3, 0, 1, "", "Exciter", kExciters);
@@ -908,6 +922,12 @@ namespace modulith::graph {
   const NodeType& inputType() {
     static const NodeType type = { "gen.input", Polyphony::kPoly, inputParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
                                    &create<InputNode> };
+    return type;
+  }
+
+  const NodeType& twistType() {
+    static const NodeType type = { "gen.twist", Polyphony::kPoly, twistParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
+                                   &create<FramedGeneratorNode<TwistGenerator>> };
     return type;
   }
 

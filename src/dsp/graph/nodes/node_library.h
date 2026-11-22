@@ -58,6 +58,7 @@ namespace modulith::graph {
   const NodeType& multiType(); // gen.multi: a sampled instrument, from an SFZ file
   const NodeType& spectralType(); // gen.spectral: a sample resynthesised from its spectrum
   const NodeType& inputType(); // gen.input: the audio coming into the plugin
+  const NodeType& twistType(); // gen.twist: sixteen sound models (vendored library)
   const NodeType& harmonicType(); // gen.harmonic: additive, two drawn sets of partials
 
   enum GeneratorInput {

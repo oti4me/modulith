@@ -1647,3 +1647,59 @@ TEST_CASE("patch v3: the audio input generator plays what comes into the plugin 
   CHECK(rms(play(false, { { "channel", 1.0f } })) < 1e-6f);
   CHECK(rms(play(true, { { "channel", 1.0f } }, false)) < 1e-6f);
 }
+
+TEST_CASE("patch v3: the twist generator plays its sixteen models in tune at any sample rate", "[patch3]") {
+  for (int model = 0; model < 16; ++model) {
+    CAPTURE(model);
+    std::vector<float> out = playGenerator("gen.twist", with({ { "model", static_cast<float>(model) } }), 57, 60);
+    CHECK(finite(out));
+    CHECK(rms(out) > 0.0005f);
+    CHECK(*std::max_element(out.begin(), out.end()) < 2.0f);
+  }
+  // The plain waveform model at A3; the controls and the second output change the sound.
+  std::vector<float> plain = playGenerator("gen.twist", nullptr, 57);
+  CHECK(std::abs(pitchOf(plain, 220.0) - 220.0) < 220.0 * 0.02);
+  for (const char* name : { "harmonics", "timbre", "morph" }) {
+    CAPTURE(name);
+    std::vector<float> low = playGenerator("gen.twist", with({ { name, 0.1f } }), 57);
+    std::vector<float> high = playGenerator("gen.twist", with({ { name, 0.9f } }), 57);
+    CHECK(std::abs(brightness(low) - brightness(high)) > 0.02f * brightness(low));
+  }
+  std::vector<float> aux = playGenerator("gen.twist", with({ { "aux_mix", 1.0f } }), 57);
+  CHECK(rms(aux) > 0.01f);
+  CHECK(std::abs(brightness(aux) - brightness(plain)) > 0.02f * brightness(plain));
+  // Struck models die away; held ones do not.
+  auto tail = [](float model) {
+    std::vector<float> out = playGenerator("gen.twist", with({ { "model", model } }), 57, 400);
+    return rms(std::vector<float>(out.end() - 4800, out.end()));
+  };
+  CHECK(tail(13.0f) < 0.002f); // a kick, two seconds on
+  CHECK(tail(0.0f) > 0.02f);
+
+  // The models run at 48 kHz inside: at another rate the pitch must still be right.
+  EngineHost host(0);
+  Patch init = initPatch();
+  init.voice.oversampling = 1;
+  REQUIRE(host.editor().load(init));
+  std::string chain = host.editor().patch().chains[0].id;
+  std::string old = host.editor().patch().chains[0].sources[0].id;
+  REQUIRE(!host.editor().addSource(chain, "gen.twist").empty());
+  REQUIRE(host.editor().removeModule(old));
+  host.prepare(44100);
+  host.idle();
+  AudioBuffer<float> buffer(2, 256);
+  MidiBuffer midi;
+  midi.addEvent(MidiMessage::noteOn(1, 57, 1.0f), 0);
+  std::vector<float> slower;
+  for (int b = 0; b < 200; ++b) {
+    buffer.clear();
+    host.processBlock(buffer, midi);
+    midi.clear();
+    if (b >= 20)
+      for (int i = 0; i < 256; ++i)
+        slower.push_back(buffer.getSample(0, i));
+  }
+  // pitchOf counts in 48 kHz samples: 220 Hz at 44.1 kHz reads as 220 * 48000 / 44100.
+  double reads_as = 220.0 * 48000.0 / 44100.0;
+  CHECK(std::abs(pitchOf(slower, reads_as) - reads_as) < reads_as * 0.02);
+}

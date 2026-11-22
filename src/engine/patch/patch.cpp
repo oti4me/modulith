@@ -67,6 +67,7 @@ namespace modulith::patch {
         { "gen.alias", "Alias" },
         { "gen.modal", "Modal" },
         { "gen.grain", "Grain" },
+        { "gen.twist", "Twist" },
         { "gen.input", "Input" },
         { "gen.multi", "Multi" },
         { "gen.spectral", "Spectral" },

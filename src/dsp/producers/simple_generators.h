@@ -627,4 +627,29 @@ namespace modulith {
     private:
       mono_float low_[4] = {}, high_[4] = {};
   };
+
+  // ---------------------------------------------------------------- twist
+  // Sixteen sound models behind three controls (see twist_voice.h). The models run at their
+  // own fixed rate; their output is resampled to the engine's.
+  class TwistGenerator : public GeneratorKernel {
+    public:
+      enum {
+        kModel = kNumCommonInputs,
+        kHarmonics,
+        kTimbre,
+        kMorph,
+        kAuxMix,
+        kNumInputs
+      };
+
+      TwistGenerator();
+      TwistGenerator(const TwistGenerator& other);
+      ~TwistGenerator() override;
+      void process(int num_samples) override;
+      Processor* clone() const override { return new TwistGenerator(*this); }
+
+    private:
+      struct Voice;
+      std::unique_ptr<Voice> voices_[2];
+  };
 } // namespace modulith

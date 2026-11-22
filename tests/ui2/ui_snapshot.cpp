@@ -130,6 +130,9 @@ int main(int argc, char* argv[]) {
     std::string spectral = editor.addSource(chain, "gen.spectral");
     editor.setParam(spectral, "position", 0.3f);
     editor.addSource(chain, "gen.input");
+    std::string twist = editor.addSource(chain, "gen.twist");
+    editor.setParam(twist, "model", 2.0f);
+    editor.setParam(twist, "timbre", 0.7f);
   }
   if (generators) {
     // The newer generator types, set as the design shows them.

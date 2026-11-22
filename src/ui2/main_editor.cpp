@@ -32,6 +32,7 @@ namespace modulith::ui2 {
                                                                              { "gen.modal", "Modal" },
                                                                              { "gen.alias", "Alias" },
                                                                              { "gen.grain", "Granular" },
+                                                                             { "gen.twist", "Twist" },
                                                                              { "gen.input", "Audio Input" },
                                                                              { "gen.multi", "Multisample" },
                                                                              { "gen.spectral", "Spectral" },

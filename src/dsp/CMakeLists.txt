@@ -74,3 +74,18 @@ set(MODULITH_DSP_INCLUDE_DIRS
 modulith_add_dsp_library(modulith_dsp
   SOURCES ${MODULITH_DSP_SOURCES}
   INCLUDE_DIRS ${MODULITH_DSP_INCLUDE_DIRS})
+
+# The Twist generator's sound models: a vendored MIT library (third_party/eurorack) behind a
+# small wrapper, built apart so its own build switch (TEST: "not on the hardware") and its
+# warnings stay out of the rest of the engine.
+file(GLOB_RECURSE MODULITH_TWIST_VENDORED CONFIGURE_DEPENDS "${MODULITH_ROOT}/third_party/eurorack/*.cc")
+add_library(modulith_twist STATIC
+  ${MODULITH_TWIST_VENDORED}
+  "${CMAKE_CURRENT_SOURCE_DIR}/producers/twist/twist_voice.cpp")
+target_include_directories(modulith_twist
+  PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/producers/twist"
+  PRIVATE "${MODULITH_ROOT}/third_party/eurorack")
+target_compile_definitions(modulith_twist PRIVATE TEST)
+target_compile_options(modulith_twist PRIVATE -w)
+set_target_properties(modulith_twist PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(modulith_dsp PUBLIC modulith_twist)

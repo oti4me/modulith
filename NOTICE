@@ -39,6 +39,8 @@ Third-party components
   third_party/json              nlohmann/json, MIT License
   third_party/concurrentqueue   moodycamel::ConcurrentQueue, Simplified BSD / Boost
   third_party/kissfft           KISS FFT, BSD-3-Clause
+  third_party/eurorack          Macro-oscillator DSP and support code by Emilie Gillet, MIT License
+                                (the Twist generator's sound models; see its README.md)
   fonts/                        see fonts/README.md (SIL OFL 1.1, Apache 2.0)
   tunings/                      Scala tuning files
 

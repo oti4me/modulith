@@ -487,10 +487,10 @@ oscillator and the sampler.
 | 12 | Twist | A 16-model macro oscillator | Surge XT |
 | 13 | Audio input | External audio into the voice | Surge XT, Pigments |
 
-**Status (2026-11-22)**: 1 to 11 and 13 are built (types `gen.analog`, `gen.noise`,
+**Status (2026-11-22)**: all thirteen are built (types `gen.analog`, `gen.noise`,
 `gen.string`, `gen.grain`, `gen.fm`, `gen.harmonic`, `gen.sine`, `gen.alias`, `gen.modal`,
-`gen.multi`, `gen.spectral`, `gen.input`; the sampler upgrade; drive rows for 3). Twist (12)
-is not built. Left out of what was built:
+`gen.multi`, `gen.spectral`, `gen.input`; the sampler upgrade; drive rows for 3), and so is
+Twist (12, `gen.twist`). Left out of what was built:
 - S&H Noise: the Noise generator's Stepped kind covers it.
 - Sampler slicing.
 - Audio input sounds only while a note is held (it is a per-voice source); there is no
@@ -503,12 +503,10 @@ is not built. Left out of what was built:
   loop_end, seq_length, seq_position, default_path.
 
 **Open points**
-- Twist: checked on 2026-11-22. Surge XT's Twist wraps the Plaits DSP code from the
-  `eurorack` repository; the Plaits file read (`plaits/dsp/voice.h`) is MIT, copyright Emilie
-  Gillet, which can be included in a GPL project with its notices kept. Not yet verified:
-  the licence headers of `stmlib` and of every Plaits file. The upstream README asks that
-  the names "Mutable Instruments" and the module's name not be used in derivative works.
-  Building it means vendoring that library (a new third-party dependency): to be decided.
+- Twist is built (`gen.twist`) on the vendored `third_party/eurorack` library (MIT, Emilie
+  Gillet; every vendored file's notice was checked). It uses the library's classic sixteen
+  models; the eight later ones are compiled but not offered. The models' own low-pass gate
+  and decay settings are not on the panel, and the generator answers level drives only.
 - Unison modes worth considering for every generator that has unison (from Phase Plant):
   Hard, Smooth, Synthetic, Frequency Stack, Pitch Stack, Shepard, Chords.
 - Surge XT's Window oscillator (a wavetable frame multiplied by a window shape) is not

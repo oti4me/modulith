@@ -23,6 +23,7 @@
 #include "sample_source.h"
 #include "multisample.h"
 #include "simple_generators.h"
+#include "twist_voice.h"
 #include "synth_oscillator.h"
 #include "synth_parameters.h"
 #include "wavetable.h"
@@ -70,6 +71,7 @@ namespace modulith::ui2 {
     kSineWave, // the sine generator's shape
     kAliasWave, // the alias generator's steps
     kPartials, // the harmonic generator's two drawn sets of partials
+    kTwistWave, // the twist generator's sound, rendered by its own models
     kKeyMap, // the multisample generator's instrument: its name and its regions over the keys
     kModes // the modal generator's modes: where they sit and how long they ring
   };
@@ -298,6 +300,21 @@ namespace modulith::ui2 {
                          { { "SIDECHAIN", 76, 30, 246, 34 } },
                          { { 63, 0, 271, 196 } },
                          {} });
+
+        // Twist: the model on the left, its sound, and the three controls with the mix of
+        // its second output.
+        list.push_back({ { "gen.twist" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+                         with(framed("model"),
+                              {
+                                { "harmonics", Style::kKnob, 896, 66, 131, 160, "Harmonics" },
+                                { "timbre", Style::kKnob, 1030, 66, 131, 160, "Timbre" },
+                                { "morph", Style::kKnob, 1164, 66, 131, 160, "Morph" },
+                                { "aux_mix", Style::kKnob, 1298, 66, 131, 160, "Aux Mix" },
+                              }),
+                         { { Part::kTwistWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 } },
+                         { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 69, 8, 259, 54 } } });
 
         // Granular: the grain's shape on the left; how many, and three switches, over six knobs.
         list.push_back({ { "gen.grain" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
@@ -2497,6 +2514,64 @@ namespace modulith::ui2 {
         std::unique_ptr<juce::FileChooser> chooser_;
     };
 
+    // The twist generator's sound: its models run here, off the audio thread, on a low note.
+    // Held models show two cycles; struck ones show the hit dying away.
+    class TwistWavePart : public PartBase {
+      public:
+        using PartBase::PartBase;
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(theme_.widget);
+          g.fillRect(bounds);
+          auto plot = bounds.reduced(0.0f, bounds.getHeight() * 0.2f);
+          g.setColour(juce::Colour(0x14bbbbbb));
+          g.fillRect(plot.getX(), plot.getCentreY(), plot.getWidth(), 1.0f);
+
+          TwistVoice::Settings settings;
+          settings.model = juce::jlimit(0, TwistVoice::kNumModels - 1, juce::roundToInt(param("model")));
+          settings.note = 45.0f; // 110 Hz
+          settings.harmonics = param("harmonics", 0.5f);
+          settings.timbre = param("timbre", 0.5f);
+          settings.morph = param("morph", 0.5f);
+          float mix = juce::jlimit(0.0f, 1.0f, param("aux_mix"));
+          bool struck = settings.model >= TwistVoice::kFirstStruck;
+          // Past the start for a held sound (two cycles of it); from the start for a struck one.
+          int skip = struck ? 0 : 100;
+          int blocks = struck ? 500 : juce::roundToInt(2.0f * TwistVoice::kRate / 110.0f / TwistVoice::kBlock);
+          std::vector<float> samples;
+          samples.reserve(static_cast<size_t>(blocks * TwistVoice::kBlock));
+          models_.start();
+          for (int b = 0; b < skip + blocks; ++b) {
+            float out[TwistVoice::kBlock], aux[TwistVoice::kBlock];
+            models_.render(settings, out, aux);
+            if (b >= skip)
+              for (int i = 0; i < TwistVoice::kBlock; ++i)
+                samples.push_back(out[i] + (aux[i] - out[i]) * mix);
+          }
+          float peak = 0.05f;
+          for (float sample : samples)
+            peak = std::max(peak, std::abs(sample));
+          int points = std::max(64, juce::roundToInt(plot.getWidth() * 2.0f));
+          juce::Path wave;
+          for (int i = 0; i <= points; ++i) {
+            float at = static_cast<float>(i) / points * (samples.size() - 1);
+            size_t index = std::min(samples.size() - 2, static_cast<size_t>(at));
+            float value = samples[index] + (samples[index + 1] - samples[index]) * (at - index);
+            float x = plot.getX() + plot.getWidth() * i / points;
+            float y = plot.getCentreY() - value / peak * plot.getHeight() * 0.42f;
+            if (i == 0)
+              wave.startNewSubPath(x, y);
+            else
+              wave.lineTo(x, y);
+          }
+          glowCurve(g, wave, plot, colour_, plot.getCentreY());
+        }
+
+      private:
+        TwistVoice models_;
+    };
+
     class RandomPart : public PartBase {
       public:
         using PartBase::PartBase;
@@ -2997,6 +3072,7 @@ namespace modulith::ui2 {
         case Part::kAliasWave: component = std::make_unique<AliasWavePart>(context, module.id, colour_); break;
         case Part::kModes: component = std::make_unique<ModesPart>(context, module.id, colour_); break;
         case Part::kPartials: component = std::make_unique<PartialsPart>(context, module.id, colour_); break;
+        case Part::kTwistWave: component = std::make_unique<TwistWavePart>(context, module.id, colour_); break;
         case Part::kKeyMap:
           component = std::make_unique<KeyMapPart>(context, module.id, colour_);
           component->setMouseCursor(juce::MouseCursor::PointingHandCursor);

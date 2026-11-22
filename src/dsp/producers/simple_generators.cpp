@@ -18,6 +18,7 @@
 
 #include "fourier_transform.h"
 #include "futils.h"
+#include "twist_voice.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1373,6 +1374,94 @@ namespace modulith {
           }
           lanes[lane] = value;
         }
+      }
+      write(raw, i, lanes);
+    }
+    finish(num_samples, reset_mask);
+  }
+
+  // ---------------------------------------------------------------- twist
+
+  struct TwistGenerator::Voice {
+      TwistVoice models;
+      // The models' output a block at a time, and the last four frames read from it.
+      mono_float block[TwistVoice::kBlock] = {};
+      int read = TwistVoice::kBlock;
+      mono_float recent[4] = {};
+      mono_float between = 0.0f;
+      mono_float mix = 0.0f;
+      bool primed = false;
+  };
+
+  TwistGenerator::TwistGenerator() : GeneratorKernel(kNumInputs) {
+    for (auto& voice : voices_)
+      voice = std::make_unique<Voice>();
+  }
+
+  // Each clone runs its own models (they hold their own memory).
+  TwistGenerator::TwistGenerator(const TwistGenerator& other) : GeneratorKernel(other) {
+    for (auto& voice : voices_)
+      voice = std::make_unique<Voice>();
+  }
+
+  TwistGenerator::~TwistGenerator() = default;
+
+  void TwistGenerator::process(int num_samples) {
+    poly_mask reset_mask = getResetMask(kReset);
+    poly_float frequency = noteFrequency();
+    poly_float* raw = output(kRaw)->buffer;
+    // Frames of the models' output for each of ours.
+    mono_float step = TwistVoice::kRate / static_cast<mono_float>(getSampleRate());
+
+    TwistVoice::Settings settings[2];
+    mono_float mix_step[2];
+    for (int v = 0; v < 2; ++v) {
+      Voice& voice = *voices_[v];
+      settings[v].model = choice(kModel, v, TwistVoice::kNumModels);
+      settings[v].note = 69.0f + 12.0f * std::log2(std::max(1.0f, frequency[v * 2]) / 440.0f);
+      settings[v].harmonics = unit(kHarmonics, v);
+      settings[v].timbre = unit(kTimbre, v);
+      settings[v].morph = unit(kMorph, v);
+      mono_float mix = unit(kAuxMix, v);
+      if (starting(reset_mask, v) || !voice.primed) {
+        voice.models.start();
+        voice.read = TwistVoice::kBlock;
+        voice.between = 0.0f;
+        std::fill(std::begin(voice.recent), std::end(voice.recent), 0.0f);
+        voice.mix = mix;
+        voice.primed = true;
+      }
+      mix_step[v] = (mix - voice.mix) / num_samples;
+    }
+
+    for (int i = 0; i < num_samples; ++i) {
+      mono_float lanes[4];
+      for (int v = 0; v < 2; ++v) {
+        Voice& voice = *voices_[v];
+        voice.between += step;
+        while (voice.between >= 1.0f) {
+          voice.between -= 1.0f;
+          if (voice.read >= TwistVoice::kBlock) {
+            // The next block: the main and auxiliary outputs, mixed.
+            mono_float out[TwistVoice::kBlock], aux[TwistVoice::kBlock];
+            voice.models.render(settings[v], out, aux);
+            for (int f = 0; f < TwistVoice::kBlock; ++f)
+              voice.block[f] = out[f] + (aux[f] - out[f]) * voice.mix;
+            voice.read = 0;
+          }
+          voice.recent[0] = voice.recent[1];
+          voice.recent[1] = voice.recent[2];
+          voice.recent[2] = voice.recent[3];
+          voice.recent[3] = voice.block[voice.read++];
+        }
+        voice.mix += mix_step[v];
+        // Catmull-Rom between the middle two of the last four frames.
+        const mono_float* p = voice.recent;
+        mono_float t = voice.between;
+        mono_float value = p[1] + 0.5f * t * (p[2] - p[0] + t * (2.0f * p[0] - 5.0f * p[1] + 4.0f * p[2] - p[3] +
+                                                                t * (3.0f * (p[1] - p[2]) + p[3] - p[0])));
+        lanes[v * 2] = value;
+        lanes[v * 2 + 1] = value;
       }
       write(raw, i, lanes);
     }
