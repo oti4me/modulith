@@ -296,12 +296,32 @@ namespace modulith::ui2 {
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                           [safe](const juce::FileChooser& chooser) {
                             juce::File folder = chooser.getResult();
-                            if (safe != nullptr && folder.isDirectory())
-                              safe->startImport(folder);
+                            if (safe == nullptr || !folder.isDirectory())
+                              return;
+                            juce::File imported = safe->context_.library().root().getChildFile("Imported");
+                            if (imported.findChildFiles(juce::File::findFiles, true, "*.modulith").isEmpty()) {
+                              safe->startImport(folder, false);
+                              return;
+                            }
+                            auto options =
+                                juce::MessageBoxOptions()
+                                    .withIconType(juce::MessageBoxIconType::QuestionIcon)
+                                    .withTitle("Presets imported before")
+                                    .withMessage("The Imported folder already has presets. Replace them all with fresh "
+                                                 "conversions? Changes you saved to imported presets are lost. "
+                                                 "Update keeps presets you have saved since importing.")
+                                    .withButton("Update", 1)
+                                    .withButton("Replace All", 2)
+                                    .withButton("Cancel", 0)
+                                    .withAssociatedComponent(safe.getComponent());
+                            juce::AlertWindow::showAsync(options, [safe, folder](int result) {
+                              if (safe != nullptr && result > 0)
+                                safe->startImport(folder, result == 2);
+                            });
                           });
   }
 
-  void PresetBrowser::startImport(const juce::File& source) {
+  void PresetBrowser::startImport(const juce::File& source, bool replace_all) {
     if (importing_.exchange(true))
       return;
     if (importer_.joinable())
@@ -311,7 +331,7 @@ namespace modulith::ui2 {
     count_.setText("Converting presets...", juce::dontSendNotification);
     juce::Component::SafePointer<PresetBrowser> safe(this);
     std::shared_ptr<std::atomic<bool>> alive = alive_;
-    importer_ = std::thread([safe, alive, source, destination] {
+    importer_ = std::thread([safe, alive, source, destination, replace_all] {
       auto progress = [safe, alive](int done, int total) {
         if (!alive->load())
           return false;
@@ -324,7 +344,8 @@ namespace modulith::ui2 {
         }
         return true;
       };
-      auto summary = std::make_shared<patch::VitalImportSummary>(patch::importVitalFolder(source, destination, progress));
+      auto summary = std::make_shared<patch::VitalImportSummary>(
+          patch::importVitalFolder(source, destination, progress, replace_all));
       if (!alive->load())
         return;
       juce::MessageManager::callAsync([safe, summary] {

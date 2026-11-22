@@ -243,17 +243,23 @@ namespace modulith::patch {
           return module;
         }
 
-        void addChain(const std::string& name, std::vector<Module> sources, std::vector<Module> inserts, bool direct) {
-          if (sources.empty())
-            return;
+        // Returns the new chain's id ("" when it would be empty). A chain with no lanes only
+        // feeds other chains through their inputs.
+        std::string addChain(const std::string& name, std::vector<Module> sources, std::vector<Module> inserts,
+                             bool direct, std::vector<std::string> inputs = {}, bool output = true) {
+          if (sources.empty() && inputs.empty())
+            return {};
           Chain chain;
           chain.id = patch_.newId("chain");
           chain.name = name;
           chain.sources = std::move(sources);
           chain.inserts = std::move(inserts);
+          chain.inputs = std::move(inputs);
           chain.output = makeChainOutput(chain.id, name);
-          chain.lanes = { direct ? std::string(kMasterId) : effects_lane_ };
-          if (!amp_envelope_.empty()) {
+          std::string id = chain.id;
+          if (output)
+            chain.lanes = { direct ? std::string(kMasterId) : effects_lane_ };
+          if (output && !amp_envelope_.empty()) {
             Routing routing;
             routing.id = patch_.newId("r");
             routing.source = amp_envelope_;
@@ -262,6 +268,7 @@ namespace modulith::patch {
             patch_.routings.push_back(routing);
           }
           patch_.chains.push_back(std::move(chain));
+          return id;
         }
 
         // A copy of a source for a second chain (sources set to both filters).
@@ -343,7 +350,7 @@ namespace modulith::patch {
           bool filter2 = on("filter_2_on");
           bool backward = filter1 && on("filter_1_filter_input"); // Filter 2 feeds Filter 1
           bool forward = !backward && filter2 && on("filter_2_filter_input"); // Filter 1 feeds Filter 2
-          std::vector<Module> to_filter1, to_filter2, to_effects, to_direct;
+          std::vector<Module> to_filter1, to_filter2, to_both, to_effects, to_direct;
           for (Source& source : sources) {
             int destination = source.destination;
             bool f1 = destination == kToFilter1 || destination == kToBothFilters;
@@ -352,10 +359,8 @@ namespace modulith::patch {
               to_direct.push_back(std::move(source.module));
             else if (destination == kToEffects || ((f1 && !filter1) && (!f2 || !filter2)) || (f2 && !filter2 && !f1))
               to_effects.push_back(std::move(source.module));
-            else if (f1 && f2 && filter1 && filter2 && !forward && !backward) {
-              to_filter2.push_back(duplicate(source.module));
-              to_filter1.push_back(std::move(source.module));
-            }
+            else if (f1 && f2 && filter1 && filter2 && !forward && !backward)
+              to_both.push_back(std::move(source.module));
             else if (f1 && filter1)
               to_filter1.push_back(std::move(source.module));
             else
@@ -377,11 +382,20 @@ namespace modulith::patch {
             }
             note("serial filters: sources sent to the second filter alone use a copy of it");
           } else {
+            // Sources set to both filters run once, in a chain that feeds both filter chains.
             std::string p1, p2;
-            if (!to_filter1.empty())
-              addChain("Filter 1", std::move(to_filter1), { filterModule(1, p1) }, false);
-            if (!to_filter2.empty())
-              addChain("Filter 2", std::move(to_filter2), { filterModule(2, p2) }, false);
+            std::vector<std::string> both;
+            std::string shared = addChain("Both Filters", std::move(to_both), {}, false, {}, false);
+            if (!shared.empty())
+              both.push_back(shared);
+            if (!both.empty() || !to_filter1.empty()) {
+              std::vector<Module> inserts = { filterModule(1, p1) };
+              addChain("Filter 1", std::move(to_filter1), std::move(inserts), false, both);
+            }
+            if (!both.empty() || !to_filter2.empty()) {
+              std::vector<Module> inserts = { filterModule(2, p2) };
+              addChain("Filter 2", std::move(to_filter2), std::move(inserts), false, both);
+            }
           }
           addChain("Effects In", std::move(to_effects), {}, false);
           addChain("Direct Out", std::move(to_direct), {}, true);
@@ -517,12 +531,35 @@ namespace modulith::patch {
     }
   }
 
+  namespace {
+    // Written into converted files; bumped when conversion improves, so a new import
+    // refreshes files nobody has edited since (saving a patch drops the marker).
+    constexpr int kImporterVersion = 2;
+
+    // Whether `target` should be (re)written from `source`.
+    bool needsConversion(const File& source, const File& target) {
+      if (!target.existsAsFile())
+        return true;
+      try {
+        json existing = json::parse(target.loadFileAsString().toStdString());
+        auto marker = existing.find("imported");
+        if (marker == existing.end() || !marker->is_object())
+          return false; // saved by the user since: keep their edits
+        if (marker->value("version", 0) < kImporterVersion)
+          return true;
+      } catch (const std::exception&) {
+        return false;
+      }
+      return target.getLastModificationTime() < source.getLastModificationTime();
+    }
+  } // namespace
+
   File defaultVitalFolder() {
     return File::getSpecialLocation(File::userMusicDirectory).getChildFile("Vital");
   }
 
   VitalImportSummary importVitalFolder(const File& source, const File& destination,
-                                       const std::function<bool(int, int)>& progress) {
+                                       const std::function<bool(int, int)>& progress, bool replace_all) {
     VitalImportSummary summary;
     Array<File> files = source.findChildFiles(File::findFiles, true, "*.vital");
     int done = 0;
@@ -532,7 +569,7 @@ namespace modulith::patch {
       ++done;
       String relative = file.getRelativePathFrom(source);
       File target = destination.getChildFile(relative).withFileExtension(".modulith");
-      if (target.existsAsFile() && target.getLastModificationTime() >= file.getLastModificationTime()) {
+      if (!replace_all && !needsConversion(file, target)) {
         summary.skipped++;
         continue;
       }
@@ -543,7 +580,9 @@ namespace modulith::patch {
         if (importVitalPreset(data, patch, nullptr, &error)) {
           patch.name = file.getFileNameWithoutExtension().toStdString();
           target.getParentDirectory().createDirectory();
-          if (target.replaceWithText(toJson(patch).dump(2) + "\n")) {
+          json data_out = toJson(patch);
+          data_out["imported"] = { { "from", "vital" }, { "version", kImporterVersion } };
+          if (target.replaceWithText(data_out.dump(2) + "\n")) {
             summary.converted++;
             continue;
           }

@@ -71,6 +71,9 @@ namespace modulith::patch {
       std::vector<Module> inserts;
       Module output; // type "mix.gain"
       std::vector<std::string> lanes; // lane ids (or "master") the chain sends to
+      // Chains whose sources (summed, before their inserts) also feed this chain: one
+      // source through two parallel filter paths without running it twice.
+      std::vector<std::string> inputs;
   };
 
   struct Lane {

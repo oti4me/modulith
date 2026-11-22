@@ -140,6 +140,12 @@ namespace modulith::patch {
           lanes.push_back(lane);
       }
       chain.lanes = lanes;
+      std::vector<std::string> inputs;
+      for (const std::string& input : chain.inputs) {
+        if (input != chain.id && patch.findChain(input))
+          inputs.push_back(input);
+      }
+      chain.inputs = inputs;
     }
     for (Lane& lane : patch.lanes) {
       if (lane.output != kMasterId && !patch.findLane(lane.output))
@@ -401,6 +407,15 @@ namespace modulith::patch {
     if (!chain)
       return fail("no chain " + chain_id);
     chain->lanes = lanes;
+    return commit(std::move(next));
+  }
+
+  bool PatchEditor::setChainInputs(const std::string& chain_id, const std::vector<std::string>& inputs) {
+    Patch next = patch_;
+    Chain* chain = next.findChain(chain_id);
+    if (!chain)
+      return fail("no chain " + chain_id);
+    chain->inputs = inputs;
     return commit(std::move(next));
   }
 

@@ -681,18 +681,33 @@ TEST_CASE("patch v3: upstream presets convert into chains, a lane and routings",
   CHECK(patch.voice.oversampling == 4);
   CHECK(patch.macros[0].name == "BRIGHT");
 
-  // Filter 1: osc 1 and osc 2; Filter 2: a copy of osc 2; Effects In: osc 3.
-  REQUIRE(patch.chains.size() == 3);
-  CHECK(patch.chains[0].name == "Filter 1");
-  CHECK(patch.chains[0].sources.size() == 2);
-  REQUIRE(patch.chains[0].inserts.size() == 1);
-  CHECK(patch.chains[0].inserts[0].type == "filter.ladder");
-  CHECK(patch.chains[0].inserts[0].params.at("cutoff") == 40.0f);
-  CHECK(patch.chains[0].sources[0].params.at("transpose") == 12.0f);
-  CHECK(patch.chains[0].sources[1].fm_a == patch.chains[0].sources[0].id); // FM from osc 1
-  CHECK(patch.chains[1].name == "Filter 2");
-  CHECK(patch.chains[2].name == "Effects In");
-  CHECK(patch.chains[2].inserts.empty());
+  // osc 2 runs once, in a chain with no output that feeds both filter chains; Filter 1 also
+  // has osc 1; osc 3 goes straight to the effects.
+  REQUIRE(patch.chains.size() == 4);
+  const Chain& both = patch.chains[0];
+  const Chain& first = patch.chains[1];
+  const Chain& second = patch.chains[2];
+  CHECK(both.name == "Both Filters");
+  CHECK(both.lanes.empty());
+  CHECK(both.inserts.empty());
+  REQUIRE(both.sources.size() == 1);
+  CHECK(first.name == "Filter 1");
+  CHECK(first.inputs == std::vector<std::string>{ both.id });
+  REQUIRE(first.sources.size() == 1);
+  REQUIRE(first.inserts.size() == 1);
+  CHECK(first.inserts[0].type == "filter.ladder");
+  CHECK(first.inserts[0].params.at("cutoff") == 40.0f);
+  CHECK(first.sources[0].params.at("transpose") == 12.0f);
+  CHECK(both.sources[0].fm_a == first.sources[0].id); // FM from osc 1
+  CHECK(second.name == "Filter 2");
+  CHECK(second.sources.empty());
+  CHECK(second.inputs == std::vector<std::string>{ both.id });
+  CHECK(patch.chains[3].name == "Effects In");
+  CHECK(patch.chains[3].inserts.empty());
+  int oscillators = 0;
+  for (const Module* module : patch.allModules())
+    oscillators += module->type == "gen.wavetable";
+  CHECK(oscillators == 3);
 
   REQUIRE(patch.lanes.size() == 1);
   REQUIRE(patch.lanes[0].effects.size() == 2);
@@ -706,7 +721,7 @@ TEST_CASE("patch v3: upstream presets convert into chains, a lane and routings",
   for (const Routing& routing : patch.routings) {
     if (routing.target.find(".gain") != std::string::npos)
       envelope_routings++;
-    if (routing.target == patch.chains[0].sources[0].id + ".wave_frame")
+    if (routing.target == patch.chains[1].sources[0].id + ".wave_frame")
       lfo_routing = &routing;
     if (routing.source == "macro1")
       macro_routing = &routing;
@@ -725,4 +740,26 @@ TEST_CASE("patch v3: upstream presets convert into chains, a lane and routings",
   std::vector<float> out = host.render(60);
   CHECK(finite(out));
   CHECK(rms(out, 2000) > 0.001f);
+}
+
+TEST_CASE("patch v3: a chain can take another chain's sources as input", "[patch3]") {
+  Host host;
+  PatchEditor& editor = *host.editor;
+  std::string first = editor.patch().chains[0].id;
+  std::string second = editor.addChain("gen.wavetable");
+  REQUIRE_FALSE(second.empty());
+  std::string filter = editor.addInsert(second, "filter.analog");
+  REQUIRE(editor.setChainInputs(second, { first }));
+  // The input chain's oscillator now also runs through the second chain's filter: the
+  // second chain sums its own oscillator and the first chain's before the filter.
+  host.engine.voices().noteOn(60, 1.0f, 0, 0);
+  CHECK(rms(host.render(60), 2000) > 0.05f);
+
+  // Loops are refused, removing the input chain clears the reference, and it saves.
+  CHECK_FALSE(editor.setChainInputs(first, { second }));
+  Patch loaded;
+  REQUIRE(fromJson(toJson(editor.patch()), loaded));
+  CHECK(loaded.findChain(second)->inputs == std::vector<std::string>{ first });
+  REQUIRE(editor.removeChain(first));
+  CHECK(editor.patch().findChain(second)->inputs.empty());
 }

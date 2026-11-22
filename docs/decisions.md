@@ -392,9 +392,14 @@ that link here.
   - The mapping is documented in `vital_import.h`. Parameters carry over by name, since
     node schemas copy the upstream table.
   - Approximations: the upstream amplitude stage (squared envelope, velocity tracking)
-    becomes Envelope 1 on each chain's output; sources set to both filters are duplicated
-    into two chains; serial filters use a copy of the second filter for sources sent to it
-    alone.
+    becomes Envelope 1 on each chain's output; serial filters use a copy of the second
+    filter for sources sent to it alone.
+  - Sources set to both filters run once: a "Both Filters" chain with no output feeds both
+    filter chains through chain inputs (first conversions duplicated the source, which
+    doubled the cost of heavy oscillators: "Ah Eh Ee Oh" 148 -> 98 us per block).
+  - Converted files carry an `imported` marker with the importer version. A new import
+    refreshes files an older importer wrote that nobody has saved since; "Replace All"
+    overwrites everything.
   - All 75 presets in the developer's local library convert and play (checked with
     `--check`, which plays a chord through each).
 

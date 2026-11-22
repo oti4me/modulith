@@ -64,7 +64,7 @@ namespace {
                  "  --dump-state <file.json>     write the patch as rendered\n"
                  "  --build-info                 print this binary's build fingerprint\n"
                  "\n"
-                 "  modulith-headless --import-vital <folder> --import-out <folder> [--check]\n"
+                 "  modulith-headless --import-vital <folder> --import-out <folder> [--check] [--import-replace]\n"
                  "converts the .vital presets under a folder (subfolders kept); --check plays a\n"
                  "chord through each converted patch and reports silent or broken ones.\n";
   }
@@ -328,7 +328,8 @@ namespace {
       std::cerr << "--import-vital needs a folder and --import-out a destination folder\n";
       return kExitUsage;
     }
-    modulith::patch::VitalImportSummary summary = modulith::patch::importVitalFolder(source, destination);
+    modulith::patch::VitalImportSummary summary = modulith::patch::importVitalFolder(
+        source, destination, nullptr, hasFlag(argc, argv, "--import-replace", "--import-replace"));
     std::cout << "converted " << summary.converted << ", up to date " << summary.skipped << ", failed "
               << summary.failures.size() << std::endl;
     for (const std::string& failure : summary.failures)

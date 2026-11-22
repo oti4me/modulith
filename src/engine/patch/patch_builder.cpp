@@ -23,6 +23,9 @@
 #include "wavetable_creator.h"
 
 #include <set>
+#include <optional>
+#include <map>
+#include <functional>
 
 namespace modulith::patch {
   namespace {
@@ -258,9 +261,12 @@ namespace modulith::patch {
     }
 
     // ---- Generator chains ----
+    // Sources first; then each chain's signal before its inserts: its one source, or a sum
+    // of its sources and of the chains it takes input from.
     std::set<std::string> used_internal;
+    std::map<std::string, std::vector<std::string>> chain_sources;
     for (const Chain& chain : patch.chains) {
-      std::vector<std::string> sources;
+      std::vector<std::string>& sources = chain_sources[chain.id];
       for (const Module& source : chain.sources) {
         if (!source.enabled)
           continue;
@@ -275,11 +281,28 @@ namespace modulith::patch {
           add(source, { { kVoiceId } });
         sources.push_back(source.id);
       }
-      if (sources.empty())
-        continue;
+    }
 
-      std::string previous = sources[0];
-      if (sources.size() > 1) {
+    std::map<std::string, std::optional<graph::GraphSpec::Source>> pre_inserts;
+    std::function<std::optional<graph::GraphSpec::Source>(const Chain&)> preInserts =
+        [&](const Chain& chain) -> std::optional<graph::GraphSpec::Source> {
+      auto known = pre_inserts.find(chain.id);
+      if (known != pre_inserts.end())
+        return known->second;
+      pre_inserts[chain.id] = std::nullopt; // validate() rules out input loops
+      std::vector<graph::GraphSpec::Source> parts;
+      for (const std::string& source : chain_sources[chain.id])
+        parts.push_back({ source, graph::kGeneratorLevelled });
+      for (const std::string& input : chain.inputs) {
+        if (const Chain* other = patch.findChain(input)) {
+          if (auto part = preInserts(*other))
+            parts.push_back(*part);
+        }
+      }
+      std::optional<graph::GraphSpec::Source> result;
+      if (parts.size() == 1)
+        result = parts[0];
+      else if (parts.size() > 1) {
         std::string sum_id = chain.id + ".sum";
         std::shared_ptr<graph::Node>& sum = internal_[sum_id];
         if (!sum) {
@@ -289,27 +312,36 @@ namespace modulith::patch {
         used_internal.insert(sum_id);
         graph::GraphSpec::NodeEntry entry;
         entry.node = sum;
-        for (const std::string& source : sources)
-          entry.inputs.push_back({ source, graph::kGeneratorLevelled });
+        int limit = sum->numAudioInputs();
+        for (int i = 0; i < static_cast<int>(parts.size()) && i < limit; ++i)
+          entry.inputs.push_back(parts[i]);
         spec.nodes.push_back(std::move(entry));
-        previous = sum_id;
+        result = graph::GraphSpec::Source{ sum_id, 0 };
       }
+      pre_inserts[chain.id] = result;
+      return result;
+    };
 
+    for (const Chain& chain : patch.chains) {
+      std::optional<graph::GraphSpec::Source> start = preInserts(chain);
+      if (!start)
+        continue;
+      graph::GraphSpec::Source previous = *start;
       for (const Module& insert : chain.inserts) {
         if (!insert.enabled)
           continue;
         const graph::NodeType& type = nodes_.at(insert.id)->node->type();
         if (type.num_audio_inputs > 1)
-          add(insert, { { previous }, { kVoiceId } });
+          add(insert, { previous, { kVoiceId } });
         else
-          add(insert, { { previous } });
-        previous = insert.id;
+          add(insert, { previous });
+        previous = { insert.id, 0 };
       }
 
       std::vector<graph::GraphSpec::Send> sends;
       for (const std::string& lane : chain.lanes)
         sends.push_back({ 0, busOf(lane) });
-      add(chain.output, { { previous } }, sends);
+      add(chain.output, { previous }, sends);
     }
     for (auto it = internal_.begin(); it != internal_.end();) {
       if (used_internal.count(it->first))

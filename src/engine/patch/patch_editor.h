@@ -67,6 +67,8 @@ namespace modulith::patch {
       bool setEnabled(const std::string& module_id, bool enabled);
       bool rename(const std::string& id, const std::string& name);
       bool setChainLanes(const std::string& chain_id, const std::vector<std::string>& lanes);
+      // Other chains whose sources also feed this one (before its inserts).
+      bool setChainInputs(const std::string& chain_id, const std::vector<std::string>& inputs);
       bool setLaneOutput(const std::string& lane_id, const std::string& output);
       // slot: 0 = FM/RM A, 1 = B, 2 = sample.
       bool setFmSource(const std::string& oscillator_id, int slot, const std::string& source_id);

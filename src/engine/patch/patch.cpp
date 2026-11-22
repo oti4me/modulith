@@ -351,6 +351,8 @@ namespace modulith::patch {
       item["inserts"] = modulesToJson(chain.inserts);
       item["output"] = moduleJson(chain.output);
       item["lanes"] = chain.lanes;
+      if (!chain.inputs.empty())
+        item["inputs"] = chain.inputs;
       chains.push_back(item);
     }
     data["chains"] = chains;
@@ -452,6 +454,7 @@ namespace modulith::patch {
             !readModule(item.at("output"), chain.output, error))
           return false;
         chain.lanes = item.value("lanes", std::vector<std::string>());
+        chain.inputs = item.value("inputs", std::vector<std::string>());
         result.chains.push_back(std::move(chain));
       }
 
@@ -593,6 +596,25 @@ namespace modulith::patch {
       for (const std::string& lane : chain.lanes) {
         if (lane != kMasterId && !lane_ids.count(lane))
           return fail(error, "chain " + chain.id + " sends to unknown lane " + lane);
+      }
+      for (const std::string& input : chain.inputs) {
+        if (input == chain.id || !patch.findChain(input))
+          return fail(error, "chain " + chain.id + " takes input from unknown chain " + input);
+      }
+    }
+    // Chain inputs form no cycle.
+    for (const Chain& chain : patch.chains) {
+      std::vector<std::string> pending = chain.inputs;
+      std::set<std::string> seen;
+      while (!pending.empty()) {
+        std::string next = pending.back();
+        pending.pop_back();
+        if (next == chain.id)
+          return fail(error, "chain inputs loop through " + chain.id);
+        if (!seen.insert(next).second)
+          continue;
+        if (const Chain* other = patch.findChain(next))
+          pending.insert(pending.end(), other->inputs.begin(), other->inputs.end());
       }
     }
     for (const Module& modulator : patch.modulators) {

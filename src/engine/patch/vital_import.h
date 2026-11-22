@@ -20,9 +20,10 @@
 //
 // The upstream voice maps onto chains and a lane:
 //   - Oscillators and the sampler are grouped by destination: a chain through Filter 1, one
-//     through Filter 2 (sources set to both filters are duplicated into each), one straight
-//     to the effects, and one straight to the master ("direct out"). Serial filter routing
-//     puts both filters in one chain.
+//     through Filter 2, one straight to the effects, and one straight to the master ("direct
+//     out"). Sources set to both filters run once, in a "Both Filters" chain with no output
+//     that both filter chains take as input. Serial filter routing puts both filters in one
+//     chain.
 //   - Envelope 1, the upstream amplitude envelope, shapes every chain's output.
 //   - The enabled effects become one lane, in the preset's effect order.
 //   - LFOs, envelopes and random modulators that a modulation uses become modulators;
@@ -48,7 +49,7 @@ namespace modulith::patch {
 
   struct VitalImportSummary {
       int converted = 0;
-      int skipped = 0; // already converted (destination newer than the source)
+      int skipped = 0; // up to date, or edited since it was imported
       std::vector<std::string> failures; // "<relative path>: <reason>"
   };
 
@@ -56,7 +57,10 @@ namespace modulith::patch {
   File defaultVitalFolder();
 
   // Converts every .vital file under `source` into `destination`, keeping subfolders (any
-  // thread). `progress(done, total)` returns false to stop.
+  // thread). Existing files are refreshed when an older importer wrote them and nobody has
+  // saved them since; `replace_all` overwrites every existing file. `progress(done, total)`
+  // returns false to stop.
   VitalImportSummary importVitalFolder(const File& source, const File& destination,
-                                       const std::function<bool(int, int)>& progress = nullptr);
+                                       const std::function<bool(int, int)>& progress = nullptr,
+                                       bool replace_all = false);
 } // namespace modulith::patch

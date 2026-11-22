@@ -507,6 +507,10 @@ In [`src/engine/patch/`](../src/engine/patch):
   "Import .vital..." in the browser converts a folder of `.vital` files (the user's own)
   into the library's `Imported` folder, in the background. The same converter runs as
   `modulith-headless --import-vital <folder> --import-out <folder> [--check]`.
+- **Chain inputs** (2026-11-22): a chain can take other chains' sources as input
+  (`Chain::inputs`, "Generator Options > Input From"). Their summed sources join this
+  chain's own before its inserts, so one source can run through parallel filter paths
+  without being computed twice. Loops are refused.
 - **Left for E6:** hands-on QA in a DAW.
 
 ### E7 — Scale (2026-11-22, part)

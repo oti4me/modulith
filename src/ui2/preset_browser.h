@@ -55,7 +55,7 @@ namespace modulith::ui2 {
       void newFolder();
       // Converts a folder of .vital presets into the library's "Imported" folder (background).
       void importVital();
-      void startImport(const juce::File& source);
+      void startImport(const juce::File& source, bool replace_all);
       std::string selectedFolder() const;
 
       UiContext& context_;

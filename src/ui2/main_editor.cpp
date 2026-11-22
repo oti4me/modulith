@@ -517,6 +517,9 @@ namespace modulith::ui2 {
       signature += chain.id + chain.name + ">";
       for (const std::string& lane : chain.lanes)
         signature += lane + ",";
+      signature += "<";
+      for (const std::string& input : chain.inputs)
+        signature += input + ",";
     }
     for (const patch::Lane& lane : patch.lanes)
       signature += lane.id + lane.name + ">" + lane.output + ";";
@@ -548,7 +551,12 @@ namespace modulith::ui2 {
         const patch::Lane* lane = patch.findLane(lane_id);
         lanes += (lanes.isEmpty() ? "" : ", ") + juce::String(lane ? lane->name : std::string("Master"));
       }
-      generators->addLabel(juce::String(chain.name) + arrow() + (lanes.isEmpty() ? juce::String("nowhere") : lanes));
+      juce::String label = juce::String(chain.name) + arrow() + (lanes.isEmpty() ? juce::String("nowhere") : lanes);
+      for (const std::string& input : chain.inputs) {
+        if (const patch::Chain* other = patch.findChain(input))
+          label += "  (+ " + juce::String(other->name) + ")";
+      }
+      generators->addLabel(label);
       for (const patch::Module& source : chain.sources)
         generators->addPanel(std::make_unique<ModulePanel>(context_, source, PanelRole::kSource));
       std::string chain_id = chain.id;
@@ -582,6 +590,16 @@ namespace modulith::ui2 {
         for (size_t i = 0; i < current.lanes.size(); ++i)
           outputs.addItem(10 + static_cast<int>(i), current.lanes[i].name, true, sendsTo(current.lanes[i].id));
         menu.addSubMenu("Send To", outputs);
+        // Other generators' sources added before this one's inserts.
+        juce::PopupMenu inputs;
+        for (size_t i = 0; i < current.chains.size(); ++i) {
+          const patch::Chain& other = current.chains[i];
+          if (other.id == chain_id)
+            continue;
+          bool taken = std::find(target->inputs.begin(), target->inputs.end(), other.id) != target->inputs.end();
+          inputs.addItem(100 + static_cast<int>(i), other.name, true, taken);
+        }
+        menu.addSubMenu("Input From", inputs, inputs.getNumItems() > 0);
         menu.addItem(2, "Remove Generator");
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&chain_menu), [this, chain_id](int result) {
           const patch::Patch& now = context_.patch();
@@ -590,6 +608,19 @@ namespace modulith::ui2 {
             return;
           if (result == 2) {
             context_.check(context_.editor().removeChain(chain_id));
+            return;
+          }
+          if (result >= 100) {
+            size_t index = static_cast<size_t>(result - 100);
+            if (index >= now.chains.size())
+              return;
+            std::vector<std::string> inputs = chain->inputs;
+            auto found = std::find(inputs.begin(), inputs.end(), now.chains[index].id);
+            if (found == inputs.end())
+              inputs.push_back(now.chains[index].id);
+            else
+              inputs.erase(found);
+            context_.check(context_.editor().setChainInputs(chain_id, inputs));
             return;
           }
           std::string lane = result == 1 ? std::string(patch::kMasterId) : now.lanes[result - 10].id;
