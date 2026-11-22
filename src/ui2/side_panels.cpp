@@ -633,6 +633,8 @@ namespace modulith::ui2 {
     };
     addAndMakeVisible(expand_);
     setTooltip("Drag onto a control to modulate it");
+    if (!module.enabled)
+      setComponentEffect(greyEffect()); // switched off: no colour
   }
 
   void CollapsedModulator::resized() {

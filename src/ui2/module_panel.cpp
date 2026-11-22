@@ -694,6 +694,8 @@ namespace modulith::ui2 {
         addAndMakeVisible(*drive_rows_.back());
       }
     }
+    if (face_ && !module.enabled)
+      setComponentEffect(greyEffect()); // switched off: no colour
     if (face_) {
       for (juce::Component* part : { static_cast<juce::Component*>(&name_), static_cast<juce::Component*>(&meter_),
                                      static_cast<juce::Component*>(&menu_), static_cast<juce::Component*>(&extra_button_),
@@ -720,6 +722,7 @@ namespace modulith::ui2 {
   }
 
   ModulePanel::~ModulePanel() = default;
+
 
   juce::Colour ModulePanel::roleColour() const {
     switch (role_) {
@@ -907,6 +910,8 @@ namespace modulith::ui2 {
       const patch::Module* module = context_.patch().findModule(module_id_);
       if (module)
         power_.setToggleState(module->enabled, juce::dontSendNotification);
+      // Switched off: the whole panel loses its colour.
+      setComponentEffect(module && !module->enabled ? greyEffect() : nullptr);
       face_->refresh();
       for (auto& row : drive_rows_)
         row->repaint();

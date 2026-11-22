@@ -114,6 +114,10 @@ namespace modulith::ui2 {
     void drawNote(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour, int sync_mode);
   } // namespace skin
 
+  // Draws a component and everything in it without colour: for modules that are switched
+  // off. Set with Component::setComponentEffect (null to draw normally again).
+  juce::ImageEffectFilter* greyEffect();
+
   // What the editor's components share.
   // How the editor is arranged. It outlives the editor window (the plugin keeps it and saves
   // it with the project), so closing and reopening the editor changes nothing.

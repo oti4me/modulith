@@ -667,4 +667,15 @@ namespace modulith::ui2 {
       }
     }
   } // namespace skin
+  juce::ImageEffectFilter* greyEffect() {
+    struct Grey : juce::ImageEffectFilter {
+        void applyEffect(juce::Image& image, juce::Graphics& g, float, float alpha) override {
+          image.desaturate();
+          g.setOpacity(alpha);
+          g.drawImageAt(image, 0, 0);
+        }
+    };
+    static Grey effect;
+    return &effect;
+  }
 } // namespace modulith::ui2

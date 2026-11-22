@@ -57,6 +57,8 @@ int main(int argc, char* argv[]) {
   args.removeString("--collapsed");
   bool envelope_drawer = args.contains("--envelope");
   args.removeString("--envelope");
+  bool disabled = args.contains("--disabled");
+  args.removeString("--disabled");
   bool generators = args.contains("--generators");
   args.removeString("--generators");
   bool generators3 = args.contains("--generators3");
@@ -181,6 +183,23 @@ int main(int argc, char* argv[]) {
     editor.setEnabled(editor.patch().chains[0].envelope.id, true);
     editor.setParam(editor.patch().chains[0].envelope.id, "sustain", 0.6f);
     context.layout().open_envelopes.insert(editor.patch().chains[0].id);
+  }
+  if (disabled) {
+    // Everything that can be switched off, switched off.
+    modulith::patch::Patch now = editor.patch();
+    for (const modulith::patch::Chain& chain : now.chains) {
+      for (const modulith::patch::Module& module : chain.sources)
+        editor.setEnabled(module.id, false);
+      for (const modulith::patch::Module& module : chain.inserts)
+        editor.setEnabled(module.id, false);
+    }
+    for (const modulith::patch::Lane& lane : now.lanes)
+      for (const modulith::patch::Module& module : lane.effects)
+        editor.setEnabled(module.id, false);
+    for (const modulith::patch::Module& module : now.modulators)
+      editor.setEnabled(module.id, false);
+    if (!now.chains.empty())
+      context.layout().open_envelopes.insert(now.chains[0].id);
   }
   if (collapse_first && !editor.patch().chains.empty())
     context.layout().collapsed_generators.insert(editor.patch().chains[0].id);
