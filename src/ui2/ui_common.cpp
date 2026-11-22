@@ -254,18 +254,31 @@ namespace modulith::ui2 {
     setColour(juce::BubbleComponent::backgroundColourId, colours::kHeader);
   }
 
+  KnobGeometry knobGeometry(juce::Rectangle<float> slider_bounds) {
+    auto bounds = slider_bounds.reduced(1.0f);
+    KnobGeometry knob;
+    // 0.86 of the space: the rings outside the arc reach 23.4 units from the centre.
+    float diameter = std::min(bounds.getWidth(), bounds.getHeight() / 1.26f) * 0.86f;
+    knob.u = diameter / 40.0f;
+    knob.centre = { bounds.getCentreX(), bounds.getY() + 23.6f * knob.u };
+    knob.arc_radius = 19.3f * knob.u;
+    knob.body_radius = 16.8f * knob.u;
+    knob.meter_radius = 21.4f * knob.u;
+    knob.amount_radius = 22.9f * knob.u;
+    return knob;
+  }
+
   void LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float position,
                                      float start_angle, float end_angle, juce::Slider& slider) {
     // The reference skin's knob, in its units (u = arc diameter / 40): arc size 40 and
     // thickness 2, body size 36, hand 0.8 of the body radius from the rim inwards, shadow
     // offset 8 with width 15. Order: shadow, unselected arc, value arc, body, border, hand.
-    auto bounds = juce::Rectangle<float>(x, y, width, height).reduced(1.0f);
-    float diameter = std::min(bounds.getWidth(), bounds.getHeight() / 1.26f);
-    float u = diameter / 40.0f;
-    juce::Point<float> centre(bounds.getCentreX(), bounds.getY() + 20.0f * u + 1.0f);
+    KnobGeometry knob = knobGeometry(juce::Rectangle<float>(x, y, width, height));
+    float u = knob.u;
+    juce::Point<float> centre = knob.centre;
     // The ring sits just outside the body with a small gap, as in the reference.
-    float arc_radius = 19.3f * u;
-    float body_radius = 16.8f * u;
+    float arc_radius = knob.arc_radius;
+    float body_radius = knob.body_radius;
     // Hovered or dragged, the arc thickens to 1.4 times (eased by the control's tick).
     float hover = static_cast<float>(static_cast<double>(slider.getProperties().getWithDefault("hover", 0.0)));
     float thickness = std::max(1.3f, 1.4f * u) * (1.0f + 0.4f * hover);

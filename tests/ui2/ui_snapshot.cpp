@@ -171,6 +171,12 @@ int main(int argc, char* argv[]) {
     editor.addRouting(lfo, osc + ".pan", 0.8f);
     editor.addRouting(lfo, osc + ".wave_frame", 0.6f);
     editor.addRouting(now.modulators[0].id, osc + ".unison_detune", 0.5f);
+    // Several routings into one knob, a big knob and a knob with little room.
+    editor.addRouting(lfo, osc + ".spectral_morph_amount", 0.7f);
+    editor.addRouting(now.modulators[0].id, osc + ".spectral_morph_amount", -0.4f);
+    editor.addRouting(now.macros[0].id, osc + ".spectral_morph_amount", 0.3f);
+    editor.addRouting(lfo, osc + ".level", -0.5f);
+    editor.addRouting(now.modulators[0].id, osc + ".distortion_amount", 0.6f);
     if (!now.chains[0].inserts.empty())
       editor.addRouting(lfo, now.chains[0].inserts[0].id + ".cutoff", 0.5f);
     host.idle();

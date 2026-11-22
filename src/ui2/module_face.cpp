@@ -2002,22 +2002,31 @@ namespace modulith::ui2 {
     return spec_.chrome;
   }
 
+  // Breathing room above and below the face's contents, inside the module's border.
+  constexpr int kFacePadding = 5;
+
   int Face::heightForWidth(int width) const {
-    return juce::roundToInt(width * spec_.height / spec_.width);
+    return juce::roundToInt(width * spec_.height / spec_.width) + 2 * kFacePadding;
   }
 
   int Face::widthForHeight(int height) const {
-    return juce::roundToInt(height * spec_.width / spec_.height);
+    return juce::roundToInt(std::max(1, height - 2 * kFacePadding) * spec_.width / spec_.height);
   }
 
+  // Face units to pixels, inside the padded content area.
   juce::Rectangle<float> Face::scaled(float x, float y, float w, float h) const {
-    return { bounds_.getX() + x * scale_x_, bounds_.getY() + y * scale_y_, w * scale_x_, h * scale_y_ };
+    return { bounds_.getX() + x * scale_x_, bounds_.getY() + kFacePadding + y * scale_y_, w * scale_x_, h * scale_y_ };
+  }
+  // The side strip runs the module's whole height, padding included.
+  juce::Rectangle<float> Face::stripArea() const {
+    return { static_cast<float>(bounds_.getX()), static_cast<float>(bounds_.getY()), spec_.strip * scale_x_,
+             static_cast<float>(bounds_.getHeight()) };
   }
 
   void Face::layout(juce::Rectangle<int> bounds, juce::Component* power, juce::Component* handle) {
     bounds_ = bounds;
     scale_x_ = bounds.getWidth() / spec_.width;
-    scale_y_ = bounds.getHeight() / spec_.height;
+    scale_y_ = std::max(1, bounds.getHeight() - 2 * kFacePadding) / spec_.height;
     for (const FaceItem& item : spec_.items) {
       auto found = controls_.find(item.param);
       if (found != controls_.end() && item.h > 0.0f)
@@ -2086,7 +2095,7 @@ namespace modulith::ui2 {
     switch (spec_.chrome) {
       case Chrome::kSourceStrip:
       case Chrome::kEffectStrip: {
-        auto side = scaled(0, 0, strip, spec_.height);
+        auto side = stripArea();
         g.setColour(juce::Colour(0x08bbbbbb)); // Widget Accent 2: barely lighter than the body
         g.fillRect(side);
         auto text = side.withTrimmedTop(strip * scale_y_ + 6.0f).withTrimmedBottom(12.0f);
@@ -2101,7 +2110,7 @@ namespace modulith::ui2 {
         break;
       }
       case Chrome::kModulatorStrip: {
-        auto side = scaled(0, 0, strip, spec_.height);
+        auto side = stripArea();
         g.setColour(juce::Colour(0xff19191b));
         g.fillRect(side.removeFromRight(1.0f));
         g.setColour(enabled ? colours::kText : colours::kDimText);
@@ -2110,7 +2119,7 @@ namespace modulith::ui2 {
                          juce::Justification::centredLeft, 1, 0.7f);
         meterText(scaled(0, spec_.height - 40, strip, 30));
         if (source_live_) {
-          auto track = scaled(0, 0, strip, spec_.height).withWidth(4.0f).translated(2.0f, 0.0f).reduced(0.0f, 3.0f);
+          auto track = stripArea().withWidth(4.0f).translated(2.0f, 0.0f).reduced(0.0f, 3.0f);
           float now = track.getBottom() - source_level_ * track.getHeight();
           float was = track.getBottom() - source_smooth_ * track.getHeight();
           float top = std::min(now, was) - 1.5f, bottom = std::max(now, was) + 1.5f;
@@ -2178,7 +2187,7 @@ namespace modulith::ui2 {
       source_level_ = level;
       source_smooth_ = smooth;
       if (moved)
-        panel_.repaint(scaled(0, 0, 14, spec_.height).toNearestInt());
+        panel_.repaint(stripArea().withWidth(14.0f).toNearestInt());
     }
   }
 } // namespace modulith::ui2

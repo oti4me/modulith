@@ -77,6 +77,7 @@ namespace modulith::ui2 {
       Face(UiContext& context, juce::Component& panel, const patch::Module& module, const FaceSpec& spec,
            std::vector<ParamControl*> controls, FaceHost host);
       juce::Rectangle<float> scaled(float x, float y, float w, float h) const;
+      juce::Rectangle<float> stripArea() const;
 
       UiContext& context_;
       juce::Component& panel_;

@@ -463,62 +463,49 @@ namespace modulith::ui2 {
       return;
     }
 
-    // One arc per routing into this parameter, outside the knob's own arc.
-    auto knob = slider_.getBounds().toFloat().reduced(2.0f);
-    float radius = std::min(knob.getWidth(), knob.getHeight()) * 0.5f + 2.0f;
-    auto centre = knob.getCentre();
+    // Everything here sits on the knob's own geometry, so the rings stay round the knob
+    // whatever the control's shape.
+    KnobGeometry knob = knobGeometry(slider_.getBounds().toFloat());
     auto params = slider_.getRotaryParameters();
+    float sweep = params.endAngleRadians - params.startAngleRadians;
     float range = spec_.max - spec_.min;
     float position = range > 0.0f ? static_cast<float>((slider_.getValue() - spec_.min) / range) : 0.0f;
+    auto arc = [&](float radius, float from, float to, juce::Colour colour, float thickness) {
+      from = juce::jlimit(0.0f, 1.0f, from);
+      to = juce::jlimit(0.0f, 1.0f, to);
+      if (std::abs(to - from) < 0.002f)
+        return;
+      juce::Path path;
+      path.addCentredArc(knob.centre.x, knob.centre.y, radius, radius, 0.0f, params.startAngleRadians + std::min(from, to) * sweep,
+                         params.startAngleRadians + std::max(from, to) * sweep, true);
+      g.setColour(colour);
+      g.strokePath(path, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+    };
+
+    // The outer ring: how far each routing can take the value. They share the one ring
+    // (thin, as the skin has it), so any number of routings stays inside the control.
     std::string target = address();
     for (const patch::Routing& routing : context_.patch().routings) {
       if (routing.target != target)
         continue;
-      float from = position;
-      float to = position + routing.amount;
-      if (routing.bipolar) {
-        from = position - routing.amount * 0.5f;
-        to = position + routing.amount * 0.5f;
-      }
-      from = juce::jlimit(0.0f, 1.0f, from);
-      to = juce::jlimit(0.0f, 1.0f, to);
-      float a = params.startAngleRadians + std::min(from, to) * (params.endAngleRadians - params.startAngleRadians);
-      float b = params.startAngleRadians + std::max(from, to) * (params.endAngleRadians - params.startAngleRadians);
-      juce::Path arc;
-      arc.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, a, b, true);
-      g.setColour(routing.bypass ? colours::kDisabled : colours::kModulation);
-      g.strokePath(arc, juce::PathStrokeType(2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-      radius += 3.0f;
+      float from = routing.bipolar ? position - routing.amount * 0.5f : position;
+      float to = routing.bipolar ? position + routing.amount * 0.5f : position + routing.amount;
+      arc(knob.amount_radius, from, to, routing.bypass ? colours::kDisabled : colours::kModulation.withAlpha(0.7f),
+          std::max(1.0f, 0.7f * knob.u));
     }
 
-    // The live meter: a ring just outside the knob's arc (skin: meter arc 45 to the knob
-    // arc's 40, thickness 3 to its 2), from where the knob sits to where modulation has taken
-    // the value. Left and right are drawn apart where they differ.
+    // The inner ring: the live meter, from where the knob sits to where modulation has
+    // taken the value. Left and right are drawn apart where they differ.
     if (live_valid_ && range > 0.0f) {
-      auto ring = slider_.getBounds().toFloat().reduced(1.0f);
-      // The same geometry the knob is drawn with (LookAndFeel::drawRotarySlider).
-      float u = std::min(ring.getWidth(), ring.getHeight() / 1.26f) / 40.0f;
-      float ring_radius = 19.3f * u * 45.0f / 40.0f;
-      juce::Point<float> ring_centre(ring.getCentreX(), ring.getY() + 20.0f * u + 1.0f);
-      float sweep = params.endAngleRadians - params.startAngleRadians;
       float left = juce::jlimit(0.0f, 1.0f, (live_shown_ - spec_.min) / range);
       float right = juce::jlimit(0.0f, 1.0f, (live_right_ - spec_.min) / range);
-      auto span = [&](float from, float to, juce::Colour colour) {
-        if (std::abs(to - from) < 0.002f)
-          return;
-        juce::Path meter;
-        meter.addCentredArc(ring_centre.x, ring_centre.y, ring_radius, ring_radius, 0.0f,
-                            params.startAngleRadians + std::min(from, to) * sweep,
-                            params.startAngleRadians + std::max(from, to) * sweep, true);
-        g.setColour(colour);
-        g.strokePath(meter, juce::PathStrokeType(std::max(1.6f, 2.1f * u)));
-      };
+      float thickness = std::max(1.5f, 1.5f * knob.u);
       // Shared travel in the meter colour; where one side goes further, its own colour.
       bool same_side = (left - position) * (right - position) >= 0.0f;
       float shared = same_side ? (std::abs(left - position) < std::abs(right - position) ? left : right) : position;
-      span(position, shared, juce::Colour(0xbbbb7520));
-      span(shared, left, juce::Colour(0xff109999));
-      span(shared, right, juce::Colour(0xff991025));
+      arc(knob.meter_radius, position, shared, juce::Colour(0xffbb7520), thickness);
+      arc(knob.meter_radius, shared, left, juce::Colour(0xff109999), thickness);
+      arc(knob.meter_radius, shared, right, juce::Colour(0xff991025), thickness);
     }
   }
 

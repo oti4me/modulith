@@ -57,6 +57,19 @@ namespace modulith::ui2 {
     juce::Font light(float size);
   } // namespace fonts
 
+  // Where a knob sits inside its slider's bounds, so everything drawn around it (the knob
+  // itself, the modulation meter, the amount arcs) agrees. The knob leaves room above and
+  // beside it for the two rings that modulation adds.
+  struct KnobGeometry {
+      juce::Point<float> centre;
+      float u = 1.0f; // one fortieth of the arc's diameter
+      float arc_radius = 0.0f; // the value arc
+      float body_radius = 0.0f;
+      float meter_radius = 0.0f; // the live modulation meter
+      float amount_radius = 0.0f; // the routing amount arcs
+  };
+  KnobGeometry knobGeometry(juce::Rectangle<float> slider_bounds);
+
   // The theme, section by section, in the terms of the reference skin file: the knob arc and
   // hand, the widget (curve) line and fill, the heading and the power dot.
   struct SectionTheme {
