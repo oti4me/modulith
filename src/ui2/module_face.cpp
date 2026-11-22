@@ -26,6 +26,7 @@
 #include "synth_parameters.h"
 #include "wavetable.h"
 
+#include <array>
 #include <cmath>
 #include <random>
 
@@ -67,6 +68,7 @@ namespace modulith::ui2 {
     kFmWave, // the FM generator's wave
     kSineWave, // the sine generator's shape
     kAliasWave, // the alias generator's steps
+    kPartials, // the harmonic generator's two drawn sets of partials
     kModes // the modal generator's modes: where they sit and how long they ring
   };
 
@@ -233,6 +235,40 @@ namespace modulith::ui2 {
                          { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 966, 16, 112, 34 }, { "ROOT", 1236, 16, 94, 34 } },
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
                          { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
+
+        // Granular: the grain's shape on the left; how many, and three switches, over six knobs.
+        list.push_back({ { "gen.grain" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+                         with(framed("shape"),
+                              {
+                                { "grains", Style::kValue, 990, 19, 60, 50, nullptr, Format::kWhole },
+                                { "tempo_sync", Style::kTextToggle, 1066, 18, 110, 34, "Sync" },
+                                { "reverse", Style::kTextToggle, 1182, 18, 124, 34, "Reverse" },
+                                { "freeze", Style::kTextToggle, 1312, 18, 110, 34, "Freeze" },
+                                { "position", Style::kKnob, 902, 66, 170, 110, "Position" },
+                                { "size", Style::kKnob, 1078, 66, 170, 110, "Size" },
+                                { "density", Style::kKnob, 1254, 66, 170, 110, "Density" },
+                                { "spray", Style::kKnob, 902, 178, 170, 110, "Spray" },
+                                { "pitch_random", Style::kKnob, 1078, 178, 170, 110, "Pitch Rnd" },
+                                { "pan_random", Style::kKnob, 1254, 178, 170, 110, "Pan Rnd" },
+                              }),
+                         { { Part::kSample, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "GRAINS", 902, 16, 88, 34 } },
+                         { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
+
+        // Harmonic: how many partials on the left, the bars to draw them, four knobs.
+        list.push_back({ { "gen.harmonic" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+                         with(framed("partials"),
+                              {
+                                { "tilt", Style::kKnob, 896, 66, 131, 160, "Tilt" },
+                                { "odd_even", Style::kKnob, 1030, 66, 131, 160, "Odd / Even" },
+                                { "stretch", Style::kKnob, 1164, 66, 131, 160, "Stretch" },
+                                { "morph", Style::kKnob, 1298, 66, 131, 160, "Morph" },
+                              }),
+                         { { Part::kPartials, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 } },
+                         { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 69, 8, 259, 54 } } });
 
         // String: the exciter's kind on the left, six knobs in two rows on the right.
         list.push_back({ { "gen.string" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
@@ -1057,7 +1093,18 @@ namespace modulith::ui2 {
           {
             auto plot = bounds.withTrimmedTop(bounds.getHeight() * 0.25f).reduced(2.0f);
             auto at = [&](float t) { return plot.getX() + juce::jlimit(0.0f, 1.0f, t) * plot.getWidth(); };
-            int mode = juce::roundToInt(param("mode", 1.0f));
+            const patch::Module* module = context_.patch().findModule(module_id_);
+            bool grains = module && module->type == "gen.grain";
+            if (grains) {
+              // Where grains come from: the position, and how far spray scatters them.
+              float position = param("position", 0.25f);
+              float spray = param("spray", 0.1f) * 0.5f;
+              g.setColour(colours::kBrightText.withAlpha(0.1f));
+              g.fillRect(at(position - spray), plot.getY(), at(position + spray) - at(position - spray), plot.getHeight());
+              g.setColour(colours::kBrightText.withAlpha(0.6f));
+              g.fillRect(at(position) - 0.5f, plot.getY(), 1.0f, plot.getHeight());
+            }
+            int mode = grains ? static_cast<int>(SamplerKernel::kOneShot) : juce::roundToInt(param("mode", 1.0f));
             float start = param("start");
             float loop_start = param("loop_start");
             float loop_end = std::max(loop_start, param("loop_end", 1.0f));
@@ -1081,7 +1128,7 @@ namespace modulith::ui2 {
                 g.fillPath(wedge);
               }
             }
-            if (start > 0.002f || mode == SamplerKernel::kOneShot) {
+            if (!grains && (start > 0.002f || mode == SamplerKernel::kOneShot)) {
               // The start: a line with a flag at the top.
               float x = at(start);
               g.setColour(colour_);
@@ -2087,6 +2134,193 @@ namespace modulith::ui2 {
         }
     };
 
+    // The harmonic generator's partials: bars to draw on, for set A or B, with ticks showing
+    // what sounds once morph, tilt and the odd / even balance have had their say.
+    class PartialsPart : public PartBase {
+      public:
+        using PartBase::PartBase;
+
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(theme_.widget);
+          g.fillRect(bounds);
+          layout();
+          // The strip: which set is being drawn, and two things to do to it.
+          g.setFont(fonts::label(11.0f));
+          for (int set = 0; set < 2; ++set) {
+            g.setColour(set == editing_ ? colour_ : colours::kInset);
+            g.fillRoundedRectangle(tab_[set].toFloat(), 3.0f);
+            g.setColour(set == editing_ ? colours::kOutline : colours::kText);
+            g.drawText(set == 0 ? "A" : "B", tab_[set], juce::Justification::centred);
+          }
+          for (int action = 0; action < 2; ++action) {
+            g.setColour(colours::kInset);
+            g.fillRoundedRectangle(action_[action].toFloat(), 3.0f);
+            g.setColour(colours::kText);
+            g.drawText(action == 0 ? (editing_ == 0 ? "Copy A To B" : "Copy B To A") : "Randomise", action_[action],
+                       juce::Justification::centred);
+          }
+
+          int count = HarmonicGenerator::partialCount(juce::roundToInt(param("partials", 3.0f)));
+          float morph = juce::jlimit(0.0f, 1.0f, param("morph"));
+          float tilt = juce::jlimit(-1.0f, 1.0f, param("tilt"));
+          float odd_even = juce::jlimit(-1.0f, 1.0f, param("odd_even"));
+          Sets sets = read();
+          auto plot = plot_.toFloat();
+          g.setColour(juce::Colour(0x14bbbbbb));
+          g.fillRect(plot.getX(), plot.getBottom(), plot.getWidth(), 1.0f);
+          float cell = plot.getWidth() / count;
+          float bar = std::max(1.0f, cell * 0.7f);
+          float loudest = 1e-6f;
+          for (int k = 0; k < count; ++k)
+            loudest = std::max(loudest, sounding(sets, k, morph, tilt, odd_even));
+          for (int k = 0; k < count; ++k) {
+            float x = plot.getX() + cell * k + (cell - bar) * 0.5f;
+            float level = sets.level[editing_][static_cast<size_t>(k)];
+            float height = plot.getHeight() * level;
+            g.setColour(colour_.withAlpha(0.85f));
+            g.fillRect(x, plot.getBottom() - std::max(1.0f, height), bar, std::max(1.0f, height));
+            // What this partial contributes, against the loudest one.
+            float heard = sounding(sets, k, morph, tilt, odd_even) / loudest;
+            g.setColour(colours::kBrightText.withAlpha(0.75f));
+            g.fillRect(x, plot.getBottom() - plot.getHeight() * heard - 0.5f, bar, 1.0f);
+          }
+        }
+
+        void mouseDown(const juce::MouseEvent& event) override {
+          layout();
+          auto at = event.getPosition();
+          drawing_ = false;
+          for (int set = 0; set < 2; ++set) {
+            if (tab_[set].contains(at)) {
+              editing_ = set;
+              repaint();
+              return;
+            }
+          }
+          if (action_[0].contains(at) || action_[1].contains(at)) {
+            Sets sets = read();
+            if (action_[0].contains(at))
+              sets.level[1 - editing_] = sets.level[editing_];
+            else {
+              // A random set that still falls away upwards, so it stays musical.
+              juce::Random random;
+              for (int k = 0; k < PartialSets::kSize; ++k)
+                sets.level[editing_][static_cast<size_t>(k)] =
+                    k == 0 ? 1.0f : random.nextFloat() * random.nextFloat() * std::min(1.0f, 4.0f / (k + 1) + 0.15f);
+            }
+            write(sets);
+            return;
+          }
+          if (!plot_.expanded(0, 6).contains(at))
+            return;
+          drawing_ = true;
+          last_index_ = -1;
+          erasing_ = event.mods.isPopupMenu() || event.mods.isAltDown();
+          context_.editor().beginGesture();
+          draw(event);
+        }
+
+        void mouseDrag(const juce::MouseEvent& event) override {
+          if (drawing_)
+            draw(event);
+        }
+
+        void mouseUp(const juce::MouseEvent&) override {
+          if (drawing_)
+            context_.editor().endGesture();
+          drawing_ = false;
+        }
+
+      private:
+        struct Sets {
+            std::array<std::vector<float>, 2> level;
+        };
+
+        static float sounding(const Sets& sets, int k, float morph, float tilt, float odd_even) {
+          float a = sets.level[0][static_cast<size_t>(k)], b = sets.level[1][static_cast<size_t>(k)];
+          return std::max(0.0f, a + (b - a) * morph) * HarmonicGenerator::weight(k + 1, tilt, odd_even);
+        }
+
+        void layout() {
+          auto bounds = getLocalBounds().reduced(8, 6);
+          auto strip = bounds.removeFromTop(20);
+          tab_[0] = strip.removeFromLeft(26);
+          strip.removeFromLeft(3);
+          tab_[1] = strip.removeFromLeft(26);
+          action_[1] = strip.removeFromRight(74);
+          strip.removeFromRight(4);
+          action_[0] = strip.removeFromRight(84);
+          bounds.removeFromTop(8);
+          plot_ = bounds;
+        }
+
+        // The module's two sets (the defaults when it has none saved).
+        Sets read() const {
+          Sets sets;
+          PartialSets defaults;
+          for (int set = 0; set < 2; ++set) {
+            std::vector<float>& level = sets.level[static_cast<size_t>(set)];
+            level.resize(PartialSets::kSize);
+            for (int k = 0; k < PartialSets::kSize; ++k)
+              level[static_cast<size_t>(k)] = (set == 0 ? defaults.a : defaults.b)[k].load();
+          }
+          const patch::Module* module = context_.patch().findModule(module_id_);
+          if (module && module->state.is_object()) {
+            for (int set = 0; set < 2; ++set) {
+              const char* key = set == 0 ? "a" : "b";
+              if (module->state.count(key) == 0 || !module->state[key].is_array())
+                continue;
+              std::vector<float>& level = sets.level[static_cast<size_t>(set)];
+              std::fill(level.begin(), level.end(), 0.0f);
+              size_t k = 0;
+              for (const json& value : module->state[key]) {
+                if (k >= level.size())
+                  break;
+                level[k++] = value.is_number() ? juce::jlimit(0.0f, 1.0f, value.get<float>()) : 0.0f;
+              }
+            }
+          }
+          return sets;
+        }
+
+        void write(const Sets& sets) {
+          json state;
+          state["a"] = sets.level[0];
+          state["b"] = sets.level[1];
+          context_.check(context_.editor().setState(module_id_, state));
+          repaint();
+        }
+
+        void draw(const juce::MouseEvent& event) {
+          int count = HarmonicGenerator::partialCount(juce::roundToInt(setting("partials", 3.0f)));
+          auto plot = plot_.toFloat();
+          int index = juce::jlimit(0, count - 1, static_cast<int>((event.position.x - plot.getX()) / plot.getWidth() * count));
+          float level = erasing_ ? 0.0f : juce::jlimit(0.0f, 1.0f, (plot.getBottom() - event.position.y) / plot.getHeight());
+          Sets sets = read();
+          std::vector<float>& levels = sets.level[static_cast<size_t>(editing_)];
+          // Fill the bars a fast drag skipped, sloping from the last one drawn.
+          int from = last_index_ < 0 ? index : last_index_;
+          int step = from <= index ? 1 : -1;
+          for (int k = from;; k += step) {
+            float t = from == index ? 1.0f : static_cast<float>(k - from) / (index - from);
+            levels[static_cast<size_t>(k)] = last_index_ < 0 ? level : last_level_ + (level - last_level_) * t;
+            if (k == index)
+              break;
+          }
+          last_index_ = index;
+          last_level_ = level;
+          write(sets);
+        }
+
+        int editing_ = 0;
+        juce::Rectangle<int> tab_[2], action_[2], plot_;
+        bool drawing_ = false, erasing_ = false;
+        int last_index_ = -1;
+        float last_level_ = 0.0f;
+    };
+
     class RandomPart : public PartBase {
       public:
         using PartBase::PartBase;
@@ -2586,6 +2820,7 @@ namespace modulith::ui2 {
         case Part::kSineWave: component = std::make_unique<SineWavePart>(context, module.id, colour_); break;
         case Part::kAliasWave: component = std::make_unique<AliasWavePart>(context, module.id, colour_); break;
         case Part::kModes: component = std::make_unique<ModesPart>(context, module.id, colour_); break;
+        case Part::kPartials: component = std::make_unique<PartialsPart>(context, module.id, colour_); break;
         case Part::kKeyDots:
           component = std::make_unique<KeyDotsPart>(context, module.id, colour_);
           component->setMouseCursor(juce::MouseCursor::PointingHandCursor);

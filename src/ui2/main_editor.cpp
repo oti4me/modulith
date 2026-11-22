@@ -30,7 +30,9 @@ namespace modulith::ui2 {
                                                                              { "gen.fm", "FM" },
                                                                              { "gen.string", "String" },
                                                                              { "gen.modal", "Modal" },
-                                                                             { "gen.alias", "Alias" } };
+                                                                             { "gen.alias", "Alias" },
+                                                                             { "gen.grain", "Granular" },
+                                                                             { "gen.harmonic", "Harmonic" } };
     const std::vector<std::pair<std::string, juce::String>> kInsertTypes = {
       { "filter.analog", "Analog Filter" },   { "filter.ladder", "Ladder Filter" },
       { "filter.digital", "Digital Filter" }, { "filter.diode", "Diode Filter" },

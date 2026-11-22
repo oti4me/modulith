@@ -30,6 +30,7 @@ class LineGenerator;
 
 namespace modulith {
   class Sample;
+  struct PartialSets;
   class Wavetable;
 } // namespace modulith
 
@@ -52,6 +53,8 @@ namespace modulith::graph {
   const NodeType& sineType(); // gen.sine
   const NodeType& aliasType(); // gen.alias
   const NodeType& modalType(); // gen.modal
+  const NodeType& grainType(); // gen.grain: granular, from a sample
+  const NodeType& harmonicType(); // gen.harmonic: additive, two drawn sets of partials
 
   enum GeneratorInput {
     kGeneratorPitch,
@@ -138,6 +141,7 @@ namespace modulith::graph {
 
   // ---- Per-instance state ----
   Wavetable* nodeWavetable(Node& node); // wavetable oscillators
-  Sample* nodeSample(Node& node); // samplers
+  Sample* nodeSample(Node& node); // samplers and the granular generator
+  PartialSets* nodePartials(Node& node); // the harmonic generator's two drawn sets
   ::LineGenerator* nodeLfoShape(Node& node); // LFOs
 } // namespace modulith::graph

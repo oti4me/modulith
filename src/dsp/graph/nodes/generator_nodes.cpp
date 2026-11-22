@@ -404,7 +404,14 @@ namespace modulith::graph {
       return params;
     }
 
-    class SamplerNode : public KernelNode {
+    // A node that plays a sample (the editor and the builder reach it through this).
+    class SampleHolder {
+      public:
+        virtual ~SampleHolder() = default;
+        virtual Sample* builtSample() = 0;
+    };
+
+    class SamplerNode : public KernelNode, public SampleHolder {
       public:
         using KernelNode::KernelNode;
 
@@ -434,7 +441,7 @@ namespace modulith::graph {
         }
 
       public:
-        Sample* builtSample() { return sampler_raw_ ? sampler_raw_->getSample() : nullptr; }
+        Sample* builtSample() override { return sampler_raw_ ? sampler_raw_->getSample() : nullptr; }
         // Live: the playback position (with the note count in its whole part).
         int liveOutputs(int slot, const Output** outputs) override {
           auto* sampler = static_cast<SamplerKernel*>(kernelFor(slot, 0));
@@ -447,6 +454,114 @@ namespace modulith::graph {
       private:
         SamplerKernel* sampler_raw_ = nullptr;
         SamplerNode* primary_ = nullptr;
+    };
+
+    // ---------------------------------------------------------------- granular
+    const std::vector<ParamSpec>& grainParams() {
+      static const std::string kShapes[] = { "Hann", "Triangle", "Trapezoid", "Decay" };
+      static const ValueDetails grains = makeDetails("grains", 1, 32, 12, 1, "", "Grains");
+      static const ValueDetails shape = makeDetails("shape", 0, 3, 0, 1, "", "Shape", kShapes);
+      static const ValueDetails position = makeDetails("position", 0, 1, 0.25f, 100, "%", "Position");
+      static const ValueDetails size = makeDetails("size", 0, 1, 0.5f, 100, "%", "Size");
+      static const ValueDetails density = makeDetails("density", 0, 1, 0.6f, 100, "%", "Density");
+      static const ValueDetails spray = makeDetails("spray", 0, 1, 0.1f, 100, "%", "Spray");
+      static const ValueDetails pitch_random = makeDetails("pitch_random", 0, 1, 0, 100, "%", "Pitch Rnd");
+      static const ValueDetails pan_random = makeDetails("pan_random", 0, 1, 0.3f, 100, "%", "Pan Rnd");
+      static const ValueDetails tempo_sync = makeDetails("tempo_sync", 0, 1, 0, 0, "", "Tempo Sync");
+      static const ValueDetails reverse = makeDetails("reverse", 0, 1, 0, 0, "", "Reverse");
+      static const ValueDetails freeze = makeDetails("freeze", 0, 1, 1, 0, "", "Freeze");
+      static const std::vector<ParamSpec> params =
+          framedParams({ &grains, &shape, &position, &size, &density, &spray, &pitch_random, &pan_random, &tempo_sync,
+                         &reverse, &freeze });
+      return params;
+    }
+
+    class GrainNode : public KernelNode, public SampleHolder {
+      public:
+        using KernelNode::KernelNode;
+
+        void setAudioInput(int index, const Output* source) override {
+          if (index == kGeneratorPitch && source == Node::silence())
+            source = &voice().note;
+          KernelNode::setAudioInput(index, source);
+        }
+        Sample* builtSample() override { return grains_raw_ ? grains_raw_->getSample() : nullptr; }
+        // Live: where grains are being taken from (with the note count in its whole part).
+        int liveOutputs(int slot, const Output** outputs) override {
+          auto* grains = static_cast<GrainGenerator*>(kernelFor(slot, 0));
+          if (!grains)
+            return 0;
+          outputs[0] = grains->getPhaseOutput();
+          return 1;
+        }
+
+      protected:
+        void shareStateFrom(Node& primary) override { primary_ = &static_cast<GrainNode&>(primary); }
+
+        void build(const PrepareInfo& info) override {
+          auto* grains = addKernel(std::make_unique<GrainGenerator>());
+          grains_raw_ = grains;
+          if (primary_ && primary_->grains_raw_)
+            grains->shareSample(*primary_->grains_raw_);
+          grains->plug(&voice().reset, GrainGenerator::kReset);
+          grains->plug(&voice().note_count, GrainGenerator::kNoteCount);
+          grains->plug(info.beats_per_second, GrainGenerator::kBps);
+          bindAudioInput(kGeneratorPitch, grains, GrainGenerator::kMidi);
+          grains->setQuiet(Node::silence());
+          bindAudioInput(kGeneratorPitchMod, grains, GrainGenerator::kPitchMod);
+          for (int p = 0; p < numParams(); ++p)
+            grains->plug(paramOut(p), GrainGenerator::kTranspose + p);
+          setAudioOutput(kGeneratorLevelled, grains->output(GrainGenerator::kLevelled));
+          setAudioOutput(kGeneratorRaw, grains->output(GrainGenerator::kRaw));
+        }
+
+      private:
+        GrainGenerator* grains_raw_ = nullptr;
+        GrainNode* primary_ = nullptr;
+    };
+
+    // ---------------------------------------------------------------- harmonic
+    const std::vector<ParamSpec>& harmonicParams() {
+      static const std::string kCounts[] = { "8 Partials", "16 Partials", "32 Partials", "64 Partials" };
+      static const ValueDetails partials = makeDetails("partials", 0, 3, 3, 1, "", "Partials", kCounts);
+      static const ValueDetails tilt = makeDetails("tilt", -1, 1, 0, 100, "%", "Tilt");
+      static const ValueDetails odd_even = makeDetails("odd_even", -1, 1, 0, 100, "%", "Odd / Even");
+      static const ValueDetails stretch = makeDetails("stretch", -1, 1, 0, 100, "%", "Stretch");
+      static const ValueDetails morph = makeDetails("morph", 0, 1, 0, 100, "%", "Morph");
+      static const std::vector<ParamSpec> params = framedParams({ &partials, &tilt, &odd_even, &stretch, &morph });
+      return params;
+    }
+
+    class HarmonicNode : public KernelNode {
+      public:
+        using KernelNode::KernelNode;
+
+        void setAudioInput(int index, const Output* source) override {
+          if (index == kGeneratorPitch && source == Node::silence())
+            source = &voice().note;
+          KernelNode::setAudioInput(index, source);
+        }
+        PartialSets* sets() { return harmonic_raw_ ? harmonic_raw_->sets() : nullptr; }
+
+      protected:
+        void shareStateFrom(Node& primary) override { primary_ = &static_cast<HarmonicNode&>(primary); }
+
+        void build(const PrepareInfo& info) override {
+          auto* harmonic = addKernel(std::make_unique<HarmonicGenerator>());
+          harmonic_raw_ = harmonic;
+          if (primary_ && primary_->harmonic_raw_)
+            harmonic->shareSets(*primary_->harmonic_raw_);
+          harmonic->plug(&voice().reset, HarmonicGenerator::kReset);
+          bindAudioInput(kGeneratorPitch, harmonic, HarmonicGenerator::kMidi);
+          for (int p = 0; p < numParams(); ++p)
+            harmonic->plug(paramOut(p), HarmonicGenerator::kTranspose + p);
+          setAudioOutput(kGeneratorLevelled, harmonic->output(HarmonicGenerator::kLevelled));
+          setAudioOutput(kGeneratorRaw, harmonic->output(HarmonicGenerator::kRaw));
+        }
+
+      private:
+        HarmonicGenerator* harmonic_raw_ = nullptr;
+        HarmonicNode* primary_ = nullptr;
     };
 
     const std::vector<ParamSpec>& stringParams() {
@@ -632,6 +747,18 @@ namespace modulith::graph {
     return type;
   }
 
+  const NodeType& grainType() {
+    static const NodeType type = { "gen.grain", Polyphony::kPoly, grainParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
+                                   &create<GrainNode> };
+    return type;
+  }
+
+  const NodeType& harmonicType() {
+    static const NodeType type = { "gen.harmonic", Polyphony::kPoly, harmonicParams(), kNumGeneratorInputs, 2, 0,
+                                   kNoFlags, &create<HarmonicNode> };
+    return type;
+  }
+
   const NodeType& modalType() {
     static const NodeType type = { "gen.modal", Polyphony::kPoly, modalParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
                                    &create<FramedGeneratorNode<ModalGenerator>> };
@@ -734,7 +861,7 @@ namespace modulith::graph {
     const unsigned phase = 1u << kDrivePhase, pitch = 1u << kDrivePitch, level = 1u << kDriveLevel;
     if (type == "gen.wavetable" || type == "gen.fm" || type == "gen.sine" || type == "gen.alias")
       return phase | pitch | level;
-    if (type == "gen.analog" || type == "gen.sampler")
+    if (type == "gen.analog" || type == "gen.sampler" || type == "gen.grain")
       return pitch | level;
     return level;
   }
@@ -751,7 +878,12 @@ namespace modulith::graph {
   }
 
   Sample* nodeSample(Node& node) {
-    auto* sampler = dynamic_cast<SamplerNode*>(&node);
-    return sampler ? sampler->builtSample() : nullptr;
+    auto* holder = dynamic_cast<SampleHolder*>(&node);
+    return holder ? holder->builtSample() : nullptr;
+  }
+
+  PartialSets* nodePartials(Node& node) {
+    auto* harmonic = dynamic_cast<HarmonicNode*>(&node);
+    return harmonic ? harmonic->sets() : nullptr;
   }
 } // namespace modulith::graph

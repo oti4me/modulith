@@ -66,6 +66,8 @@ namespace modulith::patch {
         { "gen.sine", "Sine" },
         { "gen.alias", "Alias" },
         { "gen.modal", "Modal" },
+        { "gen.grain", "Grain" },
+        { "gen.harmonic", "Harmonic" },
         { "voice.pitch", "Voice" },
         { "mod.envelope", "Envelope" },
         { "mod.lfo", "LFO" },

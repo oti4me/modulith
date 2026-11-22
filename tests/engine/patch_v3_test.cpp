@@ -1383,3 +1383,82 @@ TEST_CASE("patch v3: drives are saved, checked and dropped with their source", "
   REQUIRE(editor.removeModule(noise));
   CHECK(editor.patch().findModule(sine)->drives.empty());
 }
+
+TEST_CASE("patch v3: the granular generator plays grains of its sample in tune", "[patch3]") {
+  auto sine = [](float t) { return 0.8f * std::sin(6.2831853f * 120.0f * t); }; // 240 Hz over half a second
+  // Long grains of a sine are that sine; the root key plays it as recorded.
+  std::vector<float> at_root =
+      playGenerator("gen.grain", sampled(sine, 0.5f, { { "size", 0.9f }, { "spray", 0.0f }, { "pan_random", 0.0f } }), 60);
+  REQUIRE(finite(at_root));
+  REQUIRE(rms(at_root) > 0.02f);
+  CHECK(std::abs(pitchOf(at_root, 240.0) - 240.0) < 240.0 * 0.03);
+  std::vector<float> octave =
+      playGenerator("gen.grain", sampled(sine, 0.5f, { { "size", 0.9f }, { "spray", 0.0f }, { "pan_random", 0.0f } }), 72);
+  CHECK(std::abs(pitchOf(octave, 480.0) - 480.0) < 480.0 * 0.03);
+
+  // Sparse short grains leave gaps; dense ones fill them.
+  auto level = [&](float density) {
+    return rms(playGenerator("gen.grain", sampled(sine, 0.5f, { { "size", 0.2f }, { "density", density } }), 60));
+  };
+  CHECK(level(0.9f) > level(0.2f) * 1.5f);
+
+  // The position chooses the material: silence in the first half, the sine in the second.
+  auto late = [&](float t) { return t < 0.5f ? 0.0f : sine(t); };
+  CHECK(rms(playGenerator("gen.grain", sampled(late, 0.5f, { { "position", 0.2f }, { "spray", 0.0f } }), 60)) < 1e-4f);
+  CHECK(rms(playGenerator("gen.grain", sampled(late, 0.5f, { { "position", 0.75f }, { "spray", 0.0f } }), 60)) > 0.02f);
+  // Unfrozen, the position travels on into the sine.
+  CHECK(rms(playGenerator("gen.grain",
+                          sampled(late, 0.5f, { { "position", 0.2f }, { "spray", 0.0f }, { "freeze", 0.0f } }), 60)) >
+        0.02f);
+
+  // Every shape and switch plays without breaking.
+  for (int shape = 0; shape < 4; ++shape) {
+    std::vector<float> out = playGenerator(
+        "gen.grain", sampled(sine, 0.5f, { { "shape", static_cast<float>(shape) }, { "reverse", 1.0f },
+                                           { "tempo_sync", 1.0f }, { "pitch_random", 0.5f }, { "grains", 32.0f },
+                                           { "density", 1.0f } }),
+        60);
+    CHECK(finite(out));
+    CHECK(rms(out) > 0.005f);
+    CHECK(*std::max_element(out.begin(), out.end()) < 4.0f);
+  }
+}
+
+TEST_CASE("patch v3: the harmonic generator sums its drawn partials", "[patch3]") {
+  std::vector<float> saw = playGenerator("gen.harmonic", nullptr);
+  REQUIRE(finite(saw));
+  REQUIRE(rms(saw) > 0.05f);
+  CHECK(std::abs(pitchOf(saw, 440.0) - 440.0) < 440.0 * 0.02);
+  CHECK(*std::max_element(saw.begin(), saw.end()) < 3.5f);
+
+  // One drawn partial is a sine; a second set to morph to adds its own.
+  auto drawn = [](std::vector<float> a, std::vector<float> b, std::vector<std::pair<std::string, float>> values) {
+    return [=](PatchEditor& editor, const std::string& id) {
+      json state;
+      state["a"] = a;
+      state["b"] = b;
+      REQUIRE(editor.setState(id, state));
+      for (const auto& [name, value] : values)
+        REQUIRE(editor.setParam(id, name, value));
+    };
+  };
+  std::vector<float> sine = playGenerator("gen.harmonic", drawn({ 1.0f }, { 0.0f, 0.0f, 0.0f, 1.0f }, {}));
+  double seconds = static_cast<double>(sine.size()) / kSampleRate;
+  CHECK(std::abs(risingCrossings(sine) / seconds - 440.0) < 3.0);
+  CHECK(brightness(sine) < brightness(saw) * 0.5f);
+  std::vector<float> fourth =
+      playGenerator("gen.harmonic", drawn({ 1.0f }, { 0.0f, 0.0f, 0.0f, 1.0f }, { { "morph", 1.0f } }));
+  CHECK(std::abs(risingCrossings(fourth) / seconds - 1760.0) < 12.0);
+
+  // Fewer partials and a downward tilt are darker; the balance and stretch change the tone.
+  CHECK(brightness(playGenerator("gen.harmonic", with({ { "partials", 0.0f } }))) < brightness(saw) * 0.9f);
+  CHECK(brightness(playGenerator("gen.harmonic", with({ { "tilt", -0.8f } }))) < brightness(saw) * 0.6f);
+  CHECK(brightness(playGenerator("gen.harmonic", with({ { "tilt", 0.5f } }))) > brightness(saw) * 1.2f);
+  for (auto values : { std::pair<std::string, float>{ "odd_even", -1.0f }, { "odd_even", 1.0f }, { "stretch", 1.0f },
+                       { "stretch", -1.0f } }) {
+    std::vector<float> out = playGenerator("gen.harmonic", with({ values }));
+    CHECK(finite(out));
+    CHECK(rms(out) > 0.05f);
+    CHECK(std::abs(brightness(out) - brightness(saw)) > brightness(saw) * 0.02f);
+  }
+}

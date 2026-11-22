@@ -19,6 +19,7 @@
 #include "line_generator.h"
 #include "node_library.h"
 #include "sample_source.h"
+#include "simple_generators.h"
 #include "tuning.h"
 #include "wavetable_creator.h"
 
@@ -100,7 +101,8 @@ namespace modulith::patch {
 
   PatchBuilder::Entry& PatchBuilder::ensureNode(const Module& module) {
     auto found = nodes_.find(module.id);
-    bool sample_changed = found != nodes_.end() && module.type == "gen.sampler" && found->second->state_applied &&
+    bool plays_sample = module.type == "gen.sampler" || module.type == "gen.grain";
+    bool sample_changed = found != nodes_.end() && plays_sample && found->second->state_applied &&
         found->second->applied_state != module.state;
     if (found != nodes_.end() && found->second->type == module.type && !sample_changed)
       return *found->second;
@@ -140,6 +142,26 @@ namespace modulith::patch {
     else if (Sample* sample = graph::nodeSample(node)) {
       if (!module.state.is_null())
         sample->jsonToState(module.state);
+    }
+    else if (PartialSets* sets = graph::nodePartials(node)) {
+      // {"a": [...], "b": [...]}: the two drawn sets; anything missing keeps its default.
+      sets->reset();
+      if (module.state.is_object()) {
+        for (const char* key : { "a", "b" }) {
+          if (module.state.count(key) == 0 || !module.state[key].is_array())
+            continue;
+          std::atomic<mono_float>* levels = key[0] == 'a' ? sets->a : sets->b;
+          int k = 0;
+          for (const json& value : module.state[key]) {
+            if (k >= PartialSets::kSize)
+              break;
+            levels[k++].store(value.is_number() ? std::clamp(value.get<float>(), 0.0f, 1.0f) : 0.0f,
+                              std::memory_order_relaxed);
+          }
+          for (; k < PartialSets::kSize; ++k)
+            levels[k].store(0.0f, std::memory_order_relaxed);
+        }
+      }
     }
     entry.applied_state = module.state;
     entry.state_applied = true;

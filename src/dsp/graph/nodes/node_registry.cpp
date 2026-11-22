@@ -32,6 +32,8 @@ namespace modulith::graph {
           &sineType(),
           &aliasType(),
           &modalType(),
+          &grainType(),
+          &harmonicType(),
           &voicePitchType(),
           &envelopeType(),
           &lfoType(Polyphony::kPoly),

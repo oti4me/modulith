@@ -54,6 +54,8 @@ int main(int argc, char* argv[]) {
   args.removeString("--menu");
   bool generators = args.contains("--generators");
   args.removeString("--generators");
+  bool generators3 = args.contains("--generators3");
+  args.removeString("--generators3");
   bool generators2 = args.contains("--generators2");
   args.removeString("--generators2");
   bool reopen = args.contains("--reopen");
@@ -118,6 +120,12 @@ int main(int argc, char* argv[]) {
     editor.setParam(sampler, "loop_start", 0.35f);
     editor.setParam(sampler, "loop_end", 0.8f);
     editor.setParam(sampler, "crossfade", 0.6f);
+  }
+  if (generators3) {
+    std::string chain = editor.addChain("gen.grain");
+    std::string harmonic = editor.addSource(chain, "gen.harmonic");
+    editor.setParam(harmonic, "tilt", -0.3f);
+    editor.setParam(harmonic, "morph", 0.4f);
   }
   if (generators) {
     // The newer generator types, set as the design shows them.
@@ -191,7 +199,7 @@ int main(int argc, char* argv[]) {
     context.layout().page = 1;
   }
   modulith::ui2::MainEditor main(context);
-  main.setSize(modulith::ui2::MainEditor::kDefaultWidth, gallery || generators2 ? 2300 : modulith::ui2::MainEditor::kDefaultHeight);
+  main.setSize(modulith::ui2::MainEditor::kDefaultWidth, gallery || generators2 || generators3 ? 2300 : modulith::ui2::MainEditor::kDefaultHeight);
   if (browser_root != juce::File()) {
     // A small library to look at, unless the folder already has one.
     if (browser_root.findChildFiles(juce::File::findFiles, true, "*.modulith").isEmpty()) {

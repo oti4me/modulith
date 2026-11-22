@@ -139,6 +139,8 @@ namespace modulith::ui2 {
       { "gen.string", "String" },
       { "gen.modal", "Modal" },
       { "gen.alias", "Alias" },
+      { "gen.grain", "Granular" },
+      { "gen.harmonic", "Harmonic" },
       { "filter.analog", "Analog Filter" },
       { "filter.dirty", "Dirty Filter" },
       { "filter.ladder", "Ladder Filter" },

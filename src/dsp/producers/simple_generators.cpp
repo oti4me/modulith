@@ -782,4 +782,234 @@ namespace modulith {
     phase_output_->buffer[0] = utils::encodePhaseAndVoice(phase, input(kNoteCount)->at(0));
     sample_->markUnused();
   }
+
+  // ---------------------------------------------------------------- granular
+
+  GrainGenerator::GrainGenerator() : GeneratorKernel(kNumInputs) {
+    sample_ = std::make_shared<Sample>();
+    phase_output_ = std::make_shared<cr::Output>();
+  }
+
+  mono_float GrainGenerator::window(int shape, mono_float t) {
+    switch (shape) {
+      case kTriangle: return 1.0f - std::abs(2.0f * t - 1.0f);
+      case kTrapezoid: return std::min(1.0f, std::min(t, 1.0f - t) * 5.0f); // a fifth in, a fifth out
+      case kDecay: return t < 0.02f ? t * 50.0f : std::exp(-5.0f * (t - 0.02f)) * (1.0f - t); // struck
+      default: return 0.5f - 0.5f * std::cos(kTwoPi * t);
+    }
+  }
+
+  void GrainGenerator::process(int num_samples) {
+    sample_->markUsed();
+    poly_mask reset_mask = getResetMask(kReset);
+    poly_float frequency = noteFrequency();
+    poly_float* raw = output(kRaw)->buffer;
+    const poly_float* pitch_drive = drive(kPitchMod);
+    int length = sample_->activeLength();
+    mono_float sample_rate = static_cast<mono_float>(getSampleRate());
+    mono_float rate = (1.0f * sample_->activeSampleRate()) / sample_rate * (1 << Sample::kUpsampleTimes);
+    mono_float root = utils::midiNoteToFrequency(kRootNote);
+
+    struct Block {
+        int grains, shape, shift, grain_length;
+        const mono_float* left;
+        const mono_float* right;
+        double last, centre, spray, step;
+        mono_float interval, pitch_random, pan_random, gain;
+        bool reverse, frozen;
+    };
+    Block blocks[2];
+    for (int v = 0; v < 2; ++v) {
+      Voice& voice = voices_[v];
+      Block& block = blocks[v];
+      block.grains = utils::iclamp(static_cast<int>(std::round(setting(kGrains, v))), 1, kMaxGrains);
+      block.shape = choice(kShape, v, kNumShapes);
+      block.last = std::max(1, length - 1);
+      block.spray = unit(kSpray, v) * block.last * 0.5;
+      block.pitch_random = unit(kPitchRandom, v) * kMaxPitchRandom;
+      block.pan_random = unit(kPanRandom, v);
+      block.reverse = setting(kReverse, v) != 0.0f;
+      block.frozen = setting(kFreeze, v) != 0.0f;
+      mono_float seconds = sizeSeconds(unit(kSize, v));
+      block.grain_length = std::max(16, static_cast<int>(seconds * sample_rate));
+      mono_float density = densityHertz(unit(kDensity, v));
+      if (setting(kTempoSync, v) != 0.0f)
+        density = std::max(0.05f, input(kBps)->at(0)[0] * grainsPerBeat(division(unit(kDensity, v))));
+      block.interval = std::max(1.0f, sample_rate / density);
+      // As many grains sound at once as fit in a grain's length (never more than allowed).
+      mono_float overlap = std::min<mono_float>(block.grains, std::max(1.0f, density * seconds));
+      block.gain = 1.0f / std::sqrt(overlap);
+      block.step = std::min(64.0f, frequency[v * 2] / root) * rate;
+      block.shift = sample_->getActiveIndex(static_cast<mono_float>(block.step));
+      block.left = sample_->getActiveLeftBuffer(block.shift);
+      block.right = sample_->getActiveRightBuffer(block.shift);
+
+      if (starting(reset_mask, v) || !voice.primed) {
+        for (Grain& grain : voice.grains)
+          grain.active = false;
+        voice.travel = 0.0;
+        voice.until_next = 0.0f;
+        voice.primed = true;
+      }
+      if (block.frozen)
+        voice.travel = 0.0;
+      block.centre = unit(kPosition, v) * block.last;
+    }
+
+    auto read = [](const mono_float* buffer, double position, int shift) {
+      double scaled = position / (1 << shift);
+      int index = static_cast<int>(scaled);
+      mono_float t = static_cast<mono_float>(scaled - index);
+      const mono_float* p = buffer + index;
+      return p[1] + 0.5f * t * (p[2] - p[0] + t * (2.0f * p[0] - 5.0f * p[1] + 4.0f * p[2] - p[3] +
+                                                  t * (3.0f * (p[1] - p[2]) + p[3] - p[0])));
+    };
+
+    for (int i = 0; i < num_samples; ++i) {
+      mono_float lanes[4];
+      for (int v = 0; v < 2; ++v) {
+        Voice& voice = voices_[v];
+        const Block& block = blocks[v];
+        if (length <= 8) {
+          lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
+          continue;
+        }
+        if (!block.frozen)
+          voice.travel = std::fmod(voice.travel + rate, block.last);
+        voice.until_next -= 1.0f;
+        if (voice.until_next <= 0.0f) {
+          voice.until_next += block.interval;
+          for (int g = 0; g < block.grains; ++g) {
+            Grain& grain = voice.grains[g];
+            if (grain.active)
+              continue;
+            mono_float bend_by = bend(pitch_drive, i, v) *
+                std::exp2(white(noise_) * block.pitch_random * (1.0f / 12.0f));
+            grain.step = block.step * bend_by;
+            grain.length = block.grain_length;
+            grain.age = 0;
+            double from = std::fmod(block.centre + voice.travel + white(noise_) * block.spray + 2.0 * block.last,
+                                    block.last);
+            if (block.reverse) {
+              // Backwards over the same stretch: start at its far end.
+              from += grain.step * grain.length;
+              grain.step = -grain.step;
+            }
+            grain.position = from;
+            mono_float angle = (white(noise_) * block.pan_random + 1.0f) * 0.25f * kPi;
+            grain.left = 1.41421356237f * std::cos(angle) * block.gain;
+            grain.right = 1.41421356237f * std::sin(angle) * block.gain;
+            grain.active = true;
+            break;
+          }
+        }
+        mono_float left = 0.0f, right = 0.0f;
+        for (int g = 0; g < kMaxGrains; ++g) {
+          Grain& grain = voice.grains[g];
+          if (!grain.active)
+            continue;
+          if (grain.position >= 0.0 && grain.position < block.last) {
+            mono_float level = window(block.shape, static_cast<mono_float>(grain.age) / grain.length);
+            mono_float l = read(block.left, grain.position, block.shift);
+            mono_float r = block.right == block.left ? l : read(block.right, grain.position, block.shift);
+            left += l * level * grain.left;
+            right += r * level * grain.right;
+          }
+          grain.position += grain.step;
+          if (++grain.age >= grain.length)
+            grain.active = false;
+        }
+        lanes[v * 2] = left;
+        lanes[v * 2 + 1] = right;
+      }
+      write(raw, i, lanes);
+    }
+    finish(num_samples, reset_mask);
+
+    // The playhead: where grains are being taken from.
+    mono_float scale = 1.0f / std::max(1, length);
+    auto place = [&](int v) {
+      return static_cast<mono_float>(std::fmod(blocks[v].centre + voices_[v].travel, blocks[v].last)) * scale;
+    };
+    poly_float phase = utils::clamp(poly_float(place(0), place(0), place(1), place(1)), 0.0f, 1.0f);
+    phase_output_->buffer[0] = utils::encodePhaseAndVoice(phase, input(kNoteCount)->at(0));
+    sample_->markUnused();
+  }
+
+  // ---------------------------------------------------------------- harmonic
+
+  HarmonicGenerator::HarmonicGenerator() : GeneratorKernel(kNumInputs), sets_(std::make_shared<PartialSets>()) {
+    mix_.assign(kMaxBlock * 2, 0.0f);
+  }
+
+  void HarmonicGenerator::process(int num_samples) {
+    poly_mask reset_mask = getResetMask(kReset);
+    poly_float frequency = noteFrequency();
+    mono_float sample_rate = static_cast<mono_float>(getSampleRate());
+    poly_float* raw = output(kRaw)->buffer;
+    int n = std::min(num_samples, kMaxBlock);
+    mono_float tick = 1.0f / n;
+
+    for (int v = 0; v < 2; ++v) {
+      Voice& voice = voices_[v];
+      mono_float* mix = mix_.data() + v * kMaxBlock;
+      std::fill(mix, mix + n, 0.0f);
+      int count = partialCount(choice(kPartials, v, kNumCounts));
+      mono_float tilt = std::min(1.0f, std::max(-1.0f, setting(kTilt, v)));
+      mono_float odd_even = std::min(1.0f, std::max(-1.0f, setting(kOddEven, v)));
+      mono_float stretch = std::min(1.0f, std::max(-1.0f, setting(kStretch, v)));
+      mono_float morph = unit(kMorph, v);
+      bool start = starting(reset_mask, v) || !voice.primed;
+      voice.primed = true;
+
+      // This block's levels, set so the whole keeps a steady loudness however it is drawn.
+      mono_float targets[kMaxPartials];
+      mono_float steps[kMaxPartials];
+      mono_float power = 0.0f, total = 0.0f;
+      for (int k = 0; k < kMaxPartials; ++k) {
+        targets[k] = 0.0f;
+        steps[k] = kTwoPi * frequency[v * 2] * multiple(k + 1, stretch) / sample_rate;
+        if (k >= count || steps[k] >= kTwoPi * 0.45f)
+          continue;
+        mono_float a = sets_->a[k].load(std::memory_order_relaxed);
+        mono_float b = sets_->b[k].load(std::memory_order_relaxed);
+        targets[k] = std::max(0.0f, a + (b - a) * morph) * weight(k + 1, tilt, odd_even);
+        power += targets[k] * targets[k];
+        total += targets[k];
+      }
+      mono_float scale = power > 1e-9f ? std::min(0.7f / std::sqrt(power), 3.0f / total) : 0.0f;
+
+      for (int k = 0; k < kMaxPartials; ++k) {
+        mono_float target = targets[k] * scale;
+        mono_float level = start ? target : voice.level[k];
+        if (start)
+          voice.phase[k] = 0.0f;
+        if (target == 0.0f && level == 0.0f) {
+          voice.phase[k] = std::fmod(voice.phase[k] + steps[k] * n, kTwoPi);
+          continue;
+        }
+        // A sine by recurrence: each sample from the two before it.
+        mono_float delta = (target - level) * tick;
+        mono_float twice = 2.0f * std::cos(steps[k]);
+        mono_float now = std::sin(voice.phase[k]);
+        mono_float before = std::sin(voice.phase[k] - steps[k]);
+        for (int i = 0; i < n; ++i) {
+          level += delta;
+          mix[i] += now * level;
+          mono_float next = twice * now - before;
+          before = now;
+          now = next;
+        }
+        voice.level[k] = target;
+        voice.phase[k] = std::fmod(voice.phase[k] + steps[k] * n, kTwoPi);
+      }
+    }
+    const mono_float* first = mix_.data();
+    const mono_float* second = mix_.data() + kMaxBlock;
+    for (int i = 0; i < num_samples; ++i) {
+      int at = std::min(i, n - 1);
+      raw[i] = poly_float(first[at], first[at], second[at], second[at]);
+    }
+    finish(num_samples, reset_mask);
+  }
 } // namespace modulith

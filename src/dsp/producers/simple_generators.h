@@ -25,7 +25,9 @@
 #include "sample_source.h"
 #include "utils.h"
 
+#include <atomic>
 #include <cmath>
+#include <memory>
 #include <vector>
 
 namespace modulith {
@@ -330,5 +332,133 @@ namespace modulith {
       uint32_t noise_ = 0x13579bdu;
       std::shared_ptr<Sample> sample_;
       std::shared_ptr<cr::Output> phase_output_;
+  };
+
+  // ---------------------------------------------------------------- granular
+  // Plays short, windowed grains of a sample from around a position. The position holds
+  // still (freeze) or travels through the sample at its recorded speed, whatever the pitch.
+  class GrainGenerator : public GeneratorKernel {
+    public:
+      enum {
+        kGrains = kNumCommonInputs,
+        kShape,
+        kPosition,
+        kSize,
+        kDensity,
+        kSpray,
+        kPitchRandom,
+        kPanRandom,
+        kTempoSync,
+        kReverse,
+        kFreeze,
+        kBps, // not parameters: the host tempo, and the voice's note count for the playhead
+        kNoteCount,
+        kNumInputs
+      };
+      enum Shape { kHann, kTriangle, kTrapezoid, kDecay, kNumShapes };
+      static constexpr int kMaxGrains = 32;
+      static constexpr mono_float kRootNote = 60.0f; // the key that plays grains as recorded
+      static constexpr mono_float kMaxPitchRandom = 12.0f; // semitones either way
+      static constexpr int kNumDivisions = 7;
+
+      // A grain's length for the size knob: 5 ms to half a second.
+      static mono_float sizeSeconds(mono_float setting) { return 0.005f * std::pow(100.0f, setting); }
+      // Grains a second for the density knob: 1 to 200.
+      static mono_float densityHertz(mono_float setting) { return std::pow(200.0f, setting); }
+      // With tempo sync the knob picks a division: grains a beat, from one a bar to 1/64 notes.
+      static int division(mono_float setting) {
+        return utils::iclamp(static_cast<int>(setting * kNumDivisions), 0, kNumDivisions - 1);
+      }
+      static mono_float grainsPerBeat(int division) { return 0.25f * static_cast<mono_float>(1 << division); }
+      // A grain's level `t` of the way through it.
+      static mono_float window(int shape, mono_float t);
+
+      GrainGenerator();
+      void process(int num_samples) override;
+      Processor* clone() const override { return new GrainGenerator(*this); }
+      Sample* getSample() { return sample_.get(); }
+      void shareSample(const GrainGenerator& other) { sample_ = other.sample_; }
+      force_inline Output* getPhaseOutput() const { return phase_output_.get(); }
+
+    private:
+      struct Grain {
+          double position = 0.0, step = 0.0;
+          int age = 0, length = 0;
+          mono_float left = 0.0f, right = 0.0f;
+          bool active = false;
+      };
+      struct Voice {
+          Grain grains[kMaxGrains];
+          double travel = 0.0;
+          mono_float until_next = 0.0f;
+          bool primed = false;
+      };
+
+      Voice voices_[2];
+      uint32_t noise_ = 0x2b992ddfu;
+      std::shared_ptr<Sample> sample_;
+      std::shared_ptr<cr::Output> phase_output_;
+  };
+
+  // ---------------------------------------------------------------- harmonic
+  // Two drawn sets of partial levels, shared by every voice of one generator.
+  struct PartialSets {
+      static constexpr int kSize = 64;
+      std::atomic<mono_float> a[kSize];
+      std::atomic<mono_float> b[kSize];
+      PartialSets() { reset(); }
+      // A saw in A, a square in B.
+      void reset() {
+        for (int k = 0; k < kSize; ++k) {
+          a[k].store(1.0f / (k + 1), std::memory_order_relaxed);
+          b[k].store(k % 2 == 0 ? 1.0f / (k + 1) : 0.0f, std::memory_order_relaxed);
+        }
+      }
+  };
+
+  // Additive synthesis: up to 64 sine partials whose levels morph between the two sets,
+  // tilted, balanced between odd and even, and stretched away from whole multiples.
+  class HarmonicGenerator : public GeneratorKernel {
+    public:
+      enum {
+        kPartials = kNumCommonInputs,
+        kTilt,
+        kOddEven,
+        kStretch,
+        kMorph,
+        kNumInputs
+      };
+      static constexpr int kMaxPartials = PartialSets::kSize;
+      static constexpr int kNumCounts = 4;
+      static constexpr int kMaxBlock = 2048;
+
+      static int partialCount(int choice) { return 8 << utils::iclamp(choice, 0, kNumCounts - 1); }
+      // Partial `number` (from 1) as a multiple of the note.
+      static mono_float multiple(int number, mono_float stretch) {
+        return std::pow(static_cast<mono_float>(number), 1.0f + stretch * 0.25f);
+      }
+      // What tilt and the odd / even balance do to partial `number`'s level.
+      static mono_float weight(int number, mono_float tilt, mono_float odd_even) {
+        mono_float value = std::pow(static_cast<mono_float>(number), tilt * 2.0f);
+        if (number > 1) // the first partial is the note itself: the balance leaves it alone
+          value *= number % 2 == 0 ? std::min(1.0f, 1.0f + odd_even) : std::min(1.0f, 1.0f - odd_even);
+        return value;
+      }
+
+      HarmonicGenerator();
+      void process(int num_samples) override;
+      Processor* clone() const override { return new HarmonicGenerator(*this); }
+      PartialSets* sets() { return sets_.get(); }
+      void shareSets(const HarmonicGenerator& other) { sets_ = other.sets_; }
+
+    private:
+      struct Voice {
+          mono_float phase[kMaxPartials] = {};
+          mono_float level[kMaxPartials] = {};
+          bool primed = false;
+      };
+      Voice voices_[2];
+      std::shared_ptr<PartialSets> sets_;
+      std::vector<mono_float> mix_;
   };
 } // namespace modulith
