@@ -503,6 +503,10 @@ In [`src/engine/patch/`](../src/engine/patch):
     to the node without compiling a new program.
   - Covered by `ui2_wavetable_editor` (adds every source and modifier type, builds every
     control set, checks the patch).
+- **Importing upstream presets** (2026-11-22, [D-017](decisions.md#d-017-importing-upstream-presets)):
+  "Import .vital..." in the browser converts a folder of `.vital` files (the user's own)
+  into the library's `Imported` folder, in the background. The same converter runs as
+  `modulith-headless --import-vital <folder> --import-out <folder> [--check]`.
 - **Left for E6:** hands-on QA in a DAW.
 
 ### E7 — Scale (2026-11-22, part)
@@ -520,6 +524,28 @@ In [`src/engine/patch/`](../src/engine/patch):
   kernels dominate. A profile of `stress_classic` (390 µs per block) puts the top of the
   stack in the oscillator, ladder, Sallen-Key and phaser filters, reverb and sampler;
   graph glue (`runPhase`, parameter writes, sums) is under 5%.
-- **Deferred ([D-016](decisions.md#d-016-no-internal-threading-or-avx2-for-now)):** lane
-  and voice threading, AVX2 dispatch.
+- **Voice threading (2026-11-22, [D-016](decisions.md#d-016-no-internal-threading-or-avx2-for-now) revised):**
+  - Four voice contexts (`GraphEngine::setNumContexts`, fixed for an engine's lifetime and
+    the same on every machine). Pair p runs in context p % 4.
+  - Each poly node gets a twin per extra context (`Node::twin`): own kernels, clones (only
+    for its pairs) and buffers; the node's wavetable, sample and LFO shape are shared
+    (`shareStateFrom`); its parameter slots follow the node's (`ParamSlot::follow`) and copy
+    the node's smoothing ramp when their context runs.
+  - The compiler adds per-context pointers for inputs, crossfade buffers, routing sources,
+    feedback writes and modulated slots. A program whose voice pass writes a slot no twin
+    owns (a routing's amount) runs its contexts on one thread (`parallel_ok`).
+  - Poly sends go to per-pair accumulators, summed in voice order after the pass: the
+    output does not depend on the thread count (checked by a test rendering on one and four
+    threads, by the golden suite with 0, 1 and 3 workers, and by RTSan and
+    ThreadSanitizer).
+  - `VoiceWorkerPool` (engine layer): real-time JUCE threads, an atomic wait between
+    blocks, a lock-free job ticket, the host's audio workgroup joined on Apple platforms.
+    `EngineHost` starts 3 workers on machines with 8+ cores (1 on 4+), or
+    `MODULITH_VOICE_WORKERS`. The pass goes parallel above 20 µs of voice work per block.
+  - `Wavetable` and `Sample` count their readers (`ActiveData`) instead of upstream's
+    single "in use" pointer.
+  - Results (M4 Max, µs per 128-sample block): `stress_classic` 389 → 184,
+    `poly_32_voices` 57 → 18, `unison_16_three_osc_8_voices` 73 → 21, oversampling 8x
+    197 → 69; light patches unchanged.
+- **Deferred:** AVX2 dispatch (x86 only; revisit with x86 release builds).
 

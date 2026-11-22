@@ -1,0 +1,62 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// Converts presets of the upstream synth (.vital files the user already has) into format 3
+// patches. Conversion runs on the user's machine, from their own files; nothing upstream is
+// shipped with Modulith (D-017).
+//
+// The upstream voice maps onto chains and a lane:
+//   - Oscillators and the sampler are grouped by destination: a chain through Filter 1, one
+//     through Filter 2 (sources set to both filters are duplicated into each), one straight
+//     to the effects, and one straight to the master ("direct out"). Serial filter routing
+//     puts both filters in one chain.
+//   - Envelope 1, the upstream amplitude envelope, shapes every chain's output.
+//   - The enabled effects become one lane, in the preset's effect order.
+//   - LFOs, envelopes and random modulators that a modulation uses become modulators;
+//     macros keep their names; modulations become routings (including routings that
+//     modulate another routing's amount); wavetables, LFO shapes and the sample carry over.
+//   - Parameters map by name: node parameter schemas are built from the same upstream table.
+// Not carried over (reported in the notes): the amplitude curve and velocity tracking of the
+// upstream amplitude stage, and modulation sources Modulith has no equivalent for.
+
+#pragma once
+
+#include "juce_engine.h"
+#include "patch.h"
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace modulith::patch {
+  // Converts one upstream preset. `notes` lists what could not be carried over.
+  bool importVitalPreset(const json& vital, Patch& patch, std::vector<std::string>* notes = nullptr,
+                         std::string* error = nullptr);
+
+  struct VitalImportSummary {
+      int converted = 0;
+      int skipped = 0; // already converted (destination newer than the source)
+      std::vector<std::string> failures; // "<relative path>: <reason>"
+  };
+
+  // The upstream synth's user folder (~/Music/Vital), where its presets usually are.
+  File defaultVitalFolder();
+
+  // Converts every .vital file under `source` into `destination`, keeping subfolders (any
+  // thread). `progress(done, total)` returns false to stop.
+  VitalImportSummary importVitalFolder(const File& source, const File& destination,
+                                       const std::function<bool(int, int)>& progress = nullptr);
+} // namespace modulith::patch

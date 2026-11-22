@@ -16,6 +16,8 @@
 
 #include "preset_browser.h"
 
+#include "vital_import.h"
+
 namespace modulith::ui2 {
   namespace {
     constexpr int kRowHeight = 24;
@@ -238,7 +240,10 @@ namespace modulith::ui2 {
       if (onClose)
         onClose();
     };
-    for (auto* button : { &rescan_, &new_folder_, &reveal_, &close_ })
+    import_.setTooltip("Convert presets you have for the upstream synth (.vital files) into Modulith patches, "
+                       "in the library's Imported folder. Your original files are not changed.");
+    import_.onClick = [this] { importVital(); };
+    for (auto* button : { &rescan_, &new_folder_, &reveal_, &import_, &close_ })
       addAndMakeVisible(*button);
     count_.setColour(juce::Label::textColourId, colours::kDimText);
     count_.setFont(juce::Font(juce::FontOptions(12.0f)));
@@ -277,6 +282,67 @@ namespace modulith::ui2 {
     alive_->store(false);
     if (scanner_.joinable())
       scanner_.join();
+    if (importer_.joinable())
+      importer_.join();
+  }
+
+  void PresetBrowser::importVital() {
+    if (importing_)
+      return;
+    juce::File start = patch::defaultVitalFolder();
+    chooser_ = std::make_unique<juce::FileChooser>("Choose a folder of .vital presets to convert",
+                                                   start.isDirectory() ? start : juce::File());
+    juce::Component::SafePointer<PresetBrowser> safe(this);
+    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [safe](const juce::FileChooser& chooser) {
+                            juce::File folder = chooser.getResult();
+                            if (safe != nullptr && folder.isDirectory())
+                              safe->startImport(folder);
+                          });
+  }
+
+  void PresetBrowser::startImport(const juce::File& source) {
+    if (importing_.exchange(true))
+      return;
+    if (importer_.joinable())
+      importer_.join();
+    juce::File destination = context_.library().root().getChildFile("Imported");
+    import_.setEnabled(false);
+    count_.setText("Converting presets...", juce::dontSendNotification);
+    juce::Component::SafePointer<PresetBrowser> safe(this);
+    std::shared_ptr<std::atomic<bool>> alive = alive_;
+    importer_ = std::thread([safe, alive, source, destination] {
+      auto progress = [safe, alive](int done, int total) {
+        if (!alive->load())
+          return false;
+        if (done % 10 == 0 || done == total) {
+          juce::MessageManager::callAsync([safe, done, total] {
+            if (safe != nullptr)
+              safe->count_.setText("Converting presets: " + juce::String(done) + " of " + juce::String(total),
+                                   juce::dontSendNotification);
+          });
+        }
+        return true;
+      };
+      auto summary = std::make_shared<patch::VitalImportSummary>(patch::importVitalFolder(source, destination, progress));
+      if (!alive->load())
+        return;
+      juce::MessageManager::callAsync([safe, summary] {
+        if (safe == nullptr)
+          return;
+        safe->importing_ = false;
+        safe->import_.setEnabled(true);
+        std::string message = "Imported " + std::to_string(summary->converted) + " presets";
+        if (summary->skipped)
+          message += ", " + std::to_string(summary->skipped) + " already up to date";
+        if (!summary->failures.empty())
+          message += ", " + std::to_string(summary->failures.size()) + " failed (first: " + summary->failures[0] + ")";
+        if (safe->context_.report)
+          safe->context_.report(message);
+        safe->folder_ = "Imported";
+        safe->refresh();
+      });
+    });
   }
 
   void PresetBrowser::refresh() {
@@ -483,6 +549,7 @@ namespace modulith::ui2 {
     auto top = bounds.removeFromTop(30);
     close_.setBounds(top.removeFromRight(70).reduced(2, 0));
     reveal_.setBounds(top.removeFromRight(100).reduced(2, 0));
+    import_.setBounds(top.removeFromRight(120).reduced(2, 0));
     new_folder_.setBounds(top.removeFromRight(96).reduced(2, 0));
     rescan_.setBounds(top.removeFromRight(76).reduced(2, 0));
     top.removeFromRight(8);

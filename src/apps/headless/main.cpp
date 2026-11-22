@@ -17,6 +17,8 @@
 #include "juce_engine.h"
 #include "patch.h"
 #include "render_spec.h"
+#include "engine_host.h"
+#include "vital_import.h"
 
 #include <algorithm>
 #include <chrono>
@@ -60,7 +62,11 @@ namespace {
                  "  --bench <N>                  time N renders (after one warm-up); print JSON\n"
                  "  --bench-out <file.json>      also write the benchmark JSON to a file\n"
                  "  --dump-state <file.json>     write the patch as rendered\n"
-                 "  --build-info                 print this binary's build fingerprint\n";
+                 "  --build-info                 print this binary's build fingerprint\n"
+                 "\n"
+                 "  modulith-headless --import-vital <folder> --import-out <folder> [--check]\n"
+                 "converts the .vital presets under a folder (subfolders kept); --check plays a\n"
+                 "chord through each converted patch and reports silent or broken ones.\n";
   }
 
   String getArgumentValue(int argc, const char* argv[], const String& flag, const String& full_flag) {
@@ -276,7 +282,78 @@ namespace {
   }
 } // namespace
 
+namespace {
+  // Plays a chord through a patch: true when it sounds and stays finite.
+  bool checkPatch(const json& data, std::string& problem) {
+    modulith::patch::EngineHost host(0);
+    if (!host.editor().loadJson(data)) {
+      problem = "rejected: " + host.editor().lastError();
+      return false;
+    }
+    host.prepare(48000.0);
+    host.idle();
+    AudioBuffer<float> buffer(2, 512);
+    double energy = 0.0;
+    for (int block = 0; block < 120; ++block) {
+      MidiBuffer midi;
+      if (block == 0)
+        for (int note : { 48, 55, 60, 64 })
+          midi.addEvent(MidiMessage::noteOn(1, note, 0.8f), 0);
+      if (block == 80)
+        for (int note : { 48, 55, 60, 64 })
+          midi.addEvent(MidiMessage::noteOff(1, note), 0);
+      host.processBlock(buffer, midi);
+      for (int c = 0; c < 2; ++c) {
+        for (int i = 0; i < 512; ++i) {
+          float sample = buffer.getSample(c, i);
+          if (!std::isfinite(sample)) {
+            problem = "non-finite output";
+            return false;
+          }
+          energy += sample * sample;
+        }
+      }
+    }
+    if (energy < 1e-6) {
+      problem = "silent";
+      return false;
+    }
+    return true;
+  }
+
+  int runImport(int argc, const char* argv[]) {
+    File source = getFileArgument(argc, argv, "--import-vital", "--import-vital");
+    File destination = getFileArgument(argc, argv, "--import-out", "--import-out");
+    if (!source.isDirectory() || destination == File()) {
+      std::cerr << "--import-vital needs a folder and --import-out a destination folder\n";
+      return kExitUsage;
+    }
+    modulith::patch::VitalImportSummary summary = modulith::patch::importVitalFolder(source, destination);
+    std::cout << "converted " << summary.converted << ", up to date " << summary.skipped << ", failed "
+              << summary.failures.size() << std::endl;
+    for (const std::string& failure : summary.failures)
+      std::cout << "  FAILED " << failure << std::endl;
+    int exit_code = summary.failures.empty() ? kExitOk : 1;
+    if (hasFlag(argc, argv, "--check", "--check")) {
+      int checked = 0;
+      for (const File& file : destination.findChildFiles(File::findFiles, true, "*.modulith")) {
+        std::string problem;
+        ++checked;
+        if (!checkPatch(json::parse(file.loadFileAsString().toStdString()), problem)) {
+          std::cout << "  CHECK " << file.getRelativePathFrom(destination) << ": " << problem << std::endl;
+          exit_code = 1;
+        }
+      }
+      std::cout << "checked " << checked << " patches" << std::endl;
+    }
+    return exit_code;
+  }
+} // namespace
+
 int main(int argc, const char* argv[]) {
+  if (hasFlag(argc, argv, "--import-vital", "--import-vital")) {
+    return runImport(argc, argv);
+  }
   if (hasFlag(argc, argv, "-h", "--help") ||
       !hasFlag(argc, argv, "--spec", "--spec") && !hasFlag(argc, argv, "--build-info", "--build-info")) {
     printUsage();

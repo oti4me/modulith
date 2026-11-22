@@ -53,6 +53,9 @@ namespace modulith::ui2 {
       void save(bool as_new);
       void writeInfo();
       void newFolder();
+      // Converts a folder of .vital presets into the library's "Imported" folder (background).
+      void importVital();
+      void startImport(const juce::File& source);
       std::string selectedFolder() const;
 
       UiContext& context_;
@@ -67,6 +70,7 @@ namespace modulith::ui2 {
       juce::TextButton rescan_{ "Rescan" };
       juce::TextButton new_folder_{ "New Folder" };
       juce::TextButton reveal_{ "Show Folder" };
+      juce::TextButton import_{ "Import .vital..." };
       juce::TextButton close_{ "Close" };
       juce::Label count_;
       std::unique_ptr<FolderModel> folder_model_;
@@ -90,6 +94,8 @@ namespace modulith::ui2 {
       std::unique_ptr<juce::FileChooser> chooser_;
 
       std::thread scanner_;
+      std::thread importer_;
+      std::atomic<bool> importing_{ false };
       std::atomic<bool> scanning_{ false };
       bool rescan_pending_ = false;
       bool selecting_ = false;

@@ -21,7 +21,8 @@ that link here.
 | [D-013](#d-013-preset-save-fixes-found-by-the-round-trip-test) | Preset save fixes found by the round-trip test | S5 | Decided (2026-11-21) |
 | [D-014](#d-014-engine-v2-rewrite) | Engine v2 rewrite (Phase Plant model) | E1 | Decided (2026-11-21) |
 | [D-015](#d-015-performance-settings-live-in-the-patch) | Performance settings live in the patch (tuning, MPE, MIDI map) | E5 | Decided (2026-11-22) |
-| [D-016](#d-016-no-internal-threading-or-avx2-for-now) | No internal threading or AVX2 for now | E7 | Decided (2026-11-22) |
+| [D-016](#d-016-no-internal-threading-or-avx2-for-now) | Voice threading and AVX2 | E7 | Revised (2026-11-22): voice threading built; AVX2 deferred |
+| [D-017](#d-017-importing-upstream-presets) | Importing upstream presets | E6 | Decided (2026-11-22, user) |
 
 ---
 
@@ -346,7 +347,7 @@ that link here.
 
 ## D-016: No internal threading or AVX2 for now
 
-- **Status:** Decided (2026-11-22)
+- **Status:** Revised (2026-11-22, user): voice threading is built (see the revision at the end); AVX2 stays deferred.
 - **Context:** E7 listed lane threading and AVX2 dispatch. Measured on `stress_classic`
   (M4 Max, 390 µs per 128-sample block at 48 kHz, 14.6% of real time), the voice phase
   dominates and its cost is in the upstream kernels.
@@ -365,4 +366,35 @@ that link here.
   - Revisit voice threading if a profile of real patches shows one instance needing
     more than a core, with per-thread buffers designed in.
   - Revisit AVX2 when x86 builds are a release target (S15).
+- **Revision (2026-11-22, user):** the user asked for voice threading, so it was built:
+  - Four voice contexts, fixed for every machine; pair p runs in context p % 4. Poly nodes
+    get a twin per extra context (own kernels and buffers, shared module data, parameter
+    values followed from the node).
+  - Poly sends accumulate per pair and are summed in voice order: output is bit-identical
+    with any number of threads.
+  - Real-time worker threads (`VoiceWorkerPool`) wait on an atomic, take jobs through a
+    lock-free ticket and join the host's audio workgroup. The pass goes parallel only when
+    it costs more than 20 µs per block.
+  - `stress_classic` 389 → 184 µs per block; `poly_32_voices` 57 → 18; light patches
+    unchanged; one thread forced costs 2–4%.
+
+## D-017: Importing upstream presets
+
+- **Status:** Decided (2026-11-22, user)
+- **Context:** Users moving from the upstream synth have libraries of `.vital` presets
+  (their own, factory content and purchased packs). Format 3 does not load them
+  (D-006 revised), and Modulith must not ship upstream factory presets.
+- **Decision:** a converter (`src/engine/patch/vital_import.*`), run on the user's machine
+  from their own files: the browser's "Import .vital..." (into the library's `Imported`
+  folder, keeping subfolders) and `modulith-headless --import-vital`. Nothing upstream is
+  bundled; converted files stay in the user's library.
+- **Consequences:**
+  - The mapping is documented in `vital_import.h`. Parameters carry over by name, since
+    node schemas copy the upstream table.
+  - Approximations: the upstream amplitude stage (squared envelope, velocity tracking)
+    becomes Envelope 1 on each chain's output; sources set to both filters are duplicated
+    into two chains; serial filters use a copy of the second filter for sources sent to it
+    alone.
+  - All 75 presets in the developer's local library convert and play (checked with
+    `--check`, which plays a chord through each).
 

@@ -631,3 +631,98 @@ TEST_CASE("patch v3: the voice pass renders the same on one thread or four", "[p
                                      << (first < single.size() ? threaded[first] : 0.0f));
   CHECK(different == 0);
 }
+
+#include "vital_import.h"
+
+TEST_CASE("patch v3: upstream presets convert into chains, a lane and routings", "[patch3]") {
+  // A synthetic upstream preset: osc 1 to Filter 1, osc 2 to both filters (FM from osc 1),
+  // osc 3 straight to the effects; reverb before chorus; an LFO on osc 1's wave frame whose
+  // amount macro 1 modulates.
+  json settings = {
+    { "osc_1_on", 1.0 },        { "osc_1_destination", 0.0 },     { "osc_1_transpose", 12.0 },
+    { "osc_2_on", 1.0 },        { "osc_2_destination", 2.0 },     { "osc_2_distortion_type", 7.0 },
+    { "osc_3_on", 1.0 },        { "osc_3_destination", 3.0 },     { "filter_1_on", 1.0 },
+    { "filter_1_model", 2.0 },  { "filter_1_cutoff", 40.0 },      { "filter_2_on", 1.0 },
+    { "reverb_on", 1.0 },       { "chorus_on", 1.0 },             { "polyphony", 12.0 },
+    { "oversampling", 2.0 },    { "macro_control_1", 0.25 },      { "modulation_1_amount", 0.5 },
+    { "modulation_1_bipolar", 1.0 }, { "modulation_2_amount", 0.3 },
+  };
+  // Reverb (index 8) first, then chorus (0): find the order code by search.
+  for (int code = 0; code < 362880; ++code) {
+    int order[9];
+    for (int i = 0; i < 9; ++i)
+      order[i] = i;
+    int c = code;
+    for (int i = 0; i < 9; ++i) {
+      int remaining = 9 - i, index = remaining - 1, inversions = c % remaining;
+      c /= remaining;
+      int placement = order[index - inversions];
+      for (int j = index - inversions; j < index; ++j)
+        order[j] = order[j + 1];
+      order[index] = placement;
+    }
+    if (order[0] == 8 && order[1] == 0) {
+      settings["effect_chain_order"] = code;
+      break;
+    }
+  }
+  settings["modulations"] = json::array({ { { "source", "lfo_1" }, { "destination", "osc_1_wave_frame" } },
+                                          { { "source", "macro_control_1" }, { "destination", "modulation_1_amount" } } });
+  json vital = { { "preset_name", "Test" }, { "author", "someone" }, { "preset_style", "Lead" },
+                 { "macro1", "BRIGHT" }, { "settings", settings }, { "synth_version", "1.5.5" } };
+
+  Patch patch;
+  std::vector<std::string> notes;
+  std::string error;
+  REQUIRE(importVitalPreset(vital, patch, &notes, &error));
+  INFO(error);
+  CHECK(patch.tags == std::vector<std::string>{ "Lead" });
+  CHECK(patch.voice.polyphony == 12);
+  CHECK(patch.voice.oversampling == 4);
+  CHECK(patch.macros[0].name == "BRIGHT");
+
+  // Filter 1: osc 1 and osc 2; Filter 2: a copy of osc 2; Effects In: osc 3.
+  REQUIRE(patch.chains.size() == 3);
+  CHECK(patch.chains[0].name == "Filter 1");
+  CHECK(patch.chains[0].sources.size() == 2);
+  REQUIRE(patch.chains[0].inserts.size() == 1);
+  CHECK(patch.chains[0].inserts[0].type == "filter.ladder");
+  CHECK(patch.chains[0].inserts[0].params.at("cutoff") == 40.0f);
+  CHECK(patch.chains[0].sources[0].params.at("transpose") == 12.0f);
+  CHECK(patch.chains[0].sources[1].fm_a == patch.chains[0].sources[0].id); // FM from osc 1
+  CHECK(patch.chains[1].name == "Filter 2");
+  CHECK(patch.chains[2].name == "Effects In");
+  CHECK(patch.chains[2].inserts.empty());
+
+  REQUIRE(patch.lanes.size() == 1);
+  REQUIRE(patch.lanes[0].effects.size() == 2);
+  CHECK(patch.lanes[0].effects[0].type == "fx.reverb");
+  CHECK(patch.lanes[0].effects[1].type == "fx.chorus");
+
+  // Envelope 1 on each chain's output, the LFO routing, and the macro on its amount.
+  int envelope_routings = 0;
+  const Routing* lfo_routing = nullptr;
+  const Routing* macro_routing = nullptr;
+  for (const Routing& routing : patch.routings) {
+    if (routing.target.find(".gain") != std::string::npos)
+      envelope_routings++;
+    if (routing.target == patch.chains[0].sources[0].id + ".wave_frame")
+      lfo_routing = &routing;
+    if (routing.source == "macro1")
+      macro_routing = &routing;
+  }
+  CHECK(envelope_routings == 3);
+  REQUIRE(lfo_routing);
+  CHECK(lfo_routing->amount == 0.5f);
+  CHECK(lfo_routing->bipolar);
+  REQUIRE(macro_routing);
+  CHECK(macro_routing->target == lfo_routing->id + ".amount");
+
+  // It plays.
+  Host host;
+  REQUIRE(host.editor->load(patch));
+  host.engine.voices().noteOn(60, 1.0f, 0, 0);
+  std::vector<float> out = host.render(60);
+  CHECK(finite(out));
+  CHECK(rms(out, 2000) > 0.001f);
+}
