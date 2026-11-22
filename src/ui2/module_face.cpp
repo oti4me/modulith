@@ -1143,7 +1143,9 @@ namespace modulith::ui2 {
                 int to = std::max(from + 1, static_cast<int>(static_cast<int64_t>(x + 1) * length / width));
                 float peak = 0.0f;
                 for (int i = from; i < to && i < length; i += std::max(1, (to - from) / 32))
-                  peak = std::max(peak, std::abs(data[i * 2]));
+                  // buffer() is the recording at its own rate, `length` samples long after
+                  // its padding (reading at twice the index ran off the end of long samples).
+                  peak = std::max(peak, std::abs(data[i + Sample::kBufferSamples - 1]));
                 path.addRectangle(plot.getX() + x, mid - peak * half, 1.0f, std::max(1.0f, peak * half * 2.0f));
               }
               g.setGradientFill(juce::ColourGradient(colour_, 0.0f, plot.getY(), colour_.withAlpha(0.5f), 0.0f,
