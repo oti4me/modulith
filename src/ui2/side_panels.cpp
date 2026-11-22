@@ -95,7 +95,14 @@ namespace modulith::ui2 {
     auto bounds = getLocalBounds().toFloat();
     float size = std::min(bounds.getWidth(), bounds.getHeight());
     auto box = bounds.withSizeKeepingCentre(size, size).reduced(size * 0.12f);
-    g.setColour(!isEnabled() ? juce::Colour(0xff55585e) : highlighted ? colours::kBrightText : kIcon);
+    if (padded) {
+      g.setColour(colour.isTransparent() ? juce::Colour(0x18bbbbbb) : colour.withAlpha(0.16f));
+      g.fillRoundedRectangle(bounds, 3.0f);
+    }
+    juce::Colour base = colour.isTransparent() ? kIcon : colour;
+    g.setColour(!isEnabled() ? juce::Colour(0xff55585e) : highlighted ? base.brighter(0.35f) : base);
+    if (colour.isTransparent() && highlighted && isEnabled())
+      g.setColour(colours::kBrightText);
     float stroke = std::max(1.2f, size * 0.1f);
     juce::PathStrokeType type(stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
     juce::Path path;
@@ -168,6 +175,13 @@ namespace modulith::ui2 {
         path.lineTo(px(0.36f), y + h * 0.9f);
         break;
       }
+      case Kind::kEnvelope:
+        path.startNewSubPath(x, y + h * 0.9f);
+        path.lineTo(x + w * 0.25f, y + h * 0.12f);
+        path.lineTo(x + w * 0.46f, y + h * 0.5f);
+        path.lineTo(x + w * 0.72f, y + h * 0.5f);
+        path.lineTo(x + w, y + h * 0.9f);
+        break;
       case Kind::kPlus:
         path.startNewSubPath(x + w * 0.5f, y + h * 0.15f);
         path.lineTo(x + w * 0.5f, y + h * 0.85f);

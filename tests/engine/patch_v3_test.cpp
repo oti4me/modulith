@@ -1857,3 +1857,87 @@ TEST_CASE("patch v3: grains stay inside a loop and are cut from several samples"
     CHECK(brightness(both) > brightness(first_only) * 1.2f); // the octave is in there too
   }
 }
+
+TEST_CASE("patch v3: a generator's own amp envelope is off by default, shapes its level and holds the voice", "[patch3]") {
+  // Off, hidden from the saved patch, and there for every generator.
+  Patch init = initPatch();
+  REQUIRE(init.chains.size() == 1);
+  CHECK(init.chains[0].envelope.id == ampId(init.chains[0].id));
+  CHECK(!init.chains[0].envelope.enabled);
+  CHECK(toJson(init).dump().find("mix.amp") == std::string::npos);
+  {
+    EngineHost host(0);
+    REQUIRE(host.editor().load(init));
+    std::string added = host.editor().addChain("gen.analog");
+    REQUIRE(!added.empty());
+    const Chain* chain = host.editor().patch().findChain(added);
+    REQUIRE(chain);
+    CHECK(chain->envelope.type == "mix.amp");
+    CHECK(!chain->envelope.enabled);
+  }
+
+  // A held note, then a release, on a generator at a fixed level (the init routing removed).
+  // Returns the level while held (late, after any decay) and shortly after the key goes up.
+  auto play = [](const std::function<void(PatchEditor&, const std::string& amp)>& configure) {
+    EngineHost host(0);
+    Patch patch = initPatch();
+    patch.voice.oversampling = 1;
+    patch.routings.clear();
+    patch.chains[0].output.params["gain"] = 1.0f;
+    REQUIRE(host.editor().load(patch));
+    if (configure)
+      configure(host.editor(), host.editor().patch().chains[0].envelope.id);
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    std::vector<float> held, after;
+    for (int b = 0; b < 260; ++b) {
+      if (b == 200)
+        midi.addEvent(MidiMessage::noteOff(1, 60), 0);
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      for (int i = 0; i < 256; ++i) {
+        if (b >= 150 && b < 200)
+          held.push_back(buffer.getSample(0, i));
+        if (b >= 215 && b < 240)
+          after.push_back(buffer.getSample(0, i));
+      }
+    }
+    return std::make_pair(rms(held), rms(after));
+  };
+
+  // Off: the note sounds while held and is cut when the key goes up.
+  auto off = play(nullptr);
+  CHECK(off.first > 0.05f);
+  CHECK(off.second < 0.001f);
+
+  // On with a long release: the same level while held, and the voice rings on after the key.
+  auto ringing = play([](PatchEditor& editor, const std::string& amp) {
+    REQUIRE(editor.setEnabled(amp, true));
+    REQUIRE(editor.setParam(amp, "sustain", 1.0f));
+    REQUIRE(editor.setParam(amp, "release", 1.5f));
+  });
+  CHECK(ringing.first > off.first * 0.8f);
+  CHECK(ringing.second > 0.01f);
+
+  // On with no sustain and a short decay: silent by the time the note has been held a while.
+  auto plucked = play([](PatchEditor& editor, const std::string& amp) {
+    REQUIRE(editor.setEnabled(amp, true));
+    REQUIRE(editor.setParam(amp, "sustain", 0.0f));
+    REQUIRE(editor.setParam(amp, "decay", 0.5f));
+  });
+  CHECK(plucked.first < off.first * 0.05f);
+
+  // Saved once it is on, and it comes back the same.
+  Patch on = initPatch();
+  on.chains[0].envelope.enabled = true;
+  on.chains[0].envelope.params["release"] = 1.25f;
+  Patch loaded;
+  REQUIRE(fromJson(toJson(on), loaded));
+  CHECK(loaded.chains[0].envelope.enabled);
+  CHECK(loaded.chains[0].envelope.params.at("release") == 1.25f);
+  CHECK(loaded.chains[0].envelope.id == ampId(loaded.chains[0].id));
+}

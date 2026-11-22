@@ -179,6 +179,7 @@ namespace modulith::ui2 {
       { "mod.macro", "Macro" },
       { "voice.pitch", "Voice" },
       { "mix.gain", "Output" },
+      { "mix.amp", "Amp Envelope" },
       { "fx.gain", "Fader" },
     };
     auto found = labels.find(type);
@@ -587,7 +588,7 @@ namespace modulith::ui2 {
         { "fx.phaser", effect(0xb04cd0) },      { "fx.reverb", effect(0xd27e5c) },
         { "fx.filter", effect(0xff5800, 0xff000000) },
       };
-      if (type.rfind("gen.", 0) == 0 || type == "mix.gain")
+      if (type.rfind("gen.", 0) == 0 || type == "mix.gain" || type == "mix.amp")
         return oscillator;
       if (type.rfind("filter.", 0) == 0)
         return filter;

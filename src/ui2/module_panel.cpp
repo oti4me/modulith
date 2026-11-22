@@ -578,7 +578,7 @@ namespace modulith::ui2 {
     addAndMakeVisible(meter_);
 
     bool can_toggle = role == PanelRole::kSource || role == PanelRole::kInsert || role == PanelRole::kEffect ||
-        role == PanelRole::kModulator;
+        role == PanelRole::kModulator || role == PanelRole::kAmp;
     if (can_toggle) {
       power_.setToggleState(module.enabled, juce::dontSendNotification);
       power_.setTooltip("On / off");
@@ -827,7 +827,9 @@ namespace modulith::ui2 {
   void ModulePanel::paint(juce::Graphics& g) {
     if (face_) {
       const patch::Module* module = context_.patch().findModule(module_id_);
-      face_->paint(g, module ? juce::String(module->name) : juce::String(), !module || module->enabled, meter_text_);
+      // The drawer's strip says "AMP"; its full name ("Generator 1 Amp") is for target lists.
+      juce::String name = role_ == PanelRole::kAmp ? juce::String("Amp") : module ? juce::String(module->name) : juce::String();
+      face_->paint(g, name, !module || module->enabled, meter_text_);
       return;
     }
     auto bounds = getLocalBounds().toFloat().reduced(1.0f);
@@ -931,7 +933,7 @@ namespace modulith::ui2 {
   }
 
   void ModulePanel::mouseDown(const juce::MouseEvent& event) {
-    if (event.mods.isPopupMenu() && event.eventComponent == this)
+    if (event.mods.isPopupMenu() && event.eventComponent == this && role_ != PanelRole::kAmp)
       showModuleMenu();
   }
 

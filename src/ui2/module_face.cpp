@@ -615,6 +615,16 @@ namespace modulith::ui2 {
                               {} };
         list.push_back(envelope);
 
+        // A generator's amp envelope: a drawer as wide as a source, under the caption.
+        {
+          FaceSpec amp = { { "mix.amp" }, Face::Chrome::kSourceStrip, 1434, 222, 65, {},
+                           { { Part::kEnvelope, 72, 10, 590, 202 } }, {}, {} };
+          const char* names[] = { "delay", "attack", "hold", "decay", "sustain", "release" };
+          for (int i = 0; i < 6; ++i)
+            amp.items.push_back({ names[i], Style::kKnob, 678.0f + 125.0f * i, 36, 118, 150 });
+          list.push_back(amp);
+        }
+
         list.push_back({ { "mod.lfo", "mod.lfo.global" }, Face::Chrome::kModulatorStrip, 1210, 570, 140,
                          {
                            { "phase", Style::kHSlider, 150, 420, 1054, 14 },

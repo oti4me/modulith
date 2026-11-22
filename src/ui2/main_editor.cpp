@@ -298,6 +298,10 @@ namespace modulith::ui2 {
           }
           if (fold)
             fold->setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(12, 12));
+          if (envelope) {
+            bounds.removeFromRight(8);
+            envelope->setBounds(bounds.removeFromRight(24).withSizeKeepingCentre(24, 16));
+          }
           bounds.removeFromRight(14);
           if (level)
             level->setBounds(bounds.removeFromRight(90).withSizeKeepingCentre(90, 6));
@@ -315,6 +319,8 @@ namespace modulith::ui2 {
         std::function<void()> onContext;
         std::function<void()> onToggle;
         std::unique_ptr<IconButton> collapse;
+        // Shows or hides the amp envelope drawer; amber while the envelope is on.
+        std::unique_ptr<IconButton> envelope;
         std::unique_ptr<ParamControl> level;
         // Shows or hides the generator's inserts (only when it has some).
         std::unique_ptr<IconButton> fold;
@@ -1233,6 +1239,23 @@ namespace modulith::ui2 {
       header_raw->collapse->onClick = toggle;
       header_raw->addAndMakeVisible(*header_raw->collapse);
       header_raw->onToggle = toggle;
+      // The amp envelope: off and hidden until asked for. Its button is grey while it is
+      // off and amber while it is on, on a pad while its drawer shows.
+      bool envelope_open = envelopes_open_.count(chain.id) > 0 && !collapsed;
+      auto toggle_envelope = [this, chain_id] {
+        if (!envelopes_open_.erase(chain_id)) {
+          envelopes_open_.insert(chain_id);
+          generators_collapsed_.erase(chain_id);
+        }
+        rebuildSoon();
+      };
+      header_raw->envelope = std::make_unique<IconButton>(IconButton::Kind::kEnvelope);
+      header_raw->envelope->colour = chain.envelope.enabled ? juce::Colour(0xffcc8520) : juce::Colour(0xff6a6c70);
+      header_raw->envelope->padded = envelope_open;
+      header_raw->envelope->setTooltip(juce::String("Amp envelope (") + (chain.envelope.enabled ? "on" : "off") +
+                                       "): " + (envelope_open ? "hide" : "show") + " its controls");
+      header_raw->envelope->onClick = toggle_envelope;
+      header_raw->addAndMakeVisible(*header_raw->envelope);
       if (!chain.inserts.empty() && !collapsed) {
         header_raw->fold = std::make_unique<IconButton>(folded ? IconButton::Kind::kUnfold : IconButton::Kind::kFold);
         header_raw->fold->setTooltip(folded ? "Show the inserts" : "Hide the inserts");
@@ -1256,6 +1279,7 @@ namespace modulith::ui2 {
           inserts.addItem(100 + static_cast<int>(i), kInsertTypes[i].second);
         if (context) {
           menu.addItem(1000, collapsed ? "Expand" : "Collapse");
+          menu.addItem(1001, envelopes_open_.count(chain_id) && !collapsed ? "Hide Amp Envelope" : "Show Amp Envelope");
           menu.addSeparator();
         }
         menu.addSubMenu("Add Source", sources);
@@ -1266,6 +1290,10 @@ namespace modulith::ui2 {
           if (result == 1000) {
             if (!generators_collapsed_.erase(chain_id))
               generators_collapsed_.insert(chain_id);
+            rebuildSoon();
+          } else if (result == 1001) {
+            if (generators_collapsed_.erase(chain_id) || !envelopes_open_.erase(chain_id))
+              envelopes_open_.insert(chain_id);
             rebuildSoon();
           } else if (result >= 100) {
             addInsert(chain_id, kInsertTypes[result - 100].first);
@@ -1387,6 +1415,8 @@ namespace modulith::ui2 {
 
       if (collapsed)
         continue; // only the caption shows
+      if (envelope_open)
+        generators->addPanel(std::make_unique<ModulePanel>(context_, chain.envelope, PanelRole::kAmp));
       for (const patch::Module& source : chain.sources) {
         ModulePanel& panel = generators->addPanel(std::make_unique<ModulePanel>(context_, source, PanelRole::kSource));
         panel.onCollapse = toggle;

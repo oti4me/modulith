@@ -86,6 +86,9 @@ namespace modulith::patch {
       std::vector<Module> sources;
       std::vector<Module> inserts;
       Module output; // type "mix.gain"
+      // Its own amp envelope, after the inserts and before the output: type "mix.amp", id
+      // ampId(chain id). Disabled (the default) it is not in the signal path.
+      Module envelope;
       std::vector<std::string> lanes; // lane ids (or "master") the chain sends to
       // Chains whose sources (summed, before their inserts) also feed this chain: one
       // source through two parallel filter paths without running it twice.
@@ -193,4 +196,7 @@ namespace modulith::patch {
   bool validate(const Patch& patch, std::string* error = nullptr);
   // A sampler saved with the old loop and bounce switches gets the play mode they meant.
   void upgradeSampler(Module& module);
+  // A generator's amp envelope: its id, and the module as a new generator has it (off).
+  std::string ampId(const std::string& chain_id);
+  Module makeAmp(const std::string& chain_id, const std::string& chain_name);
 } // namespace modulith::patch

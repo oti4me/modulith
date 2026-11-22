@@ -90,6 +90,7 @@ namespace modulith::patch {
         { "insert.distortion", "Distortion" },
         { "insert.eq", "EQ" },
         { "mix.gain", "Output" },
+        { "mix.amp", "Amp Envelope" },
         { "fx.gain", "Fader" },
       };
       auto found = names.find(type);
@@ -271,6 +272,7 @@ namespace modulith::patch {
       for (const Module& insert : chain.inserts)
         modules.push_back(&insert);
       modules.push_back(&chain.output);
+      modules.push_back(&chain.envelope);
     }
     for (const Lane& lane : lanes) {
       for (const Module& effect : lane.effects)
@@ -323,6 +325,19 @@ namespace modulith::patch {
     return module;
   }
 
+  std::string ampId(const std::string& chain_id) {
+    return chain_id + "_amp";
+  }
+
+  Module makeAmp(const std::string& chain_id, const std::string& chain_name) {
+    Module module;
+    module.id = ampId(chain_id);
+    module.type = "mix.amp";
+    module.name = chain_name + " Amp"; // as modulation targets list it
+    module.enabled = false;
+    return module;
+  }
+
   // ---------------------------------------------------------------- init patch
 
   Patch initPatch() {
@@ -357,6 +372,7 @@ namespace modulith::patch {
     chain.output.name = "Generator 1";
     // The level comes from the envelope: gain 0 + envelope × 0.5 × range 2.
     chain.output.params["gain"] = 0.0f;
+    chain.envelope = makeAmp(chain.id, chain.name);
     chain.lanes = { lane.id };
 
     patch.master.fader.id = kMasterId;
@@ -412,6 +428,9 @@ namespace modulith::patch {
       item["sources"] = modulesToJson(chain.sources);
       item["inserts"] = modulesToJson(chain.inserts);
       item["output"] = moduleJson(chain.output);
+      // Only once it has been touched: an untouched one is rebuilt on load.
+      if (chain.envelope.enabled || !chain.envelope.params.empty())
+        item["envelope"] = moduleJson(chain.envelope);
       item["lanes"] = chain.lanes;
       if (!chain.inputs.empty())
         item["inputs"] = chain.inputs;
@@ -516,6 +535,13 @@ namespace modulith::patch {
             !modulesFromJson(item, "inserts", chain.inserts, error) ||
             !readModule(item.at("output"), chain.output, error))
           return false;
+        chain.envelope = makeAmp(chain.id, chain.name);
+        if (item.count("envelope") > 0) {
+          if (!readModule(item.at("envelope"), chain.envelope, error))
+            return false;
+          chain.envelope.id = ampId(chain.id);
+          chain.envelope.type = "mix.amp";
+        }
         chain.lanes = item.value("lanes", std::vector<std::string>());
         chain.inputs = item.value("inputs", std::vector<std::string>());
         result.chains.push_back(std::move(chain));
@@ -638,6 +664,8 @@ namespace modulith::patch {
     for (const Chain& chain : patch.chains) {
       if (chain.output.id != chain.id || chain.output.type != "mix.gain")
         return fail(error, "chain " + chain.id + " needs a mix.gain output with the chain's id");
+      if (chain.envelope.id != ampId(chain.id) || chain.envelope.type != "mix.amp")
+        return fail(error, "chain " + chain.id + " needs its mix.amp envelope");
       if (chain.sources.size() > kMaxChainSources)
         return fail(error, "chain " + chain.id + " has more than 8 sources");
       for (const Module& source : chain.sources) {

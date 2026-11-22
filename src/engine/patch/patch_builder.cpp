@@ -439,6 +439,12 @@ namespace modulith::patch {
         previous = { insert.id, 0 };
       }
 
+      // The generator's own envelope, when it is on: after the inserts, before the level.
+      if (chain.envelope.enabled) {
+        add(chain.envelope, { previous });
+        previous = { chain.envelope.id, 0 };
+      }
+
       std::vector<graph::GraphSpec::Send> sends;
       for (const std::string& lane : chain.lanes)
         sends.push_back({ 0, busOf(lane) });

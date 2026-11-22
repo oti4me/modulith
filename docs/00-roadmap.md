@@ -518,6 +518,12 @@ Twist (12, `gen.twist`). Left out of what was built:
   already is an overlap).
   Other MIT sources worth porting from: the same author's "Beads" (staged grain envelope,
   voice-stealing fades).
+- **Generator amp envelope (done).** Each generator has its own envelope (`mix.amp`, the
+  chain's `envelope` module) acting after the inserts and before the level. Off by default
+  and out of the signal path until switched on; while on it also keeps the voice alive.
+  Its controls are a drawer under the caption, hidden until the caption's envelope button
+  is clicked. Not done: a switch to put it before the inserts; a short key-up fade for
+  generators without an envelope while another envelope holds the voice.
 - Unison modes worth considering for every generator that has unison (from Phase Plant):
   Hard, Smooth, Synthetic, Frequency Stack, Pitch Stack, Shepard, Chords.
 - Surge XT's Window oscillator (a wavetable frame multiplied by a window shape) is not

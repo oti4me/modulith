@@ -903,6 +903,15 @@ namespace modulith::graph {
           program->lifetime_nodes.push_back(source);
       }
     }
+    // An envelope in the signal path (a generator's amp envelope) decides it too, routed or
+    // not, while it is being processed.
+    for (size_t i = 0; i < infos.size(); ++i) {
+      Node* node = infos[i].node.get();
+      if (live[i] && !infos[i].departing && node->poly() && node->hasFlag(kVoiceLifetime) &&
+          node->type().num_audio_inputs > 0 &&
+          std::find(program->lifetime_nodes.begin(), program->lifetime_nodes.end(), node) == program->lifetime_nodes.end())
+        program->lifetime_nodes.push_back(node);
+    }
 
     // ---- Voice contexts ----
     // Poly nodes have a twin per extra context; every pointer the voice pass follows gets

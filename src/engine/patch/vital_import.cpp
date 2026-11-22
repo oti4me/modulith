@@ -262,6 +262,7 @@ namespace modulith::patch {
           chain.inserts = std::move(inserts);
           chain.inputs = std::move(inputs);
           chain.output = makeChainOutput(chain.id, name);
+          chain.envelope = makeAmp(chain.id, name);
           std::string id = chain.id;
           if (output)
             chain.lanes = { direct ? std::string(kMasterId) : effects_lane_ };

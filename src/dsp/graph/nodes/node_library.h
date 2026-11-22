@@ -121,6 +121,8 @@ namespace modulith::graph {
 
   // ---- Modulators ----
   const NodeType& envelopeType(); // poly, kVoiceLifetime; mod outputs: 0 value
+  // mix.amp: a generator's own envelope applied to its signal (poly, kVoiceLifetime).
+  const NodeType& ampType();
   const NodeType& lfoType(Polyphony scope); // mod outputs: 0 value
   const NodeType& randomType(Polyphony scope);
   const NodeType& macroType(); // mono; mod output 0: the macro value

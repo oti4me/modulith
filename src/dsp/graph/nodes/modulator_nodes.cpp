@@ -22,6 +22,7 @@
 #include "node_params.h"
 
 #include "envelope.h"
+#include "operators.h"
 #include "line_generator.h"
 #include "random_lfo.h"
 #include "synth_lfo.h"
@@ -84,6 +85,55 @@ namespace modulith::graph {
 
       public:
         // Live: level, then phase (the stage in its whole part, progress in its fraction).
+        int liveOutputs(int slot, const Output** outputs) override {
+          Processor* envelope = kernelFor(slot, 0);
+          if (!envelope)
+            return 0;
+          outputs[0] = envelope->output(Envelope::kValue);
+          outputs[1] = envelope->output(Envelope::kPhase);
+          return 2;
+        }
+
+      private:
+        const Output* value_ = nullptr;
+        std::array<poly_mask, kNumStateSlots> active_ = {};
+    };
+
+    // ---------------------------------------------------------------- amp envelope
+    // A generator's own envelope: the same envelope as the modulator, multiplying the
+    // generator's signal after its inserts. While it runs it keeps the voice alive.
+    class AmpNode : public KernelNode {
+      public:
+        using KernelNode::KernelNode;
+
+        poly_mask activeMask(int pair) const override { return active_[pair]; }
+
+      protected:
+        void build(const PrepareInfo& info) override {
+          auto* envelope = addKernel(std::make_unique<Envelope>());
+          envelope->setControlRate(false);
+          envelope->plug(&voice().retrigger, Envelope::kTrigger);
+          envelope->plug(paramOut(kEnvDelay), Envelope::kDelay);
+          envelope->plug(paramOut(kEnvAttack), Envelope::kAttack);
+          envelope->plug(paramOut(kEnvHold), Envelope::kHold);
+          envelope->plug(paramOut(kEnvDecay), Envelope::kDecay);
+          envelope->plug(paramOut(kEnvSustain), Envelope::kSustain);
+          envelope->plug(paramOut(kEnvRelease), Envelope::kRelease);
+          envelope->plug(paramOut(kEnvAttackPower), Envelope::kAttackPower);
+          envelope->plug(paramOut(kEnvDecayPower), Envelope::kDecayPower);
+          envelope->plug(paramOut(kEnvReleasePower), Envelope::kReleasePower);
+          value_ = envelope->output(Envelope::kValue);
+          auto* multiply = addKernel(std::make_unique<Multiply>());
+          bindAudioInput(0, multiply, 0);
+          multiply->plug(envelope->output(Envelope::kValue), 1);
+          setAudioOutput(0, multiply->output());
+        }
+
+        void postProcess(const ProcessContext& context) override {
+          active_[context.slot] = ~utils::getSilentMask(value_->buffer, context.num_samples);
+        }
+
+      public:
         int liveOutputs(int slot, const Output** outputs) override {
           Processor* envelope = kernelFor(slot, 0);
           if (!envelope)
@@ -286,6 +336,11 @@ namespace modulith::graph {
   const NodeType& envelopeType() {
     static const NodeType type = { "mod.envelope", Polyphony::kPoly,     envelopeParams(), 0, 0, 1,
                                    kVoiceLifetime, &create<EnvelopeNode> };
+    return type;
+  }
+
+  const NodeType& ampType() {
+    static const NodeType type = { "mix.amp", Polyphony::kPoly, envelopeParams(), 1, 1, 0, kVoiceLifetime, &create<AmpNode> };
     return type;
   }
 

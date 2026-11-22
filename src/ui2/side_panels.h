@@ -43,10 +43,14 @@ namespace modulith::ui2 {
         kSave, // an arrow into a tray
         kMenu, // three lines
         kUndo,
-        kRedo
+        kRedo,
+        kEnvelope // an attack, decay, sustain, release outline
       };
       explicit IconButton(Kind kind) : juce::Button({}), kind_(kind) { }
       void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
+      // Drawn in this colour when set (a state: on, off), over a tinted pad when `padded`.
+      juce::Colour colour;
+      bool padded = false;
 
     private:
       Kind kind_;

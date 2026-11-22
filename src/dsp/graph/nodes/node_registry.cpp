@@ -58,6 +58,7 @@ namespace modulith::graph {
           &gainType(Polyphony::kPoly),
           &gainType(Polyphony::kMono),
           &sumType(),
+          &ampType(),
         };
         for (int model = 0; model < static_cast<int>(FilterModel::kNumModels); ++model) {
           all.push_back(&filterType(static_cast<FilterModel>(model), Polyphony::kPoly));

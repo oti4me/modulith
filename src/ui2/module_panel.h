@@ -35,7 +35,8 @@ namespace modulith::ui2 {
     kFader,
     kModulator,
     kMacro,
-    kVoice
+    kVoice,
+    kAmp // a generator's amp envelope drawer: on/off, no menu, not movable
   };
 
   class ModulePanel : public juce::Component, public juce::DragAndDropTarget {

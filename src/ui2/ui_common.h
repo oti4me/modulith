@@ -130,6 +130,7 @@ namespace modulith::ui2 {
     std::set<std::string> collapsed_modulators;
     std::set<std::string> folded_inserts; // generators whose insert row is hidden
     std::set<std::string> collapsed_generators; // generators reduced to their caption
+    std::set<std::string> open_envelopes; // generators whose amp envelope drawer shows
     std::string selected_lane;
     int revision = 0; // raised when the layout is replaced from outside the editor
   };

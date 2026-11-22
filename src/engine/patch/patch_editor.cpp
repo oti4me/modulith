@@ -198,6 +198,7 @@ namespace modulith::patch {
     chain.output.id = chain.id;
     chain.output.type = "mix.gain";
     chain.output.name = chain.name;
+    chain.envelope = makeAmp(chain.id, chain.name);
     chain.lanes = { next.lanes.empty() ? std::string(kMasterId) : next.lanes.front().id };
     std::string id = chain.id;
     next.chains.push_back(std::move(chain));
@@ -436,6 +437,7 @@ namespace modulith::patch {
     if (Chain* chain = next.findChain(id)) {
       chain->name = name;
       chain->output.name = name;
+      chain->envelope.name = name + " Amp";
     }
     else if (Lane* lane = next.findLane(id)) {
       lane->name = name;

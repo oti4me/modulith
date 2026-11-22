@@ -55,6 +55,8 @@ int main(int argc, char* argv[]) {
   // The first generator reduced to its caption.
   bool collapse_first = args.contains("--collapsed");
   args.removeString("--collapsed");
+  bool envelope_drawer = args.contains("--envelope");
+  args.removeString("--envelope");
   bool generators = args.contains("--generators");
   args.removeString("--generators");
   bool generators3 = args.contains("--generators3");
@@ -173,6 +175,12 @@ int main(int argc, char* argv[]) {
     layout.voice_collapsed = true;
     layout.split = 0.4f;
     layout.modulator_height = 300;
+  }
+  if (envelope_drawer && !editor.patch().chains.empty()) {
+    // The first generator's amp envelope on with its drawer open; the second's left off.
+    editor.setEnabled(editor.patch().chains[0].envelope.id, true);
+    editor.setParam(editor.patch().chains[0].envelope.id, "sustain", 0.6f);
+    context.layout().open_envelopes.insert(editor.patch().chains[0].id);
   }
   if (collapse_first && !editor.patch().chains.empty())
     context.layout().collapsed_generators.insert(editor.patch().chains[0].id);
