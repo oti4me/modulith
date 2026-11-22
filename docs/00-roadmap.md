@@ -451,3 +451,50 @@ See [05-modular-roadmap.md](05-modular-roadmap.md); each phase has its own exit 
 ### S15 — Release readiness
 - **Exit:** signed/notarized macOS builds, Windows installer, Linux packages; preset
   migration verified on the full factory/user preset corpus; user docs published.
+
+## Backlog — sound generators
+
+Researched on 2026-11-22 against Surge XT (GPL-3.0-or-later; read from its repository and
+manual) and three commercial synths (Serum 2, Phase Plant, Pigments 7; read from their
+makers' product and manual pages). Today Modulith has two generator types: the wavetable
+oscillator and the sampler.
+
+**Ground rules**
+- Each entry is a new generator type beside `gen.wavetable` and `gen.sampler`, so it gets
+  pitch, level, pan, inserts, lanes and modulation like any other generator.
+- Surge XT's code may be ported (same licence) with its copyright notices kept. For the
+  simpler oscillators we write our own in the engine's style instead, since Surge's lean on
+  its own support libraries.
+- From the commercial synths we take ideas only: no code, samples or presets.
+- Each new generator's panel is drawn on the design canvas before it is built.
+
+**In build order**
+
+| # | Generator | What it is | Seen in |
+|---|---|---|---|
+| 1 | Classic (analogue) oscillator | Saw, pulse or dual saw with a sub-oscillator, pulse width and sync | Surge XT (Classic, Modern), Phase Plant (Analog), Pigments (Virtual Analog) |
+| 1 | Noise generator | Coloured noise with a slope control, plus stepped and smooth keytracked noise | Phase Plant, Surge XT (mixer noise), Pigments (Utility) |
+| 2 | Sample player upgrades | Loop modes (sustain, ping-pong, reverse) with crossfade, unison; later loop-point snapping and slicing | Phase Plant, Serum 2 |
+| 3 | Generator-to-generator modulation | Any generator modulates another at audio rate: phase (classic FM), pitch (exponential FM), level (ring modulation) | Phase Plant; covers Surge XT's FM routing and ring-mod channels |
+| 4 | String | Karplus-Strong plucked or excited string, two strings | Surge XT |
+| 5 | Granular | Short grains of a sample: grain length, envelope, spawn rate, random position / pitch / level / pan / reverse | Serum 2, Phase Plant, Pigments |
+| 6 | FM2 / FM3 | A self-contained FM voice: a sine carrier with two or three modulators | Surge XT |
+| 7 | Harmonic (additive) | The sound built from individual partials | Pigments |
+| 8 | Sine, S&H Noise, Alias | Sine with shape variants and feedback; a pulse train with random levels; deliberately aliased digital waves | Surge XT |
+| 9 | Modal | Physical modelling (exciter and resonator) | Pigments |
+| 10 | Multisample | Real instruments mapped across the keyboard, imported from SFZ | Serum 2 |
+| 11 | Spectral | Real-time resynthesis of a sample at the harmonic level | Serum 2 |
+| 12 | Twist | A 16-model macro oscillator | Surge XT |
+| 13 | Audio input | External audio into the voice | Surge XT, Pigments |
+
+**Open points**
+- Twist sits on third-party Eurorack module code (it appears to be Mutable Instruments'
+  Plaits). Its licence was not confirmed during the research and must be checked before
+  any port.
+- Audio input needs the plugin to accept a sidechain input, which touches the host side.
+- Unison modes worth considering for every generator that has unison (from Phase Plant):
+  Hard, Smooth, Synthetic, Frequency Stack, Pitch Stack, Shepard, Chords.
+- Surge XT's Window oscillator (a wavetable frame multiplied by a window shape) is not
+  listed: the wavetable editor's Wave Window modifier already covers the idea.
+- The per-oscillator details for Surge XT and Pigments came from summaries of their pages,
+  not verbatim text; check the source again before building each one.
