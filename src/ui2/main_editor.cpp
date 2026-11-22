@@ -219,7 +219,7 @@ namespace modulith::ui2 {
           int name_width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), name)) + 12;
           g.drawText(name, bounds.removeFromLeft(name_width), juce::Justification::centredLeft);
           g.setColour(juce::Colour(0xff9a9ca0));
-          g.drawText(route_, bounds.removeFromLeft(220), juce::Justification::centredLeft);
+          g.drawText(route_, bounds.removeFromLeft(340), juce::Justification::centredLeft);
           if (level)
             g.drawText("LEVEL", level->getX() - 44, 0, 38, getHeight(), juce::Justification::centredRight);
         }
@@ -228,11 +228,16 @@ namespace modulith::ui2 {
           options.setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(14, 14));
           bounds.removeFromRight(8);
           add.setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(12, 12));
+          bounds.removeFromRight(8);
+          if (fold)
+            fold->setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(12, 12));
           bounds.removeFromRight(14);
           if (level)
             level->setBounds(bounds.removeFromRight(90).withSizeKeepingCentre(90, 6));
         }
         std::unique_ptr<ParamControl> level;
+        // Shows or hides the generator's inserts (only when it has some).
+        std::unique_ptr<IconButton> fold;
         IconButton add{ IconButton::Kind::kPlus };
         IconButton options{ IconButton::Kind::kDots };
 
@@ -826,8 +831,23 @@ namespace modulith::ui2 {
           route += "  +" + juce::String(other->name).toUpperCase();
       }
       std::string chain_id = chain.id;
+      bool folded = inserts_folded_.count(chain.id) > 0 && !chain.inserts.empty();
+      if (folded)
+        route += "     " + juce::String(chain.inserts.size()) + (chain.inserts.size() == 1 ? " INSERT HIDDEN" : " INSERTS HIDDEN");
       auto header = std::make_unique<Caption>(context_, chain.name, route, chain.output);
       Caption* header_raw = header.get();
+      if (!chain.inserts.empty()) {
+        header_raw->fold = std::make_unique<IconButton>(folded ? IconButton::Kind::kUnfold : IconButton::Kind::kFold);
+        header_raw->fold->setTooltip(folded ? "Show the inserts" : "Hide the inserts");
+        header_raw->fold->onClick = [this, chain_id, folded] {
+          if (folded)
+            inserts_folded_.erase(chain_id);
+          else
+            inserts_folded_.insert(chain_id);
+          rebuildSoon();
+        };
+        header_raw->addAndMakeVisible(*header_raw->fold);
+      }
       if (header_raw->level)
         generators->track(header_raw->level.get());
       header_raw->add.onClick = [this, chain_id, header_raw] {
@@ -870,6 +890,11 @@ namespace modulith::ui2 {
         }
         menu.addSubMenu("Input From", inputs, inputs.getNumItems() > 0);
         menu.addSeparator();
+        bool hidden = inserts_folded_.count(chain_id) > 0;
+        menu.addItem(5, hidden ? "Show Inserts" : "Hide Inserts", !target->inserts.empty());
+        menu.addItem(6, "Hide Inserts of All Generators");
+        menu.addItem(7, "Show Inserts of All Generators", !inserts_folded_.empty());
+        menu.addSeparator();
         menu.addItem(3, "Remove All Inserts", !target->inserts.empty());
         menu.addItem(2, "Remove Generator");
         menu.addItem(4, "Remove All Generators");
@@ -884,6 +909,19 @@ namespace modulith::ui2 {
           }
           if (result == 3) {
             context_.check(context_.editor().clearInserts(chain_id));
+            return;
+          }
+          if (result >= 5 && result <= 7) {
+            if (result == 5) {
+              if (!inserts_folded_.erase(chain_id))
+                inserts_folded_.insert(chain_id);
+            } else if (result == 6) {
+              for (const patch::Chain& each : now.chains)
+                inserts_folded_.insert(each.id);
+            } else {
+              inserts_folded_.clear();
+            }
+            rebuildSoon();
             return;
           }
           if (result == 4) {
@@ -918,7 +956,7 @@ namespace modulith::ui2 {
       for (const patch::Module& source : chain.sources)
         generators->addPanel(std::make_unique<ModulePanel>(context_, source, PanelRole::kSource));
       // Inserts sit in one row that scrolls sideways, so a long chain stays one row tall.
-      if (!chain.inserts.empty()) {
+      if (!chain.inserts.empty() && !folded) {
         auto row = std::make_unique<InsertRow>();
         for (const patch::Module& insert : chain.inserts) {
           auto panel = std::make_unique<ModulePanel>(context_, insert, PanelRole::kInsert);

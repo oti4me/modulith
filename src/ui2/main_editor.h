@@ -94,6 +94,8 @@ namespace modulith::ui2 {
       std::vector<juce::Component*> modulator_items_;
       std::vector<std::unique_ptr<CollapsedModulator>> collapsed_panels_;
       std::set<std::string> collapsed_;
+      // Generators whose insert row is hidden.
+      std::set<std::string> inserts_folded_;
       std::unique_ptr<VoiceBar> voice_bar_;
       std::unique_ptr<juce::Component> column_resizer_;
       std::unique_ptr<juce::Component> macro_resizer_;

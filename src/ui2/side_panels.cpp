@@ -126,6 +126,16 @@ namespace modulith::ui2 {
         for (int i = 0; i < 3; ++i)
           g.fillEllipse(x + w * (0.12f + 0.32f * i), y + h * 0.42f, w * 0.14f, w * 0.14f);
         return;
+      case Kind::kFold:
+        path.startNewSubPath(x + w * 0.15f, y + h * 0.65f);
+        path.lineTo(x + w * 0.5f, y + h * 0.3f);
+        path.lineTo(x + w * 0.85f, y + h * 0.65f);
+        break;
+      case Kind::kUnfold:
+        path.startNewSubPath(x + w * 0.15f, y + h * 0.35f);
+        path.lineTo(x + w * 0.5f, y + h * 0.7f);
+        path.lineTo(x + w * 0.85f, y + h * 0.35f);
+        break;
       case Kind::kPlus:
         path.startNewSubPath(x + w * 0.5f, y + h * 0.15f);
         path.lineTo(x + w * 0.5f, y + h * 0.85f);
