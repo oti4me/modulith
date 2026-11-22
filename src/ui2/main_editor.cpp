@@ -281,7 +281,8 @@ namespace modulith::ui2 {
           int name_width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), name)) + 12;
           g.drawText(name, bounds.removeFromLeft(name_width), juce::Justification::centredLeft);
           g.setColour(juce::Colour(0xff9a9ca0));
-          g.drawText(route_, bounds.removeFromLeft(340), juce::Justification::centredLeft);
+          int route_end = level ? level->getX() - 50 : add.getX() - 8;
+          g.drawText(route_, bounds.withRight(std::max(bounds.getX(), route_end)), juce::Justification::centredLeft);
           if (level)
             g.drawText("LEVEL", level->getX() - 44, 0, 38, getHeight(), juce::Justification::centredRight);
         }
@@ -291,17 +292,29 @@ namespace modulith::ui2 {
           bounds.removeFromRight(8);
           add.setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(12, 12));
           bounds.removeFromRight(8);
+          if (collapse) {
+            collapse->setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(14, 14));
+            bounds.removeFromRight(8);
+          }
           if (fold)
             fold->setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(12, 12));
           bounds.removeFromRight(14);
           if (level)
             level->setBounds(bounds.removeFromRight(90).withSizeKeepingCentre(90, 6));
         }
-        // Right-click on the caption opens the same menu as "+".
+        // Right-click on the caption: collapse or expand, and what "+" adds.
         void mouseDown(const juce::MouseEvent& event) override {
-          if (event.mods.isPopupMenu() && add.onClick)
-            add.onClick();
+          if (event.mods.isPopupMenu() && onContext)
+            onContext();
         }
+        // Double-click collapses the generator to this caption, or opens it again.
+        void mouseDoubleClick(const juce::MouseEvent& event) override {
+          if (!event.mods.isPopupMenu() && onToggle)
+            onToggle();
+        }
+        std::function<void()> onContext;
+        std::function<void()> onToggle;
+        std::unique_ptr<IconButton> collapse;
         std::unique_ptr<ParamControl> level;
         // Shows or hides the generator's inserts (only when it has some).
         std::unique_ptr<IconButton> fold;
@@ -1078,6 +1091,7 @@ namespace modulith::ui2 {
       return;
     new_insert_ = id;
     inserts_folded_.erase(chain_id);
+    generators_collapsed_.erase(chain_id);
     rebuildSoon();
   }
 
@@ -1178,12 +1192,34 @@ namespace modulith::ui2 {
           route += "  +" + juce::String(other->name).toUpperCase();
       }
       std::string chain_id = chain.id;
+      bool collapsed = generators_collapsed_.count(chain.id) > 0;
       bool folded = inserts_folded_.count(chain.id) > 0 && !chain.inserts.empty();
-      if (folded)
+      if (collapsed) {
+        // What is inside, so a closed generator still says what it is.
+        juce::String inside;
+        for (const patch::Module& source : chain.sources)
+          inside += (inside.isEmpty() ? "" : ", ") + shortModuleName(source.name).toUpperCase();
+        if (!chain.inserts.empty())
+          inside += (inside.isEmpty() ? "" : "  +") + juce::String(chain.inserts.size()) +
+              (chain.inserts.size() == 1 ? " INSERT" : " INSERTS");
+        if (inside.isNotEmpty())
+          route = inside + "     " + route;
+      } else if (folded) {
         route += "     " + juce::String(chain.inserts.size()) + (chain.inserts.size() == 1 ? " INSERT HIDDEN" : " INSERTS HIDDEN");
+      }
       auto header = std::make_unique<Caption>(context_, chain.name, route, chain.output);
       Caption* header_raw = header.get();
-      if (!chain.inserts.empty()) {
+      auto toggle = [this, chain_id] {
+        if (!generators_collapsed_.erase(chain_id))
+          generators_collapsed_.insert(chain_id);
+        rebuildSoon();
+      };
+      header_raw->collapse = std::make_unique<IconButton>(collapsed ? IconButton::Kind::kExpand : IconButton::Kind::kCollapse);
+      header_raw->collapse->setTooltip(collapsed ? "Expand the generator" : "Collapse the generator");
+      header_raw->collapse->onClick = toggle;
+      header_raw->addAndMakeVisible(*header_raw->collapse);
+      header_raw->onToggle = toggle;
+      if (!chain.inserts.empty() && !collapsed) {
         header_raw->fold = std::make_unique<IconButton>(folded ? IconButton::Kind::kUnfold : IconButton::Kind::kFold);
         header_raw->fold->setTooltip(folded ? "Show the inserts" : "Hide the inserts");
         header_raw->fold->onClick = [this, chain_id, folded] {
@@ -1197,21 +1233,38 @@ namespace modulith::ui2 {
       }
       if (header_raw->level)
         generators->track(header_raw->level.get());
-      header_raw->add.onClick = [this, chain_id, header_raw] {
+      // The "+" menu; on a right-click it opens at the mouse and can collapse too.
+      auto add_menu = [this, chain_id, header_raw, collapsed](bool context) {
         juce::PopupMenu sources, inserts, menu;
         for (size_t i = 0; i < kSourceTypes.size(); ++i)
           sources.addItem(1 + static_cast<int>(i), kSourceTypes[i].second);
         for (size_t i = 0; i < kInsertTypes.size(); ++i)
           inserts.addItem(100 + static_cast<int>(i), kInsertTypes[i].second);
+        if (context) {
+          menu.addItem(1000, collapsed ? "Expand" : "Collapse");
+          menu.addSeparator();
+        }
         menu.addSubMenu("Add Source", sources);
         menu.addSubMenu("Add Insert", inserts);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&header_raw->add), [this, chain_id](int result) {
-          if (result >= 100)
+        auto options = context ? juce::PopupMenu::Options().withMousePosition()
+                               : juce::PopupMenu::Options().withTargetComponent(&header_raw->add);
+        menu.showMenuAsync(options, [this, chain_id](int result) {
+          if (result == 1000) {
+            if (!generators_collapsed_.erase(chain_id))
+              generators_collapsed_.insert(chain_id);
+            rebuildSoon();
+          } else if (result >= 100) {
             addInsert(chain_id, kInsertTypes[result - 100].first);
-          else if (result > 0)
-            context_.check(!context_.editor().addSource(chain_id, kSourceTypes[result - 1].first).empty());
+          } else if (result > 0) {
+            // A new source is shown: its generator opens.
+            if (context_.check(!context_.editor().addSource(chain_id, kSourceTypes[result - 1].first).empty()) &&
+                generators_collapsed_.erase(chain_id))
+              rebuildSoon();
+          }
         });
       };
+      header_raw->add.onClick = [add_menu] { add_menu(false); };
+      header_raw->onContext = [add_menu] { add_menu(true); };
       juce::Button* options_raw = &header_raw->options;
       header_raw->options.onClick = [this, chain_id, options_raw] {
         juce::PopupMenu menu;
@@ -1237,6 +1290,10 @@ namespace modulith::ui2 {
         }
         menu.addSubMenu("Input From", inputs, inputs.getNumItems() > 0);
         menu.addSeparator();
+        menu.addItem(50, generators_collapsed_.count(chain_id) ? "Expand" : "Collapse");
+        menu.addItem(51, "Collapse All Generators");
+        menu.addItem(52, "Expand All Generators", !generators_collapsed_.empty());
+        menu.addSeparator();
         bool hidden = inserts_folded_.count(chain_id) > 0;
         menu.addItem(5, hidden ? "Show Inserts" : "Hide Inserts", !target->inserts.empty());
         menu.addItem(6, "Hide Inserts of All Generators");
@@ -1256,6 +1313,19 @@ namespace modulith::ui2 {
           }
           if (result == 3) {
             context_.check(context_.editor().clearInserts(chain_id));
+            return;
+          }
+          if (result >= 50 && result <= 52) {
+            if (result == 50) {
+              if (!generators_collapsed_.erase(chain_id))
+                generators_collapsed_.insert(chain_id);
+            } else if (result == 51) {
+              for (const patch::Chain& each : now.chains)
+                generators_collapsed_.insert(each.id);
+            } else {
+              generators_collapsed_.clear();
+            }
+            rebuildSoon();
             return;
           }
           if (result >= 5 && result <= 7) {
@@ -1301,8 +1371,12 @@ namespace modulith::ui2 {
       generators->beginGroup(); // this generator: caption, sources, inserts
       generators->addFixed(std::move(header), 24);
 
-      for (const patch::Module& source : chain.sources)
-        generators->addPanel(std::make_unique<ModulePanel>(context_, source, PanelRole::kSource));
+      if (collapsed)
+        continue; // only the caption shows
+      for (const patch::Module& source : chain.sources) {
+        ModulePanel& panel = generators->addPanel(std::make_unique<ModulePanel>(context_, source, PanelRole::kSource));
+        panel.onCollapse = toggle;
+      }
       // Inserts sit in one row that scrolls sideways, so a long chain stays one row tall.
       if (!chain.inserts.empty() && !folded) {
         auto row = std::make_unique<InsertRow>();

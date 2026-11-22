@@ -124,6 +124,7 @@ void ModulithProcessor::getStateInformation(juce::MemoryBlock& dest) {
                         { "split", layout_.split },
                         { "collapsed_modulators", layout_.collapsed_modulators },
                         { "folded_inserts", layout_.folded_inserts },
+                        { "collapsed_generators", layout_.collapsed_generators },
                         { "selected_lane", layout_.selected_lane } };
   std::string state = patch.dump();
   dest.replaceAll(state.data(), state.size());
@@ -152,6 +153,7 @@ void ModulithProcessor::setStateInformation(const void* data, int size) {
           layout.split = juce::jlimit(0.3f, 0.7f, saved_layout.value("split", layout.split));
           layout.collapsed_modulators = saved_layout.value("collapsed_modulators", std::set<std::string>());
           layout.folded_inserts = saved_layout.value("folded_inserts", std::set<std::string>());
+          layout.collapsed_generators = saved_layout.value("collapsed_generators", std::set<std::string>());
           layout.selected_lane = saved_layout.value("selected_lane", std::string());
         }
         catch (const std::exception&) {

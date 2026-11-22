@@ -661,6 +661,23 @@ namespace modulith::ui2 {
     drawSectionBox(g, getLocalBounds().toFloat());
   }
 
+  void CollapsedModulator::mouseDown(const juce::MouseEvent& event) {
+    if (!event.mods.isPopupMenu())
+      return;
+    juce::PopupMenu menu;
+    menu.addItem(1, "Expand");
+    juce::Component::SafePointer<CollapsedModulator> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe](int result) {
+      if (safe && result == 1 && safe->onExpand)
+        safe->onExpand();
+    });
+  }
+
+  void CollapsedModulator::mouseDoubleClick(const juce::MouseEvent& event) {
+    if (!event.mods.isPopupMenu() && onExpand)
+      onExpand();
+  }
+
   void CollapsedModulator::mouseDrag(const juce::MouseEvent&) {
     if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this)) {
       if (!container->isDragAndDropActive())

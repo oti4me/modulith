@@ -48,7 +48,9 @@ namespace modulith::ui2 {
       // Width at a height (faces keep their proportions).
       int preferredWidth(int height) const;
       bool hasFace() const { return face_ != nullptr; }
-      // Modulators: asks the editor to collapse this panel to its name strip.
+      // Modulators: asks the editor to collapse this panel to its name strip. Sources: to
+      // collapse their generator to its caption. Also on the menu, and a double-click on
+      // the panel's side bar.
       std::function<void()> onCollapse;
       void refresh();
       // Updates the CPU readout in the header.
@@ -62,6 +64,7 @@ namespace modulith::ui2 {
       void paintOverChildren(juce::Graphics& g) override;
       void mouseDrag(const juce::MouseEvent& event) override;
       void mouseDown(const juce::MouseEvent& event) override;
+      void mouseDoubleClick(const juce::MouseEvent& event) override;
 
       // Dragging a panel by its header onto another moves it there.
       bool isInterestedInDragSource(const SourceDetails& details) override;

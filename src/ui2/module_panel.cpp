@@ -313,6 +313,17 @@ namespace modulith::ui2 {
           if (!container->isDragAndDropActive())
             container->startDragging(dragSource(source_), this);
       }
+      // The handle sits on the side bar: a double-click or right-click there acts as on the bar.
+      void mouseDown(const juce::MouseEvent& event) override {
+        if (event.mods.isPopupMenu() && onMenu)
+          onMenu();
+      }
+      void mouseDoubleClick(const juce::MouseEvent& event) override {
+        if (!event.mods.isPopupMenu() && onDoubleClick)
+          onDoubleClick();
+      }
+      std::function<void()> onMenu;
+      std::function<void()> onDoubleClick;
 
     private:
       std::string source_;
@@ -580,6 +591,15 @@ namespace modulith::ui2 {
     const graph::NodeType* type = graph::findNodeType(module.type);
     if (type && type->num_mod_outputs > 0) {
       handle_ = std::make_unique<DragHandle>(module.id);
+      juce::Component::SafePointer<ModulePanel> panel(this);
+      handle_->onMenu = [panel] {
+        if (panel)
+          panel->showModuleMenu();
+      };
+      handle_->onDoubleClick = [panel] {
+        if (panel && panel->onCollapse)
+          panel->onCollapse();
+      };
       addAndMakeVisible(*handle_);
     }
 
@@ -915,6 +935,14 @@ namespace modulith::ui2 {
       showModuleMenu();
   }
 
+  // A double-click on the side bar collapses the panel (a source: its whole generator).
+  void ModulePanel::mouseDoubleClick(const juce::MouseEvent& event) {
+    if (!onCollapse || !face_ || event.mods.isPopupMenu() || event.eventComponent != this)
+      return;
+    if (face_->inChrome(event.getPosition()))
+      onCollapse();
+  }
+
   void ModulePanel::stepBasicShape(int direction) {
     // Init, then the five basic shapes, wrapping.
     constexpr int kChoices = 6;
@@ -998,6 +1026,8 @@ namespace modulith::ui2 {
     menu.addItem(8, "All Parameters...");
     if (current && role_ == PanelRole::kModulator)
       menu.addItem(9, current->enabled ? "Disable" : "Enable");
+    if (onCollapse)
+      menu.addItem(10, role_ == PanelRole::kSource ? "Collapse Generator" : "Collapse");
     if (current && type_ == "gen.wavetable") {
       // FM/RM sources for the FM and RM warp modes.
       juce::PopupMenu fm_a, fm_b;
@@ -1069,6 +1099,11 @@ namespace modulith::ui2 {
         size_t index = static_cast<size_t>(result - 100 - slot * 100);
         std::string source = index < safe->fm_choices_.size() ? safe->fm_choices_[index] : std::string();
         context.check(context.editor().setFmSource(id, slot, index == 0 ? std::string() : source));
+        return;
+      }
+      if (result == 10) {
+        if (safe->onCollapse)
+          safe->onCollapse();
         return;
       }
       if (result == 7) {

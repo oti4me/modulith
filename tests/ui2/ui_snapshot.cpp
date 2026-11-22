@@ -52,6 +52,9 @@ int main(int argc, char* argv[]) {
   args.removeString("--play");
   bool menu_look = args.contains("--menu");
   args.removeString("--menu");
+  // The first generator reduced to its caption.
+  bool collapse_first = args.contains("--collapsed");
+  args.removeString("--collapsed");
   bool generators = args.contains("--generators");
   args.removeString("--generators");
   bool generators3 = args.contains("--generators3");
@@ -171,6 +174,8 @@ int main(int argc, char* argv[]) {
     layout.split = 0.4f;
     layout.modulator_height = 300;
   }
+  if (collapse_first && !editor.patch().chains.empty())
+    context.layout().collapsed_generators.insert(editor.patch().chains[0].id);
   if (macros2)
     context.layout().macro_page = 1;
   if (advanced) {

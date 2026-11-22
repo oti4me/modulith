@@ -103,6 +103,8 @@ namespace modulith::ui2 {
       std::set<std::string>& collapsed_ = context_.layout().collapsed_modulators;
       // Generators whose insert row is hidden.
       std::set<std::string>& inserts_folded_ = context_.layout().folded_inserts;
+      // Generators reduced to their caption: sources and inserts hidden.
+      std::set<std::string>& generators_collapsed_ = context_.layout().collapsed_generators;
       std::unique_ptr<VoiceBar> voice_bar_;
       std::unique_ptr<juce::Component> column_resizer_;
       std::unique_ptr<juce::Component> macro_resizer_;

@@ -114,6 +114,9 @@ namespace modulith::ui2 {
       void resized() override;
       void paint(juce::Graphics& g) override;
       void mouseDrag(const juce::MouseEvent& event) override;
+      // Right-click: a menu to expand it. Double-click: expands it.
+      void mouseDown(const juce::MouseEvent& event) override;
+      void mouseDoubleClick(const juce::MouseEvent& event) override;
 
     private:
       UiContext& context_;
