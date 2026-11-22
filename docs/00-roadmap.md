@@ -504,8 +504,8 @@ Twist (12, `gen.twist`). Left out of what was built:
 
 **Open points**
 - Twist is built (`gen.twist`) on the vendored `third_party/eurorack` library (MIT, Emilie
-  Gillet; every vendored file's notice was checked). It uses the library's classic sixteen
-  models; the eight later ones are compiled but not offered. The models' own low-pass gate
+  Gillet; every vendored file's notice was checked). It offers all 24 of the library's
+  models: the classic sixteen, then the eight added later. The models' own low-pass gate
   and decay settings are not on the panel, and the generator answers level drives only.
 - Unison modes worth considering for every generator that has unison (from Phase Plant):
   Hard, Smooth, Synthetic, Frequency Stack, Pitch Stack, Shepard, Chords.

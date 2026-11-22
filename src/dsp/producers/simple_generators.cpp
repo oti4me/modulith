@@ -1390,6 +1390,7 @@ namespace modulith {
       mono_float recent[4] = {};
       mono_float between = 0.0f;
       mono_float mix = 0.0f;
+      bool held = false;
       bool primed = false;
   };
 
@@ -1429,8 +1430,13 @@ namespace modulith {
         voice.between = 0.0f;
         std::fill(std::begin(voice.recent), std::end(voice.recent), 0.0f);
         voice.mix = mix;
+        voice.held = true;
         voice.primed = true;
       }
+      const Output* event = input(kEvent)->source;
+      if (event && event->trigger_mask[v * 2] != 0 && event->trigger_value[v * 2] == kVoiceOff)
+        voice.held = false;
+      settings[v].held = voice.held;
       mix_step[v] = (mix - voice.mix) / num_samples;
     }
 

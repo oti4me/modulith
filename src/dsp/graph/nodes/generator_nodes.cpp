@@ -368,6 +368,7 @@ namespace modulith::graph {
       protected:
         void build(const PrepareInfo& info) override {
           auto* kernel = addKernel(std::make_unique<Kernel>());
+          built_ = kernel;
           kernel->plug(&voice().reset, GeneratorKernel::kReset);
           bindAudioInput(kGeneratorPitch, kernel, GeneratorKernel::kMidi);
           kernel->setQuiet(Node::silence());
@@ -379,6 +380,11 @@ namespace modulith::graph {
           setAudioOutput(kGeneratorLevelled, kernel->output(GeneratorKernel::kLevelled));
           setAudioOutput(kGeneratorRaw, kernel->output(GeneratorKernel::kRaw));
         }
+        // The kernel build() made, for a subclass with more to plug in.
+        Kernel* built() { return built_; }
+
+      private:
+        Kernel* built_ = nullptr;
     };
 
     // ---------------------------------------------------------------- sampler
@@ -699,11 +705,13 @@ namespace modulith::graph {
     };
 
     const std::vector<ParamSpec>& twistParams() {
-      static const std::string kModels[] = { "Waveforms",   "Waveshaper",   "2-Op FM",      "Formants",
-                                             "Harmonics",   "Wavetable",    "Chords",       "Speech",
-                                             "Swarm",       "Tuned Noise",  "Particles",    "Plucked String",
-                                             "Struck Bar",  "Kick",         "Snare",        "Hi-Hat" };
-      static const ValueDetails model = makeDetails("model", 0, 15, 0, 1, "", "Model", kModels);
+      static const std::string kModels[] = { "Waveforms",      "Waveshaper",       "2-Op FM",        "Formants",
+                                             "Harmonics",      "Wavetable",        "Chords",         "Speech",
+                                             "Swarm",          "Tuned Noise",      "Particles",      "Plucked String",
+                                             "Struck Bar",     "Kick",             "Snare",          "Hi-Hat",
+                                             "Filtered Waves", "Phase Distortion", "6-Op FM 1",      "6-Op FM 2",
+                                             "6-Op FM 3",      "Wave Terrain",     "String Machine", "Chiptune" };
+      static const ValueDetails model = makeDetails("model", 0, 23, 0, 1, "", "Model", kModels);
       static const ValueDetails harmonics = makeDetails("harmonics", 0, 1, 0.5f, 100, "%", "Harmonics");
       static const ValueDetails timbre = makeDetails("timbre", 0, 1, 0.5f, 100, "%", "Timbre");
       static const ValueDetails morph = makeDetails("morph", 0, 1, 0.5f, 100, "%", "Morph");
@@ -711,6 +719,18 @@ namespace modulith::graph {
       static const std::vector<ParamSpec> params = framedParams({ &model, &harmonics, &timbre, &morph, &aux_mix });
       return params;
     }
+
+    // Twist also hears the key come up (its six-operator models release then).
+    class TwistNode : public FramedGeneratorNode<TwistGenerator> {
+      public:
+        using FramedGeneratorNode<TwistGenerator>::FramedGeneratorNode;
+
+      protected:
+        void build(const PrepareInfo& info) override {
+          FramedGeneratorNode<TwistGenerator>::build(info);
+          built()->plug(&this->voice().voice_event, TwistGenerator::kEvent);
+        }
+    };
 
     const std::vector<ParamSpec>& stringParams() {
       static const std::string kExciters[] = { "Pluck", "Strike", "Bow", "Burst" };
@@ -927,7 +947,7 @@ namespace modulith::graph {
 
   const NodeType& twistType() {
     static const NodeType type = { "gen.twist", Polyphony::kPoly, twistParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
-                                   &create<FramedGeneratorNode<TwistGenerator>> };
+                                   &create<TwistNode> };
     return type;
   }
 

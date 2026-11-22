@@ -1648,8 +1648,8 @@ TEST_CASE("patch v3: the audio input generator plays what comes into the plugin 
   CHECK(rms(play(true, { { "channel", 1.0f } }, false)) < 1e-6f);
 }
 
-TEST_CASE("patch v3: the twist generator plays its sixteen models in tune at any sample rate", "[patch3]") {
-  for (int model = 0; model < 16; ++model) {
+TEST_CASE("patch v3: the twist generator plays its models in tune at any sample rate", "[patch3]") {
+  for (int model = 0; model < 24; ++model) {
     CAPTURE(model);
     std::vector<float> out = playGenerator("gen.twist", with({ { "model", static_cast<float>(model) } }), 57, 60);
     CHECK(finite(out));

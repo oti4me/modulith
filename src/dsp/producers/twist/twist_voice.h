@@ -25,16 +25,20 @@
 namespace modulith {
   class TwistVoice {
     public:
-      static constexpr int kNumModels = 16;
+      // The classic sixteen, then the eight added later (so saved patches keep their model).
+      static constexpr int kNumModels = 24;
       static constexpr int kBlock = 12; // frames a render makes
       static constexpr float kRate = 48000.0f; // the rate the models run at, always
-      // Models from this one on are struck (strings, bars, drums): a note triggers them.
-      static constexpr int kFirstStruck = 11;
+      // Struck models (string, bar, drums): a note triggers them and they die away alone.
+      static constexpr bool struck(int model) { return model >= 11 && model <= 15; }
+      // The six-operator FM models: their envelopes follow the key, down and up.
+      static constexpr bool gated(int model) { return model >= 18 && model <= 20; }
 
       struct Settings {
           int model = 0;
           float note = 60.0f; // MIDI note, fractional
           float harmonics = 0.5f, timbre = 0.5f, morph = 0.5f; // 0..1
+          bool held = true; // the key is down (gated models only)
       };
 
       TwistVoice();

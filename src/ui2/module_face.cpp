@@ -2535,7 +2535,7 @@ namespace modulith::ui2 {
           settings.timbre = param("timbre", 0.5f);
           settings.morph = param("morph", 0.5f);
           float mix = juce::jlimit(0.0f, 1.0f, param("aux_mix"));
-          bool struck = settings.model >= TwistVoice::kFirstStruck;
+          bool struck = TwistVoice::struck(settings.model);
           // Past the start for a held sound (two cycles of it); from the start for a struck one.
           int skip = struck ? 0 : 100;
           int blocks = struck ? 500 : juce::roundToInt(2.0f * TwistVoice::kRate / 110.0f / TwistVoice::kBlock);

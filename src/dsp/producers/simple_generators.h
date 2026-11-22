@@ -639,6 +639,7 @@ namespace modulith {
         kTimbre,
         kMorph,
         kAuxMix,
+        kEvent, // not a parameter: the voice's events (key up, for the gated models)
         kNumInputs
       };
 

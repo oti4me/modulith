@@ -23,8 +23,8 @@
 
 namespace modulith {
   namespace {
-    // The library's first eight engines are later additions; the classic sixteen follow.
-    constexpr int kFirstEngine = 8;
+    // The library lists its eight later engines first, then the classic sixteen.
+    constexpr int kClassic = 16, kLaterEngines = 8;
     // Blocks the trigger is held high for (it is read through a short delay).
     constexpr int kTriggerBlocks = 16;
   } // namespace
@@ -61,14 +61,14 @@ namespace modulith {
   void TwistVoice::render(const Settings& settings, float* out, float* aux) {
     Impl& impl = *impl_;
     int model = std::min(kNumModels - 1, std::max(0, settings.model));
-    impl.patch.engine = kFirstEngine + model;
+    impl.patch.engine = model < kClassic ? kLaterEngines + model : model - kClassic;
     impl.patch.note = settings.note;
     impl.patch.harmonics = std::min(1.0f, std::max(0.0f, settings.harmonics));
     impl.patch.timbre = std::min(1.0f, std::max(0.0f, settings.timbre));
     impl.patch.morph = std::min(1.0f, std::max(0.0f, settings.morph));
     // Struck models get a trigger; the rest sound for as long as they are rendered.
-    impl.modulations.trigger_patched = model >= kFirstStruck;
-    impl.modulations.trigger = impl.trigger_left > 0 ? 1.0f : 0.0f;
+    impl.modulations.trigger_patched = struck(model) || gated(model);
+    impl.modulations.trigger = impl.trigger_left > 0 || (gated(model) && settings.held) ? 1.0f : 0.0f;
     if (impl.trigger_left > 0)
       impl.trigger_left--;
     plaits::Voice::Frame frames[kBlock];
