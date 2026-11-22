@@ -396,7 +396,15 @@ namespace modulith::ui2 {
           view_.setScrollBarThickness(5);
           addAndMakeVisible(view_);
           view_.addMouseListener(this, true);
+          add_.setTooltip("Add an insert");
+          add_.onClick = [this] {
+            if (onAdd)
+              onAdd(&add_);
+          };
+          addAndMakeVisible(add_);
         }
+        // The "+" pinned at the right of the row, whatever the scroll: opens the menu at it.
+        std::function<void(juce::Component* anchor)> onAdd;
         // Right-click on the row's bare space.
         std::function<void()> onContext;
         // Scrolls so this insert shows once the row is laid out (-1: leave the scroll alone).
@@ -404,6 +412,8 @@ namespace modulith::ui2 {
         void mouseDown(const juce::MouseEvent& event) override {
           juce::Component* at = event.eventComponent;
           bool bare = at == this || at == &view_ || at == &canvas_ || (at && at->getParentComponent() == &view_);
+          if (at == &add_)
+            return;
           if (bare && event.mods.isPopupMenu() && onContext)
             onContext();
         }
@@ -412,7 +422,9 @@ namespace modulith::ui2 {
           panels_.push_back(std::move(panel));
         }
         void resized() override {
-          view_.setBounds(getLocalBounds());
+          auto bounds = getLocalBounds();
+          add_.setBounds(bounds.removeFromRight(kAddWidth).withSizeKeepingCentre(16, 16));
+          view_.setBounds(bounds);
           // Leave room for the scrollbar whether or not it shows, so the height never jumps.
           int height = getHeight() - 6;
           int x = 0;
@@ -431,9 +443,11 @@ namespace modulith::ui2 {
         }
 
       private:
+        static constexpr int kAddWidth = 26; // the bar the "+" sits in
         juce::Viewport view_;
         juce::Component canvas_;
         std::vector<std::unique_ptr<ModulePanel>> panels_;
+        IconButton add_{ IconButton::Kind::kPlus };
     };
 
     // A grip between two sections: drag to resize them.
@@ -1383,6 +1397,9 @@ namespace modulith::ui2 {
         row->onContext = [this, chain_id] {
           showAddMenu(nullptr, "Add Insert", kInsertTypes,
                       [this, chain_id](const std::string& type) { addInsert(chain_id, type); });
+        };
+        row->onAdd = [this, chain_id](juce::Component* anchor) {
+          showAddMenu(anchor, {}, kInsertTypes, [this, chain_id](const std::string& type) { addInsert(chain_id, type); });
         };
         for (size_t i = 0; i < chain.inserts.size(); ++i) {
           const patch::Module& insert = chain.inserts[i];
