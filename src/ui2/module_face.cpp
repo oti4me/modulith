@@ -1639,9 +1639,9 @@ namespace modulith::ui2 {
                   auto db = [](float mean_square) { return 20.0f * std::log10(std::max(1e-4f, std::sqrt(std::max(0.0f, mean_square)))); };
                   float x = lane == 0 ? box.getCentreX() - bar - 1.0f : box.getCentreX() + 1.0f;
                   float top = level(db(out));
-                  g.setColour(juce::Colour(0xdd209970));
+                  g.setColour(juce::Colour(0xdd109a6e));
                   g.fillRoundedRectangle(x, top, bar, std::max(0.0f, box.getBottom() - top), std::min(3.0f, bar * 0.3f));
-                  g.setColour(juce::Colour(0xff20eeaa));
+                  g.setColour(juce::Colour(0xff10f0a8));
                   g.fillRect(x, level(db(in)), bar, 1.0f);
                 }
               }

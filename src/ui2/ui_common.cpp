@@ -553,24 +553,26 @@ namespace modulith::ui2 {
       // numbers drawn by us. Sampled side by side, this is the value that matches.
       static const SectionTheme oscillator = make(0x99d07f14, 0xffbbbbbb, 0x99d07f14, 0xffd07f14, 0x45d07f14, 0x99d07f14,
                                                   0x99d07f14, 0x99d07f14, 0.0f, 1.6f, 0xff2a2c30);
-      static const SectionTheme filter = make(0x99ff6000, 0xffbbbbbb, 0xffff6000, 0xffff6000, 0x45ff6000, 0xffbbbbbb,
-                                              0xffff6000, 0x99ff6000, 10.0f);
-      static const SectionTheme envelope = make(0x99bb2545, 0xffbb2545, 0xffbb2545, 0xffbb2545, 0x60bb2545, 0xffbbbbbb,
+      // Like the amber, each colour below is the skin's value shifted halfway to its wide-gamut
+      // reading, so it looks on screen as it does in the reference.
+      static const SectionTheme filter = make(0x99ff5800, 0xffbbbbbb, 0xffff5800, 0xffff5800, 0x45ff5800, 0xffbbbbbb,
+                                              0xffff5800, 0x99ff5800, 10.0f);
+      static const SectionTheme envelope = make(0x99c41244, 0xffc41244, 0xffc41244, 0xffc41244, 0x60c41244, 0xffbbbbbb,
                                                 0xff989898, 0xffbbbbbb);
-      static const SectionTheme lfo = make(0x9910aa00, 0xff10aa00, 0xae10aa00, 0xaa209982, 0x4510aa00, 0xffbbbbbb,
+      static const SectionTheme lfo = make(0x9908ac00, 0xff08ac00, 0xae08ac00, 0xaa109a82, 0x4508ac00, 0xffbbbbbb,
                                            0xff989898, 0xffbbbbbb);
-      static const SectionTheme random = make(0xaa2066bb, 0xffbbbbbb, 0xff2066bb, 0xff996920, 0x992066bb, 0xffbbbbbb,
+      static const SectionTheme random = make(0xaa1067be, 0xffbbbbbb, 0xff1067be, 0xff9d6810, 0x991067be, 0xffbbbbbb,
                                               0xff989898, 0xffbbbbbb, 10.0f);
-      static const SectionTheme macro = make(0x9920bbcc, 0xffbbbbbb, 0xffbbbbbb, 0xffbbbbbb, 0x66bbbbbb, 0xffbbbbbb,
+      static const SectionTheme macro = make(0x9910bcce, 0xffbbbbbb, 0xffbbbbbb, 0xffbbbbbb, 0x66bbbbbb, 0xffbbbbbb,
                                              0xff989898, 0xffbbbbbb);
       static const SectionTheme plain;
       static const std::map<std::string, SectionTheme> effects = {
-        { "fx.chorus", effect(0x88bb40) },      { "fx.compressor", effect(0x20eeaa) },
-        { "fx.delay", effect(0xff99ee, 0xdd000000) }, { "fx.distortion", effect(0xff3020) },
-        { "insert.distortion", effect(0xff3020) }, { "fx.eq", effect(0x7755ff, 0xbb000000) },
-        { "insert.eq", effect(0x7755ff, 0xbb000000) }, { "fx.flanger", effect(0xffdd20) },
-        { "fx.phaser", effect(0xaa50cc) },      { "fx.reverb", effect(0xcc8060) },
-        { "fx.filter", effect(0xff6000, 0xff000000) },
+        { "fx.chorus", effect(0x80bc2e) },      { "fx.compressor", effect(0x10f0a8) },
+        { "fx.delay", effect(0xff96f0, 0xdd000000) }, { "fx.distortion", effect(0xff1810) },
+        { "insert.distortion", effect(0xff1810) }, { "fx.eq", effect(0x7a54ff, 0xbb000000) },
+        { "insert.eq", effect(0x7a54ff, 0xbb000000) }, { "fx.flanger", effect(0xffdc10) },
+        { "fx.phaser", effect(0xb04cd0) },      { "fx.reverb", effect(0xd27e5c) },
+        { "fx.filter", effect(0xff5800, 0xff000000) },
       };
       if (type.rfind("gen.", 0) == 0 || type == "mix.gain")
         return oscillator;

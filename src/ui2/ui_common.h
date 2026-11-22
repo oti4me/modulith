@@ -43,9 +43,9 @@ namespace modulith::ui2 {
     const juce::Colour kBrightText(0xffe4e5e7);
     const juce::Colour kDimText(0xff808286);
     const juce::Colour kAccent(0xffd07f14); // oscillators and samplers (amber, matched to the reference by eye)
-    const juce::Colour kFilter(0xffff6000);
-    const juce::Colour kEnvelope(0xffbb2545);
-    const juce::Colour kLfo(0xff10aa00);
+    const juce::Colour kFilter(0xffff5800);
+    const juce::Colour kEnvelope(0xffc41244);
+    const juce::Colour kLfo(0xff08ac00);
     const juce::Colour kEffect(0xff3aa684); // lanes (default effect colour)
     const juce::Colour kModulation(0xffbe7012); // modulation handles and routing arcs
     const juce::Colour kDisabled(0xff606265);

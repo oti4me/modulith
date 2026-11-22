@@ -64,15 +64,20 @@ namespace modulith::ui2 {
       ModulePanel& addPanel(std::unique_ptr<ModulePanel> panel) {
         ModulePanel& result = *panel;
         addAndMakeVisible(*panel);
-        items_.push_back({ { panel.get() }, 0 });
+        items_.push_back({ { panel.get() }, 0, 1, group_ });
         panels_.push_back(std::move(panel));
         return result;
       }
+
+      // What is added from here on belongs together (a generator: its caption, sources and
+      // inserts): the column frames it and leaves a gap before the next group.
+      void beginGroup() { ++group_; }
 
       // Panels side by side, `per_row` to a row.
       void addPanelRow(std::vector<std::unique_ptr<ModulePanel>> panels, int per_row) {
         Item item;
         item.per_row = per_row;
+        item.group = group_;
         for (auto& panel : panels) {
           addAndMakeVisible(*panel);
           item.row.push_back(panel.get());
@@ -86,7 +91,7 @@ namespace modulith::ui2 {
       T& addFixed(std::unique_ptr<T> component, int height) {
         T& result = *component;
         addAndMakeVisible(*component);
-        items_.push_back({ { component.get() }, height });
+        items_.push_back({ { component.get() }, height, 1, group_ });
         owned_.push_back(std::move(component));
         return result;
       }
@@ -96,13 +101,34 @@ namespace modulith::ui2 {
         return addFixed(std::move(button), 28);
       }
 
-      int layout(int width) {
+      int layout(int full_width) {
         constexpr int kPad = 3; // the reference skin's padding
+        constexpr int kInset = 4; // a group's frame to its contents
+        constexpr int kGroupGap = 12; // between one group and the next
         int y = 0;
         fillers_.clear();
+        groups_.clear();
+        int group = -1;
+        int group_top = 0;
+        auto closeGroup = [&] {
+          if (group < 0)
+            return;
+          y += kInset - kPad;
+          groups_.push_back({ 0, group_top, full_width, y - group_top });
+          y += kGroupGap;
+        };
         for (Item& item : items_) {
+          if (item.group != group) {
+            closeGroup();
+            group = item.group;
+            group_top = y;
+            if (group >= 0)
+              y += kInset;
+          }
+          int left = group >= 0 ? kInset : 0;
+          int width = full_width - 2 * left;
           if (item.fixed > 0) {
-            item.row[0]->setBounds(0, y, width, item.fixed);
+            item.row[0]->setBounds(left, y, width, item.fixed);
             y += item.fixed + kPad;
             continue;
           }
@@ -113,23 +139,35 @@ namespace modulith::ui2 {
             for (size_t i = start; i < std::min(item.row.size(), start + per_row); ++i) {
               auto* panel = static_cast<ModulePanel*>(item.row[i]);
               int height = panel->preferredHeight(per_row == 1 ? width : cell);
-              int x = static_cast<int>(i - start) * (cell + kPad);
+              int x = left + static_cast<int>(i - start) * (cell + kPad);
               panel->setBounds(x, y, per_row == 1 ? width : cell, height);
               row_height = std::max(row_height, height);
             }
             // An unfilled cell in the row is plain body, not a hole.
             size_t in_row = std::min(item.row.size() - start, static_cast<size_t>(per_row));
             if (per_row > 1 && in_row < static_cast<size_t>(per_row)) {
-              int x = static_cast<int>(in_row) * (cell + kPad);
-              fillers_.push_back({ x, y, width - x, row_height });
+              int x = left + static_cast<int>(in_row) * (cell + kPad);
+              fillers_.push_back({ x, y, left + width - x, row_height });
             }
             y += row_height + kPad;
           }
         }
-        return y;
+        closeGroup();
+        return group >= 0 ? y - kGroupGap : y;
       }
 
       void paint(juce::Graphics& g) override {
+        // Each group sits on its own slightly raised plate with a firm edge, so one sound
+        // source and what belongs to it reads apart from the next.
+        for (const auto& group : groups_) {
+          auto plate = group.toFloat().reduced(0.5f);
+          g.setColour(juce::Colour(0xff2a2c31));
+          g.fillRoundedRectangle(plate, 6.0f);
+          g.setColour(juce::Colour(0xff121315));
+          g.drawRoundedRectangle(plate, 6.0f, 1.0f);
+          g.setColour(juce::Colour(0x14d07f14));
+          g.drawRoundedRectangle(plate.reduced(1.0f), 5.0f, 1.0f);
+        }
         g.setColour(skin::kBody);
         for (const auto& filler : fillers_)
           g.fillRect(filler);
@@ -166,7 +204,10 @@ namespace modulith::ui2 {
           std::vector<juce::Component*> row;
           int fixed = 0;
           int per_row = 1;
+          int group = -1; // -1: on its own
       };
+      int group_ = -1;
+      std::vector<juce::Rectangle<int>> groups_;
       std::vector<Item> items_;
       std::vector<juce::Rectangle<int>> fillers_;
       std::vector<ParamControl*> tracked_;
@@ -1242,6 +1283,7 @@ namespace modulith::ui2 {
           context_.check(context_.editor().setChainLanes(chain_id, lanes));
         });
       };
+      generators->beginGroup(); // this generator: caption, sources, inserts
       generators->addFixed(std::move(header), 24);
 
       for (const patch::Module& source : chain.sources)
