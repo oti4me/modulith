@@ -894,9 +894,16 @@ namespace modulith::ui2 {
         }
 
         void mouseDown(const juce::MouseEvent& event) override {
-          if (header().contains(event.position) && headerZone(header(), event.position.x) != 0)
+          // The arrows step through the sample library; anywhere else opens the sample menu.
+          int zone = header().contains(event.position) ? headerZone(header(), event.position.x) : 0;
+          if (zone != 0) {
+            if (host_.stepSample)
+              host_.stepSample(zone);
             return;
-          if (host_.loadSample)
+          }
+          if (host_.showSampleMenu)
+            host_.showSampleMenu();
+          else if (host_.loadSample)
             host_.loadSample();
         }
 

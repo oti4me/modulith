@@ -79,6 +79,16 @@ namespace modulith::ui2 {
       void showWaveMenu();
       void showShapeMenu();
       void loadSample();
+      // ---- Libraries beside the presets: Wavetables and Samples ----
+      juce::File libraryFolder(const juce::String& name) const;
+      juce::Array<juce::File> libraryFiles(const juce::String& name, const juce::String& patterns) const;
+      void loadWavetableFile(const juce::File& file);
+      void saveWavetable();
+      void stepWavetable(int direction);
+      json wavetableState() const;
+      void loadSampleFile(const juce::File& file);
+      void stepSample(int direction);
+      void showSampleMenu();
       void loadWavetableAudio(int style);
       void setFm(int slot, juce::ComboBox& box);
       void stepBasicShape(int direction);

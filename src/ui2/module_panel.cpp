@@ -429,6 +429,8 @@ namespace modulith::ui2 {
           safe->context_.openWavetableEditor(safe->module_id_);
       };
       host.loadSample = [safe] { if (safe) safe->loadSample(); };
+      host.stepSample = [safe](int direction) { if (safe) safe->stepSample(direction); };
+      host.showSampleMenu = [safe] { if (safe) safe->showSampleMenu(); };
       host.stepFilterModel = [safe](int direction) { if (safe) safe->stepFilterModel(direction); };
       host.showFilterModels = [safe] { if (safe) safe->showFilterModels(); };
       face_ = Face::create(context, *this, module, raw, host);
@@ -667,6 +669,10 @@ namespace modulith::ui2 {
   void ModulePanel::stepBasicShape(int direction) {
     // Init, then the five basic shapes, wrapping.
     constexpr int kChoices = 6;
+    if (type_ == "gen.wavetable") {
+      stepWavetable(direction);
+      return;
+    }
     basic_shape_ = (basic_shape_ + direction + kChoices) % kChoices;
     if (type_ == "gen.wavetable") {
       if (basic_shape_ == 0) {
@@ -877,6 +883,53 @@ namespace modulith::ui2 {
     import.addItem(5, "Pitch Splice...");
     menu.addSubMenu("Load Audio as Wavetable", import);
     juce::Component::SafePointer<ModulePanel> safe(this);
+    // The wavetable library, and the clipboard.
+    menu.addSeparator();
+    juce::Array<juce::File> tables = libraryFiles("Wavetables", "*.modtable;*.vitaltable");
+    juce::File table_root = libraryFolder("Wavetables");
+    juce::PopupMenu browse;
+    for (const juce::File& file : tables)
+      browse.addItem(file.getRelativePathFrom(table_root).upToLastOccurrenceOf(".", false, false), [safe, file] {
+        if (safe)
+          safe->loadWavetableFile(file);
+      });
+    menu.addSubMenu("Wavetables", browse, !tables.isEmpty());
+    menu.addItem("Save to Wavetables...", [safe] {
+      if (safe)
+        safe->saveWavetable();
+    });
+    menu.addItem("Open Wavetable File...", [safe] {
+      if (!safe)
+        return;
+      juce::File start = safe->libraryFolder("Wavetables");
+      safe->chooser_ = std::make_unique<juce::FileChooser>("Open a wavetable", start.isDirectory() ? start : juce::File(),
+                                                           "*.modtable;*.vitaltable");
+      safe->chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                  [safe](const juce::FileChooser& chooser) {
+                                    if (safe && chooser.getResult() != juce::File())
+                                      safe->loadWavetableFile(chooser.getResult());
+                                  });
+    });
+    menu.addItem("Show Wavetables Folder", [table_root] {
+      table_root.createDirectory();
+      table_root.revealToUser();
+    });
+    menu.addSeparator();
+    menu.addItem("Copy Wavetable", [safe] {
+      if (safe)
+        juce::SystemClipboard::copyTextToClipboard(json({ { "modulith_wavetable", safe->wavetableState() } }).dump());
+    });
+    bool can_paste = juce::SystemClipboard::getTextFromClipboard().contains("\"modulith_wavetable\"");
+    menu.addItem("Paste Wavetable", can_paste, false, [safe] {
+      if (!safe)
+        return;
+      try {
+        json data = json::parse(juce::SystemClipboard::getTextFromClipboard().toStdString());
+        if (data.is_object() && data.count("modulith_wavetable") && WavetableCreator::isValidJson(data["modulith_wavetable"]))
+          safe->context_.check(safe->context_.editor().setState(safe->module_id_, data["modulith_wavetable"]));
+      } catch (const std::exception&) {
+      }
+    });
     menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe](int result) {
       if (!safe || result == 0)
         return;
@@ -958,26 +1011,175 @@ namespace modulith::ui2 {
   }
 
   void ModulePanel::loadSample() {
-    chooser_ = std::make_unique<juce::FileChooser>("Load a sample", juce::File(), "*.wav;*.aif;*.aiff;*.flac");
+    juce::File start = libraryFolder("Samples");
+    chooser_ = std::make_unique<juce::FileChooser>("Load a sample", start.isDirectory() ? start : juce::File(),
+                                                   "*.wav;*.aif;*.aiff;*.flac");
     juce::Component::SafePointer<ModulePanel> safe(this);
-    chooser_->launchAsync(
-        juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-        [safe](const juce::FileChooser& chooser) {
-          if (!safe || chooser.getResult() == juce::File())
-            return;
-          juce::AudioFormatManager formats;
-          formats.registerBasicFormats();
-          std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(chooser.getResult()));
-          if (!reader)
-            return;
-          int samples = static_cast<int>(std::min<juce::int64>(reader->lengthInSamples, 1 << 22));
-          juce::AudioBuffer<float> audio(2, samples);
-          reader->read(&audio, 0, samples, 0, true, true);
-          Sample sample;
-          sample.loadSample(audio.getReadPointer(0), audio.getReadPointer(1), samples,
-                            static_cast<int>(reader->sampleRate));
-          sample.setName(chooser.getResult().getFileNameWithoutExtension().toStdString());
-          safe->context_.check(safe->context_.editor().setState(safe->module_id_, sample.stateToJson()));
-        });
+    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [safe](const juce::FileChooser& chooser) {
+                            if (safe && chooser.getResult() != juce::File())
+                              safe->loadSampleFile(chooser.getResult());
+                          });
+  }
+
+  void ModulePanel::loadSampleFile(const juce::File& file) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
+    if (!reader) {
+      if (context_.report)
+        context_.report("Could not read " + file.getFileName().toStdString());
+      return;
+    }
+    int samples = static_cast<int>(std::min<juce::int64>(reader->lengthInSamples, 1 << 22));
+    juce::AudioBuffer<float> audio(2, samples);
+    reader->read(&audio, 0, samples, 0, true, true);
+    Sample sample;
+    sample.loadSample(audio.getReadPointer(0), audio.getReadPointer(1), samples, static_cast<int>(reader->sampleRate));
+    sample.setName(file.getFileNameWithoutExtension().toStdString());
+    context_.check(context_.editor().setState(module_id_, sample.stateToJson()));
+  }
+
+  // ---- libraries ----
+
+  // Wavetables and Samples live beside the Presets folder.
+  juce::File ModulePanel::libraryFolder(const juce::String& name) const {
+    return context_.library().root().getSiblingFile(name);
+  }
+
+  juce::Array<juce::File> ModulePanel::libraryFiles(const juce::String& name, const juce::String& patterns) const {
+    juce::Array<juce::File> files = libraryFolder(name).findChildFiles(juce::File::findFiles, true, patterns);
+    files.sort();
+    return files;
+  }
+
+  // The current sample's name, to find its place in the library.
+  void ModulePanel::stepSample(int direction) {
+    juce::Array<juce::File> files = libraryFiles("Samples", "*.wav;*.aif;*.aiff;*.flac");
+    if (files.isEmpty()) {
+      if (context_.report)
+        context_.report("No samples in " + libraryFolder("Samples").getFullPathName().toStdString());
+      return;
+    }
+    const patch::Module* module = context_.patch().findModule(module_id_);
+    juce::String current;
+    if (module && module->state.is_object() && module->state.count("name") && module->state["name"].is_string())
+      current = module->state["name"].get<std::string>();
+    int index = direction > 0 ? -1 : files.size();
+    for (int i = 0; i < files.size(); ++i)
+      if (files[i].getFileNameWithoutExtension() == current)
+        index = i;
+    loadSampleFile(files[(index + direction + files.size()) % files.size()]);
+  }
+
+  void ModulePanel::showSampleMenu() {
+    juce::PopupMenu menu;
+    juce::Component::SafePointer<ModulePanel> safe(this);
+    menu.addItem("Load Sample File...", [safe] {
+      if (safe)
+        safe->loadSample();
+    });
+    juce::Array<juce::File> files = libraryFiles("Samples", "*.wav;*.aif;*.aiff;*.flac");
+    juce::PopupMenu browse;
+    juce::File root = libraryFolder("Samples");
+    for (const juce::File& file : files)
+      browse.addItem(file.getRelativePathFrom(root).upToLastOccurrenceOf(".", false, false), [safe, file] {
+        if (safe)
+          safe->loadSampleFile(file);
+      });
+    menu.addSubMenu("Samples", browse, !files.isEmpty());
+    menu.addSeparator();
+    menu.addItem("White Noise", [safe] {
+      if (safe)
+        safe->context_.check(safe->context_.editor().setState(safe->module_id_, json()));
+    });
+    menu.addItem("Show Samples Folder", [root] {
+      root.createDirectory();
+      root.revealToUser();
+    });
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition());
+  }
+
+  // The oscillator's wavetable as its creator state (the default saw when it has none).
+  json ModulePanel::wavetableState() const {
+    const patch::Module* module = context_.patch().findModule(module_id_);
+    if (module && module->state.is_object())
+      return module->state;
+    Wavetable wavetable(kNumOscillatorWaveFrames);
+    WavetableCreator creator(&wavetable);
+    creator.init();
+    return creator.stateToJson();
+  }
+
+  void ModulePanel::loadWavetableFile(const juce::File& file) {
+    try {
+      json state = json::parse(file.loadFileAsString().toStdString());
+      if (!WavetableCreator::isValidJson(state))
+        throw std::runtime_error("not a wavetable");
+      state["name"] = file.getFileNameWithoutExtension().toStdString();
+      context_.check(context_.editor().setState(module_id_, state));
+    } catch (const std::exception&) {
+      if (context_.report)
+        context_.report("Not a wavetable file: " + file.getFileName().toStdString());
+    }
+  }
+
+  void ModulePanel::saveWavetable() {
+    json state = wavetableState();
+    juce::String name = state.count("name") && state["name"].is_string() ? juce::String(state["name"].get<std::string>())
+                                                                         : juce::String("My Wavetable");
+    auto* window = new juce::AlertWindow("Save to Wavetables", "", juce::MessageBoxIconType::NoIcon, this);
+    window->addTextEditor("name", name);
+    window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<ModulePanel> safe(this);
+    window->enterModalState(true, juce::ModalCallbackFunction::create([safe, window, state](int ok) mutable {
+                              juce::String chosen = window->getTextEditorContents("name").trim();
+                              if (safe == nullptr || ok != 1 || chosen.isEmpty())
+                                return;
+                              juce::File folder = safe->libraryFolder("Wavetables");
+                              folder.createDirectory();
+                              state["name"] = chosen.toStdString();
+                              juce::File file = folder.getChildFile(juce::File::createLegalFileName(chosen) + ".modtable");
+                              if (!file.replaceWithText(state.dump()) && safe->context_.report)
+                                safe->context_.report("Could not write " + file.getFullPathName().toStdString());
+                              else
+                                safe->context_.check(safe->context_.editor().setState(safe->module_id_, state));
+                            }),
+                            true);
+  }
+
+  // Init, the five basic shapes, then every wavetable in the library, wrapping.
+  void ModulePanel::stepWavetable(int direction) {
+    juce::Array<juce::File> files = libraryFiles("Wavetables", "*.modtable;*.vitaltable");
+    int count = 6 + files.size();
+    const patch::Module* module = context_.patch().findModule(module_id_);
+    juce::String current;
+    if (module && module->state.is_object() && module->state.count("name") && module->state["name"].is_string())
+      current = module->state["name"].get<std::string>();
+    // Where we are: a library file by its name, else the last basic shape stepped to.
+    int index = juce::jlimit(0, 5, basic_shape_);
+    for (int i = 0; i < files.size(); ++i)
+      if (files[i].getFileNameWithoutExtension() == current)
+        index = 6 + i;
+    index = (index + direction + count) % count;
+    if (index >= 6) {
+      loadWavetableFile(files[index - 6]);
+      return;
+    }
+    basic_shape_ = index;
+    if (index == 0) {
+      context_.check(context_.editor().setState(module_id_, json()));
+      return;
+    }
+    LineGenerator line;
+    line.jsonToState(shapeState(index - 1));
+    line.render();
+    Wavetable wavetable(kNumOscillatorWaveFrames);
+    WavetableCreator creator(&wavetable);
+    creator.initFromLineGenerator(&line);
+    json state = creator.stateToJson();
+    state["name"] = kShapeNames[index - 1];
+    context_.check(context_.editor().setState(module_id_, state));
   }
 } // namespace modulith::ui2

@@ -40,6 +40,8 @@ namespace modulith::ui2 {
       std::function<void(int)> stepBasicShape; // -1 / +1 through the preset shapes
       std::function<void()> editWavetable;
       std::function<void()> loadSample;
+      std::function<void(int)> stepSample; // -1 / +1 through the sample library
+      std::function<void()> showSampleMenu;
       std::function<void(int)> stepFilterModel; // -1 / +1 through the filter models
       std::function<void()> showFilterModels;
   };
