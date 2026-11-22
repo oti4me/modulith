@@ -1318,4 +1318,64 @@ namespace modulith {
     poly_float phase = utils::clamp(poly_float(places[0], places[0], places[1], places[1]), 0.0f, 1.0f);
     phase_output_->buffer[0] = utils::encodePhaseAndVoice(phase, input(kNoteCount)->at(0));
   }
+
+  // ---------------------------------------------------------------- audio input
+
+  InputGenerator::InputGenerator() : GeneratorKernel(kNumInputs) { }
+
+  void InputGenerator::process(int num_samples) {
+    poly_mask reset_mask = getResetMask(kReset);
+    poly_float* raw = output(kRaw)->buffer;
+    const Output* source = input(kAudio)->source;
+    mono_float sample_rate = static_cast<mono_float>(getSampleRate());
+    // The input arrives at the host's rate; voices may run faster: hold each sample.
+    int oversample = std::max(1, getOversampleAmount());
+    int available = source ? source->buffer_size : 0;
+
+    int channel[2];
+    mono_float gain[2], low_pole[2], high_pole[2];
+    bool low_on[2], high_on[2];
+    for (int v = 0; v < 2; ++v) {
+      channel[v] = choice(kChannel, v, kNumChannels);
+      gain[v] = std::min(kMaxGain, std::max(0.0f, setting(kGain, v)));
+      mono_float low_cut = unit(kLowCut, v), high_cut = unit(kHighCut, v);
+      low_on[v] = low_cut > 0.001f;
+      high_on[v] = high_cut < 0.999f;
+      low_pole[v] = std::exp(-kTwoPi * std::min(0.45f, 20.0f * std::pow(1000.0f, low_cut) / sample_rate));
+      high_pole[v] = std::exp(-kTwoPi * std::min(0.45f, 20.0f * std::pow(1000.0f, high_cut) / sample_rate));
+      if (starting(reset_mask, v))
+        for (int side = 0; side < 2; ++side)
+          low_[v * 2 + side] = high_[v * 2 + side] = 0.0f;
+    }
+    for (int i = 0; i < num_samples; ++i) {
+      int at = i / oversample;
+      poly_float in = at < available ? source->buffer[at] : poly_float(0.0f);
+      mono_float lanes[4];
+      for (int v = 0; v < 2; ++v) {
+        mono_float left = in[0], right = in[1];
+        switch (channel[v]) {
+          case kLeft: right = left; break;
+          case kRight: left = right; break;
+          case kMono: left = right = 0.5f * (left + right); break;
+          default: break;
+        }
+        mono_float sides[2] = { left * gain[v], right * gain[v] };
+        for (int side = 0; side < 2; ++side) {
+          int lane = v * 2 + side;
+          mono_float value = sides[side];
+          if (low_on[v]) {
+            low_[lane] = value + (low_[lane] - value) * low_pole[v];
+            value -= low_[lane];
+          }
+          if (high_on[v]) {
+            high_[lane] = value + (high_[lane] - value) * high_pole[v];
+            value = high_[lane];
+          }
+          lanes[lane] = value;
+        }
+      }
+      write(raw, i, lanes);
+    }
+    finish(num_samples, reset_mask);
+  }
 } // namespace modulith

@@ -140,6 +140,7 @@ namespace modulith::ui2 {
       { "gen.modal", "Modal" },
       { "gen.alias", "Alias" },
       { "gen.grain", "Granular" },
+      { "gen.input", "Audio Input" },
       { "gen.multi", "Multisample" },
       { "gen.spectral", "Spectral" },
       { "gen.harmonic", "Harmonic" },

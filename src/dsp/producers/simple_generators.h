@@ -604,4 +604,27 @@ namespace modulith {
       std::shared_ptr<cr::Output> phase_output_;
       std::vector<mono_float> mix_;
   };
+
+  // ---------------------------------------------------------------- audio input
+  // The audio coming into the plugin, as a source: every sounding voice plays a copy.
+  class InputGenerator : public GeneratorKernel {
+    public:
+      enum {
+        kChannel = kNumCommonInputs,
+        kGain,
+        kLowCut,
+        kHighCut,
+        kAudio, // not a parameter: the incoming audio, at the host's rate
+        kNumInputs
+      };
+      enum Channel { kStereo, kLeft, kRight, kMono, kNumChannels };
+      static constexpr mono_float kMaxGain = 4.0f; // +12 dB
+
+      InputGenerator();
+      void process(int num_samples) override;
+      Processor* clone() const override { return new InputGenerator(*this); }
+
+    private:
+      mono_float low_[4] = {}, high_[4] = {};
+  };
 } // namespace modulith

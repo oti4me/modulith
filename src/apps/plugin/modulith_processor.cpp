@@ -55,7 +55,10 @@ class ModulithProcessor::HostParameter : public juce::AudioProcessorParameter {
 };
 
 ModulithProcessor::ModulithProcessor() :
-    juce::AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)) {
+    juce::AudioProcessor(BusesProperties()
+                             // Off unless the host connects it: audio for the Input generator.
+                             .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)
+                             .withOutput("Output", juce::AudioChannelSet::stereo(), true)) {
   host_.editor().reset();
   host_.prepare(sample_rate_);
   host_.idle();
@@ -74,6 +77,9 @@ ModulithProcessor::~ModulithProcessor() {
 
 bool ModulithProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
   auto output = layouts.getMainOutputChannelSet();
+  auto input = layouts.getMainInputChannelSet();
+  if (!input.isDisabled() && input != juce::AudioChannelSet::stereo() && input != juce::AudioChannelSet::mono())
+    return false;
   return output == juce::AudioChannelSet::stereo() || output == juce::AudioChannelSet::mono();
 }
 
@@ -97,7 +103,7 @@ void ModulithProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     }
   }
   buffer.clear();
-  host_.processBlock(buffer, midi);
+  host_.processBlock(buffer, midi, getTotalNumInputChannels() > 0);
   midi.clear();
 }
 

@@ -78,6 +78,8 @@ namespace modulith::graph {
       void process(int num_samples) MODULITH_NONBLOCKING;
       // Stereo result in lanes 0 and 1 (lanes 2 and 3 hold the same).
       const Output& output() const { return output_; }
+      // Audio thread, before process(): the block of audio coming into the plugin.
+      poly_float* audioInput() { return audio_input_.buffer; }
       int numActiveVoices() const { return voices_.numActiveVoices(); }
       // Share of real time the whole engine used (smoothed, measured one block in eight).
       float cpuLoad() const { return cpu_load_.load(std::memory_order_relaxed); }
@@ -159,6 +161,7 @@ namespace modulith::graph {
 
       Output output_;
       cr::Output beats_per_second_;
+      Output audio_input_;
       double song_seconds_ = 0.0;
       std::atomic<float> cpu_load_{ 0.0f };
       std::atomic<mono_float> velocity_track_{ 0.0f };

@@ -670,6 +670,34 @@ namespace modulith::graph {
         SpectralNode* primary_ = nullptr;
     };
 
+    // ---------------------------------------------------------------- audio input
+    const std::vector<ParamSpec>& inputParams() {
+      static const std::string kChannels[] = { "Left + Right", "Left", "Right", "Mono" };
+      static const ValueDetails channel = makeDetails("channel", 0, 3, 0, 1, "", "Channel", kChannels);
+      static const ValueDetails gain = makeDetails("gain", 0, 4, 1, 100, "%", "Gain");
+      static const ValueDetails low_cut = makeDetails("low_cut", 0, 1, 0, 100, "%", "Low Cut");
+      static const ValueDetails high_cut = makeDetails("high_cut", 0, 1, 1, 100, "%", "High Cut");
+      // The frame's pitch settings stay (unused), so the parameters line up with the kernel.
+      static const std::vector<ParamSpec> params = framedParams({ &channel, &gain, &low_cut, &high_cut });
+      return params;
+    }
+
+    class InputNode : public KernelNode {
+      public:
+        using KernelNode::KernelNode;
+
+      protected:
+        void build(const PrepareInfo& info) override {
+          auto* in = addKernel(std::make_unique<InputGenerator>());
+          in->plug(&voice().reset, InputGenerator::kReset);
+          in->plug(info.audio_input, InputGenerator::kAudio);
+          for (int p = 0; p < numParams(); ++p)
+            in->plug(paramOut(p), InputGenerator::kTranspose + p);
+          setAudioOutput(kGeneratorLevelled, in->output(InputGenerator::kLevelled));
+          setAudioOutput(kGeneratorRaw, in->output(InputGenerator::kRaw));
+        }
+    };
+
     const std::vector<ParamSpec>& stringParams() {
       static const std::string kExciters[] = { "Pluck", "Strike", "Bow", "Burst" };
       static const ValueDetails exciter_type = makeDetails("exciter_type", 0, 3, 0, 1, "", "Exciter", kExciters);
@@ -874,6 +902,12 @@ namespace modulith::graph {
   const NodeType& spectralType() {
     static const NodeType type = { "gen.spectral", Polyphony::kPoly, spectralParams(), kNumGeneratorInputs, 2, 0,
                                    kNoFlags, &create<SpectralNode> };
+    return type;
+  }
+
+  const NodeType& inputType() {
+    static const NodeType type = { "gen.input", Polyphony::kPoly, inputParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
+                                   &create<InputNode> };
     return type;
   }
 

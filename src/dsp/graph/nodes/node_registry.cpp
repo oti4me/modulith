@@ -33,6 +33,7 @@ namespace modulith::graph {
           &aliasType(),
           &modalType(),
           &grainType(),
+          &inputType(),
           &multiType(),
           &spectralType(),
           &harmonicType(),

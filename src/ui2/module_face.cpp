@@ -283,6 +283,22 @@ namespace modulith::ui2 {
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
                          { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
 
+        // Audio input: which channels, then gain, the two cuts, level and pan. No pitch: it
+        // plays what comes in.
+        list.push_back({ { "gen.input" }, Face::Chrome::kSourceStrip, 1434, 196, 65,
+                         {
+                           { "channel", Style::kSelector, 76, 76, 246, 44 },
+                           { "gain", Style::kKnob, 370, 34, 190, 132, "Gain" },
+                           { "low_cut", Style::kKnob, 580, 34, 190, 132, "Low Cut" },
+                           { "high_cut", Style::kKnob, 790, 34, 190, 132, "High Cut" },
+                           { "level", Style::kKnob, 1000, 34, 190, 132, "Level" },
+                           { "pan", Style::kKnob, 1210, 34, 190, 132, "Pan" },
+                         },
+                         {},
+                         { { "SIDECHAIN", 76, 30, 246, 34 } },
+                         { { 63, 0, 271, 196 } },
+                         {} });
+
         // Granular: the grain's shape on the left; how many, and three switches, over six knobs.
         list.push_back({ { "gen.grain" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
                          with(framed("shape"),

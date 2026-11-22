@@ -1597,3 +1597,53 @@ TEST_CASE("patch v3: the spectral generator plays a sample's spectrum at the not
   CHECK(finite(rough));
   CHECK(rms(rough) > 0.01f);
 }
+
+TEST_CASE("patch v3: the audio input generator plays what comes into the plugin while a note is held", "[patch3]") {
+  auto play = [](bool feed, std::vector<std::pair<std::string, float>> values, bool note = true) {
+    EngineHost host(0);
+    Patch init = initPatch();
+    init.voice.oversampling = 1;
+    REQUIRE(host.editor().load(init));
+    PatchEditor& editor = host.editor();
+    std::string chain = editor.patch().chains[0].id;
+    std::string old = editor.patch().chains[0].sources[0].id;
+    std::string id = editor.addSource(chain, "gen.input");
+    REQUIRE(editor.removeModule(old));
+    for (const auto& [name, value] : values)
+      REQUIRE(editor.setParam(id, name, value));
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    if (note)
+      midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    std::vector<float> left;
+    int phase = 0;
+    for (int b = 0; b < 100; ++b) {
+      // A 300 Hz tone on the left only.
+      for (int i = 0; i < 256; ++i, ++phase) {
+        buffer.setSample(0, i, 0.5f * std::sin(6.2831853f * 300.0f * phase / kSampleRate));
+        buffer.setSample(1, i, 0.0f);
+      }
+      host.processBlock(buffer, midi, feed);
+      midi.clear();
+      if (b >= 20)
+        for (int i = 0; i < 256; ++i)
+          left.push_back(buffer.getSample(1, i)); // the right output
+    }
+    return left;
+  };
+  // Stereo keeps the tone on the left: the right output is silent. "Left" puts it on both.
+  CHECK(rms(play(true, {})) < 1e-4f);
+  std::vector<float> both = play(true, { { "channel", 1.0f } });
+  REQUIRE(finite(both));
+  REQUIRE(rms(both) > 0.01f);
+  CHECK(std::abs(pitchOf(both, 300.0) - 300.0) < 300.0 * 0.02);
+  CHECK(rms(play(true, { { "channel", 2.0f } })) < 1e-4f); // the right input is empty
+  // Gain scales it; the cuts take it away; no input or no note, no sound.
+  CHECK(rms(play(true, { { "channel", 1.0f }, { "gain", 2.0f } })) > rms(both) * 1.8f);
+  CHECK(rms(play(true, { { "channel", 1.0f }, { "high_cut", 0.1f } })) < rms(both) * 0.3f);
+  CHECK(rms(play(true, { { "channel", 1.0f }, { "low_cut", 0.9f } })) < rms(both) * 0.3f);
+  CHECK(rms(play(false, { { "channel", 1.0f } })) < 1e-6f);
+  CHECK(rms(play(true, { { "channel", 1.0f } }, false)) < 1e-6f);
+}

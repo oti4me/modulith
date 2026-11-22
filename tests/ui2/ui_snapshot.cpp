@@ -129,6 +129,7 @@ int main(int argc, char* argv[]) {
     editor.addSource(chain, "gen.multi");
     std::string spectral = editor.addSource(chain, "gen.spectral");
     editor.setParam(spectral, "position", 0.3f);
+    editor.addSource(chain, "gen.input");
   }
   if (generators) {
     // The newer generator types, set as the design shows them.

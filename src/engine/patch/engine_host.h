@@ -93,12 +93,15 @@ namespace modulith::patch {
       void setHostParameter(int index, float normalized);
 
       // ---- Audio thread ----
-      void processBlock(AudioBuffer<float>& buffer, const MidiBuffer& midi) MODULITH_NONBLOCKING;
+      // `read_input`: the buffer arrives holding audio (the plugin's sidechain) for the audio
+      // input generator; otherwise its contents on entry are ignored.
+      void processBlock(AudioBuffer<float>& buffer, const MidiBuffer& midi, bool read_input = false) MODULITH_NONBLOCKING;
       void setBpm(double bpm) { engine_.setBeatsPerSecond(static_cast<mono_float>(bpm / 60.0)); }
       // While the host transport plays: the song position, in seconds, of this block's start.
       void setSongPosition(double seconds) { engine_.setSongPosition(seconds); }
 
     private:
+      bool input_held_ = false; // audio thread: the engine's input buffer holds a block
       // Where a host parameter writes: an immutable snapshot, swapped atomically.
       struct Binding {
           std::shared_ptr<graph::Node> node;

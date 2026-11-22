@@ -106,6 +106,7 @@ namespace modulith::graph {
     for (int c = 0; c < num_contexts_; ++c)
       info.context_voice[c] = &voices_.signals(c);
     info.beats_per_second = &beats_per_second_;
+    info.audio_input = &audio_input_;
     return info;
   }
 

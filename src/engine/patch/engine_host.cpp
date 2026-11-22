@@ -240,7 +240,7 @@ namespace modulith::patch {
       binding->node->param(binding->param).set(binding->min + normalized * (binding->max - binding->min));
   }
 
-  void EngineHost::processBlock(AudioBuffer<float>& buffer, const MidiBuffer& midi) MODULITH_NONBLOCKING {
+  void EngineHost::processBlock(AudioBuffer<float>& buffer, const MidiBuffer& midi, bool read_input) MODULITH_NONBLOCKING {
     int total = buffer.getNumSamples();
     int channels = buffer.getNumChannels();
     auto event = midi.cbegin();
@@ -251,6 +251,19 @@ namespace modulith::patch {
         if (message.numBytes >= 3 && (message.data[0] & 0xf0) == 0xb0)
           controlChange(message.data[1] & 0x7f, message.data[2] & 0x7f);
         midi_.process(message.data, message.numBytes, std::max(0, message.samplePosition - start));
+      }
+      // What came in, before the output is written over it.
+      if (read_input && channels > 0) {
+        const float* in_left = buffer.getReadPointer(0, start);
+        const float* in_right = channels > 1 ? buffer.getReadPointer(1, start) : in_left;
+        poly_float* in = engine_.audioInput();
+        for (int i = 0; i < samples; ++i)
+          in[i] = poly_float(in_left[i], in_right[i], in_left[i], in_right[i]);
+        input_held_ = true;
+      }
+      else if (input_held_) {
+        utils::zeroBuffer(engine_.audioInput(), kMaxBufferSize);
+        input_held_ = false;
       }
       engine_.process(samples);
       // Lanes 0 and 1 of each sample are left and right; copy both in one pass.

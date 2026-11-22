@@ -487,11 +487,28 @@ oscillator and the sampler.
 | 12 | Twist | A 16-model macro oscillator | Surge XT |
 | 13 | Audio input | External audio into the voice | Surge XT, Pigments |
 
+**Status (2026-11-22)**: 1 to 11 and 13 are built (types `gen.analog`, `gen.noise`,
+`gen.string`, `gen.grain`, `gen.fm`, `gen.harmonic`, `gen.sine`, `gen.alias`, `gen.modal`,
+`gen.multi`, `gen.spectral`, `gen.input`; the sampler upgrade; drive rows for 3). Twist (12)
+is not built. Left out of what was built:
+- S&H Noise: the Noise generator's Stepped kind covers it.
+- Sampler slicing.
+- Audio input sounds only while a note is held (it is a per-voice source); there is no
+  always-on monitoring.
+- The classic oscillator and the sampler answer pitch and level drives but not phase; the
+  string, modal, noise, harmonic, spectral and input generators answer level only.
+- The multisample generator does not resample for large pitch shifts (a recording played
+  well above its root can alias) and reads these SFZ opcodes only: sample, key, lokey, hikey,
+  lovel, hivel, pitch_keycenter, tune, transpose, volume, pan, offset, loop_mode, loop_start,
+  loop_end, seq_length, seq_position, default_path.
+
 **Open points**
-- Twist sits on third-party Eurorack module code (it appears to be Mutable Instruments'
-  Plaits). Its licence was not confirmed during the research and must be checked before
-  any port.
-- Audio input needs the plugin to accept a sidechain input, which touches the host side.
+- Twist: checked on 2026-11-22. Surge XT's Twist wraps the Plaits DSP code from the
+  `eurorack` repository; the Plaits file read (`plaits/dsp/voice.h`) is MIT, copyright Emilie
+  Gillet, which can be included in a GPL project with its notices kept. Not yet verified:
+  the licence headers of `stmlib` and of every Plaits file. The upstream README asks that
+  the names "Mutable Instruments" and the module's name not be used in derivative works.
+  Building it means vendoring that library (a new third-party dependency): to be decided.
 - Unison modes worth considering for every generator that has unison (from Phase Plant):
   Hard, Smooth, Synthetic, Frequency Stack, Pitch Stack, Shepard, Chords.
 - Surge XT's Window oscillator (a wavetable frame multiplied by a window shape) is not
