@@ -20,12 +20,12 @@
 
 namespace modulith::ui2 {
   namespace {
-    const juce::Colour kLine(0xff161614);
-    const juce::Colour kIcon(0xff9a9ca0);
-    const juce::Colour kConnectedCell(0xff4a3a1f);
-    const juce::Colour kConnectedInk(0xffd28a24);
-    const juce::Colour kIdleCell(0xff2a2c30);
-    const juce::Colour kIdleInk(0xff6a6c70);
+    const Themed kLine{ 0xff161614 };
+    const Themed kIcon{ 0xff9a9ca0 };
+    const Themed kConnectedCell{ 0xff4a3a1f };
+    const Themed kConnectedInk{ 0xffd28a24 };
+    const Themed kIdleCell{ 0xff2a2c30 };
+    const Themed kIdleInk{ 0xff6a6c70 };
 
     const graph::ParamSpec* specOf(const std::string& type, const std::string& name) {
       const graph::NodeType* node_type = graph::findNodeType(type);
@@ -43,7 +43,7 @@ namespace modulith::ui2 {
       public:
         explicit TextToggle(const juce::String& text) : juce::Button(text) { setClickingTogglesState(true); }
         void paintButton(juce::Graphics& g, bool highlighted, bool) override {
-          juce::Colour colour = getToggleState() ? juce::Colour(0xffbe7c14) : colours::kDimText;
+          juce::Colour colour = getToggleState() ? themed(0xffbe7c14) : colours::kDimText;
           g.setColour(highlighted ? colour.brighter(0.25f) : colour);
           g.setFont(fonts::label(10.5f));
           g.drawFittedText(getName().toUpperCase(), getLocalBounds(), juce::Justification::centred, 1, 0.8f);
@@ -72,7 +72,7 @@ namespace modulith::ui2 {
 
   void drawSectionBox(juce::Graphics& g, juce::Rectangle<float> bounds) {
     auto box = bounds.reduced(1.5f);
-    g.setColour(juce::Colour(0x12bb7500));
+    g.setColour(themed(0x12bb7500));
     g.drawRoundedRectangle(box.expanded(1.0f), 4.0f, 1.0f);
     g.setColour(kLine);
     g.drawRoundedRectangle(box, 3.0f, 1.0f);
@@ -81,7 +81,7 @@ namespace modulith::ui2 {
   void drawModulationPie(juce::Graphics& g, juce::Rectangle<float> area, bool connected) {
     float size = std::min(area.getWidth(), area.getHeight());
     auto ring = area.withSizeKeepingCentre(size, size).reduced(1.0f);
-    juce::Colour colour(0xff996920);
+    juce::Colour colour = themedAccent(0xff996920, "modulation");
     g.setColour(colour);
     g.drawEllipse(ring, 1.3f);
     if (connected) {
@@ -96,11 +96,11 @@ namespace modulith::ui2 {
     float size = std::min(bounds.getWidth(), bounds.getHeight());
     auto box = bounds.withSizeKeepingCentre(size, size).reduced(size * 0.12f);
     if (padded) {
-      g.setColour(colour.isTransparent() ? juce::Colour(0x18bbbbbb) : colour.withAlpha(0.16f));
+      g.setColour(colour.isTransparent() ? themed(0x18bbbbbb) : colour.withAlpha(0.16f));
       g.fillRoundedRectangle(bounds, 3.0f);
     }
     juce::Colour base = colour.isTransparent() ? kIcon : colour;
-    g.setColour(!isEnabled() ? juce::Colour(0xff55585e) : highlighted ? base.brighter(0.35f) : base);
+    g.setColour(!isEnabled() ? themed(0xff55585e) : highlighted ? base.brighter(0.35f) : base);
     if (colour.isTransparent() && highlighted && isEnabled())
       g.setColour(colours::kBrightText);
     float stroke = std::max(1.2f, size * 0.1f);
@@ -517,7 +517,7 @@ namespace modulith::ui2 {
         const graph::ParamSpec* spec = specOf("voice.pitch", name);
         if (!spec)
           return;
-        auto control = std::make_unique<ParamControl>(context_, patch::kVoiceId, *spec, juce::Colour(0x99bbbbbb));
+        auto control = std::make_unique<ParamControl>(context_, patch::kVoiceId, *spec, themed(0x99bbbbbb));
         control->setStyle(style);
         if (style == ParamControl::Style::kValue)
           control->setFormatter([](float value) { return juce::String(juce::roundToInt(value)); });

@@ -25,9 +25,9 @@
 
 namespace modulith::ui2 {
   namespace {
-    const juce::Colour kLabel(0xff9a9ca0);
-    const juce::Colour kNote(0xff6a6c70);
-    const juce::Colour kRule(0xff33363a);
+    const Themed kLabel{ 0xff9a9ca0 };
+    const Themed kNote{ 0xff6a6c70 };
+    const Themed kRule{ 0xff33363a };
     const char* const kPriorities[] = { "Newest", "Oldest", "Highest", "Lowest", "Round Robin" };
     const char* const kCommonTags[] = { "bass", "lead", "pad", "pluck", "keys", "fx", "drum", "sequence" };
   } // namespace
@@ -183,7 +183,7 @@ namespace modulith::ui2 {
 
       void paint(juce::Graphics& g) override {
         auto bounds = getLocalBounds().toFloat();
-        g.setColour(juce::Colour(0x08bbbbbb));
+        g.setColour(themed(0x08bbbbbb));
         g.fillRoundedRectangle(bounds, 3.0f);
         auto strip = bounds.withWidth(30.0f);
         g.fillRect(strip);
@@ -457,7 +457,7 @@ namespace modulith::ui2 {
         // Oscilloscope: from a rising zero crossing, so a steady note stands still.
         g.setColour(colours::kDisplay);
         g.fillRoundedRectangle(scope, 7.0f);
-        g.setColour(juce::Colour(0x1ebbbbbb));
+        g.setColour(themed(0x1ebbbbbb));
         g.fillRect(scope.getX(), scope.getCentreY(), scope.getWidth(), 1.0f);
         int start = 0;
         for (int i = 1; i < kWindow; ++i) {
@@ -483,7 +483,7 @@ namespace modulith::ui2 {
         // up 3 dB an octave so a natural roll-off reads level.
         g.setColour(colours::kDisplay);
         g.fillRoundedRectangle(spectrum, 7.0f);
-        g.setColour(juce::Colour(0x1abbbbbb));
+        g.setColour(themed(0x1abbbbbb));
         for (float frequency : { 100.0f, 1000.0f, 10000.0f })
           g.fillRect(spectrum.getX() + spectrum.getWidth() * position(frequency), spectrum.getY(), 1.0f, spectrum.getHeight());
         {
@@ -684,7 +684,7 @@ namespace modulith::ui2 {
           }
           juce::Rectangle<float> area(x, y, width, 20.0f);
           if (!plain) {
-            g.setColour(on ? juce::Colour(0xff4a3a1f) : colours::kDisplay);
+            g.setColour(on ? themed(0xff4a3a1f) : colours::kDisplay);
             g.fillRoundedRectangle(area, 10.0f);
           }
           g.setColour(plain ? kNote : on ? colours::kModulation : kLabel);
@@ -847,7 +847,7 @@ namespace modulith::ui2 {
         }
         if (free_slot >= 0) {
           g.setFont(fonts::label(13.0f));
-          g.setColour(juce::Colour(0xff55585e));
+          g.setColour(themed(0xff55585e));
           g.drawText(juce::String(free_slot + 1), middle + 18, y, 38, 22, juce::Justification::centredLeft);
           g.setColour(kLabel);
           g.setFont(fonts::label(11.0f));

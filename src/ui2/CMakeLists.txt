@@ -3,6 +3,7 @@
 
 add_library(modulith_ui2 INTERFACE)
 target_sources(modulith_ui2 INTERFACE
+  "${CMAKE_CURRENT_SOURCE_DIR}/theme.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/ui_common.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/param_control.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/module_face.cpp"

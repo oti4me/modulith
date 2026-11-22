@@ -59,6 +59,28 @@ int main(int argc, char* argv[]) {
   args.removeString("--envelope");
   bool disabled = args.contains("--disabled");
   args.removeString("--disabled");
+  // "--theme <name>": one of the built-in themes.
+  int theme_flag = args.indexOf("--theme");
+  if (theme_flag >= 0 && theme_flag + 1 < args.size()) {
+    for (const modulith::ui2::Theme& theme : modulith::ui2::builtInThemes())
+      if (juce::String(theme.name).equalsIgnoreCase(args[theme_flag + 1]))
+        modulith::ui2::setActiveTheme(theme);
+    args.removeRange(theme_flag, 2);
+  }
+  // "--skin <file>": a theme made from a skin file, by the importer; it is also written
+  // out and read back, so the theme file format is exercised.
+  int skin_flag = args.indexOf("--skin");
+  if (skin_flag >= 0 && skin_flag + 1 < args.size()) {
+    juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile(args[skin_flag + 1]);
+    modulith::ui2::Theme theme, again;
+    bool ok = modulith::ui2::themeFromSkin(nlohmann::json::parse(file.loadFileAsString().toStdString()), "Imported", theme);
+    ok = ok && modulith::ui2::themeFromJson(nlohmann::json::parse(modulith::ui2::themeToJson(theme).dump()), again);
+    ok = ok && again.body == theme.body && again.accents == theme.accents && again.name == theme.name;
+    std::printf("skin import and theme file round trip: %s\n", ok ? "ok" : "FAILED");
+    if (ok)
+      modulith::ui2::setActiveTheme(again);
+    args.removeRange(skin_flag, 2);
+  }
   bool unison = args.contains("--unison");
   args.removeString("--unison");
   bool generators = args.contains("--generators");

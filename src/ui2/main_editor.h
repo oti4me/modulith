@@ -133,6 +133,7 @@ namespace modulith::ui2 {
       std::unique_ptr<juce::TextButton> add_lane_;
       std::string signature_;
       int revision_ = -1;
+      int theme_revision_ = 0;
       int meter_ticks_ = 0;
       bool was_learning_ = false;
   };

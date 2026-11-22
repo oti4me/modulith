@@ -70,7 +70,7 @@ namespace modulith::ui2 {
     void styleQuiet(juce::TextButton& button) {
       button.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
       button.setColour(juce::TextButton::buttonOnColourId, juce::Colours::transparentBlack);
-      button.setColour(juce::TextButton::textColourOffId, juce::Colour(0xff9a9ca0));
+      button.setColour(juce::TextButton::textColourOffId, themed(0xff9a9ca0));
       button.setColour(juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
     }
 
@@ -124,7 +124,7 @@ namespace modulith::ui2 {
         title(2, "Style", columns.style, columns.author, juce::Justification::centredLeft);
         title(3, "Author", columns.author, columns.date, juce::Justification::centredLeft);
         title(4, "Date", columns.date, columns.end + 8, juce::Justification::centredRight);
-        g.setColour(juce::Colour(0xff1c1e22));
+        g.setColour(themed(0xff1c1e22));
         for (int x : { columns.style, columns.author, columns.date })
           g.fillRect(x - 10, 0, 1, height);
       }
@@ -160,10 +160,10 @@ namespace modulith::ui2 {
         juce::Colour ink = selected ? colours::kBrightText : skin::kBodyText;
         auto icon = juce::Rectangle<float>(8.0f + depth * 12.0f, 0.0f, 14.0f, static_cast<float>(height)).reduced(0.0f, 6.0f);
         if (favourites) {
-          drawStar(g, icon, false, juce::Colour(0xff6a6c70));
+          drawStar(g, icon, false, themed(0xff6a6c70));
         } else if (!folder.empty()) {
           // A folder: a tab over a box.
-          g.setColour(juce::Colour(0xff6a6c70));
+          g.setColour(themed(0xff6a6c70));
           juce::Path shape;
           shape.addRoundedRectangle(icon.getX(), icon.getY() + 2.0f, icon.getWidth(), icon.getHeight() - 2.0f, 1.5f);
           shape.addRectangle(icon.getX(), icon.getY(), icon.getWidth() * 0.45f, 2.5f);
@@ -212,7 +212,7 @@ namespace modulith::ui2 {
           auto cell = juce::Rectangle<int>(static_cast<int>(i % 3) * getWidth() / 3, static_cast<int>(i / 3) * kCell,
                                            getWidth() / 3, kCell);
           bool on = browser_.selected_tags_.count(lower(all[i])) > 0;
-          g.setColour(on ? colours::kModulation : juce::Colour(0xff6a6c70));
+          g.setColour(on ? colours::kModulation : themed(0xff6a6c70));
           g.drawText(all[i], cell, juce::Justification::centred);
         }
       }
@@ -251,7 +251,7 @@ namespace modulith::ui2 {
         Columns columns(width);
         bool favourite = browser_.favourites_.count(browser_.favouriteKey(preset.file)) > 0;
         drawStar(g, juce::Rectangle<float>(columns.star + 8.0f, 0.0f, 20.0f, static_cast<float>(height)).reduced(0.0f, 4.0f),
-                 favourite, favourite ? colours::kModulation : juce::Colour(0xff55585e));
+                 favourite, favourite ? colours::kModulation : themed(0xff55585e));
         g.setFont(fonts::label(14.5f));
         g.setColour(current ? colours::kBrightText : skin::kBodyText);
         g.drawText(preset.name, columns.name, 0, columns.style - columns.name - 14, height, juce::Justification::centredLeft, true);
@@ -313,7 +313,7 @@ namespace modulith::ui2 {
 
     styleEditor(search_);
     search_.setFont(fonts::light(19.0f));
-    search_.setTextToShowWhenEmpty("Search", juce::Colour(0xff55585e));
+    search_.setTextToShowWhenEmpty("Search", themed(0xff55585e));
     search_.onTextChange = [this] { applyFilter(); };
     search_.onEscapeKey = [this] {
       if (search_.isEmpty() && onClose)
@@ -359,7 +359,7 @@ namespace modulith::ui2 {
       editor->onReturnKey = [this] { writeInfo(); };
       addAndMakeVisible(*editor);
     }
-    juce::Colour hint(0xff55585e);
+    juce::Colour hint = themed(0xff55585e);
     name_.setFont(fonts::light(22.0f));
     name_.setTextToShowWhenEmpty("Preset name", hint);
     author_.setFont(fonts::light(16.0f));
@@ -743,14 +743,14 @@ namespace modulith::ui2 {
       drawSectionBox(g, box.toFloat());
     // Hairlines under the name and the author, and wells for the comments, the search and
     // the folders.
-    g.setColour(juce::Colour(0xff33363a));
+    g.setColour(themed(0xff33363a));
     g.fillRect(name_.getX(), name_.getBottom() + 2, name_.getWidth(), 1);
     g.fillRect(author_.getX(), author_.getBottom() + 2, author_.getWidth(), 1);
-    g.setColour(juce::Colour(0xff33363a));
+    g.setColour(themed(0xff33363a));
     g.drawRoundedRectangle(comments_.getBounds().toFloat().expanded(0.5f), 5.0f, 1.0f);
     g.drawRoundedRectangle(search_.getBounds().toFloat().expanded(0.5f), 5.0f, 1.0f);
     g.setFont(fonts::label(11.0f));
-    g.setColour(juce::Colour(0xff6a6c70));
+    g.setColour(themed(0xff6a6c70));
     // How many presets the filters leave, at the right of the search field.
     g.drawText(count_.getText().toUpperCase(), search_.getBounds().reduced(10, 0), juce::Justification::centredRight);
   }

@@ -764,7 +764,7 @@ namespace modulith::ui2 {
     void fillDisplay(juce::Graphics& g, juce::Rectangle<float> area, int vertical_lines = 8) {
       g.setColour(colours::kDisplay);
       g.fillRoundedRectangle(area, 7.0f);
-      g.setColour(juce::Colour(0x20bbbbbb)); // Widget Accent 1
+      g.setColour(themed(0x20bbbbbb)); // Widget Accent 1
       for (int i = 1; i < vertical_lines; ++i) {
         float x = area.getX() + area.getWidth() * i / vertical_lines;
         g.drawVerticalLine(juce::roundToInt(x), area.getY() + 2.0f, area.getBottom() - 2.0f);
@@ -1232,7 +1232,7 @@ namespace modulith::ui2 {
             if (grains && !spectral && param("loop") > 0.5f) {
               // The loop grains stay inside: the rest dimmed.
               float from = param("loop_start"), to = std::max(from + 0.01f, param("loop_end", 1.0f));
-              g.setColour(juce::Colours::black.withAlpha(0.35f));
+              g.setColour(themed(0xff000000).withAlpha(0.35f));
               g.fillRect(plot.getX(), plot.getY(), at(from) - plot.getX(), plot.getHeight());
               g.fillRect(at(to), plot.getY(), plot.getRight() - at(to), plot.getHeight());
               g.setColour(colours::kBrightText.withAlpha(0.5f));
@@ -1244,7 +1244,7 @@ namespace modulith::ui2 {
             float loop_start = param("loop_start");
             float loop_end = std::max(loop_start, param("loop_end", 1.0f));
             if (mode != SamplerKernel::kOneShot) {
-              g.setColour(juce::Colours::black.withAlpha(0.3f));
+              g.setColour(themed(0xff000000).withAlpha(0.3f));
               if (mode != SamplerKernel::kReverse)
                 g.fillRect(plot.getX(), plot.getY(), at(loop_start) - plot.getX(), plot.getHeight());
               g.fillRect(at(loop_end), plot.getY(), plot.getRight() - at(loop_end), plot.getHeight());
@@ -1896,7 +1896,7 @@ namespace modulith::ui2 {
           for (int note = 0; note < 12; ++note) {
             auto area = key(note);
             bool on = (bits >> note) & 1;
-            g.setColour(on ? colour_ : juce::Colour(0x24bbbbbb));
+            g.setColour(on ? colour_ : themed(0x24bbbbbb));
             g.fillRoundedRectangle(area, 5.0f);
             g.setFont(fonts::label(11.0f));
             g.setColour(on ? skin::kBody : skin::kBodyText);
@@ -1941,7 +1941,7 @@ namespace modulith::ui2 {
           float dot = std::min(cell * 0.72f, area.getHeight() * 0.44f);
           auto draw = [&](int note, float cx, float y) {
             bool on = (bits >> note) & 1;
-            g.setColour(on ? colour_ : juce::Colour(hover_ ? 0x60bbbbbb : 0x38bbbbbb));
+            g.setColour(on ? colour_ : themed(hover_ ? 0x60bbbbbb : 0x38bbbbbb));
             g.fillRoundedRectangle(cx - dot * 0.5f, y, dot, dot, dot * 0.25f);
           };
           for (int i = 0; i < 7; ++i)
@@ -1983,7 +1983,7 @@ namespace modulith::ui2 {
           bool shaped = specOf(context_, module_id_, "detune_power") != nullptr;
           float power = shaped ? param("detune_power", 1.5f) : 0.0f;
           if (!shaped) {
-            g.setColour(juce::Colour(0x0cbbbbbb)); // the track the oscillators' bar has
+            g.setColour(themed(0x0cbbbbbb)); // the track the oscillators' bar has
             g.fillRect(bounds);
           }
           // Lines stay inside the bar: half its width, less a margin.
@@ -2011,7 +2011,7 @@ namespace modulith::ui2 {
           g.setColour(theme_.widget);
           g.fillRect(bounds);
           auto plot = bounds.reduced(0.0f, bounds.getHeight() * 0.2f);
-          g.setColour(juce::Colour(0x14bbbbbb));
+          g.setColour(themed(0x14bbbbbb));
           g.fillRect(plot.getX(), plot.getCentreY(), plot.getWidth(), 1.0f);
           int shape = juce::jlimit(0, AnalogOscillator::kNumShapes - 1, juce::roundToInt(param("shape")));
           float width = juce::jlimit(0.02f, 0.98f, param("width", 0.5f));
@@ -2037,7 +2037,7 @@ namespace modulith::ui2 {
               else
                 sub.lineTo(x, y);
             }
-            g.setColour(juce::Colour(0x38bbbbbb));
+            g.setColour(themed(0x38bbbbbb));
             g.strokePath(sub, juce::PathStrokeType(1.0f));
           }
           // Two cycles across, drawn to fill the height whatever the shape's own peak is (a
@@ -2097,14 +2097,14 @@ namespace modulith::ui2 {
             }
             fillCurve(g, path, plot, colour_, bounds.getBottom());
             // The slope itself, dashed, and its figure.
-            g.setColour(juce::Colour(0x59bbbbbb));
+            g.setColour(themed(0x59bbbbbb));
             float rise = slope * 10.0f / 72.0f * plot.getHeight();
             float dashes[] = { 3.0f, 3.0f };
             g.drawDashedLine(juce::Line<float>(plot.getX(), plot.getCentreY() + rise * 0.5f, plot.getRight(),
                                                plot.getCentreY() - rise * 0.5f),
                              dashes, 2, 1.0f);
             g.setFont(fonts::label(10.0f));
-            g.setColour(juce::Colour(0xff9a9ca0));
+            g.setColour(themed(0xff9a9ca0));
             juce::String figure = (slope < -0.05f ? juce::String::fromUTF8("\xe2\x88\x92") : slope > 0.05f ? juce::String("+") : juce::String()) +
                 juce::String(std::abs(slope), 1) + " DB / OCT";
             g.drawText(figure, bounds.reduced(8.0f, 4.0f), juce::Justification::topRight);
@@ -2149,7 +2149,7 @@ namespace modulith::ui2 {
           else
             g.fillRect(bounds);
           auto plot = bounds.reduced(rounded_ ? 2.0f : 0.0f, bounds.getHeight() * 0.2f);
-          g.setColour(juce::Colour(0x14bbbbbb));
+          g.setColour(themed(0x14bbbbbb));
           g.fillRect(plot.getX(), plot.getCentreY(), plot.getWidth(), 1.0f);
           prepare();
           int points = std::max(64, juce::roundToInt(plot.getWidth() * 2.0f));
@@ -2266,7 +2266,7 @@ namespace modulith::ui2 {
           g.setColour(theme_.widget);
           g.fillRect(bounds);
           auto plot = bounds.reduced(0.0f, bounds.getHeight() * 0.2f);
-          g.setColour(juce::Colour(0x14bbbbbb));
+          g.setColour(themed(0x14bbbbbb));
           g.fillRect(plot.getX(), plot.getCentreY(), plot.getWidth(), 1.0f);
           int exciter = juce::roundToInt(param("exciter_type"));
           float decay = juce::jlimit(0.0f, 1.0f, param("decay", 0.6f));
@@ -2313,7 +2313,7 @@ namespace modulith::ui2 {
           g.setColour(theme_.widget);
           g.fillRect(bounds);
           auto plot = bounds.reduced(bounds.getWidth() * 0.05f, bounds.getHeight() * 0.16f);
-          g.setColour(juce::Colour(0x14bbbbbb));
+          g.setColour(themed(0x14bbbbbb));
           g.fillRect(plot.getX(), plot.getBottom(), plot.getWidth(), 1.0f);
           int body = juce::jlimit(0, ModalGenerator::kNumBodies - 1, juce::roundToInt(param("body", 1.0f)));
           int modes = juce::jlimit(1, ModalGenerator::kMaxModes, juce::roundToInt(param("modes", 16.0f)));
@@ -2367,7 +2367,7 @@ namespace modulith::ui2 {
           float odd_even = juce::jlimit(-1.0f, 1.0f, param("odd_even"));
           Sets sets = read();
           auto plot = plot_.toFloat();
-          g.setColour(juce::Colour(0x14bbbbbb));
+          g.setColour(themed(0x14bbbbbb));
           g.fillRect(plot.getX(), plot.getBottom(), plot.getWidth(), 1.0f);
           float cell = plot.getWidth() / count;
           float bar = std::max(1.0f, cell * 0.7f);
@@ -2555,7 +2555,7 @@ namespace modulith::ui2 {
           body.removeFromBottom(3.0f);
           // Octave lines, then each region as a box.
           for (int key = 0; key <= 127; key += 12) {
-            g.setColour(juce::Colour(0x14bbbbbb));
+            g.setColour(themed(0x14bbbbbb));
             g.fillRect(body.getX() + body.getWidth() * key / 128.0f, body.getY(), 1.0f, body.getHeight());
           }
           for (const MultisampleData::Zone& zone : data->zones) {
@@ -2636,7 +2636,7 @@ namespace modulith::ui2 {
           g.setColour(theme_.widget);
           g.fillRect(bounds);
           auto plot = bounds.reduced(0.0f, bounds.getHeight() * 0.2f);
-          g.setColour(juce::Colour(0x14bbbbbb));
+          g.setColour(themed(0x14bbbbbb));
           g.fillRect(plot.getX(), plot.getCentreY(), plot.getWidth(), 1.0f);
 
           TwistVoice::Settings settings;
@@ -2814,9 +2814,9 @@ namespace modulith::ui2 {
                   auto db = [](float mean_square) { return 20.0f * std::log10(std::max(1e-4f, std::sqrt(std::max(0.0f, mean_square)))); };
                   float x = lane == 0 ? box.getCentreX() - bar - 1.0f : box.getCentreX() + 1.0f;
                   float top = level(db(out));
-                  g.setColour(juce::Colour(0xdd109a6e));
+                  g.setColour(themed(0xdd109a6e));
                   g.fillRoundedRectangle(x, top, bar, std::max(0.0f, box.getBottom() - top), std::min(3.0f, bar * 0.3f));
-                  g.setColour(juce::Colour(0xff10f0a8));
+                  g.setColour(themed(0xff10f0a8));
                   g.fillRect(x, level(db(in)), bar, 1.0f);
                 }
               }
@@ -3310,7 +3310,7 @@ namespace modulith::ui2 {
     g.setColour(skin::kBody);
     g.fillRect(area);
     for (const auto& header : spec_.headers) {
-      g.setColour(juce::Colour(0x0abbbbbb));
+      g.setColour(themed(0x0abbbbbb));
       g.fillRoundedRectangle(scaled(header.getX(), header.getY(), header.getWidth(), header.getHeight()), 3.0f);
     }
     juce::Colour title = enabled ? skin::theme(type_).heading : colours::kDisabled;
@@ -3326,7 +3326,7 @@ namespace modulith::ui2 {
       case Chrome::kSourceStrip:
       case Chrome::kEffectStrip: {
         auto side = stripArea();
-        g.setColour(juce::Colour(0x08bbbbbb)); // Widget Accent 2: barely lighter than the body
+        g.setColour(themed(0x08bbbbbb)); // Widget Accent 2: barely lighter than the body
         g.fillRect(side);
         auto text = side.withTrimmedTop(strip * scale_y_ + 6.0f).withTrimmedBottom(12.0f);
         // As large as the strip allows, shrinking long names to fit its height.
@@ -3341,7 +3341,7 @@ namespace modulith::ui2 {
       }
       case Chrome::kModulatorStrip: {
         auto side = stripArea();
-        g.setColour(juce::Colour(0xff19191b));
+        g.setColour(themed(0xff19191b));
         g.fillRect(side.removeFromRight(1.0f));
         g.setColour(enabled ? colours::kText : colours::kDimText);
         g.setFont(fonts::label(juce::jlimit(11.0f, 15.0f, side.getWidth() * 0.22f)));

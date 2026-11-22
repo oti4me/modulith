@@ -524,6 +524,13 @@ Twist (12, `gen.twist`). Left out of what was built:
   Its controls are a drawer under the caption, hidden until the caption's envelope button
   is clicked. Not done: a switch to put it before the inserts; a short key-up fade for
   generators without an envelope while another envelope holds the voice.
+- **Themes (done).** `src/ui2/theme.*`: the drawing code stays written in the default
+  theme's colours and every one goes through `themed()`, which maps neutrals along the
+  theme's anchors and accents to the theme's accent for that kind of module (identity for
+  the default). Five built in (Modulith Dark, Graphite, Midnight, Paper, Daylight), chosen
+  from the top bar's menu and kept as a preference of the person; `*.modulith-theme` files
+  in a Themes folder beside the presets; an importer for the upstream synth's skin files
+  (colours and section overrides, not sizes). Not done: an in-app theme editor.
 - Unison modes worth considering for every generator that has unison (from Phase Plant):
   Hard, Smooth, Synthetic, Frequency Stack, Pitch Stack, Shepard, Chords.
 - Surge XT's Window oscillator (a wavetable frame multiplied by a window shape) is not

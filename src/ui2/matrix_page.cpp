@@ -184,34 +184,34 @@ namespace modulith::ui2 {
           auto line = juce::Rectangle<float>(0.0f, static_cast<float>(row * kRowHeight), static_cast<float>(getWidth()),
                                              static_cast<float>(kRowHeight));
           g.setFont(fonts::label(12.0f));
-          g.setColour(juce::Colour(0xff6a6c70));
+          g.setColour(themed(0xff6a6c70));
           g.drawText(juce::String(row + 1), cell(row, 18, 26), juce::Justification::centred);
           auto track = bar(row);
           if (!exists) {
             // An empty slot: the faint outline of a row. The first one adds a routing.
             bool first = row == static_cast<int>(patch.routings.size());
-            g.setColour(juce::Colour(0xff3a3c40));
+            g.setColour(themed(0xff3a3c40));
             g.fillEllipse(cell(row, 10, 8).withSizeKeepingCentre(8.0f, 8.0f));
-            g.setColour(first ? juce::Colour(0xff9a9ca0) : juce::Colour(0xff55585e));
+            g.setColour(first ? themed(0xff9a9ca0) : themed(0xff55585e));
             g.setFont(fonts::label(first ? 11.0f : 13.0f));
             g.drawText(first ? juce::String("+ ROUTING") : juce::String::fromUTF8("\xe2\x80\x94"), cell(row, 50, 170),
                        juce::Justification::centredLeft);
-            g.setColour(juce::Colour(0x12bbbbbb));
+            g.setColour(themed(0x12bbbbbb));
             g.fillRoundedRectangle(track, 4.0f);
             continue;
           }
           const patch::Routing& routing = patch.routings[static_cast<size_t>(row)];
           juce::Colour colour = sourceColour(patch, routing.source);
-          juce::Colour off(0xff6a6c70);
+          juce::Colour off = themed(0xff6a6c70);
           if (routing.id == selected) {
             g.setColour(colours::kDisplay);
             g.fillRoundedRectangle(line.reduced(0.0f, 0.5f), 3.0f);
             g.setColour(colour);
             g.fillRoundedRectangle(line.withWidth(2.0f).reduced(0.0f, 3.0f), 1.0f);
-            g.setColour(juce::Colour(0xff6a6c70));
+            g.setColour(themed(0xff6a6c70));
             g.drawText(juce::String(row + 1), cell(row, 18, 26), juce::Justification::centred);
           }
-          g.setColour(routing.bypass ? juce::Colour(0xff55585e) : colour);
+          g.setColour(routing.bypass ? themed(0xff55585e) : colour);
           g.fillEllipse(cell(row, 10, 8).withSizeKeepingCentre(8.0f, 8.0f));
           g.setFont(fonts::label(13.0f));
           g.setColour(routing.bypass ? off : colour);
@@ -220,7 +220,7 @@ namespace modulith::ui2 {
           // Bipolar: a line with an arrow at each end. Stereo: two rings.
           {
             auto box = cell(row, 236, 32).withSizeKeepingCentre(14.0f, 14.0f);
-            g.setColour(routing.bipolar ? colours::kModulation : juce::Colour(0xff55585e));
+            g.setColour(routing.bipolar ? colours::kModulation : themed(0xff55585e));
             juce::Path path;
             float cx = box.getCentreX();
             path.startNewSubPath(cx, box.getY());
@@ -235,22 +235,22 @@ namespace modulith::ui2 {
             path.lineTo(cx + 4.0f, box.getCentreY());
             g.strokePath(path, juce::PathStrokeType(1.2f));
             auto rings = cell(row, 294, 32).withSizeKeepingCentre(14.0f, 14.0f);
-            g.setColour(routing.stereo ? colours::kModulation : juce::Colour(0xff55585e));
+            g.setColour(routing.stereo ? colours::kModulation : themed(0xff55585e));
             g.drawEllipse(rings.withWidth(8.0f).withSizeKeepingCentre(8.0f, 8.0f).withX(rings.getX()), 1.2f);
             g.drawEllipse(rings.withWidth(8.0f).withSizeKeepingCentre(8.0f, 8.0f).withX(rings.getRight() - 8.0f), 1.2f);
           }
-          g.setColour(juce::Colour(0xff9a9ca0));
+          g.setColour(themed(0xff9a9ca0));
           g.drawText(juce::String(routing.power, 1), cell(row, 340, 52), juce::Justification::centred);
           // Amount: a bar that fills from the centre.
-          g.setColour(juce::Colour(0x24bbbbbb));
+          g.setColour(themed(0x24bbbbbb));
           g.fillRoundedRectangle(track, 4.0f);
           float amount = juce::jlimit(-1.0f, 1.0f, routing.amount);
           float half = track.getWidth() * 0.5f;
           float from = amount < 0.0f ? track.getCentreX() + amount * half : track.getCentreX();
-          g.setColour(routing.bypass ? juce::Colour(0xff55585e) : colour);
+          g.setColour(routing.bypass ? themed(0xff55585e) : colour);
           if (std::abs(amount) > 0.001f)
             g.fillRoundedRectangle(from, track.getY(), std::abs(amount) * half, track.getHeight(), 4.0f);
-          g.setColour(juce::Colour(0x73bbbbbb));
+          g.setColour(themed(0x73bbbbbb));
           g.fillRect(track.getCentreX() - 0.5f, track.getY() - 2.0f, 1.0f, track.getHeight() + 4.0f);
           // Live: how much of the amount the source is sending right now.
           float source = 0.0f;
@@ -266,7 +266,7 @@ namespace modulith::ui2 {
           g.drawText(percent, cell(row, 614, 50), juce::Justification::centredRight);
           g.drawFittedText(targetName(patch, routing.target) + (routing.bypass ? "  (bypassed)" : ""),
                            cell(row, 678, 172).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
-          g.setColour(juce::Colour(0xff6a6c70));
+          g.setColour(themed(0xff6a6c70));
           g.setFont(fonts::label(15.0f));
           g.drawText(juce::String::fromUTF8("\xc3\x97"), cell(row, 856, 28), juce::Justification::centred);
           (void)u;
@@ -434,13 +434,13 @@ namespace modulith::ui2 {
         const patch::Patch& patch = context_.patch();
         const patch::Routing* routing = patch.findRouting(routing_id);
         g.setFont(fonts::label(11.0f));
-        g.setColour(juce::Colour(0xff9a9ca0));
+        g.setColour(themed(0xff9a9ca0));
         g.drawText("REMAP", 16, 8, 60, 20, juce::Justification::centredLeft);
         auto area = display();
         g.setColour(colours::kDisplay);
         g.fillRoundedRectangle(area, 7.0f);
         if (!routing) {
-          g.setColour(juce::Colour(0xff6a6c70));
+          g.setColour(themed(0xff6a6c70));
           g.setFont(fonts::label(13.0f));
           g.drawText("Select a routing to shape how its source is mapped", area, juce::Justification::centred);
           return;
@@ -451,14 +451,14 @@ namespace modulith::ui2 {
         g.setColour(colour);
         int source_width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), source)) + 4;
         g.drawText(source, 76, 8, source_width, 20, juce::Justification::centredLeft);
-        g.setColour(juce::Colour(0xff6a6c70));
+        g.setColour(themed(0xff6a6c70));
         g.drawText(juce::String::fromUTF8("\xe2\x86\x92"), 76 + source_width, 8, 22, 20, juce::Justification::centred);
         g.setColour(skin::kBodyText);
         g.drawFittedText(targetName(patch, routing->target), 76 + source_width + 24, 8,
                          std::max(10, getWidth() - 116 - source_width), 20, juce::Justification::centredLeft, 1, 0.75f);
 
         load(*routing);
-        g.setColour(juce::Colour(0x1abbbbbb));
+        g.setColour(themed(0x1abbbbbb));
         for (int i = 1; i < grid_x_; ++i)
           g.fillRect(area.getX() + area.getWidth() * i / grid_x_, area.getY(), 1.0f, area.getHeight());
         for (int i = 1; i < grid_y_; ++i)
@@ -495,7 +495,7 @@ namespace modulith::ui2 {
           g.drawEllipse(juce::Rectangle<float>(9.0f, 9.0f).withCentre(at), 1.5f);
         }
         g.setFont(fonts::label(10.0f));
-        g.setColour(juce::Colour(0xff9a9ca0));
+        g.setColour(themed(0xff9a9ca0));
         g.drawText("SOURCE IN", area.withY(area.getBottom() + 4.0f).withHeight(14.0f), juce::Justification::centredLeft);
         g.drawText("FULL", area.withY(area.getBottom() + 4.0f).withHeight(14.0f), juce::Justification::centredRight);
 
@@ -516,7 +516,7 @@ namespace modulith::ui2 {
         value(0, shapeName().toUpperCase(), "SHAPE", skin::kBodyText);
         value(1, juce::String(grid_x_), "GRID X", skin::kBodyText);
         value(2, juce::String(grid_y_), "GRID Y", skin::kBodyText);
-        value(3, line_.smooth() ? "ON" : "OFF", "SMOOTH", line_.smooth() ? colours::kModulation : juce::Colour(0xff9a9ca0));
+        value(3, line_.smooth() ? "ON" : "OFF", "SMOOTH", line_.smooth() ? colours::kModulation : themed(0xff9a9ca0));
         g.setFont(fonts::label(11.0f));
         g.setColour(skin::kBodyText);
         g.drawText("RESET", tool(4), juce::Justification::centred);
@@ -750,7 +750,7 @@ namespace modulith::ui2 {
     auto rows = table_box_.reduced(6, 0);
     float u = table_->getWidth() / kRowUnits;
     g.setFont(fonts::label(11.0f));
-    g.setColour(juce::Colour(0xff9a9ca0));
+    g.setColour(themed(0xff9a9ca0));
     auto heading = [&](const char* text, float x, float w, juce::Justification where) {
       g.drawText(text, juce::Rectangle<float>(rows.getX() + x * u, table_box_.getY() + 8.0f, w * u, 20.0f), where);
     };
@@ -761,7 +761,7 @@ namespace modulith::ui2 {
     heading("CURVE", 340, 52, juce::Justification::centred);
     heading("AMOUNT", 408, 200, juce::Justification::centredLeft);
     heading("DESTINATION", 678, 172, juce::Justification::centredLeft);
-    g.setColour(juce::Colour(0xff3a3c40));
+    g.setColour(themed(0xff3a3c40));
     g.fillRect(rows.getX() + 4, table_box_.getY() + 32, rows.getWidth() - 8, 1);
   }
 } // namespace modulith::ui2

@@ -174,11 +174,11 @@ namespace modulith::ui2 {
         // source and what belongs to it reads apart from the next.
         for (const auto& group : groups_) {
           auto plate = group.toFloat().reduced(0.5f);
-          g.setColour(juce::Colour(0xff2a2c31));
+          g.setColour(themed(0xff2a2c31));
           g.fillRoundedRectangle(plate, 6.0f);
-          g.setColour(juce::Colour(0xff121315));
+          g.setColour(themed(0xff121315));
           g.drawRoundedRectangle(plate, 6.0f, 1.0f);
-          g.setColour(juce::Colour(0x14d07f14));
+          g.setColour(themed(0x14d07f14));
           g.drawRoundedRectangle(plate.reduced(1.0f), 5.0f, 1.0f);
         }
         g.setColour(skin::kBody);
@@ -276,11 +276,11 @@ namespace modulith::ui2 {
         void paint(juce::Graphics& g) override {
           auto bounds = getLocalBounds().reduced(10, 0);
           g.setFont(fonts::label(11.0f));
-          g.setColour(juce::Colour(0xffa66c1a));
+          g.setColour(themed(0xffa66c1a));
           juce::String name = name_.toUpperCase();
           int name_width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), name)) + 12;
           g.drawText(name, bounds.removeFromLeft(name_width), juce::Justification::centredLeft);
-          g.setColour(juce::Colour(0xff9a9ca0));
+          g.setColour(themed(0xff9a9ca0));
           int route_end = level ? level->getX() - 50 : add.getX() - 8;
           g.drawText(route_, bounds.withRight(std::max(bounds.getX(), route_end)), juce::Justification::centredLeft);
           if (level)
@@ -467,7 +467,7 @@ namespace modulith::ui2 {
         void paint(juce::Graphics& g) override {
           if (!isMouseOverOrDragging())
             return;
-          g.setColour(juce::Colour(0x40bbbbbb));
+          g.setColour(themed(0x40bbbbbb));
           auto line = horizontal_ ? getLocalBounds().toFloat().withSizeKeepingCentre(1.0f, getHeight() - 12.0f)
                                   : getLocalBounds().toFloat().withSizeKeepingCentre(getWidth() - 12.0f, 1.0f);
           g.fillRect(line);
@@ -620,11 +620,73 @@ namespace modulith::ui2 {
           });
           menu.addSeparator();
           menu.addItem("Load Tuning File...", [this] { showTuningMenu(); });
+          menu.addSeparator();
+          menu.addSubMenu("Theme", themeMenu());
           menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&more_));
         };
         for (auto* icon : { &save_icon_, &more_, &undo_icon_, &redo_icon_ })
           addAndMakeVisible(*icon);
         refresh();
+      }
+
+      // The themes to choose from, and theme files: save the current one, or make one from
+      // a skin file of the upstream synth that the person has.
+      juce::PopupMenu themeMenu() {
+        juce::PopupMenu menu;
+        juce::File folder = context_.themesFolder();
+        std::string current = activeTheme().name;
+        size_t built_in = builtInThemes().size();
+        std::vector<Theme> themes = availableThemes(folder);
+        for (size_t i = 0; i < themes.size(); ++i) {
+          if (i == built_in)
+            menu.addSeparator();
+          Theme theme = themes[i];
+          menu.addItem(theme.name + (i < built_in ? (theme.dark ? "  (dark)" : "  (light)") : ""), true,
+                       theme.name == current, [theme] {
+                         setActiveTheme(theme);
+                         saveThemePreference(theme.name);
+                       });
+        }
+        menu.addSeparator();
+        menu.addItem("Import Skin File...", [this, folder] {
+          chooser_ = std::make_unique<juce::FileChooser>("Choose a skin file of the upstream synth", juce::File(),
+                                                         "*.vitalskin;*.modulithskin");
+          chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                [this, folder](const juce::FileChooser& chooser) {
+                                  juce::File file = chooser.getResult();
+                                  if (file == juce::File())
+                                    return;
+                                  Theme theme;
+                                  bool ok = false;
+                                  try {
+                                    ok = themeFromSkin(json::parse(file.loadFileAsString().toStdString()),
+                                                       file.getFileNameWithoutExtension().toStdString(), theme);
+                                  }
+                                  catch (const json::exception&) {
+                                  }
+                                  if (!ok) {
+                                    setStatus("That file is not a skin");
+                                    return;
+                                  }
+                                  folder.createDirectory();
+                                  folder.getChildFile(juce::File::createLegalFileName(theme.name) + ".modulith-theme")
+                                      .replaceWithText(themeToJson(theme).dump(2));
+                                  setActiveTheme(theme);
+                                  saveThemePreference(theme.name);
+                                });
+        });
+        menu.addItem("Save This Theme As A File", [folder] {
+          const Theme& theme = activeTheme();
+          folder.createDirectory();
+          juce::File file = folder.getChildFile(juce::File::createLegalFileName(theme.name) + ".modulith-theme");
+          file.replaceWithText(themeToJson(theme).dump(2));
+          file.revealToUser();
+        });
+        menu.addItem("Open Themes Folder", [folder] {
+          folder.createDirectory();
+          folder.revealToUser();
+        });
+        return menu;
       }
 
       void setStatus(const juce::String& text) { status_.setText(text, juce::dontSendNotification); }
@@ -748,7 +810,7 @@ namespace modulith::ui2 {
           g.setColour(colours::kBrightText);
           g.drawText("PRESET BROWSER", tab(0).getX() + 44, 0, 240, getHeight(), juce::Justification::centredLeft);
         }
-        g.setColour(juce::Colour(0xff55585e));
+        g.setColour(themed(0xff55585e));
         if (browsing_)
           g.setColour(juce::Colours::transparentBlack);
         g.fillRect(tab(0).getX(), 0, tab(kTabs - 1).getRight() - tab(0).getX(), 3);
@@ -759,7 +821,7 @@ namespace modulith::ui2 {
             g.setColour(colours::kAccent);
             g.fillRect(area.withHeight(3));
           }
-          g.setColour(i == page ? colours::kModulation : juce::Colour(0xff9a9ca0));
+          g.setColour(i == page ? colours::kModulation : themed(0xff9a9ca0));
           g.drawText(kNames[i], area.withTrimmedTop(3), juce::Justification::centred);
         }
         // Peak meters.
@@ -767,11 +829,11 @@ namespace modulith::ui2 {
         float zero = (80.0f / 86.0f) * (80.0f / 86.0f);
         for (int channel = 0; channel < 2; ++channel) {
           auto bar = meters.withHeight(5.0f).translated(0.0f, channel * 8.0f);
-          g.setColour(juce::Colour(0x18bbbbbb));
+          g.setColour(themed(0x18bbbbbb));
           g.fillRoundedRectangle(bar, 2.0f);
           auto lit = bar.withWidth(bar.getWidth() * peak_shown_[channel]);
-          juce::Colour from = clipped_ > 0.0f ? juce::Colour(0xff64001c) : juce::Colour(0xffc43901);
-          juce::Colour to = clipped_ > 0.0f ? juce::Colour(0xffcd0000) : juce::Colour(0xffffc800);
+          juce::Colour from = clipped_ > 0.0f ? themed(0xff64001c) : themed(0xffc43901);
+          juce::Colour to = clipped_ > 0.0f ? themed(0xffcd0000) : themed(0xffffc800);
           g.setGradientFill(juce::ColourGradient(from, bar.getX(), 0.0f, to, bar.getRight(), 0.0f, false));
           if (lit.getWidth() > 0.5f)
             g.fillRoundedRectangle(lit, 2.0f);
@@ -780,7 +842,7 @@ namespace modulith::ui2 {
             g.fillRect(bar.getX() + bar.getWidth() * peak_held_[channel] - 0.5f, bar.getY(), 1.0f, bar.getHeight());
           }
         }
-        g.setColour(juce::Colour(0x50bbbbbb));
+        g.setColour(themed(0x50bbbbbb));
         g.fillRect(meters.getX() + meters.getWidth() * zero, meters.getY() - 1.0f, 1.0f, 15.0f);
       }
 
@@ -929,6 +991,8 @@ namespace modulith::ui2 {
   // ---------------------------------------------------------------- editor
 
   MainEditor::MainEditor(UiContext& context) : context_(context) {
+    shared_look_->look.applyTheme();
+    theme_revision_ = themeRevision();
     setLookAndFeel(&look_);
     top_bar_ = std::make_unique<TopBar>(context);
     top_bar_->onBrowse = [this] { showBrowser(browser_ == nullptr || !browser_->isVisible()); };
@@ -997,7 +1061,7 @@ namespace modulith::ui2 {
     voice_bar_->onCollapseChanged = [this] { resized(); };
     addAndMakeVisible(*voice_bar_);
     lane_route_.setFont(fonts::label(11.0f));
-    lane_route_.setColour(juce::Label::textColourId, juce::Colour(0xff9a9ca0));
+    lane_route_.setColour(juce::Label::textColourId, themed(0xff9a9ca0));
     lane_route_.setJustificationType(juce::Justification::centredRight);
     addAndMakeVisible(lane_route_);
     modulator_view_.setViewedComponent(&modulator_canvas_, false);
@@ -1250,7 +1314,7 @@ namespace modulith::ui2 {
         rebuildSoon();
       };
       header_raw->envelope = std::make_unique<IconButton>(IconButton::Kind::kEnvelope);
-      header_raw->envelope->colour = chain.envelope.enabled ? juce::Colour(0xffcc8520) : juce::Colour(0xff6a6c70);
+      header_raw->envelope->colour = chain.envelope.enabled ? themed(0xffcc8520) : themed(0xff6a6c70);
       header_raw->envelope->padded = envelope_open;
       header_raw->envelope->setTooltip(juce::String("Amp envelope (") + (chain.envelope.enabled ? "on" : "off") +
                                        "): " + (envelope_open ? "hide" : "show") + " its controls");
@@ -1504,7 +1568,7 @@ namespace modulith::ui2 {
       if (const graph::NodeType* type = graph::findNodeType(fader->type)) {
         for (const graph::ParamSpec& spec : type->params) {
           if (spec.name == "gain") {
-            lane_level_ = std::make_unique<ParamControl>(context_, fader->id, spec, juce::Colour(0x99bbbbbb));
+            lane_level_ = std::make_unique<ParamControl>(context_, fader->id, spec, themed(0x99bbbbbb));
             lane_level_->setStyle(ParamControl::Style::kHSlider);
             addAndMakeVisible(*lane_level_);
           }
@@ -1774,9 +1838,9 @@ namespace modulith::ui2 {
       if (frame.isEmpty())
         continue;
       auto box = frame.toFloat().reduced(0.5f);
-      g.setColour(juce::Colour(0x12bb7500));
+      g.setColour(themed(0x12bb7500));
       g.drawRoundedRectangle(box.expanded(1.0f), 5.0f, 1.0f);
-      g.setColour(juce::Colour(0xff161614));
+      g.setColour(themed(0xff161614));
       g.drawRoundedRectangle(box, 4.0f, 1.0f);
     }
   }
@@ -1794,6 +1858,19 @@ namespace modulith::ui2 {
   }
 
   void MainEditor::timerCallback() {
+    // The theme changed (here or in another instance's editor): start again in its colours.
+    if (theme_revision_ != themeRevision()) {
+      theme_revision_ = themeRevision();
+      if (context_.reloadEditor) {
+        juce::MessageManager::callAsync(context_.reloadEditor);
+        return;
+      }
+      shared_look_->look.applyTheme();
+      look_.applyTheme();
+      rebuild();
+      sendLookAndFeelChange();
+      repaint();
+    }
     bool learning = context_.host().midiLearning();
     if (was_learning_ && !learning)
       top_bar_->setStatus({});

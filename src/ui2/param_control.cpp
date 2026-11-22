@@ -508,9 +508,9 @@ namespace modulith::ui2 {
       // Shared travel in the meter colour; where one side goes further, its own colour.
       bool same_side = (left - position) * (right - position) >= 0.0f;
       float shared = same_side ? (std::abs(left - position) < std::abs(right - position) ? left : right) : position;
-      arc(knob.meter_radius, position, shared, juce::Colour(0xffbe7012), thickness);
-      arc(knob.meter_radius, shared, left, juce::Colour(0xff109999), thickness);
-      arc(knob.meter_radius, shared, right, juce::Colour(0xff991025), thickness);
+      arc(knob.meter_radius, position, shared, themed(0xffbe7012), thickness);
+      arc(knob.meter_radius, shared, left, themed(0xff109999), thickness);
+      arc(knob.meter_radius, shared, right, themed(0xff991025), thickness);
     }
   }
 

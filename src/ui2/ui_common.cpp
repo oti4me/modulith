@@ -247,6 +247,10 @@ namespace modulith::ui2 {
   // ---------------------------------------------------------------- look and feel
 
   LookAndFeel::LookAndFeel() {
+    applyTheme();
+  }
+
+  void LookAndFeel::applyTheme() {
     setColour(juce::ResizableWindow::backgroundColourId, colours::kBackground);
     setColour(juce::Label::textColourId, colours::kText);
     setColour(juce::TextButton::buttonColourId, colours::kInset);
@@ -317,7 +321,7 @@ namespace modulith::ui2 {
 
     juce::Path track;
     track.addCentredArc(centre.x, centre.y, arc_radius, arc_radius, 0.0f, start_angle, end_angle, true);
-    g.setColour(juce::Colour(0xff39332e)); // the unselected arc over the body border's warm tint
+    g.setColour(themed(0xff39332e)); // the unselected arc over the body border's warm tint
     g.strokePath(track, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
 
     double minimum = slider.getMinimum();
@@ -329,8 +333,8 @@ namespace modulith::ui2 {
       juce::Path value;
       value.addCentredArc(centre.x, centre.y, arc_radius, arc_radius, 0.0f, std::min(origin_angle, angle),
                           std::max(origin_angle, angle), true);
-      g.setColour(enabled ? arc_colour.withAlpha(1.0f).interpolatedWith(juce::Colour(0xff39332e), 1.0f - arc_colour.getFloatAlpha())
-                          : juce::Colour(0xff4a4744));
+      g.setColour(enabled ? arc_colour.withAlpha(1.0f).interpolatedWith(themed(0xff39332e), 1.0f - arc_colour.getFloatAlpha())
+                          : themed(0xff4a4744));
       g.strokePath(value, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
     }
 
@@ -338,10 +342,10 @@ namespace modulith::ui2 {
     g.setColour(skin::kBody);
     g.fillEllipse(body);
     // A hairline rim in the unlit ring's colour.
-    g.setColour(juce::Colour(0xff39332e));
+    g.setColour(themed(0xff39332e));
     g.drawEllipse(body.reduced(0.5f), std::max(1.0f, 0.5f * u));
 
-    juce::Colour hand = juce::Colour(0xffbbbbbb);
+    juce::Colour hand = themed(0xffbbbbbb);
     juce::String hand_text = slider.getProperties()["hand"].toString();
     if (hand_text.isNotEmpty())
       hand = juce::Colour(static_cast<juce::uint32>(hand_text.getHexValue64()));
@@ -392,7 +396,7 @@ namespace modulith::ui2 {
     // A rounded track one step lighter than the panel, with a rounded handle.
     float thickness = vertical ? bounds.getWidth() : bounds.getHeight();
     float radius = tick ? 0.0f : std::min(thickness * 0.5f, 4.0f);
-    g.setColour(juce::Colour(tick ? 0x0cbbbbbb : 0x24bbbbbb));
+    g.setColour(themed(tick ? 0x0cbbbbbb : 0x24bbbbbb));
     g.fillRoundedRectangle(bounds, radius);
     double range = slider.getMaximum() - slider.getMinimum();
     float t = range > 0.0 ? static_cast<float>((slider.getValue() - slider.getMinimum()) / range) : 0.0f;
@@ -402,7 +406,7 @@ namespace modulith::ui2 {
       return;
     if (tick) {
       // A thin grey tick (the reference's unison blend marker).
-      g.setColour(juce::Colour(0x66bbbbbb));
+      g.setColour(themed(0x66bbbbbb));
       float tick_x = bounds.getX() + t * (bounds.getWidth() - 1.5f);
       g.fillRect(juce::Rectangle<float>(tick_x, bounds.getY() + bounds.getHeight() * 0.2f, 1.5f, bounds.getHeight() * 0.6f));
       return;
@@ -422,9 +426,9 @@ namespace modulith::ui2 {
 
   void LookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, int height) {
     auto panel = juce::Rectangle<float>(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)).reduced(0.5f);
-    g.setColour(juce::Colour(0xfa25272c));
+    g.setColour(themed(0xfa25272c));
     g.fillRoundedRectangle(panel, 9.0f);
-    g.setColour(juce::Colour(0xff3a3c40));
+    g.setColour(themed(0xff3a3c40));
     g.drawRoundedRectangle(panel, 9.0f, 1.0f);
   }
 
@@ -447,19 +451,19 @@ namespace modulith::ui2 {
                                       bool is_highlighted, bool is_ticked, bool has_sub_menu, const juce::String& text,
                                       const juce::String& shortcut, const juce::Drawable*, const juce::Colour* text_colour) {
     if (is_separator) {
-      g.setColour(juce::Colour(0xff3a3c40));
+      g.setColour(themed(0xff3a3c40));
       g.fillRect(area.reduced(8, 0).withSizeKeepingCentre(area.getWidth() - 16, 1));
       return;
     }
     if (is_highlighted && is_active) {
-      g.setColour(juce::Colour(0x18bbbbbb));
+      g.setColour(themed(0x18bbbbbb));
       g.fillRoundedRectangle(area.reduced(4, 1).toFloat(), 5.0f);
     }
     juce::Colour ink = text_colour ? *text_colour : colours::kBrightText.withAlpha(0.92f);
     if (is_ticked)
       ink = colours::kModulation;
     if (!is_active)
-      ink = juce::Colour(0xff6a6c70);
+      ink = themed(0xff6a6c70);
     g.setColour(ink);
     g.setFont(getPopupMenuFont());
     auto row = area.reduced(14, 0);
@@ -475,7 +479,7 @@ namespace modulith::ui2 {
 
   void LookAndFeel::drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& name) {
     g.setFont(fonts::label(11.0f));
-    g.setColour(juce::Colour(0xff9a9ca0));
+    g.setColour(themed(0xff9a9ca0));
     g.drawFittedText(name.toUpperCase(), area.reduced(14, 0), juce::Justification::centredLeft, 1, 0.8f);
   }
 
@@ -483,7 +487,7 @@ namespace modulith::ui2 {
     auto bounds = juce::Rectangle<float>(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)).reduced(0.5f);
     g.setColour(colours::kDisplay);
     g.fillRoundedRectangle(bounds, 5.0f);
-    g.setColour(juce::Colour(box.hasKeyboardFocus(true) ? 0xff55585e : 0xff3a3c40));
+    g.setColour(themed(box.hasKeyboardFocus(true) ? 0xff55585e : 0xff3a3c40));
     g.drawRoundedRectangle(bounds, 5.0f, 1.0f);
     // A small chevron pointing down.
     auto arrow = juce::Rectangle<float>(width - 22.0f, 0.0f, 12.0f, static_cast<float>(height)).withSizeKeepingCentre(9.0f, 5.0f);
@@ -491,7 +495,7 @@ namespace modulith::ui2 {
     chevron.startNewSubPath(arrow.getX(), arrow.getY());
     chevron.lineTo(arrow.getCentreX(), arrow.getBottom());
     chevron.lineTo(arrow.getRight(), arrow.getY());
-    g.setColour(juce::Colour(0xff9a9ca0));
+    g.setColour(themed(0xff9a9ca0));
     g.strokePath(chevron, juce::PathStrokeType(1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
   }
 
@@ -551,7 +555,9 @@ namespace modulith::ui2 {
   } // namespace fonts
 
   namespace skin {
-    const SectionTheme& theme(const std::string& type) {
+    namespace {
+    // A module type's section in the default theme.
+    const SectionTheme& referenceTheme(const std::string& type) {
       // Values of the reference skin's section overrides (ARGB).
       auto make = [](uint32_t arc, uint32_t hand, uint32_t line, uint32_t line2, uint32_t fill, uint32_t heading,
                      uint32_t power, uint32_t thumb, float rounding = 7.0f, float boost = 1.6f,
@@ -622,6 +628,27 @@ namespace modulith::ui2 {
         return effects.at("fx.compressor");
       auto found = effects.find(type);
       return found == effects.end() ? plain : found->second;
+    }
+    } // namespace
+
+    // The section in the active theme: each colour of the default theme's section as the
+    // same shade of the theme's accent for that kind of module. Kept until the theme changes.
+    const SectionTheme& theme(const std::string& type) {
+      static std::map<std::string, SectionTheme> cache;
+      static int revision = -1;
+      if (revision != themeRevision()) {
+        cache.clear();
+        revision = themeRevision();
+      }
+      auto known = cache.find(type);
+      if (known != cache.end())
+        return known->second;
+      SectionTheme section = referenceTheme(type);
+      std::string kind = type == "fx.gain" ? std::string("fx.compressor") : accentKind(type);
+      for (juce::Colour* colour : { &section.arc, &section.hand, &section.line, &section.line2, &section.fill,
+                                    &section.heading, &section.power, &section.thumb, &section.widget })
+        *colour = themedAccent(colour->getARGB(), kind);
+      return cache.emplace(type, section).first->second;
     }
 
     juce::Colour sectionColour(const std::string& type) {

@@ -107,11 +107,11 @@ namespace modulith::ui2 {
         // The time grid: a line every four frames, a firmer one every sixteen.
         for (int frame = 0; frame <= kLastFrame; frame += 4) {
           bool major = frame % 16 == 0;
-          g.setColour(juce::Colour(major ? 0x16bbbbbb : 0x0cbbbbbb));
+          g.setColour(themed(major ? 0x16bbbbbb : 0x0cbbbbbb));
           g.fillRect(toX(frame), major ? 4.0f : 12.0f, 1.0f, getHeight() - (major ? 4.0f : 12.0f));
         }
         // The gutters at each end of the lanes.
-        g.setColour(juce::Colour(0x0cbbbbbb));
+        g.setColour(themed(0x0cbbbbbb));
         g.fillRect(static_cast<float>(labelWidth()), 0.0f, lanes.getX() - labelWidth(), static_cast<float>(getHeight()));
         g.fillRect(lanes.getRight(), 0.0f, getWidth() - lanes.getRight(), static_cast<float>(getHeight()));
 
@@ -124,7 +124,7 @@ namespace modulith::ui2 {
           pill.addRoundedRectangle(label.getX(), label.getY(), label.getWidth(), label.getHeight(), 9.0f, 9.0f, true, false, true,
                                    false);
           bool selected = row.kind == kComponent && row.group == editor_.group_ && row.component == editor_.component_;
-          g.setColour(juce::Colour(selected ? 0xff3a3d42 : 0xff32353a));
+          g.setColour(themed(selected ? 0xff3a3d42 : 0xff32353a));
           g.fillPath(pill);
           g.setFont(fonts::label(13.5f));
           if (row.kind != kComponent) {
@@ -167,7 +167,7 @@ namespace modulith::ui2 {
           }
         }
         // The frame cursor.
-        g.setColour(juce::Colour(0x50ffffff));
+        g.setColour(themed(0x50ffffff));
         g.fillRect(toX(editor_.frame()), 0.0f, 1.0f, static_cast<float>(getHeight()));
       }
 
@@ -352,7 +352,7 @@ namespace modulith::ui2 {
         // What is edited (a wave source's keyframe) is drawn filled; when that differs from
         // what the whole chain renders at the cursor, the rendered wave shows faintly behind.
         if (frame) {
-          g.setColour(juce::Colour(0x40bbbbbb));
+          g.setColour(themed(0x40bbbbbb));
           g.strokePath(wavePath(rendered, kWaveSize, area), juce::PathStrokeType(1.0f));
         }
         juce::Path wave = wavePath(frame ? frame->time_domain : rendered, kWaveSize, area);
@@ -803,7 +803,7 @@ namespace modulith::ui2 {
     tracks_view_.setViewedComponent(tracks_.get(), false);
     tracks_view_.setScrollBarsShown(true, false);
     tracks_view_.setScrollBarThickness(6);
-    tracks_view_.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, juce::Colour(0x50bbbbbb));
+    tracks_view_.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, themed(0x50bbbbbb));
     addAndMakeVisible(tracks_view_);
     addChildComponent(*wave_view_);
     addChildComponent(*line_view_);
@@ -960,8 +960,8 @@ namespace modulith::ui2 {
   void WavetableEditor::addControl(const ControlSpec& spec) {
     // The controls wear the editor's theme: its knob, quiet text, and the accent colour.
     const juce::Colour ink = skin::kBodyText;
-    const juce::Colour quiet(0xff9a9ca0);
-    const juce::Colour edge(0xff3a3c40);
+    const juce::Colour quiet = themed(0xff9a9ca0);
+    const juce::Colour edge = themed(0xff3a3c40);
     std::shared_ptr<ControlSpec> shared = std::make_shared<ControlSpec>(spec);
     auto holder = std::make_unique<juce::Component>();
     holder->setSize(spec.kind == ControlSpec::kChoice ? 150 : (spec.kind == ControlSpec::kSlider ? 86 : 110), 84);
@@ -1468,7 +1468,7 @@ namespace modulith::ui2 {
     g.drawFittedText(context_.patch().name, getWidth() / 2 - 130, 6, 260, 34, juce::Justification::centred, 1, 0.7f);
     // Which oscillator is being edited.
     g.setFont(fonts::label(11.0f));
-    g.setColour(juce::Colour(0xff9a9ca0));
+    g.setColour(themed(0xff9a9ca0));
     g.drawText("WAVETABLE  -  " + title_.getText().toUpperCase(), 16, 6, 300, 34, juce::Justification::centredLeft);
     g.setColour(skin::kBodyText);
     auto cross = headerZone(2).toFloat().reduced(6.0f);
@@ -1477,14 +1477,14 @@ namespace modulith::ui2 {
 
     // The upper panel (wave, controls, harmonics) and the lower one (tracks).
     for (const auto& panel : { upper_, lower_ }) {
-      g.setColour(juce::Colour(0xff262a32));
+      g.setColour(themed(0xff262a32));
       g.fillRect(panel);
-      g.setColour(juce::Colour(0xff17181b));
+      g.setColour(themed(0xff17181b));
       g.drawRect(panel, 1);
     }
-    g.setColour(juce::Colour(0xff25272c));
+    g.setColour(themed(0xff25272c));
     g.fillRect(lower_.reduced(1));
-    g.setColour(juce::Colour(0xff1c1e22));
+    g.setColour(themed(0xff1c1e22));
     g.fillRect(upper_.getX(), displayBottom_, upper_.getWidth(), 1);
 
     // The gear.
@@ -1493,7 +1493,7 @@ namespace modulith::ui2 {
     juce::Path cog;
     cog.addStar(gear.getCentre(), 8, gear.getWidth() * 0.36f, gear.getWidth() * 0.5f);
     g.fillPath(cog);
-    g.setColour(juce::Colour(0xff262a32));
+    g.setColour(themed(0xff262a32));
     g.fillEllipse(gear.withSizeKeepingCentre(gear.getWidth() * 0.34f, gear.getWidth() * 0.34f));
   }
 

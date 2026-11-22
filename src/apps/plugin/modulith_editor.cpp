@@ -20,8 +20,19 @@ ModulithEditor::ModulithEditor(ModulithProcessor& processor) :
     juce::AudioProcessorEditor(processor), processor_(processor),
     context_(processor.host(), [&processor](int oversample) { processor.setOversampling(oversample); }) {
   context_.setLayout(&processor.layout());
+  modulith::ui2::loadThemePreference(context_.themesFolder());
   main_ = std::make_unique<modulith::ui2::MainEditor>(context_);
   addAndMakeVisible(*main_);
+  // A new theme: the editor is built again, so nothing keeps a colour of the old one.
+  context_.reloadEditor = [safe = juce::Component::SafePointer<ModulithEditor>(this)] {
+    if (safe == nullptr)
+      return;
+    safe->main_ = nullptr;
+    safe->main_ = std::make_unique<modulith::ui2::MainEditor>(safe->context_);
+    safe->addAndMakeVisible(*safe->main_);
+    safe->main_->setBounds(safe->getLocalBounds());
+    safe->repaint();
+  };
   setOpaque(true);
   setResizable(true, true);
   setResizeLimits(900, 600, 3000, 2000);

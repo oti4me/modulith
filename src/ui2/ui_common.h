@@ -19,6 +19,7 @@
 #pragma once
 
 #include "juce_ui.h"
+#include "theme.h"
 #include "engine_host.h"
 #include "node_library.h"
 #include "preset_library.h"
@@ -29,26 +30,26 @@
 
 namespace modulith::ui2 {
   namespace colours {
-    const juce::Colour kBackground(0xff1b1c1e); // window
-    const juce::Colour kColumn(0xff222428); // area behind panels
-    const juce::Colour kPanel(0xff25272c); // section body
-    const juce::Colour kInset(0xff2d2f34); // value boxes and selectors inside a section
-    const juce::Colour kDisplay(0xff2c2f33); // waveform, curve and graph backgrounds
-    const juce::Colour kGrid(0xff3f4145);
-    const juce::Colour kHeader(0xff2f3136);
-    const juce::Colour kOutline(0xff17181a);
-    const juce::Colour kKnobBody(0xff25272c);
-    const juce::Colour kKnobTrack(0xff1d1b19);
-    const juce::Colour kText(0xffbbbbbb); // labels
-    const juce::Colour kBrightText(0xffe4e5e7);
-    const juce::Colour kDimText(0xff808286);
-    const juce::Colour kAccent(0xffd07f14); // oscillators and samplers (amber, matched to the reference by eye)
-    const juce::Colour kFilter(0xffff5800);
-    const juce::Colour kEnvelope(0xffc41244);
-    const juce::Colour kLfo(0xff08ac00);
-    const juce::Colour kEffect(0xff3aa684); // lanes (default effect colour)
-    const juce::Colour kModulation(0xffbe7012); // modulation handles and routing arcs
-    const juce::Colour kDisabled(0xff606265);
+    const Themed kBackground{ 0xff1b1c1e }; // window
+    const Themed kColumn{ 0xff222428 }; // area behind panels
+    const Themed kPanel{ 0xff25272c }; // section body
+    const Themed kInset{ 0xff2d2f34 }; // value boxes and selectors inside a section
+    const Themed kDisplay{ 0xff2c2f33 }; // waveform, curve and graph backgrounds
+    const Themed kGrid{ 0xff3f4145 };
+    const Themed kHeader{ 0xff2f3136 };
+    const Themed kOutline{ 0xff17181a };
+    const Themed kKnobBody{ 0xff25272c };
+    const Themed kKnobTrack{ 0xff1d1b19 };
+    const Themed kText{ 0xffbbbbbb }; // labels
+    const Themed kBrightText{ 0xffe4e5e7 };
+    const Themed kDimText{ 0xff808286 };
+    const Themed kAccent{ 0xffd07f14, "generator" }; // oscillators and samplers (amber, matched to the reference by eye)
+    const Themed kFilter{ 0xffff5800, "filter" };
+    const Themed kEnvelope{ 0xffc41244, "envelope" };
+    const Themed kLfo{ 0xff08ac00, "lfo" };
+    const Themed kEffect{ 0xff3aa684, "effect" }; // lanes (default effect colour)
+    const Themed kModulation{ 0xffbe7012, "modulation" }; // modulation handles and routing arcs
+    const Themed kDisabled{ 0xff606265 };
   } // namespace colours
 
   // Fonts: Lato for labels, Montserrat Light for large text and values (embedded).
@@ -89,16 +90,16 @@ namespace modulith::ui2 {
   namespace skin {
     const SectionTheme& theme(const std::string& type);
     // Global skin values.
-    const juce::Colour kBody(0xff25272c);
-    const juce::Colour kBodyText(0xffbbbbbb);
-    const juce::Colour kValueText(0xff9e9e9e); // Text Component Text
-    const juce::Colour kShadow(0xbb160c02);
-    const juce::Colour kArcUnselected(0x25bbbbbb);
-    const juce::Colour kBodyBorder(0x30bb7500);
-    const juce::Colour kSliderTrack(0x20bbbbbb);
-    const juce::Colour kPowerOff(0xff606265);
-    const juce::Colour kModulationMeter(0xffbe7012);
-    const juce::Colour kModulationSelected(0xb93f3a37);
+    const Themed kBody{ 0xff25272c };
+    const Themed kBodyText{ 0xffbbbbbb };
+    const Themed kValueText{ 0xff9e9e9e }; // Text Component Text
+    const Themed kShadow{ 0xbb160c02 };
+    const Themed kArcUnselected{ 0x25bbbbbb };
+    const Themed kBodyBorder{ 0x30bb7500 };
+    const Themed kSliderTrack{ 0x20bbbbbb };
+    const Themed kPowerOff{ 0xff606265 };
+    const Themed kModulationMeter{ 0xffbe7012, "modulation" };
+    const Themed kModulationSelected{ 0xb93f3a37 };
     // The colour of a module type's section (oscillators amber, envelopes red, LFOs green,
     // each effect its own).
     juce::Colour sectionColour(const std::string& type);
@@ -155,6 +156,11 @@ namespace modulith::ui2 {
 
       // Reports an edit that failed (shown in the top bar).
       std::function<void(const std::string&)> report;
+      // Builds the editor again from nothing (set by whoever owns it): after the theme
+      // changes, so nothing keeps a colour of the old one.
+      std::function<void()> reloadEditor;
+      // Where theme files live: a Themes folder beside the presets.
+      juce::File themesFolder() { return library().root().getSiblingFile("Themes"); }
       // Loads the previous (-1) or next (+1) preset in the browser's order.
       std::function<void(int)> stepPreset;
       // Opens the wavetable editor for an oscillator.
@@ -238,6 +244,8 @@ namespace modulith::ui2 {
   class LookAndFeel : public juce::LookAndFeel_V4 {
     public:
       LookAndFeel();
+      // Sets the JUCE colour ids from the active theme.
+      void applyTheme();
       void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float position, float start_angle,
                             float end_angle, juce::Slider& slider) override;
       void drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& background,
@@ -271,6 +279,7 @@ namespace modulith::ui2 {
   // menus opened without an owner wear it too.
   struct SharedLook {
       SharedLook() { juce::LookAndFeel::setDefaultLookAndFeel(&look); }
+      // (Its colours are set again by every editor as it is built: see LookAndFeel::applyTheme.)
       ~SharedLook() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
       LookAndFeel look;
   };
