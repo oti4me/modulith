@@ -19,13 +19,17 @@
 #include "main_editor.h"
 #include "modulith_processor.h"
 
-class ModulithEditor : public juce::AudioProcessorEditor {
+class ModulithEditor : public juce::AudioProcessorEditor, private juce::Timer {
   public:
     explicit ModulithEditor(ModulithProcessor& processor);
     ~ModulithEditor() override;
     void resized() override;
+    void paint(juce::Graphics& g) override;
+    void parentHierarchyChanged() override;
 
   private:
+    void timerCallback() override;
+    int window_checks_ = 0;
     ModulithProcessor& processor_;
     modulith::ui2::UiContext context_;
     std::unique_ptr<modulith::ui2::MainEditor> main_;

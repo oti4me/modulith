@@ -76,6 +76,10 @@ if(MODULITH_BUILD_PLUGIN)
   target_sources(modulith_plugin PRIVATE
     "${MODULITH_APPS}/plugin/modulith_editor.cpp"
     "${MODULITH_APPS}/plugin/modulith_processor.cpp")
+  if(APPLE)
+    target_sources(modulith_plugin PRIVATE "${MODULITH_APPS}/plugin/mac_window.mm")
+    set_source_files_properties("${MODULITH_APPS}/plugin/mac_window.mm" PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  endif()
   modulith_configure_target(modulith_plugin GUI
     EXTRA_INCLUDE_DIRS "${MODULITH_APPS}/plugin")
   target_link_libraries(modulith_plugin PRIVATE modulith_ui2 juce::juce_audio_plugin_client)
