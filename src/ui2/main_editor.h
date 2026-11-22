@@ -74,6 +74,7 @@ namespace modulith::ui2 {
       std::unique_ptr<TopBar> top_bar_;
       std::unique_ptr<PresetBrowser> browser_;
       std::unique_ptr<WavetableEditor> wavetable_editor_;
+      std::pair<int, int> wavetable_slot_{ -1, -1 }; // its oscillator's generator and position
       juce::Viewport main_view_;
       Backdrop canvas_;
       juce::Viewport effects_view_;

@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "side_panels.h"
 #include "ui_common.h"
 
 #include "wavetable.h"
@@ -54,6 +55,7 @@ namespace modulith::ui2 {
       void resized() override;
       void paint(juce::Graphics& g) override;
       bool keyPressed(const juce::KeyPress& key) override;
+      void mouseDown(const juce::MouseEvent& event) override;
 
       // ---- Used by the editor's parts ----
       WavetableCreator& creator() { return creator_; }
@@ -78,12 +80,11 @@ namespace modulith::ui2 {
       void moveGroup(int group, int direction);
 
     private:
-      class ComponentList;
-      class Timeline;
+      class Tracks;
       class WaveView;
       class LineView;
       class AudioView;
-      class FrameStrip;
+      class Spectrum;
       struct ControlSpec;
 
       void timerCallback() override;
@@ -93,6 +94,7 @@ namespace modulith::ui2 {
       void addControl(const ControlSpec& spec);
       void loadAudioIntoFileSource();
       void showAddMenu(bool modifier);
+      juce::Rectangle<int> headerZone(int which) const;
 
       UiContext& context_;
       std::string oscillator_id_;
@@ -106,19 +108,17 @@ namespace modulith::ui2 {
       bool pending_ = false;
       bool in_gesture_ = false;
 
-      juce::Label title_;
-      juce::TextButton done_{ "Done" };
-      juce::TextButton init_{ "Init" };
-      juce::TextButton add_source_{ "+ Source" };
-      juce::TextButton add_modifier_{ "+ Modifier" };
-      juce::Label frame_label_;
-      juce::Label hint_;
-      std::unique_ptr<ComponentList> list_;
-      std::unique_ptr<Timeline> timeline_;
+      juce::Label title_; // holds the oscillator's name (painted in the header)
+      IconButton menu_{ IconButton::Kind::kMenu };
+      std::unique_ptr<Tracks> tracks_;
+      juce::Viewport tracks_view_;
       std::unique_ptr<WaveView> wave_view_;
       std::unique_ptr<LineView> line_view_;
       std::unique_ptr<AudioView> audio_view_;
-      std::unique_ptr<FrameStrip> strip_;
+      std::unique_ptr<Spectrum> spectrum_;
+      juce::Rectangle<int> upper_, lower_;
+      int displayBottom_ = 0;
+      bool controls_shown_ = true;
       juce::Component controls_;
       std::vector<std::unique_ptr<juce::Component>> control_items_;
       std::unique_ptr<juce::FileChooser> chooser_;

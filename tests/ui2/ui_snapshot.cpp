@@ -211,7 +211,7 @@ int main(int argc, char* argv[]) {
     // Exercise every component type's editor and controls, then show the result.
     std::string osc = editor.patch().chains[0].sources[0].id;
     modulith::ui2::WavetableEditor wavetable(context, osc);
-    wavetable.setSize(main.getWidth(), main.getHeight() - 44);
+    wavetable.setSize(main.getWidth(), main.getHeight());
     for (int i = 0; i < WavetableComponentFactory::numSourceTypes(); ++i)
       wavetable.addSource(i);
     wavetable.select(0, 0);

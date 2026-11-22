@@ -71,158 +71,134 @@ namespace modulith::ui2 {
     }
   } // namespace
 
-  // ---------------------------------------------------------------- component list
+  // ---------------------------------------------------------------- tracks
 
-  class WavetableEditor::ComponentList : public juce::Component, public juce::ListBoxModel {
+  // The bottom half: one row per component, its name on the left and its keyframes on a lane
+  // to the right; "+ Add Modifier" under each source's components and "+ Add Source" last.
+  // The lanes share one time axis (frames 0 to 256), which also carries the frame cursor.
+  class WavetableEditor::Tracks : public juce::Component {
     public:
-      explicit ComponentList(WavetableEditor& editor) : editor_(editor) {
-        list_.setModel(this);
-        list_.setRowHeight(26);
-        list_.setColour(juce::ListBox::backgroundColourId, colours::kPanel);
-        list_.setColour(juce::ListBox::outlineColourId, colours::kOutline);
-        list_.setOutlineThickness(1);
-        addAndMakeVisible(list_);
-      }
+      static constexpr int kRow = 21;
+      static constexpr int kTop = 22; // the ruler above the first row
+      enum Kind { kComponent, kAddModifier, kAddSource };
+      struct Row {
+          Kind kind;
+          int group;
+          int component;
+      };
 
-      void refresh(int group, int component) {
+      explicit Tracks(WavetableEditor& editor) : editor_(editor) { }
+
+      void refresh() {
         rows_.clear();
         WavetableCreator& creator = editor_.creator();
         for (int g = 0; g < creator.numGroups(); ++g) {
-          rows_.push_back({ g, -1 });
           for (int c = 0; c < creator.getGroup(g)->numComponents(); ++c)
-            rows_.push_back({ g, c });
+            rows_.push_back({ kComponent, g, c });
+          rows_.push_back({ kAddModifier, g, -1 });
         }
-        list_.updateContent();
-        selecting_ = true;
-        for (size_t i = 0; i < rows_.size(); ++i) {
-          if (rows_[i].first == group && rows_[i].second == component)
-            list_.selectRow(static_cast<int>(i), true, true);
-        }
-        selecting_ = false;
-        list_.repaint();
+        rows_.push_back({ kAddSource, -1, -1 });
+        repaint();
       }
-
-      void resized() override { list_.setBounds(getLocalBounds()); }
-
-      int getNumRows() override { return static_cast<int>(rows_.size()); }
-
-      void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool selected) override {
-        if (row < 0 || row >= getNumRows())
-          return;
-        auto [group, component] = rows_[row];
-        if (component < 0) {
-          g.setColour(colours::kHeader);
-          g.fillRect(0, 0, width, height);
-          g.setColour(colours::kDimText);
-          g.setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
-          g.drawText("GROUP " + juce::String(group + 1), 8, 0, width - 16, height, juce::Justification::centredLeft);
-          return;
-        }
-        WavetableComponent* item = editor_.creator().getGroup(group)->getComponent(component);
-        Factory::ComponentType type = item->getType();
-        if (selected) {
-          g.setColour(colours::kHeader.brighter(0.15f));
-          g.fillRect(0, 0, width, height);
-        }
-        g.setColour(componentColour(type));
-        g.fillRect(14, 6, 3, height - 12);
-        g.setColour(selected ? colours::kText : colours::kText.withAlpha(0.8f));
-        g.setFont(juce::Font(juce::FontOptions(14.0f)));
-        g.drawText(Factory::getComponentName(type), 26, 0, width - 60, height, juce::Justification::centredLeft);
-        if (item->hasKeyframes()) {
-          g.setColour(colours::kDimText);
-          g.setFont(juce::Font(juce::FontOptions(11.0f)));
-          g.drawText(juce::String(item->numFrames()), width - 34, 0, 26, height, juce::Justification::centredRight);
-        }
-      }
-
-      void selectedRowsChanged(int row) override {
-        if (selecting_ || row < 0 || row >= getNumRows() || rows_[row].second < 0)
-          return;
-        editor_.select(rows_[row].first, rows_[row].second);
-      }
-
-      void listBoxItemClicked(int row, const juce::MouseEvent& event) override {
-        if (row < 0 || row >= getNumRows() || !event.mods.isPopupMenu())
-          return;
-        auto [group, component] = rows_[row];
-        juce::PopupMenu menu;
-        WavetableEditor& editor = editor_;
-        if (component < 0) {
-          menu.addItem("Move Group Up", group > 0, false, [&editor, group] { editor.moveGroup(group, -1); });
-          menu.addItem("Move Group Down", group < editor.creator().numGroups() - 1, false,
-                       [&editor, group] { editor.moveGroup(group, 1); });
-          menu.addItem("Remove Group", editor.creator().numGroups() > 1, false,
-                       [&editor, group] { editor.removeGroup(group); });
-        } else {
-          int count = editor.creator().getGroup(group)->numComponents();
-          menu.addItem("Move Up", component > 0, false, [&editor, group, component] {
-            editor.moveComponent(group, component, -1);
-          });
-          menu.addItem("Move Down", component < count - 1, false, [&editor, group, component] {
-            editor.moveComponent(group, component, 1);
-          });
-          bool last = count == 1 && editor.creator().numGroups() == 1;
-          menu.addItem("Remove", !last, false,
-                       [&editor, group, component] { editor.removeComponent(group, component); });
-        }
-        menu.showMenuAsync(juce::PopupMenu::Options());
-      }
-
-    private:
-      WavetableEditor& editor_;
-      juce::ListBox list_;
-      std::vector<std::pair<int, int>> rows_;
-      bool selecting_ = false;
-  };
-
-  // ---------------------------------------------------------------- keyframe timeline
-
-  class WavetableEditor::Timeline : public juce::Component {
-    public:
-      explicit Timeline(WavetableEditor& editor) : editor_(editor) { }
+      int preferredHeight() const { return kTop + static_cast<int>(rows_.size()) * kRow + 12; }
 
       void paint(juce::Graphics& g) override {
-        auto area = track();
-        g.setColour(colours::kPanel);
-        g.fillRoundedRectangle(getLocalBounds().toFloat(), 4.0f);
-        g.setColour(colours::kOutline);
-        g.drawHorizontalLine(juce::roundToInt(area.getCentreY()), area.getX(), area.getRight());
-        g.setFont(juce::Font(juce::FontOptions(10.0f)));
-        for (int frame = 0; frame <= kLastFrame; frame += 32) {
-          float x = toX(frame);
-          g.setColour(colours::kOutline);
-          g.drawVerticalLine(juce::roundToInt(x), area.getY() + 4.0f, area.getBottom() - 4.0f);
-          g.setColour(colours::kDimText);
-          g.drawText(juce::String(frame), juce::roundToInt(x) - 14, 0, 28, 12, juce::Justification::centred);
+        auto lanes = laneArea();
+        // The time grid: a line every four frames, a firmer one every sixteen.
+        for (int frame = 0; frame <= kLastFrame; frame += 4) {
+          bool major = frame % 16 == 0;
+          g.setColour(juce::Colour(major ? 0x16bbbbbb : 0x0cbbbbbb));
+          g.fillRect(toX(frame), major ? 4.0f : 12.0f, 1.0f, getHeight() - (major ? 4.0f : 12.0f));
         }
+        // The gutters at each end of the lanes.
+        g.setColour(juce::Colour(0x0cbbbbbb));
+        g.fillRect(static_cast<float>(labelWidth()), 0.0f, lanes.getX() - labelWidth(), static_cast<float>(getHeight()));
+        g.fillRect(lanes.getRight(), 0.0f, getWidth() - lanes.getRight(), static_cast<float>(getHeight()));
 
-        WavetableComponent* component = editor_.selectedComponent();
-        if (component && component->hasKeyframes()) {
-          juce::Colour colour = componentColour(component->getType());
-          for (int i = 0; i < component->numFrames(); ++i) {
-            float x = toX(component->getFrameAt(i)->position());
-            bool selected = i == editor_.selectedKeyframeIndex();
-            float size = selected ? 9.0f : 7.0f;
+        for (size_t r = 0; r < rows_.size(); ++r) {
+          const Row& row = rows_[r];
+          auto line = rowArea(static_cast<int>(r));
+          float indent = row.kind == kAddModifier ? 38.0f : 18.0f;
+          auto label = line.withLeft(indent).withRight(static_cast<float>(labelWidth()));
+          juce::Path pill;
+          pill.addRoundedRectangle(label.getX(), label.getY(), label.getWidth(), label.getHeight(), 9.0f, 9.0f, true, false, true,
+                                   false);
+          bool selected = row.kind == kComponent && row.group == editor_.group_ && row.component == editor_.component_;
+          g.setColour(juce::Colour(selected ? 0xff3a3d42 : 0xff32353a));
+          g.fillPath(pill);
+          g.setFont(fonts::label(13.5f));
+          if (row.kind != kComponent) {
+            g.setColour(colours::kAccent);
+            auto text = label.withTrimmedLeft(10.0f);
+            g.setFont(fonts::light(16.0f));
+            g.drawText("+", text.removeFromLeft(14.0f), juce::Justification::centred);
+            g.setFont(fonts::label(13.5f));
+            g.drawText(row.kind == kAddModifier ? "Add Modifier" : "Add Source", text.withTrimmedLeft(6.0f),
+                       juce::Justification::centredLeft);
+            continue;
+          }
+          WavetableComponent* item = editor_.creator().getGroup(row.group)->getComponent(row.component);
+          juce::Colour colour = componentColour(item->getType());
+          g.setColour(selected ? colours::kBrightText : skin::kBodyText);
+          g.drawText(Factory::getComponentName(item->getType()), label.withTrimmedLeft(9.0f).withTrimmedRight(26.0f),
+                     juce::Justification::centredLeft);
+          // The row's menu.
+          auto menu = menuArea(static_cast<int>(r));
+          g.setColour(skin::kBodyText);
+          for (float at : { 0.3f, 0.5f, 0.7f })
+            g.fillRect(menu.getX(), menu.getY() + menu.getHeight() * at - 0.5f, menu.getWidth(), 1.0f);
+          // The lane, tinted in the component's colour, with its keyframes.
+          g.setColour(colour.withAlpha(0.13f));
+          g.fillRect(line.withLeft(static_cast<float>(labelWidth())));
+          if (!item->hasKeyframes())
+            continue;
+          for (int k = 0; k < item->numFrames(); ++k) {
+            float x = toX(item->getFrameAt(k)->position());
+            bool current = selected && k == editor_.selectedKeyframeIndex();
+            float size = 8.5f;
             juce::Path diamond;
-            diamond.addTriangle(x - size, area.getCentreY(), x, area.getCentreY() - size, x + size, area.getCentreY());
-            diamond.addTriangle(x - size, area.getCentreY(), x, area.getCentreY() + size, x + size, area.getCentreY());
-            g.setColour(selected ? colours::kText : colour);
+            diamond.startNewSubPath(x - size, line.getCentreY());
+            diamond.lineTo(x, line.getCentreY() - size);
+            diamond.lineTo(x + size, line.getCentreY());
+            diamond.lineTo(x, line.getCentreY() + size);
+            diamond.closeSubPath();
+            g.setColour(current ? colour.brighter(0.25f) : colour.withMultipliedBrightness(0.8f));
             g.fillPath(diamond);
           }
-        } else if (component) {
-          g.setColour(colours::kDimText);
-          g.drawText("This source has no keyframes", area, juce::Justification::centred);
         }
-
-        float cursor = toX(editor_.frame());
-        g.setColour(colours::kText.withAlpha(0.7f));
-        g.drawVerticalLine(juce::roundToInt(cursor), area.getY(), area.getBottom());
+        // The frame cursor.
+        g.setColour(juce::Colour(0x50ffffff));
+        g.fillRect(toX(editor_.frame()), 0.0f, 1.0f, static_cast<float>(getHeight()));
       }
 
       void mouseDown(const juce::MouseEvent& event) override {
         dragging_ = -1;
         moved_ = false;
+        int index = rowAt(event.y);
+        const Row* row = index >= 0 ? &rows_[static_cast<size_t>(index)] : nullptr;
+        if (event.x < labelWidth()) {
+          if (!row)
+            return;
+          if (row->kind == kAddSource) {
+            editor_.showAddMenu(false);
+          } else if (row->kind == kAddModifier) {
+            editor_.group_ = row->group;
+            editor_.showAddMenu(true);
+          } else {
+            if (row->group != editor_.group_ || row->component != editor_.component_)
+              editor_.select(row->group, row->component);
+            if (event.mods.isPopupMenu() || menuArea(index).expanded(5.0f).contains(event.position))
+              showRowMenu(*row);
+          }
+          return;
+        }
+        // On the lanes: a row's keyframes, else the frame cursor.
+        if (!row || row->kind != kComponent) {
+          editor_.setFrame(toFrame(event.position.x));
+          return;
+        }
+        if (row->group != editor_.group_ || row->component != editor_.component_)
+          editor_.select(row->group, row->component);
         WavetableComponent* component = editor_.selectedComponent();
         int hit = component && component->hasKeyframes() ? keyframeAt(event.position.x) : -1;
         if (event.mods.isPopupMenu()) {
@@ -243,6 +219,8 @@ namespace modulith::ui2 {
       }
 
       void mouseDrag(const juce::MouseEvent& event) override {
+        if (event.getMouseDownX() < labelWidth())
+          return;
         WavetableComponent* component = editor_.selectedComponent();
         int frame = toFrame(event.position.x);
         if (dragging_ < 0 || component == nullptr) {
@@ -267,7 +245,11 @@ namespace modulith::ui2 {
         dragging_ = -1;
       }
 
+      // Double-click on a lane adds a keyframe there.
       void mouseDoubleClick(const juce::MouseEvent& event) override {
+        int index = rowAt(event.y);
+        if (index < 0 || rows_[static_cast<size_t>(index)].kind != kComponent || event.x < labelWidth())
+          return;
         WavetableComponent* component = editor_.selectedComponent();
         if (component == nullptr || !component->hasKeyframes())
           return;
@@ -287,19 +269,33 @@ namespace modulith::ui2 {
       }
 
     private:
-      juce::Rectangle<float> track() const { return getLocalBounds().toFloat().withTrimmedTop(12.0f).reduced(12.0f, 2.0f); }
+      int labelWidth() const { return juce::jlimit(180, 300, getWidth() * 254 / 1000); }
+      juce::Rectangle<float> laneArea() const {
+        return { labelWidth() + 10.0f, 0.0f, std::max(10.0f, getWidth() - labelWidth() - 20.0f), static_cast<float>(getHeight()) };
+      }
+      juce::Rectangle<float> rowArea(int row) const {
+        return { 0.0f, static_cast<float>(kTop + row * kRow), static_cast<float>(getWidth()), kRow - 1.0f };
+      }
+      juce::Rectangle<float> menuArea(int row) const {
+        auto line = rowArea(row);
+        return juce::Rectangle<float>(labelWidth() - 18.0f, line.getY(), 12.0f, line.getHeight()).reduced(0.0f, 3.0f);
+      }
+      int rowAt(int y) const {
+        int row = (y - kTop) / kRow;
+        return y >= kTop && row < static_cast<int>(rows_.size()) ? row : -1;
+      }
       float toX(int frame) const {
-        auto area = track();
+        auto area = laneArea();
         return area.getX() + area.getWidth() * frame / static_cast<float>(kLastFrame);
       }
       int toFrame(float x) const {
-        auto area = track();
+        auto area = laneArea();
         return juce::jlimit(0, kLastFrame, juce::roundToInt((x - area.getX()) / area.getWidth() * kLastFrame));
       }
       int keyframeAt(float x) const {
         WavetableComponent* component = editor_.selectedComponent();
         int best = -1;
-        float best_distance = 8.0f;
+        float best_distance = 9.0f;
         for (int i = 0; component && i < component->numFrames(); ++i) {
           float distance = std::abs(toX(component->getFrameAt(i)->position()) - x);
           if (distance < best_distance) {
@@ -316,8 +312,27 @@ namespace modulith::ui2 {
         }
         return false;
       }
+      void showRowMenu(const Row& row) {
+        juce::PopupMenu menu;
+        WavetableEditor& editor = editor_;
+        int group = row.group, component = row.component;
+        int count = editor.creator().getGroup(group)->numComponents();
+        menu.addItem("Move Up", component > 0, false, [&editor, group, component] { editor.moveComponent(group, component, -1); });
+        menu.addItem("Move Down", component < count - 1, false,
+                     [&editor, group, component] { editor.moveComponent(group, component, 1); });
+        bool last = count == 1 && editor.creator().numGroups() == 1;
+        menu.addItem("Remove", !last, false, [&editor, group, component] { editor.removeComponent(group, component); });
+        menu.addSeparator();
+        menu.addItem("Move Source Up", group > 0, false, [&editor, group] { editor.moveGroup(group, -1); });
+        menu.addItem("Move Source Down", group < editor.creator().numGroups() - 1, false,
+                     [&editor, group] { editor.moveGroup(group, 1); });
+        menu.addItem("Remove Source and Its Modifiers", editor.creator().numGroups() > 1, false,
+                     [&editor, group] { editor.removeGroup(group); });
+        menu.showMenuAsync(juce::PopupMenu::Options());
+      }
 
       WavetableEditor& editor_;
+      std::vector<Row> rows_;
       int dragging_ = -1;
       bool moved_ = false;
   };
@@ -332,15 +347,30 @@ namespace modulith::ui2 {
 
       void paint(juce::Graphics& g) override {
         auto area = plot();
-        drawGrid(g, area);
         const float* rendered = editor_.wavetable().getBuffer(editor_.frame());
         WaveFrame* frame = editableFrame();
-        g.setColour(frame ? colours::kDimText.withAlpha(0.6f) : colours::kAccent);
-        g.strokePath(wavePath(rendered, kWaveSize, area), juce::PathStrokeType(frame ? 1.0f : 2.0f));
+        // What is edited (a wave source's keyframe) is drawn filled; when that differs from
+        // what the whole chain renders at the cursor, the rendered wave shows faintly behind.
         if (frame) {
-          g.setColour(colours::kAccent);
-          g.strokePath(wavePath(frame->time_domain, kWaveSize, area), juce::PathStrokeType(2.0f));
+          g.setColour(juce::Colour(0x40bbbbbb));
+          g.strokePath(wavePath(rendered, kWaveSize, area), juce::PathStrokeType(1.0f));
         }
+        juce::Path wave = wavePath(frame ? frame->time_domain : rendered, kWaveSize, area);
+        juce::Path region(wave);
+        region.lineTo(area.getRight(), area.getCentreY());
+        region.lineTo(area.getX(), area.getCentreY());
+        region.closeSubPath();
+        {
+          juce::Graphics::ScopedSaveState state(g);
+          g.reduceClipRegion(region);
+          juce::Colour strong = colours::kAccent.withAlpha(0.3f), none = colours::kAccent.withAlpha(0.02f);
+          g.setGradientFill(juce::ColourGradient(strong, 0.0f, area.getY(), none, 0.0f, area.getCentreY(), false));
+          g.fillRect(area.withBottom(area.getCentreY()));
+          g.setGradientFill(juce::ColourGradient(none, 0.0f, area.getCentreY(), strong, 0.0f, area.getBottom(), false));
+          g.fillRect(area.withTop(area.getCentreY()));
+        }
+        g.setColour(colours::kAccent);
+        g.strokePath(wave, juce::PathStrokeType(1.5f));
       }
 
       void mouseDown(const juce::MouseEvent& event) override {
@@ -359,7 +389,7 @@ namespace modulith::ui2 {
       }
 
     private:
-      juce::Rectangle<float> plot() const { return getLocalBounds().toFloat().reduced(8.0f); }
+      juce::Rectangle<float> plot() const { return getLocalBounds().toFloat().reduced(1.0f, 2.0f); }
 
       WaveFrame* editableFrame() const {
         WavetableComponent* component = editor_.selectedComponent();
@@ -560,40 +590,51 @@ namespace modulith::ui2 {
   // ---------------------------------------------------------------- frame strip
 
   // Every eighth rendered frame as a thumbnail; click one to move the cursor there.
-  class WavetableEditor::FrameStrip : public juce::Component {
+  // The frame at the cursor as harmonics: a row of amplitude bars over a row of phase bars.
+  class WavetableEditor::Spectrum : public juce::Component {
     public:
-      static constexpr int kStep = 8;
+      static constexpr int kHarmonics = 128;
 
-      explicit FrameStrip(WavetableEditor& editor) : editor_(editor) { }
+      explicit Spectrum(WavetableEditor& editor) : editor_(editor) { }
 
       void paint(juce::Graphics& g) override {
-        g.setColour(colours::kPanel);
-        g.fillRoundedRectangle(getLocalBounds().toFloat(), 4.0f);
-        int count = kLastFrame / kStep + 1;
-        float width = (getWidth() - 8.0f) / count;
-        int cursor = editor_.frame();
-        for (int i = 0; i < count; ++i) {
-          int frame = i * kStep;
-          auto cell = juce::Rectangle<float>(4.0f + i * width, 4.0f, width, getHeight() - 8.0f).reduced(1.5f);
-          bool current = cursor >= frame && cursor < frame + kStep;
-          g.setColour(current ? colours::kHeader.brighter(0.2f) : colours::kBackground);
-          g.fillRect(cell);
-          g.setColour(current ? colours::kAccent : colours::kAccent.withAlpha(0.55f));
-          g.strokePath(wavePath(editor_.wavetable().getBuffer(frame), kWaveSize, cell.reduced(1.0f, 3.0f)),
-                       juce::PathStrokeType(1.0f));
+        const float* rendered = editor_.wavetable().getBuffer(editor_.frame());
+        for (int i = 0; i < kWaveSize; ++i)
+          frame_.time_domain[i] = rendered[i];
+        frame_.toFrequencyDomain();
+        auto bounds = getLocalBounds().toFloat();
+        auto amplitudes = bounds.removeFromTop(bounds.getHeight() * 0.36f);
+        bounds.removeFromTop(bounds.getHeight() * 0.16f);
+        auto phases = bounds;
+        // Amplitudes are shown times the harmonic number and square-rooted, so the natural
+        // 1/n fall of a bright wave reads level and quiet harmonics stay visible.
+        float loudest = 1e-6f;
+        for (int h = 1; h <= kHarmonics; ++h)
+          loudest = std::max(loudest, std::abs(frame_.frequency_domain[h]) * h);
+        float step = (bounds.getWidth() - 14.0f) / kHarmonics;
+        juce::Colour bar = colours::kAccent.withMultipliedBrightness(0.55f).withAlpha(0.85f);
+        for (int h = 1; h <= kHarmonics; ++h) {
+          std::complex<float> value = frame_.frequency_domain[h];
+          float x = bounds.getX() + 14.0f + (h - 1) * step;
+          float level = std::sqrt(std::abs(value) * h / loudest);
+          g.setColour(bar);
+          if (level > 0.01f)
+            g.fillRect(x, amplitudes.getBottom() - level * amplitudes.getHeight(), std::max(1.0f, step - 0.8f),
+                       level * amplitudes.getHeight());
+          // Phase from the bottom: -pi at the floor, +pi at the top; silent harmonics have none.
+          float phase = std::abs(value) * h / loudest > 0.001f ? (std::arg(value) + juce::MathConstants<float>::pi) /
+                                                                     juce::MathConstants<float>::twoPi
+                                                               : 0.0f;
+          float height = std::max(0.3f, phase) * phases.getHeight();
+          g.fillRect(x + step * 0.25f, phases.getBottom() - height, std::max(1.0f, step * 0.5f), height);
         }
+        // The shared floor of the phase row.
+        g.fillRect(bounds.getX(), phases.getBottom() - phases.getHeight() * 0.3f, bounds.getWidth(), phases.getHeight() * 0.3f);
       }
-
-      void mouseDown(const juce::MouseEvent& event) override { pick(event.position.x); }
-      void mouseDrag(const juce::MouseEvent& event) override { pick(event.position.x); }
 
     private:
-      void pick(float x) {
-        float t = juce::jlimit(0.0f, 1.0f, (x - 4.0f) / (getWidth() - 8.0f));
-        editor_.setFrame(juce::jlimit(0, kLastFrame, juce::roundToInt(t * kLastFrame)));
-      }
-
       WavetableEditor& editor_;
+      WaveFrame frame_;
   };
 
   // ---------------------------------------------------------------- controls
@@ -623,45 +664,39 @@ namespace modulith::ui2 {
   WavetableEditor::WavetableEditor(UiContext& context, std::string oscillator_id) :
       context_(context), oscillator_id_(std::move(oscillator_id)), wavetable_(kNumOscillatorWaveFrames),
       creator_(&wavetable_) {
-    list_ = std::make_unique<ComponentList>(*this);
-    timeline_ = std::make_unique<Timeline>(*this);
+    tracks_ = std::make_unique<Tracks>(*this);
     wave_view_ = std::make_unique<WaveView>(*this);
     line_view_ = std::make_unique<LineView>(*this);
     audio_view_ = std::make_unique<AudioView>(*this);
-    strip_ = std::make_unique<FrameStrip>(*this);
-    addAndMakeVisible(*list_);
-    addAndMakeVisible(*timeline_);
+    spectrum_ = std::make_unique<Spectrum>(*this);
+    tracks_view_.setViewedComponent(tracks_.get(), false);
+    tracks_view_.setScrollBarsShown(true, false);
+    tracks_view_.setScrollBarThickness(6);
+    tracks_view_.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, juce::Colour(0x50bbbbbb));
+    addAndMakeVisible(tracks_view_);
     addChildComponent(*wave_view_);
     addChildComponent(*line_view_);
     addChildComponent(*audio_view_);
-    addAndMakeVisible(*strip_);
+    addAndMakeVisible(*spectrum_);
     addAndMakeVisible(controls_);
 
-    title_.setFont(juce::Font(juce::FontOptions(16.0f, juce::Font::bold)));
-    title_.setColour(juce::Label::textColourId, colours::kAccent);
-    addAndMakeVisible(title_);
-    frame_label_.setColour(juce::Label::textColourId, colours::kDimText);
-    frame_label_.setJustificationType(juce::Justification::centredRight);
-    addAndMakeVisible(frame_label_);
-    hint_.setColour(juce::Label::textColourId, colours::kDimText);
-    hint_.setFont(juce::Font(juce::FontOptions(12.0f)));
-    addAndMakeVisible(hint_);
-
-    done_.onClick = [this] {
-      if (onClose)
-        onClose();
+    menu_.setTooltip("Wavetable menu");
+    menu_.onClick = [this] {
+      juce::PopupMenu menu;
+      menu.addSectionHeader(title_.getText());
+      menu.addItem("Init Wavetable", [this] {
+        creator_.init();
+        group_ = component_ = keyframe_ = 0;
+        edited(true);
+        structureChanged();
+      });
+      menu.addItem("Close", [this] {
+        if (onClose)
+          onClose();
+      });
+      menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&menu_));
     };
-    init_.setTooltip("Start over from the default saw");
-    init_.onClick = [this] {
-      creator_.init();
-      group_ = component_ = keyframe_ = 0;
-      edited(true);
-      structureChanged();
-    };
-    add_source_.onClick = [this] { showAddMenu(false); };
-    add_modifier_.onClick = [this] { showAddMenu(true); };
-    for (auto* button : { &done_, &init_, &add_source_, &add_modifier_ })
-      addAndMakeVisible(*button);
+    addAndMakeVisible(menu_);
 
     setWantsKeyboardFocus(true);
     loadFromPatch();
@@ -693,7 +728,6 @@ namespace modulith::ui2 {
 
   void WavetableEditor::setFrame(int frame) {
     frame_ = juce::jlimit(0, kLastFrame, frame);
-    frame_label_.setText("Frame " + juce::String(frame_), juce::dontSendNotification);
     repaint();
   }
 
@@ -720,7 +754,7 @@ namespace modulith::ui2 {
       return false;
     if (!pending_ && module->state != committed_)
       loadFromPatch();
-    title_.setText("WAVETABLE  " + juce::String(module->name), juce::dontSendNotification);
+    title_.setText(juce::String(module->name), juce::dontSendNotification);
     return true;
   }
 
@@ -728,7 +762,7 @@ namespace modulith::ui2 {
     const patch::Module* module = context_.patch().findModule(oscillator_id_);
     if (!module)
       return;
-    title_.setText("WAVETABLE  " + juce::String(module->name), juce::dontSendNotification);
+    title_.setText(juce::String(module->name), juce::dontSendNotification);
     try {
       if (module->state.is_null())
         creator_.init();
@@ -762,7 +796,6 @@ namespace modulith::ui2 {
       commit();
       context_.editor().endGesture();
       in_gesture_ = false;
-      list_->repaint();
     } else if (!isTimerRunning()) {
       startTimerHz(15);
     }
@@ -782,24 +815,14 @@ namespace modulith::ui2 {
   }
 
   void WavetableEditor::structureChanged() {
-    list_->refresh(group_, component_);
+    tracks_->refresh();
     WavetableComponent* component = selectedComponent();
     Factory::ComponentType type = component ? component->getType() : Factory::kWaveSource;
     wave_view_->setVisible(type != Factory::kLineSource && type != Factory::kFileSource);
     line_view_->setVisible(type == Factory::kLineSource);
     audio_view_->setVisible(type == Factory::kFileSource);
-    juce::String hint;
-    if (type == Factory::kWaveSource)
-      hint = "Draw the selected keyframe's wave with the mouse.";
-    else if (type == Factory::kLineSource)
-      hint = "Drag the points of the selected keyframe's line.";
-    else if (type == Factory::kFileSource)
-      hint = "Drag the window across the audio to choose what the keyframe plays.";
-    else
-      hint = "The modifier's result at the frame cursor.";
-    hint_.setText(hint + "  Keyframes: click to select, drag to move, double-click to add, right-click to remove.",
-                  juce::dontSendNotification);
     buildControls();
+    resized();
     repaint();
   }
 
@@ -1146,7 +1169,7 @@ namespace modulith::ui2 {
       for (int i = 0; i < Factory::numSourceTypes(); ++i)
         menu.addItem(Factory::getComponentName(Factory::getSourceType(i)), [this, i] { addSource(i); });
     }
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(modifier ? &add_modifier_ : &add_source_));
+    menu.showMenuAsync(juce::PopupMenu::Options());
   }
 
   void WavetableEditor::addSource(int type) {
@@ -1228,44 +1251,104 @@ namespace modulith::ui2 {
     return false;
   }
 
+  // The header's pieces: < name > and the menu in the middle, the X at the right.
+  juce::Rectangle<int> WavetableEditor::headerZone(int which) const {
+    int centre = getWidth() / 2;
+    switch (which) {
+      case 0: return { centre - 160, 10, 26, 26 }; // previous preset
+      case 1: return { centre + 134, 10, 26, 26 }; // next preset
+      case 2: return { getWidth() - 44, 8, 30, 30 }; // close
+      default: return { 6, displayBottom_ + 6, 20, 20 }; // gear: show or hide the controls
+    }
+  }
+
+  void WavetableEditor::mouseDown(const juce::MouseEvent& event) {
+    if (headerZone(2).contains(event.getPosition())) {
+      if (onClose)
+        onClose();
+      return;
+    }
+    if (headerZone(3).contains(event.getPosition())) {
+      controls_shown_ = !controls_shown_;
+      resized();
+      repaint();
+      return;
+    }
+    // The arrows load the previous or next preset; the editor follows to its oscillator.
+    for (int direction : { -1, 1 })
+      if (headerZone(direction < 0 ? 0 : 1).contains(event.getPosition()) && context_.stepPreset)
+        context_.stepPreset(direction);
+  }
+
   void WavetableEditor::paint(juce::Graphics& g) {
-    g.fillAll(colours::kBackground);
-    g.setColour(colours::kColumn);
-    g.fillRect(getLocalBounds().removeFromLeft(240));
+    g.fillAll(skin::kBody);
+    // Header.
+    skin::drawChevron(g, headerZone(0).toFloat().reduced(4.0f), false, skin::kBodyText);
+    skin::drawChevron(g, headerZone(1).toFloat().reduced(4.0f), true, skin::kBodyText);
+    g.setFont(fonts::light(21.0f));
+    g.setColour(skin::kBodyText);
+    g.drawFittedText(context_.patch().name, getWidth() / 2 - 130, 6, 260, 34, juce::Justification::centred, 1, 0.7f);
+    // Which oscillator is being edited.
+    g.setFont(fonts::label(11.0f));
+    g.setColour(juce::Colour(0xff9a9ca0));
+    g.drawText("WAVETABLE  -  " + title_.getText().toUpperCase(), 16, 6, 300, 34, juce::Justification::centredLeft);
+    g.setColour(skin::kBodyText);
+    auto cross = headerZone(2).toFloat().reduced(6.0f);
+    g.drawLine(cross.getX(), cross.getY(), cross.getRight(), cross.getBottom(), 1.4f);
+    g.drawLine(cross.getX(), cross.getBottom(), cross.getRight(), cross.getY(), 1.4f);
+
+    // The upper panel (wave, controls, harmonics) and the lower one (tracks).
+    for (const auto& panel : { upper_, lower_ }) {
+      g.setColour(juce::Colour(0xff262a32));
+      g.fillRect(panel);
+      g.setColour(juce::Colour(0xff17181b));
+      g.drawRect(panel, 1);
+    }
+    g.setColour(juce::Colour(0xff25272c));
+    g.fillRect(lower_.reduced(1));
+    g.setColour(juce::Colour(0xff1c1e22));
+    g.fillRect(upper_.getX(), displayBottom_, upper_.getWidth(), 1);
+
+    // The gear.
+    auto gear = headerZone(3).toFloat().reduced(3.0f);
+    g.setColour(controls_shown_ ? colours::kBrightText : skin::kBodyText);
+    juce::Path cog;
+    cog.addStar(gear.getCentre(), 8, gear.getWidth() * 0.36f, gear.getWidth() * 0.5f);
+    g.fillPath(cog);
+    g.setColour(juce::Colour(0xff262a32));
+    g.fillEllipse(gear.withSizeKeepingCentre(gear.getWidth() * 0.34f, gear.getWidth() * 0.34f));
   }
 
   void WavetableEditor::resized() {
+    // Header, then the upper panel (wave on top, a band for the selected keyframe's controls,
+    // the harmonics at its foot), then the tracks.
     auto bounds = getLocalBounds();
-    auto side = bounds.removeFromLeft(240).reduced(10);
-    title_.setBounds(side.removeFromTop(28));
-    auto buttons = side.removeFromBottom(30);
-    add_source_.setBounds(buttons.removeFromLeft(buttons.getWidth() / 2).reduced(2, 0));
-    add_modifier_.setBounds(buttons.reduced(2, 0));
-    side.removeFromBottom(8);
-    list_->setBounds(side.withTrimmedTop(6));
+    auto header = bounds.removeFromTop(46);
+    menu_.setBounds(juce::Rectangle<int>(header.getCentreX() + 166, 14, 18, 18));
+    bounds = bounds.reduced(6, 0).withTrimmedBottom(4);
+    upper_ = bounds.removeFromTop(bounds.getHeight() * 67 / 100);
+    bounds.removeFromTop(4);
+    lower_ = bounds;
 
-    bounds = bounds.reduced(10);
-    auto top = bounds.removeFromTop(30);
-    done_.setBounds(top.removeFromRight(70).reduced(2, 0));
-    init_.setBounds(top.removeFromRight(60).reduced(2, 0));
-    frame_label_.setBounds(top.removeFromRight(100));
-    hint_.setBounds(top);
-    bounds.removeFromTop(6);
-    timeline_->setBounds(bounds.removeFromTop(50));
-    bounds.removeFromTop(8);
-    strip_->setBounds(bounds.removeFromBottom(64));
-    bounds.removeFromBottom(8);
-    controls_.setBounds(bounds.removeFromBottom(90));
-    bounds.removeFromBottom(4);
+    auto upper = upper_.reduced(1);
+    auto wave = upper.removeFromTop(upper.getHeight() * 58 / 100);
+    displayBottom_ = wave.getBottom();
     for (juce::Component* view : { static_cast<juce::Component*>(wave_view_.get()),
                                    static_cast<juce::Component*>(line_view_.get()),
                                    static_cast<juce::Component*>(audio_view_.get()) })
-      view->setBounds(bounds);
-
+      view->setBounds(wave);
+    auto spectrum = upper.removeFromBottom(std::max(60, upper.getHeight() - 100));
+    spectrum_->setBounds(spectrum.reduced(2, 4));
+    controls_.setVisible(controls_shown_);
+    controls_.setBounds(upper.withTrimmedLeft(34).reduced(0, 4));
     int x = 0;
     for (juce::Component* child : controls_.getChildren()) {
-      child->setTopLeftPosition(x, 2);
+      child->setTopLeftPosition(x, std::max(0, (controls_.getHeight() - child->getHeight()) / 2));
       x += child->getWidth() + 6;
     }
+
+    tracks_view_.setBounds(lower_.reduced(1));
+    int height = std::max(tracks_->preferredHeight(), tracks_view_.getHeight());
+    tracks_->setSize(tracks_view_.getWidth() - (height > tracks_view_.getHeight() ? 6 : 0), height);
   }
 } // namespace modulith::ui2

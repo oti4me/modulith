@@ -686,7 +686,6 @@ namespace modulith::ui2 {
         g.fillRect(meters.getX() + meters.getWidth() * zero, meters.getY() - 1.0f, 1.0f, 15.0f);
       }
 
-    private:
       // Steps through the browser's list (or the whole library, sorted), loading each.
       void stepPreset(int direction) {
         std::vector<juce::File> files = context_.preset_order;
@@ -705,6 +704,7 @@ namespace modulith::ui2 {
         context_.loadPreset(files[index]);
       }
 
+    private:
       void loadPatch() {
         juce::File root = context_.library().root();
         root.createDirectory();
@@ -826,6 +826,7 @@ namespace modulith::ui2 {
     setLookAndFeel(&look_);
     top_bar_ = std::make_unique<TopBar>(context);
     top_bar_->onBrowse = [this] { showBrowser(browser_ == nullptr || !browser_->isVisible()); };
+    context_.stepPreset = [this](int direction) { top_bar_->stepPreset(direction); };
     top_bar_->page = context_.layout().page;
     top_bar_->onPage = [this](int page) {
       context_.layout().page = page;
@@ -945,6 +946,12 @@ namespace modulith::ui2 {
     }
     if (browser_ && browser_->isVisible())
       showBrowser(false);
+    // Where the oscillator sits, so a preset change can carry the editor to its counterpart.
+    const patch::Patch& patch = context_.patch();
+    for (size_t chain = 0; chain < patch.chains.size(); ++chain)
+      for (size_t source = 0; source < patch.chains[chain].sources.size(); ++source)
+        if (patch.chains[chain].sources[source].id == oscillator_id)
+          wavetable_slot_ = { static_cast<int>(chain), static_cast<int>(source) };
     wavetable_editor_ = std::make_unique<WavetableEditor>(context_, oscillator_id);
     wavetable_editor_->onClose = [this] {
       juce::MessageManager::callAsync([safe = juce::Component::SafePointer<MainEditor>(this)] {
@@ -960,6 +967,7 @@ namespace modulith::ui2 {
   MainEditor::~MainEditor() {
     wavetable_editor_ = nullptr;
     context_.openWavetableEditor = nullptr;
+    context_.stepPreset = nullptr;
     browser_ = nullptr;
     context_.host().engine().setMetering(false);
     context_.host().engine().setLiveValues(false);
@@ -1458,9 +1466,10 @@ namespace modulith::ui2 {
   void MainEditor::resized() {
     constexpr int kPad = 3;
     auto bounds = getLocalBounds();
-    top_bar_->setBounds(bounds.removeFromTop(kTopBarHeight));
+    // The wavetable editor takes the whole window, header included.
     if (wavetable_editor_)
       wavetable_editor_->setBounds(bounds);
+    top_bar_->setBounds(bounds.removeFromTop(kTopBarHeight));
     bounds.reduce(1, 1);
 
     // Macro column: eight cells sharing the height.
@@ -1631,8 +1640,22 @@ namespace modulith::ui2 {
     advanced_->refresh();
     if (browser_ && browser_->isVisible())
       browser_->refreshInfo();
-    if (wavetable_editor_ && !wavetable_editor_->patchChanged())
-      showWavetableEditor("");
+    if (wavetable_editor_ && !wavetable_editor_->patchChanged()) {
+      // Its oscillator is gone (a preset was loaded): stay in the editor on the oscillator
+      // in the same place, else the patch's first one; close only when there is none.
+      const patch::Patch& patch = context_.patch();
+      std::string replacement;
+      auto [chain, source] = wavetable_slot_;
+      if (chain >= 0 && chain < static_cast<int>(patch.chains.size()) &&
+          source >= 0 && source < static_cast<int>(patch.chains[static_cast<size_t>(chain)].sources.size()) &&
+          patch.chains[static_cast<size_t>(chain)].sources[static_cast<size_t>(source)].type == "gen.wavetable")
+        replacement = patch.chains[static_cast<size_t>(chain)].sources[static_cast<size_t>(source)].id;
+      for (const patch::Chain& each : patch.chains)
+        for (const patch::Module& module : each.sources)
+          if (replacement.empty() && module.type == "gen.wavetable")
+            replacement = module.id;
+      showWavetableEditor(replacement);
+    }
     std::string signature = structureSignature();
     if (signature != signature_) {
       juce::Point<int> scroll = main_view_.getViewPosition();

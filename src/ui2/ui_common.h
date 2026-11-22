@@ -149,6 +149,8 @@ namespace modulith::ui2 {
 
       // Reports an edit that failed (shown in the top bar).
       std::function<void(const std::string&)> report;
+      // Loads the previous (-1) or next (+1) preset in the browser's order.
+      std::function<void(int)> stepPreset;
       // Opens the wavetable editor for an oscillator.
       std::function<void(const std::string&)> openWavetableEditor;
       // Shows a component in a call-out next to `anchor`.
