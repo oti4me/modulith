@@ -71,6 +71,8 @@ namespace modulith::ui2 {
 
       // Pulls the value from the patch (unless the user is dragging).
       void refresh();
+      // The animation tick: shows where modulation has taken the value.
+      void animate();
       const std::string& moduleId() const { return module_id_; }
       const graph::ParamSpec& spec() const { return spec_; }
 
@@ -129,5 +131,9 @@ namespace modulith::ui2 {
       juce::Label label_;
       bool drag_hover_ = false;
       bool dragging_ = false;
+      // Where modulation has taken the value (raw units), while its node is sounding.
+      bool live_valid_ = false;
+      float live_shown_ = 0.0f;
+      float live_right_ = 0.0f;
   };
 } // namespace modulith::ui2

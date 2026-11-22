@@ -211,6 +211,11 @@ namespace modulith::graph {
     meter_counter_ = (meter_counter_ + 1) % kMeterInterval;
     bool measure_block = meter_counter_ == 0;
     measuring_ = measure_block && metering_.load(std::memory_order_relaxed);
+    publishing_ = live_values_.load(std::memory_order_relaxed);
+    if (publishing_) {
+      block_clock_ = live_clock_.load(std::memory_order_relaxed) + 1;
+      live_clock_.store(block_clock_, std::memory_order_relaxed);
+    }
     auto block_start = std::chrono::steady_clock::now();
 
     for (size_t b = 0; b < program->buses.size(); ++b) {
@@ -275,8 +280,20 @@ namespace modulith::graph {
       if (!step.active || (step.departing && program.settled_on_audio))
         continue;
 
-      for (int m = 0; m < step.num_mods; ++m)
-        evaluateMod(program, program.mods[step.first_mod + m], slot, num_samples, reset_mask, context);
+      // Live values follow the newest voice (mono nodes always publish).
+      bool publish = publishing_ && (!voice_phase || newest);
+      poly_mask newest_mask = publish && voice_phase ? voices_.newestVoiceMask() : poly_mask(0);
+      for (int m = 0; m < step.num_mods; ++m) {
+        const ParamMod& mod = program.mods[step.first_mod + m];
+        poly_float total = evaluateMod(program, mod, slot, num_samples, reset_mask, context);
+        if (publish) {
+          if (voice_phase) {
+            poly_float masked = total & newest_mask;
+            total = masked + utils::swapVoices(masked);
+          }
+          mod.slots[context]->publishLive(total[0], total[1]);
+        }
+      }
 
       Node* node = step.node->twin(voice_phase ? context : 0);
       for (int i = 0; i < step.num_inputs; ++i) {
@@ -311,6 +328,8 @@ namespace modulith::graph {
       }
       else
         node->process(process_context);
+      if (publish)
+        step.node->publishLive(*node, slot, voice_phase, newest_mask, block_clock_);
 
       for (int c = 0; c < step.num_captures; ++c)
         capture(program, program.captures[step.first_capture + c], slot, num_samples, newest, context);
@@ -349,8 +368,8 @@ namespace modulith::graph {
     }
   }
 
-  void GraphEngine::evaluateMod(Program& program, const ParamMod& mod, int slot, int num_samples,
-                                poly_mask reset_mask, int context) {
+  poly_float GraphEngine::evaluateMod(Program& program, const ParamMod& mod, int slot, int num_samples,
+                                      poly_mask reset_mask, int context) {
     ParamSlot* param = mod.slots[context];
     poly_float* dest = param->output()->buffer;
     bool audio = param->audioRate();
@@ -384,8 +403,10 @@ namespace modulith::graph {
         total += value;
     }
 
-    if (!audio)
-      dest[0] = param->scaled(total);
+    if (audio)
+      return dest[num_samples - 1];
+    dest[0] = param->scaled(total);
+    return total;
   }
 
   void GraphEngine::capture(Program& program, const CaptureRef& capture_ref, int slot, int num_samples, bool newest,

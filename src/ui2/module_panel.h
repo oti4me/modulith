@@ -53,6 +53,8 @@ namespace modulith::ui2 {
       void refresh();
       // Updates the CPU readout in the header.
       void updateMeter();
+      // The animation tick (30 Hz): displays and knobs follow the engine's live values.
+      void animate();
       const std::string& moduleId() const { return module_id_; }
 
       void resized() override;

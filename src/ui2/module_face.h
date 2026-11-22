@@ -68,6 +68,8 @@ namespace modulith::ui2 {
       void layout(juce::Rectangle<int> bounds, juce::Component* power, juce::Component* handle);
       void paint(juce::Graphics& g, const juce::String& name, bool enabled, const juce::String& meter);
       void refresh();
+      // The animation tick: displays redraw when the live values they show have moved.
+      void animate();
       // The chrome area (drag to move, right-click for the menu).
       bool inChrome(juce::Point<int> position) const;
 

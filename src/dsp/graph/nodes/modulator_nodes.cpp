@@ -82,6 +82,17 @@ namespace modulith::graph {
           active_[context.slot] = ~utils::getSilentMask(value_->buffer, context.num_samples);
         }
 
+      public:
+        // Live: level, then phase (the stage in its whole part, progress in its fraction).
+        int liveOutputs(int slot, const Output** outputs) override {
+          Processor* envelope = kernelFor(slot, 0);
+          if (!envelope)
+            return 0;
+          outputs[0] = envelope->output(Envelope::kValue);
+          outputs[1] = envelope->output(Envelope::kPhase);
+          return 2;
+        }
+
       private:
         const Output* value_ = nullptr;
         std::array<poly_mask, kNumStateSlots> active_ = {};
@@ -160,6 +171,16 @@ namespace modulith::graph {
           if (lfo_)
             lfo_->correctToTime(seconds);
         }
+        // Live: value, phase through the shape, frequency.
+        int liveOutputs(int slot, const Output** outputs) override {
+          Processor* lfo = kernelFor(slot, 0);
+          if (!lfo)
+            return 0;
+          outputs[0] = lfo->output(SynthLfo::kValue);
+          outputs[1] = lfo->output(SynthLfo::kOscPhase);
+          outputs[2] = lfo->output(SynthLfo::kOscFrequency);
+          return 3;
+        }
 
       private:
         std::shared_ptr<LineGenerator> shape_;
@@ -221,6 +242,14 @@ namespace modulith::graph {
         void correctToTime(double seconds) override {
           if (random_)
             random_->correctToTime(seconds);
+        }
+        // Live: the value.
+        int liveOutputs(int slot, const Output** outputs) override {
+          Processor* random = kernelFor(slot, 0);
+          if (!random)
+            return 0;
+          outputs[0] = random->output();
+          return 1;
         }
 
       private:

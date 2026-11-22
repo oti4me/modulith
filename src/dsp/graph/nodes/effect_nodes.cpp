@@ -154,6 +154,14 @@ namespace modulith::graph {
           }
         }
 
+      public:
+        // Live: one over each delay line's time, four lanes a pair.
+        int liveOutputs(int, const Output** outputs) override {
+          for (int i = 0; i < kMaxDelayPairs; ++i)
+            outputs[i] = delay_frequencies_[i];
+          return delay_frequencies_[0] ? kMaxDelayPairs : 0;
+        }
+
       private:
         std::array<MultiDelay*, kMaxDelayPairs> delays_ = {};
         std::array<Output*, kMaxDelayPairs> delay_frequencies_ = {};
@@ -197,6 +205,20 @@ namespace modulith::graph {
         using EffectNode::EffectNode;
         void process(const ProcessContext& context) override {
           compressor_->processWithInput(in(), context.num_samples);
+        }
+        // Live: mean-squared level of each band going in (low, band, high), then coming out.
+        int liveOutputs(int, const Output** outputs) override {
+          if (!compressor_)
+            return 0;
+          static constexpr int kMeters[] = { MultibandCompressor::kLowInputMeanSquared,
+                                             MultibandCompressor::kBandInputMeanSquared,
+                                             MultibandCompressor::kHighInputMeanSquared,
+                                             MultibandCompressor::kLowOutputMeanSquared,
+                                             MultibandCompressor::kBandOutputMeanSquared,
+                                             MultibandCompressor::kHighOutputMeanSquared };
+          for (int i = 0; i < 6; ++i)
+            outputs[i] = compressor_->output(kMeters[i]);
+          return 6;
         }
 
       protected:
@@ -486,6 +508,13 @@ namespace modulith::graph {
           delay_->plug(constant(StereoDelay::kClampedUnfiltered), StereoDelay::kStyle);
         }
 
+      public:
+        // Live: the comb's frequency (one over the swept delay).
+        int liveOutputs(int, const Output** outputs) override {
+          outputs[0] = delay_frequency_;
+          return delay_frequency_ ? 1 : 0;
+        }
+
       private:
         StereoDelay* delay_ = nullptr;
         Output* delay_frequency_ = nullptr;
@@ -539,6 +568,13 @@ namespace modulith::graph {
           phaser_->plug(paramOut(kPhaserModDepth), Phaser::kModDepth);
           phaser_->plug(paramOut(kPhaserPhaseOffset), Phaser::kPhaseOffset);
           phaser_->plug(paramOut(kPhaserBlend), Phaser::kBlend);
+        }
+
+      public:
+        // Live: the swept cutoff, as a MIDI note.
+        int liveOutputs(int, const Output** outputs) override {
+          outputs[0] = cutoff_;
+          return cutoff_ ? 1 : 0;
         }
 
       private:

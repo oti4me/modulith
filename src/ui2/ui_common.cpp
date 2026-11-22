@@ -21,6 +21,46 @@
 #include <cmath>
 
 namespace modulith::ui2 {
+  bool UiContext::modulated(const std::string& target) {
+    // The set of driven parameters is rebuilt only when the patch changes.
+    int revision = editor().revision();
+    if (revision != modulated_revision_) {
+      modulated_revision_ = revision;
+      modulated_.clear();
+      for (const patch::Routing& routing : patch().routings)
+        if (!routing.bypass)
+          modulated_.insert(routing.target);
+    }
+    return modulated_.count(target) > 0;
+  }
+
+  bool UiContext::liveParam(const std::string& module_id, const std::string& param, float& value, int lane) {
+    if (!modulated(module_id + "." + param))
+      return false;
+    graph::Node* node = host_.builder().node(module_id);
+    if (!node || (node->poly() && !playing()))
+      return false;
+    int index = node->findParam(param);
+    if (index < 0)
+      return false;
+    const graph::ParamSpec& spec = node->param(index).spec();
+    value = juce::jlimit(spec.min, spec.max, node->param(index).live(lane));
+    return true;
+  }
+
+  bool UiContext::liveOutput(const std::string& module_id, int output, float& value, int lane) {
+    graph::Node* node = host_.builder().node(module_id);
+    if (!node)
+      return false;
+    // Fresh only if the node ran in the last few blocks: a node nothing listens to is left
+    // out of the program, and a voice's nodes stop when the last voice ends.
+    uint32_t age = host_.engine().liveClock() - node->liveClock();
+    if (node->liveClock() == 0 || age > 8)
+      return false;
+    value = node->live(output, lane);
+    return true;
+  }
+
   bool UiContext::loadPreset(const juce::File& file) {
     try {
       json data = json::parse(file.loadFileAsString().toStdString());

@@ -641,6 +641,13 @@ namespace modulith::ui2 {
     }
   }
 
+  void ModulePanel::animate() {
+    if (face_)
+      face_->animate();
+    for (auto& control : controls_)
+      control->animate();
+  }
+
   void ModulePanel::updateMeter() {
     graph::Node* node = context_.host().builder().node(module_id_);
     float load = node ? node->cpuLoad() * 100.0f : 0.0f;

@@ -406,6 +406,21 @@ namespace modulith::ui2 {
     }
   }
 
+  void ParamControl::animate() {
+    if (kind_ != Kind::kKnob)
+      return;
+    float live = 0.0f, right = 0.0f;
+    bool valid = context_.liveParam(module_id_, spec_.name, live) && context_.liveParam(module_id_, spec_.name, right, 1);
+    float range = std::max(1e-6f, spec_.max - spec_.min);
+    if (valid == live_valid_ &&
+        (!valid || (std::abs(live - live_shown_) < range * 0.002f && std::abs(right - live_right_) < range * 0.002f)))
+      return;
+    live_valid_ = valid;
+    live_shown_ = live;
+    live_right_ = right;
+    repaint();
+  }
+
   void ParamControl::paintOverChildren(juce::Graphics& g) {
     if (drag_hover_) {
       g.setColour(colours::kModulation.withAlpha(0.25f));
@@ -422,6 +437,17 @@ namespace modulith::ui2 {
         g.setColour(colours::kModulation.withAlpha(0.7f));
         auto mark = getLocalBounds().toFloat().removeFromBottom(2.0f);
         g.fillEllipse(mark.withSizeKeepingCentre(4.0f, 4.0f).translated(0.0f, -1.0f));
+      }
+      // Bars: a bright marker where modulation has taken the value.
+      if (live_valid_ && (style_ == Style::kHSlider || style_ == Style::kVSlider)) {
+        float t = juce::jlimit(0.0f, 1.0f, (live_shown_ - spec_.min) / std::max(1e-6f, spec_.max - spec_.min));
+        auto bar = slider_.getBounds().toFloat();
+        g.setColour(colours::kModulation);
+        if (style_ == Style::kHSlider)
+          g.fillRoundedRectangle(bar.getX() + t * (bar.getWidth() - 3.0f), bar.getY() - 1.0f, 3.0f, bar.getHeight() + 2.0f, 1.5f);
+        else
+          g.fillRoundedRectangle(bar.getX() - 1.0f, bar.getBottom() - 3.0f - t * (bar.getHeight() - 3.0f), bar.getWidth() + 2.0f,
+                                 3.0f, 1.5f);
       }
       return;
     }
@@ -452,6 +478,36 @@ namespace modulith::ui2 {
       g.setColour(routing.bypass ? colours::kDisabled : colours::kModulation);
       g.strokePath(arc, juce::PathStrokeType(2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
       radius += 3.0f;
+    }
+
+    // The live meter: a ring just outside the knob's arc (skin: meter arc 45 to the knob
+    // arc's 40, thickness 3 to its 2), from where the knob sits to where modulation has taken
+    // the value. Left and right are drawn apart where they differ.
+    if (live_valid_ && range > 0.0f) {
+      auto ring = slider_.getBounds().toFloat().reduced(1.0f);
+      // The same geometry the knob is drawn with (LookAndFeel::drawRotarySlider).
+      float u = std::min(ring.getWidth(), ring.getHeight() / 1.26f) / 40.0f;
+      float ring_radius = 19.3f * u * 45.0f / 40.0f;
+      juce::Point<float> ring_centre(ring.getCentreX(), ring.getY() + 20.0f * u + 1.0f);
+      float sweep = params.endAngleRadians - params.startAngleRadians;
+      float left = juce::jlimit(0.0f, 1.0f, (live_shown_ - spec_.min) / range);
+      float right = juce::jlimit(0.0f, 1.0f, (live_right_ - spec_.min) / range);
+      auto span = [&](float from, float to, juce::Colour colour) {
+        if (std::abs(to - from) < 0.002f)
+          return;
+        juce::Path meter;
+        meter.addCentredArc(ring_centre.x, ring_centre.y, ring_radius, ring_radius, 0.0f,
+                            params.startAngleRadians + std::min(from, to) * sweep,
+                            params.startAngleRadians + std::max(from, to) * sweep, true);
+        g.setColour(colour);
+        g.strokePath(meter, juce::PathStrokeType(std::max(1.6f, 2.1f * u)));
+      };
+      // Shared travel in the meter colour; where one side goes further, its own colour.
+      bool same_side = (left - position) * (right - position) >= 0.0f;
+      float shared = same_side ? (std::abs(left - position) < std::abs(right - position) ? left : right) : position;
+      span(position, shared, juce::Colour(0xbbbb7520));
+      span(shared, left, juce::Colour(0xff109999));
+      span(shared, right, juce::Colour(0xff991025));
     }
   }
 

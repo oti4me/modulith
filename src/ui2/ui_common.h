@@ -153,6 +153,17 @@ namespace modulith::ui2 {
       // Writes the patch to `file`; reports failures.
       bool savePreset(const juce::File& file);
 
+      // ---- Live values (what the newest voice is doing right now) ----
+      // Whether an enabled routing drives "<module id>.<param>".
+      bool modulated(const std::string& target);
+      // The parameter's value as the engine last used it: base plus modulation when a routing
+      // drives it and its node is sounding, else the patch's value. False: not modulated.
+      bool liveParam(const std::string& module_id, const std::string& param, float& value, int lane = 0);
+      // A node's live output (see Node::liveOutputs); false when it is not sounding.
+      bool liveOutput(const std::string& module_id, int output, float& value, int lane = 0);
+      // Whether any voice is sounding.
+      bool playing() { return host_.engine().numActiveVoices() > 0; }
+
       bool check(bool ok) {
         if (!ok && report)
           report(editor().lastError());
@@ -163,6 +174,8 @@ namespace modulith::ui2 {
       patch::EngineHost& host_;
       std::function<void(int)> set_oversampling_;
       EditorLayout own_layout_;
+      std::set<std::string> modulated_;
+      int modulated_revision_ = -1;
       EditorLayout* layout_ = &own_layout_;
       std::unique_ptr<patch::PresetLibrary> library_ = std::make_unique<patch::PresetLibrary>();
   };

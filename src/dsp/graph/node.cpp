@@ -84,4 +84,19 @@ namespace modulith::graph {
   const Output* Node::silence() {
     return &kSilence;
   }
+  void Node::publishLive(Node& ran, int slot, bool voice, poly_mask mask, uint32_t clock) {
+    live_clock_.store(clock, std::memory_order_relaxed);
+    const Output* outputs[kMaxLiveOutputs];
+    int count = std::min(ran.liveOutputs(slot, outputs), kMaxLiveOutputs);
+    for (int i = 0; i < count; ++i) {
+      poly_float value = outputs[i]->buffer[0];
+      if (voice) {
+        // The newest voice's two lanes, wherever they sit in the pair.
+        poly_float masked = value & mask;
+        value = masked + utils::swapVoices(masked);
+      }
+      for (int lane = 0; lane < 4; ++lane)
+        live_[static_cast<size_t>(i * 4 + lane)].store(value[lane], std::memory_order_relaxed);
+    }
+  }
 } // namespace modulith::graph

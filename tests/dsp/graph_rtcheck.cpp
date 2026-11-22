@@ -122,6 +122,7 @@ int main() {
     real.setSampleRate(48000);
     real.setOversample(2);
     real.setMetering(true);
+    real.setLiveValues(true); // the editor's animation tap
     real.voices().setPolyphony(8);
     auto osc = make(real, wavetableOscillatorType(), "osc1", -1.0f);
     {

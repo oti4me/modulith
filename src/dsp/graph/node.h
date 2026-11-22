@@ -129,6 +129,24 @@ namespace modulith::graph {
       // A zero buffer for unconnected inputs.
       static const Output* silence();
 
+      // ---- Live outputs, for the editor's animation ----
+      // What this object can show of the run it just did for `slot`: an envelope's level and
+      // phase, an LFO's value and phase, a compressor's band levels. Fills `outputs` (control
+      // rate, or read at the first sample) and returns how many.
+      static constexpr int kMaxLiveOutputs = 8;
+      virtual int liveOutputs(int slot, const Output** outputs) { return 0; }
+      // Audio thread, on the node itself: records the newest voice's values from `ran` (the
+      // node or the twin that ran). `mask` picks that voice's lanes in a voice pair.
+      // `clock` is the engine's block count, so readers can tell a value that is still being
+      // written from one left behind by a node that no longer runs.
+      void publishLive(Node& ran, int slot, bool voice, poly_mask mask, uint32_t clock);
+      uint32_t liveClock() const { return live_clock_.load(std::memory_order_relaxed); }
+      // Any thread.
+      // Lanes 0 and 1 are left and right; mono nodes also keep lanes 2 and 3.
+      float live(int output, int lane) const {
+        return live_[static_cast<size_t>(output * 4 + (lane & 3))].load(std::memory_order_relaxed);
+      }
+
       // CPU meter: this node's share of real time (smoothed), written by the engine on the
       // blocks it measures and read by the UI.
       float cpuLoad() const { return cpu_load_.load(std::memory_order_relaxed); }
@@ -155,5 +173,7 @@ namespace modulith::graph {
       std::vector<std::unique_ptr<Output>> owned_outputs_;
       PrepareInfo info_;
       std::atomic<float> cpu_load_{ 0.0f };
+      std::array<std::atomic<float>, kMaxLiveOutputs * 4> live_ = {};
+      std::atomic<uint32_t> live_clock_{ 0 };
   };
 } // namespace modulith::graph

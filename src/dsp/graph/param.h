@@ -95,6 +95,17 @@ namespace modulith::graph {
 
       poly_float baseEnd() const { return block_end_; }
 
+      // ---- Live value, for the editor's animation ----
+      // Audio thread: the raw (unscaled) total of base and modulation the newest voice just
+      // used, left and right. A twin's slot reports through the node's.
+      void publishLive(mono_float left, mono_float right) const {
+        const ParamSlot* slot = follow_ ? follow_ : this;
+        slot->live_[0].store(left, std::memory_order_relaxed);
+        slot->live_[1].store(right, std::memory_order_relaxed);
+      }
+      // Any thread: the last published total (meaningful only while a routing drives the slot).
+      mono_float live(int lane) const { return live_[lane & 1].load(std::memory_order_relaxed); }
+
       // The spec's curve, for control-rate values (identity for kNone).
       poly_float scaled(poly_float raw) const;
 
@@ -102,6 +113,7 @@ namespace modulith::graph {
       const ParamSpec* spec_ = nullptr;
       std::atomic<mono_float> base_{ 0.0f };
       const ParamSlot* follow_ = nullptr;
+      mutable std::atomic<mono_float> live_[2] = { 0.0f, 0.0f };
       mono_float block_start_ = 0.0f;
       mono_float block_end_ = 0.0f;
       mono_float target_ = 0.0f;

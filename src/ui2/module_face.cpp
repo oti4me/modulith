@@ -464,6 +464,92 @@ namespace modulith::ui2 {
       g.strokePath(curve, juce::PathStrokeType(1.3f));
     }
 
+    // The reference's line "boost": a position moving along a curve leaves the stretch it
+    // crossed thicker and its fill brighter, fading tick by tick. The reference runs at
+    // 60 frames a second and this at 30, so its per-frame decays are squared here.
+    class Trail {
+      public:
+        static constexpr int kCells = 128;
+        // Fades everything by `decay`, then lights what the position swept since the last
+        // tick as a ramp from `floor` up to 1 at the newest point.
+        void advance(bool live, float position, float decay, float floor = 0.0f, bool wraps = false) {
+          for (float& cell : cells_)
+            cell *= decay;
+          if (!live) {
+            was_live_ = false;
+            return;
+          }
+          position = juce::jlimit(0.0f, 1.0f, position);
+          float from = was_live_ ? last_ : position;
+          last_ = position;
+          was_live_ = true;
+          int first = juce::jlimit(0, kCells - 1, static_cast<int>(from * kCells));
+          int final = juce::jlimit(0, kCells - 1, static_cast<int>(position * kCells));
+          int count = final - first;
+          if (count < 0) {
+            if (!wraps)
+              return; // a retrigger: nothing was crossed
+            count += kCells;
+          }
+          if (count > kCells / 2)
+            return; // too far to have been one sweep
+          for (int k = 0; k <= count; ++k) {
+            float level = count == 0 ? 1.0f : floor + (1.0f - floor) * k / count;
+            float& cell = cells_[static_cast<size_t>((first + k) % kCells)];
+            cell = std::max(cell, level);
+          }
+        }
+        float last() const { return last_; }
+        // Forgets where the position was, so the next advance lights only its landing point.
+        void jump() { was_live_ = false; }
+        bool glowing() const {
+          for (float cell : cells_)
+            if (cell > 0.02f)
+              return true;
+          return false;
+        }
+        // Thickens the lit stretches of a curve (y for x in [0, 1]) and brightens the fill
+        // under them: line width x (1 + line_boost x level), fill alpha x fill_boost x level.
+        template <typename Point>
+        void draw(juce::Graphics& g, juce::Colour line, juce::Colour fill, float width, float line_boost, float fill_boost,
+                  float baseline, Point&& point) const {
+          for (int i = 0; i < kCells; ++i) {
+            float level = cells_[static_cast<size_t>(i)];
+            if (level <= 0.02f)
+              continue;
+            juce::Point<float> a = point(static_cast<float>(i) / kCells);
+            juce::Point<float> b = point(static_cast<float>(i + 1) / kCells);
+            juce::Path column;
+            column.startNewSubPath(a);
+            column.lineTo(b.x + 0.6f, b.y);
+            column.lineTo(b.x + 0.6f, baseline);
+            column.lineTo(a.x, baseline);
+            column.closeSubPath();
+            g.setColour(fill.withMultipliedAlpha(juce::jlimit(0.0f, 1.0f, fill_boost * level)));
+            g.fillPath(column);
+            g.setColour(line);
+            g.drawLine(juce::Line<float>(a, b), width * (1.0f + line_boost * level));
+          }
+        }
+
+      private:
+        std::array<float, kCells> cells_{};
+        float last_ = 0.0f;
+        bool was_live_ = false;
+    };
+
+    // The ring that rides a curve at the live position: 9 px across, about 2 px thick, its
+    // inside the line colour pulled a fifth of the way from the background.
+    void drawMarker(juce::Graphics& g, juce::Point<float> at, juce::Colour colour, float scale, float alpha = 1.0f) {
+      float diameter = 9.0f * scale;
+      float thickness = diameter * 0.225f;
+      auto ring = juce::Rectangle<float>(diameter, diameter).withCentre(at);
+      g.setColour(colours::kDisplay.interpolatedWith(colour.withAlpha(1.0f), 0.2f).withAlpha(alpha));
+      g.fillEllipse(ring);
+      g.setColour(colour.withMultipliedAlpha(alpha));
+      g.drawEllipse(ring.reduced(thickness * 0.5f), thickness);
+    }
+
     // ---------------------------------------------------------------- parts
 
     class PartBase : public juce::Component {
@@ -479,11 +565,46 @@ namespace modulith::ui2 {
           g_fill_colour = theme_.fill;
           g_fill_boost = theme_.fill_boost;
         }
+        // The value to draw: what the engine is using right now when something modulates the
+        // parameter (so displays move with it), else the patch's value.
         float param(const char* name, float fallback = 0.0f) const {
+          float value = current(name, fallback);
+          watch(name, value);
+          return value;
+        }
+        float current(const std::string& name, float fallback = 0.0f) const {
+          float live = 0.0f;
+          if (context_.liveParam(module_id_, name, live))
+            return live;
           return paramOf(context_, module_id_, name, fallback);
         }
+        float setting(const char* name, float fallback = 0.0f) const { return paramOf(context_, module_id_, name, fallback); }
+
+        // Called on the animation tick: repaints when anything this part drew from has moved.
+        virtual void animate() {
+          bool moved = false;
+          for (auto& [name, shown] : watched_)
+            moved = moved || std::abs(current(name, shown) - shown) > 1e-4f;
+          if (moved || always_animates_)
+            repaint();
+        }
+        // A patch change may add or remove modulation: watch again from the next paint.
+        void forget() { watched_.clear(); }
 
       protected:
+        void watch(const char* name, float value) const {
+          for (auto& entry : watched_) {
+            if (entry.first == name) {
+              entry.second = value;
+              return;
+            }
+          }
+          watched_.push_back({ name, value });
+        }
+        // Parts that draw from live outputs (phases, meters) repaint every tick while sounding.
+        bool always_animates_ = false;
+        mutable std::vector<std::pair<std::string, float>> watched_;
+
         UiContext& context_;
         std::string module_id_;
         juce::Colour colour_;
@@ -820,6 +941,73 @@ namespace modulith::ui2 {
             g.setColour(colour_);
             g.drawEllipse(point.x - r, point.y - r, r * 2.0f, r * 2.0f, 2.0f);
           }
+
+          // Live: the newest voice's place on the curve, with the stretch it just crossed lit.
+          // The drawn curve as level for a position across the plot.
+          float xs[] = { area.getX(), start, p[0], p[1], p[2], p[3], p[4], area.getRight() };
+          float levels[] = { 0.0f, 0.0f, 1.0f, 1.0f, s.sustain, s.sustain, 0.0f, 0.0f };
+          auto onCurve = [&](float t) {
+            float x = area.getX() + t * area.getWidth();
+            for (int i = 0; i < 7; ++i) {
+              if (x <= xs[i + 1] || i == 6) {
+                float span = xs[i + 1] - xs[i];
+                float f = span > 0.001f ? juce::jlimit(0.0f, 1.0f, (x - xs[i]) / span) : 1.0f;
+                return juce::Point<float>(x, y(levels[i] + (levels[i + 1] - levels[i]) * f));
+              }
+            }
+            return juce::Point<float>(x, y(0.0f));
+          };
+          // Skin: envelope line boost 2, fill boost 1.6.
+          trail_.draw(g, colour_, theme_.fill, 1.3f, 2.0f, 1.6f, area.getBottom(), onCurve);
+          if (marker_alpha_ > 0.02f && marker_valid_)
+            drawMarker(g, onCurve(position_), colour_, juce::jlimit(1.0f, 1.6f, bounds.getHeight() / 220.0f),
+                       marker_alpha_ * marker_alpha_);
+        }
+
+        // The envelope's phase (its stage in the whole part, progress in the fraction) as a
+        // position across the plot.
+        void animate() override {
+          float phase = 0.0f;
+          bool live = context_.liveOutput(module_id_, 1, phase) && phase >= kVoiceIdle && phase < kVoiceKill;
+          // No marker during the delay; it fades in place once the voice is gone.
+          bool marked = live && phase >= kVoiceOn;
+          if (marked) {
+            marker_alpha_ = 1.0f;
+            marker_valid_ = true;
+          } else {
+            marker_alpha_ *= 0.81f;
+          }
+          // Holding at the sustain point lights nothing new, and the hop from there to the
+          // release is not a sweep.
+          bool sustaining = live && phase >= kVoiceDecay + 0.999f && phase < kVoiceOff + 0.0005f;
+          if (live && !sustaining && was_sustaining_)
+            trail_.jump();
+          was_sustaining_ = sustaining;
+          if (live) {
+            Shape s = shape();
+            auto area = plot();
+            auto p = points(s);
+            float start = area.getX() + s.delay * (area.getWidth() / s.window);
+            int stage = static_cast<int>(phase);
+            float progress = phase - stage;
+            float from = area.getX(), to = start;
+            switch (stage) {
+              case kVoiceOn: from = start; to = p[0]; break;
+              case kVoiceHold: from = p[0]; to = p[1]; break;
+              case kVoiceDecay: from = p[1]; to = p[2]; break;
+              case kVoiceOff: from = p[3]; to = p[4]; break;
+              default: break;
+            }
+            position_ = juce::jlimit(0.0f, 1.0f, (from + (to - from) * progress - area.getX()) / std::max(1.0f, area.getWidth()));
+          }
+          // Tail decay 0.965 a frame at 60 Hz.
+          trail_.advance(live, position_, 0.965f * 0.965f);
+          bool changed = live != live_ || live || trail_.glowing() || was_glowing_ || marker_alpha_ > 0.02f;
+          was_glowing_ = trail_.glowing();
+          live_ = live;
+          PartBase::animate();
+          if (changed)
+            repaint();
         }
 
         void mouseDown(const juce::MouseEvent& event) override {
@@ -872,6 +1060,13 @@ namespace modulith::ui2 {
       private:
         int dragging_ = -1;
         float window_ = 1.0f;
+        Trail trail_;
+        bool live_ = false;
+        bool was_glowing_ = false;
+        bool was_sustaining_ = false;
+        bool marker_valid_ = false;
+        float marker_alpha_ = 0.0f;
+        float position_ = 0.0f;
     };
 
     // The LFO shape, editable in place: drag points, double-click to add, right-click to remove.
@@ -902,6 +1097,47 @@ namespace modulith::ui2 {
             g.setColour(i == dragging_ ? colours::kBrightText : colour_);
             g.fillEllipse(point.x - r, point.y - r, r * 2.0f, r * 2.0f);
           }
+
+          // Live: where the LFO is in its shape, with the stretch it just swept lit.
+          auto onCurve = [&](float phase) {
+            return juce::Point<float>(area.getX() + phase * area.getWidth(),
+                                      area.getBottom() - line_.valueAtPhase(juce::jlimit(0.0f, 1.0f, phase)) * area.getHeight());
+          };
+          // Skin: line boost 1, fill boost 1.6.
+          trail_.draw(g, colour_, theme_.fill, 1.3f, 1.0f, 1.6f, area.getBottom(), onCurve);
+          if (live_ && phase_ > 0.0f && !switched_)
+            drawMarker(g, onCurve(phase_), colour_, juce::jlimit(1.0f, 1.6f, bounds.getHeight() / 220.0f));
+        }
+
+        void animate() override {
+          // The phase comes with the voice count in its whole part.
+          float encoded = 0.0f;
+          bool live = context_.liveOutput(module_id_, 1, encoded) && encoded > 0.0f;
+          float previous = phase_;
+          float voice = std::floor(encoded);
+          if (live)
+            phase_ = juce::jlimit(0.0f, 1.0f, (encoded - voice) / utils::kPhaseEncodingMultiplier);
+          // A new note restarts the trail a fiftieth of a second behind the phase.
+          switched_ = live && (!live_ || voice != voice_);
+          voice_ = voice;
+          if (switched_) {
+            trail_.jump();
+            float frequency = 0.0f;
+            context_.liveOutput(module_id_, 2, frequency);
+            previous = std::max(0.0f, phase_ - frequency / 50.0f);
+            trail_.advance(true, previous, 1.0f);
+          }
+          // The faster the phase moves, the shorter the tail: 1 - 5 x |step| a frame at
+          // 60 Hz, never below 0.9; a resting phase keeps its glow.
+          float step = std::abs(phase_ - previous) * 0.5f;
+          float decay = live ? juce::jlimit(0.9f, 1.0f, 1.0f - step * 5.0f) : 0.9f;
+          trail_.advance(live, phase_, decay * decay, decay, true);
+          bool changed = live != live_ || live || trail_.glowing() || was_glowing_;
+          was_glowing_ = trail_.glowing();
+          live_ = live;
+          PartBase::animate();
+          if (changed)
+            repaint();
         }
 
         void mouseDown(const juce::MouseEvent& event) override {
@@ -959,6 +1195,12 @@ namespace modulith::ui2 {
         }
 
       private:
+        Trail trail_;
+        bool live_ = false;
+        bool was_glowing_ = false;
+        bool switched_ = false;
+        float voice_ = 0.0f;
+        float phase_ = 0.0f;
         juce::Rectangle<float> plot() const { return getLocalBounds().toFloat().reduced(6.0f, 8.0f); }
         juce::Point<float> toScreen(std::pair<float, float> point) const {
           auto area = plot();
@@ -1211,9 +1453,51 @@ namespace modulith::ui2 {
             else
               path.lineTo(x, y);
           }
+          // Live: a strip chart of what the generator has been putting out, the newest
+          // value entering at the left and sliding right (about a second across).
+          if (filled_ > 1) {
+            path.clear();
+            for (int i = 0; i < filled_; ++i) {
+              float value = history_[static_cast<size_t>((head_ - 1 - i + kHistory * 2) % kHistory)];
+              float x = area.getX() + area.getWidth() * i / (kHistory - 1);
+              float y = area.getBottom() - juce::jlimit(0.0f, 1.0f, value) * area.getHeight();
+              if (i == 0)
+                path.startNewSubPath(x, y);
+              else
+                path.lineTo(x, y);
+            }
+            fillCurve(g, path, area, colour_, bounds.getBottom());
+            return;
+          }
           g.setColour(colour_);
-          g.strokePath(path, juce::PathStrokeType(std::max(1.5f, bounds.getHeight() * 0.008f)));
+          g.strokePath(path, juce::PathStrokeType(std::max(1.5f, bounds.getHeight() * 0.008f), juce::PathStrokeType::curved,
+                                                  juce::PathStrokeType::rounded));
         }
+
+        void animate() override {
+          float value = 0.0f;
+          if (context_.liveOutput(module_id_, 0, value)) {
+            // Two points a tick (the midpoint, then the value) keep the reference's
+            // 60-points-a-second scroll.
+            float last = filled_ > 0 ? history_[static_cast<size_t>((head_ - 1 + kHistory) % kHistory)] : value;
+            for (float point : { 0.5f * (last + value), value }) {
+              history_[static_cast<size_t>(head_)] = point;
+              head_ = (head_ + 1) % kHistory;
+              filled_ = std::min(filled_ + 1, kHistory);
+            }
+            repaint();
+          } else if (filled_ > 0) {
+            filled_ = 0; // silent: back to the sketch of the style
+            repaint();
+          }
+          PartBase::animate();
+        }
+
+      private:
+        static constexpr int kHistory = 64;
+        std::array<float, kHistory> history_{};
+        int head_ = 0;
+        int filled_ = 0;
     };
 
     // Effect displays: small pictures of what the effect does.
@@ -1250,6 +1534,22 @@ namespace modulith::ui2 {
                 g.setColour(colour_);
                 g.drawHorizontalLine(juce::roundToInt(upper), box.getX(), box.getRight());
                 g.drawHorizontalLine(juce::roundToInt(lower), box.getX(), box.getRight());
+
+                // Live meters, left and right of the column's centre: a bar up to the level
+                // coming out, a line at the level going in (mean square, -80 to 0 dB).
+                float bar = box.getWidth() * 0.2f;
+                for (int lane = 0; lane < 2; ++lane) {
+                  float in = 0.0f, out = 0.0f;
+                  if (!context_.liveOutput(module_id_, b, in, lane) || !context_.liveOutput(module_id_, 3 + b, out, lane))
+                    continue;
+                  auto db = [](float mean_square) { return 20.0f * std::log10(std::max(1e-4f, std::sqrt(std::max(0.0f, mean_square)))); };
+                  float x = lane == 0 ? box.getCentreX() - bar - 1.0f : box.getCentreX() + 1.0f;
+                  float top = level(db(out));
+                  g.setColour(juce::Colour(0xdd209970));
+                  g.fillRoundedRectangle(x, top, bar, std::max(0.0f, box.getBottom() - top), std::min(3.0f, bar * 0.3f));
+                  g.setColour(juce::Colour(0xff20eeaa));
+                  g.fillRect(x, level(db(in)), bar, 1.0f);
+                }
               }
               break;
             }
@@ -1282,24 +1582,72 @@ namespace modulith::ui2 {
               fillCurve(g, curve, area, colour_, bounds.getBottom());
               break;
             }
-            case Part::kChorus:
-            case Part::kSweep: {
-              int lines = kind_ == Part::kChorus ? juce::jlimit(1, 4, juce::roundToInt(param("voices", 4.0f))) : 2;
-              for (int l = 0; l < lines; ++l) {
-                juce::Path wave;
-                float offset = static_cast<float>(l) / lines;
-                for (int i = 0; i <= 100; ++i) {
-                  float t = i / 100.0f;
-                  float v = 0.5f + 0.4f * std::sin((t * 2.0f + offset) * juce::MathConstants<float>::twoPi);
-                  float x = area.getX() + area.getWidth() * t;
-                  float y = area.getBottom() - v * area.getHeight();
-                  if (i == 0)
-                    wave.startNewSubPath(x, y);
-                  else
-                    wave.lineTo(x, y);
+            case Part::kChorus: {
+              // Live: one bar per delay line at its delay (0 to 70 ms across), sliding as the
+              // chorus's own LFO moves them. Silent: where the lines rest.
+              int pairs = juce::jlimit(1, 4, juce::roundToInt(param("voices", 4.0f)));
+              juce::Colour bar = colour_.withAlpha(0.55f);
+              auto mid = area.withSizeKeepingCentre(area.getWidth(), area.getHeight() * 0.5f);
+              for (int pair = 0; pair < pairs; ++pair) {
+                for (int lane = 0; lane < 4; ++lane) {
+                  float frequency = 0.0f;
+                  float delay = 0.0f;
+                  if (context_.liveOutput(module_id_, pair, frequency, lane) && frequency > 1.0f) {
+                    delay = 1.0f / frequency;
+                  } else {
+                    float d1 = param("delay_1", 0.0f), d2 = param("delay_2", 0.0f);
+                    delay = std::pow(2.0f, lane < 2 ? d1 : d2); // the two base delays (seconds, log2)
+                  }
+                  float x = area.getX() + juce::jlimit(0.0f, 1.0f, delay / 0.07f) * area.getWidth();
+                  g.setColour(bar);
+                  g.fillRect(x - stroke, mid.getY(), stroke * 2.0f, mid.getHeight());
                 }
-                g.setColour(colour_.withAlpha(l == 0 ? 1.0f : 0.5f));
-                g.strokePath(wave, juce::PathStrokeType(stroke));
+              }
+              break;
+            }
+            case Part::kSweep: {
+              // Phaser: notches around the swept cutoff. Flanger: a comb sliding with the swept
+              // delay. Frequency runs MIDI note 8 to 137 across; gain -30 to +20 dB.
+              bool phaser = param("blend", -100.0f) > -50.0f; // only the phaser has a blend
+              float feedback = juce::jlimit(-0.95f, 0.95f, param("feedback", 0.5f));
+              float mix = juce::jlimit(0.0f, 1.0f, param("dry_wet", 0.5f));
+              for (int lane = 1; lane >= 0; --lane) {
+                float live = 0.0f;
+                bool has_live = context_.liveOutput(module_id_, 0, live, lane);
+                if (lane == 1 && !has_live)
+                  continue;
+                float centre = param("center", 64.0f);
+                float cutoff_hz = phaser ? utils::midiNoteToFrequency(has_live ? live : centre)
+                                         : (has_live ? std::max(1.0f, live) : utils::midiNoteToFrequency(centre));
+                juce::Path curve;
+                for (int i = 0; i <= 512; ++i) {
+                  float t = i / 512.0f;
+                  float frequency = utils::midiNoteToFrequency(8.0f + t * 129.0f);
+                  std::complex<float> wet;
+                  if (phaser) {
+                    // Twelve first-order all-pass stages with feedback around them.
+                    float angle = -24.0f * std::atan(frequency / cutoff_hz);
+                    std::complex<float> all_pass = std::polar(1.0f, angle);
+                    wet = all_pass / (std::complex<float>(1.0f, 0.0f) - feedback * all_pass);
+                  } else {
+                    std::complex<float> delayed = std::polar(1.0f, -juce::MathConstants<float>::twoPi * frequency / cutoff_hz);
+                    wet = delayed / (std::complex<float>(1.0f, 0.0f) - feedback * delayed);
+                  }
+                  float gain = std::abs(std::complex<float>(1.0f - mix, 0.0f) + mix * wet);
+                  float db = juce::jlimit(-30.0f, 20.0f, 20.0f * std::log10(std::max(gain, 1e-4f)));
+                  float x = area.getX() + area.getWidth() * t;
+                  float y = area.getBottom() - (db + 30.0f) / 50.0f * area.getHeight();
+                  if (i == 0)
+                    curve.startNewSubPath(x, y);
+                  else
+                    curve.lineTo(x, y);
+                }
+                if (lane == 1) {
+                  g.setColour(colour_.withMultipliedAlpha(0.5f));
+                  g.strokePath(curve, juce::PathStrokeType(stroke));
+                } else {
+                  fillCurve(g, curve, area, colour_, bounds.getBottom());
+                }
               }
               break;
             }
@@ -1348,8 +1696,21 @@ namespace modulith::ui2 {
           }
         }
 
+        void animate() override {
+          // The meters and sweeps move for as long as the effect is running.
+          if (kind_ == Part::kCompressor || kind_ == Part::kChorus || kind_ == Part::kSweep) {
+            float unused = 0.0f;
+            bool live = context_.liveOutput(module_id_, 0, unused);
+            if (live || was_live_)
+              repaint();
+            was_live_ = live;
+          }
+          PartBase::animate();
+        }
+
       private:
         Part kind_;
+        bool was_live_ = false;
     };
 
     // A rate: the tempo division (or Hz) as text, with a note button to choose the sync mode.
@@ -1699,5 +2060,11 @@ namespace modulith::ui2 {
   void Face::refresh() {
     for (auto& part : parts_)
       part->repaint();
+  }
+
+  void Face::animate() {
+    for (auto& part : parts_)
+      if (auto* display = dynamic_cast<PartBase*>(part.get()))
+        display->animate();
   }
 } // namespace modulith::ui2

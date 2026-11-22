@@ -48,6 +48,8 @@ int main(int argc, char* argv[]) {
   args.removeString("--matrix");
   bool advanced = args.contains("--advanced");
   args.removeString("--advanced");
+  bool play = args.contains("--play");
+  args.removeString("--play");
   bool reopen = args.contains("--reopen");
   args.removeString("--reopen");
   if (args.isEmpty()) {
@@ -158,6 +160,34 @@ int main(int argc, char* argv[]) {
   if (browser_root != juce::File()) {
     main.showBrowser(true);
     juce::MessageManager::getInstance()->runDispatchLoopUntil(800); // the background scan
+  }
+  bool play_gallery = play && gallery; (void)play_gallery;
+  if (play) {
+    // Hold a chord for a while with audio running and the editor's timer ticking, so the
+    // displays are caught mid-movement: modulators drive the filter, the frame and a knob.
+    const modulith::patch::Patch& now = editor.patch();
+    std::string osc = now.chains[0].sources[0].id;
+    std::string lfo = now.modulators.size() > 1 ? now.modulators[1].id : now.modulators[0].id;
+    editor.addRouting(lfo, osc + ".pan", 0.8f);
+    editor.addRouting(lfo, osc + ".wave_frame", 0.6f);
+    editor.addRouting(now.modulators[0].id, osc + ".unison_detune", 0.5f);
+    if (!now.chains[0].inserts.empty())
+      editor.addRouting(lfo, now.chains[0].inserts[0].id + ".cutoff", 0.5f);
+    host.idle();
+    juce::AudioBuffer<float> audio(2, 512);
+    for (int tick = 0; tick < 45; ++tick) {
+      for (int block = 0; block < 3; ++block) {
+        juce::MidiBuffer midi;
+        if (tick == 2 && block == 0) {
+          midi.addEvent(juce::MidiMessage::noteOn(1, 57, 0.8f), 0);
+          midi.addEvent(juce::MidiMessage::noteOn(1, 64, 0.8f), 0);
+        }
+        audio.clear();
+        host.processBlock(audio, midi);
+      }
+      host.idle();
+      juce::MessageManager::getInstance()->runDispatchLoopUntil(34);
+    }
   }
   juce::Image image;
   if (wavetable_editor) {

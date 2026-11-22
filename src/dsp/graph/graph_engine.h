@@ -83,6 +83,11 @@ namespace modulith::graph {
       float cpuLoad() const { return cpu_load_.load(std::memory_order_relaxed); }
       // Per-node meters cost a clock read per node; they run only while something shows them.
       void setMetering(bool enabled) { metering_.store(enabled, std::memory_order_relaxed); }
+      // Live values for the editor's animation (modulated parameter totals, modulator phases,
+      // meters) are published only while something shows them.
+      void setLiveValues(bool enabled) { live_values_.store(enabled, std::memory_order_relaxed); }
+      // Counts blocks while live values are on (starts at 1, so 0 means never published).
+      uint32_t liveClock() const { return live_clock_.load(std::memory_order_relaxed); }
       void setBeatsPerSecond(mono_float beats_per_second) { beats_per_second_.buffer[0] = beats_per_second; }
       // The song position at the next block, in seconds. Between calls (transport stopped)
       // the engine keeps counting from the last one.
@@ -107,8 +112,9 @@ namespace modulith::graph {
 
       void runPhase(Program& program, Phase phase, int slot, int num_samples, poly_mask reset_mask, bool newest,
                     int context = 0);
-      void evaluateMod(Program& program, const ParamMod& mod, int slot, int num_samples, poly_mask reset_mask,
-                       int context);
+      // Returns the raw (unscaled) total it wrote: the last sample for audio-rate slots.
+      poly_float evaluateMod(Program& program, const ParamMod& mod, int slot, int num_samples, poly_mask reset_mask,
+                             int context);
       void capture(Program& program, const CaptureRef& capture, int slot, int num_samples, bool newest, int context);
       void computeVoiceGain(VoicePair* pair, int num_samples, VoiceGain& gain);
       void endVoices(Program& program, VoicePair* pair);
@@ -154,6 +160,10 @@ namespace modulith::graph {
       double song_seconds_ = 0.0;
       std::atomic<float> cpu_load_{ 0.0f };
       std::atomic<bool> metering_{ false };
+      std::atomic<bool> live_values_{ false };
+      bool publishing_ = false; // this block's copy of live_values_
+      std::atomic<uint32_t> live_clock_{ 1 };
+      uint32_t block_clock_ = 1;
       bool measuring_ = false;
       int meter_counter_ = 0;
       int requested_oversample_ = 1;

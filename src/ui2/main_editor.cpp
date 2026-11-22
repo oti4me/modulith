@@ -154,6 +154,12 @@ namespace modulith::ui2 {
         for (auto& panel : panels_)
           panel->updateMeter();
       }
+      void animate() {
+        for (ModulePanel* panel : row_panels_)
+          panel->animate();
+        for (auto& panel : panels_)
+          panel->animate();
+      }
 
     private:
       struct Item {
@@ -825,6 +831,7 @@ namespace modulith::ui2 {
 
     setWantsKeyboardFocus(true);
     context_.host().engine().setMetering(true);
+    context_.host().engine().setLiveValues(true);
     setSize(kDefaultWidth, kDefaultHeight);
     rebuild();
     startTimerHz(30);
@@ -876,6 +883,7 @@ namespace modulith::ui2 {
     context_.openWavetableEditor = nullptr;
     browser_ = nullptr;
     context_.host().engine().setMetering(false);
+    context_.host().engine().setLiveValues(false);
     context_.report = nullptr;
     context_.callOut = nullptr;
     setLookAndFeel(nullptr);
@@ -1498,6 +1506,15 @@ namespace modulith::ui2 {
     if (was_learning_ && !learning)
       top_bar_->setStatus({});
     was_learning_ = learning;
+    // Every tick: displays and knobs follow the engine's live values.
+    if (context_.layout().page == 0) {
+      for (auto& column : columns_)
+        column->animate();
+    }
+    for (auto& panel : modulator_panels_)
+      panel->animate();
+    for (auto& cell : macro_cells_)
+      cell->animate();
     if (++meter_ticks_ >= 10) {
       meter_ticks_ = 0;
       top_bar_->updateMeter();

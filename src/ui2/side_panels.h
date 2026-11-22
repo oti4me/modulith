@@ -60,6 +60,11 @@ namespace modulith::ui2 {
       MacroCell(UiContext& context, int index);
       ~MacroCell() override;
       void refresh();
+      // The animation tick: the knob shows where modulation has taken the macro.
+      void animate() {
+        if (knob_)
+          knob_->animate();
+      }
       void resized() override;
       void paint(juce::Graphics& g) override;
       void paintOverChildren(juce::Graphics& g) override;
