@@ -97,7 +97,7 @@ namespace modulith::ui2 {
       std::unique_ptr<VoiceBar> voice_bar_;
       std::unique_ptr<juce::Component> column_resizer_;
       std::unique_ptr<juce::Component> macro_resizer_;
-      int macro_width_ = 102;
+      int macro_width_ = 76; // opens at its narrowest
       bool macro_collapsed_ = false;
       std::unique_ptr<IconButton> macro_toggle_;
       float split_ = 0.52f; // generators' share of the width

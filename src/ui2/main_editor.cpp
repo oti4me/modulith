@@ -1172,7 +1172,8 @@ namespace modulith::ui2 {
     if (!macro_collapsed_) {
       g.setColour(juce::Colour(0xff9a9ca0));
       g.setFont(fonts::label(11.0f));
-      g.drawText("MACROS", macro_frame_.reduced(3).withHeight(18), juce::Justification::centred);
+      g.drawText("MACROS", macro_frame_.reduced(3).withHeight(18).withTrimmedLeft(6).withTrimmedRight(18),
+                 juce::Justification::centredLeft);
     }
   }
 
