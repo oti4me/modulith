@@ -136,15 +136,21 @@ namespace modulith::ui2 {
       }
 
       void track(ParamControl* control) { tracked_.push_back(control); }
+      // Panels living inside a fixed row (a generator's inserts): refreshed and metered too.
+      void trackPanel(ModulePanel* panel) { row_panels_.push_back(panel); }
 
       void refresh() {
         for (auto& panel : panels_)
           panel->refresh();
         for (ParamControl* control : tracked_)
           control->refresh();
+        for (ModulePanel* panel : row_panels_)
+          panel->refresh();
       }
 
       void updateMeters() {
+        for (ModulePanel* panel : row_panels_)
+          panel->updateMeter();
         for (auto& panel : panels_)
           panel->updateMeter();
       }
@@ -158,6 +164,7 @@ namespace modulith::ui2 {
       std::vector<Item> items_;
       std::vector<juce::Rectangle<int>> fillers_;
       std::vector<ParamControl*> tracked_;
+      std::vector<ModulePanel*> row_panels_;
       std::vector<std::unique_ptr<ModulePanel>> panels_;
       std::vector<std::unique_ptr<juce::Component>> owned_;
   };
@@ -294,6 +301,39 @@ namespace modulith::ui2 {
     };
 
     // The bar along the top of the modulator strip: drag it to resize the strip.
+    // A generator's inserts, side by side at one height, scrolling sideways.
+    class InsertRow : public juce::Component {
+      public:
+        static constexpr int kHeight = 196;
+        InsertRow() {
+          view_.setViewedComponent(&canvas_, false);
+          view_.setScrollBarsShown(false, true);
+          view_.setScrollBarThickness(5);
+          addAndMakeVisible(view_);
+        }
+        void add(std::unique_ptr<ModulePanel> panel) {
+          canvas_.addAndMakeVisible(*panel);
+          panels_.push_back(std::move(panel));
+        }
+        void resized() override {
+          view_.setBounds(getLocalBounds());
+          // Leave room for the scrollbar whether or not it shows, so the height never jumps.
+          int height = getHeight() - 6;
+          int x = 0;
+          for (auto& panel : panels_) {
+            int width = panel->preferredWidth(height);
+            panel->setBounds(x, 0, width, height);
+            x += width + 3;
+          }
+          canvas_.setSize(std::max(x - 3, 1), height);
+        }
+
+      private:
+        juce::Viewport view_;
+        juce::Component canvas_;
+        std::vector<std::unique_ptr<ModulePanel>> panels_;
+    };
+
     // A grip between two sections: drag to resize them.
     class Resizer : public juce::Component {
       public:
@@ -877,23 +917,16 @@ namespace modulith::ui2 {
 
       for (const patch::Module& source : chain.sources)
         generators->addPanel(std::make_unique<ModulePanel>(context_, source, PanelRole::kSource));
-      // Filters two to a row, other inserts full width.
-      std::vector<std::unique_ptr<ModulePanel>> filters;
-      auto flushFilters = [&] {
-        if (!filters.empty())
-          generators->addPanelRow(std::move(filters), 2);
-        filters.clear();
-      };
-      for (const patch::Module& insert : chain.inserts) {
-        auto panel = std::make_unique<ModulePanel>(context_, insert, PanelRole::kInsert);
-        if (insert.type.rfind("filter.", 0) == 0)
-          filters.push_back(std::move(panel));
-        else {
-          flushFilters();
-          generators->addPanel(std::move(panel));
+      // Inserts sit in one row that scrolls sideways, so a long chain stays one row tall.
+      if (!chain.inserts.empty()) {
+        auto row = std::make_unique<InsertRow>();
+        for (const patch::Module& insert : chain.inserts) {
+          auto panel = std::make_unique<ModulePanel>(context_, insert, PanelRole::kInsert);
+          generators->trackPanel(panel.get());
+          row->add(std::move(panel));
         }
+        generators->addFixed(std::move(row), InsertRow::kHeight);
       }
-      flushFilters();
     }
     // "+ Generator" stays visible under the generator list (placed in resized()).
     add_chain_ = std::make_unique<FlatButton>("+ Generator");
@@ -999,8 +1032,17 @@ namespace modulith::ui2 {
     add_modulator->setTooltip("Add a modulator");
     add_modulator_ = std::move(add_modulator);
     add_modulator_->onClick = [this] {
-      showAddMenu(*add_modulator_, kModulatorTypes,
-                  [this](const std::string& type) { context_.check(!context_.editor().addModulator(type).empty()); });
+      juce::PopupMenu menu;
+      for (size_t i = 0; i < kModulatorTypes.size(); ++i)
+        menu.addItem(static_cast<int>(i) + 1, kModulatorTypes[i].second);
+      menu.addSeparator();
+      menu.addItem(100, "Remove All Modulators", !context_.patch().modulators.empty());
+      menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(add_modulator_.get()), [this](int result) {
+        if (result == 100)
+          context_.check(context_.editor().clearModulators());
+        else if (result > 0)
+          context_.check(!context_.editor().addModulator(kModulatorTypes[result - 1].first).empty());
+      });
     };
     addAndMakeVisible(*add_modulator_); // pinned at the right of the strip (placed in resized())
 

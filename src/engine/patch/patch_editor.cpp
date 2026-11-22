@@ -313,6 +313,14 @@ namespace modulith::patch {
     return commit(std::move(next));
   }
 
+  bool PatchEditor::clearModulators() {
+    if (patch_.modulators.empty())
+      return true;
+    Patch next = patch_;
+    next.modulators.clear();
+    return commit(std::move(next));
+  }
+
   bool PatchEditor::clearEffects(const std::string& container) {
     Patch next = patch_;
     std::vector<Module>* effects = nullptr;

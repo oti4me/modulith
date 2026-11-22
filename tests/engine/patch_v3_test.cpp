@@ -809,3 +809,23 @@ TEST_CASE("patch v3: a generator's inserts, or every generator, can be removed i
   REQUIRE(editor.undo());
   CHECK(editor.patch().chains.size() == 2);
 }
+
+TEST_CASE("patch v3: every modulator can be removed in one step", "[patch3]") {
+  Host host;
+  PatchEditor& editor = *host.editor;
+  std::string osc = editor.patch().chains[0].sources[0].id;
+  std::string lfo = editor.addModulator("mod.lfo");
+  REQUIRE_FALSE(editor.addRouting(lfo, osc + ".transpose", 0.2f).empty());
+  size_t modulators = editor.patch().modulators.size();
+  size_t routings = editor.patch().routings.size();
+  REQUIRE(modulators >= 2); // the init envelope and the LFO
+
+  REQUIRE(editor.clearModulators());
+  CHECK(editor.patch().modulators.empty());
+  CHECK(editor.patch().routings.empty()); // both came from modulators
+  host.engine.voices().noteOn(60, 1.0f, 0, 0);
+  CHECK(finite(host.render(20)));
+  REQUIRE(editor.undo());
+  CHECK(editor.patch().modulators.size() == modulators);
+  CHECK(editor.patch().routings.size() == routings);
+}
