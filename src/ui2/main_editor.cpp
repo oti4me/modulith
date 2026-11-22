@@ -32,6 +32,8 @@ namespace modulith::ui2 {
                                                                              { "gen.modal", "Modal" },
                                                                              { "gen.alias", "Alias" },
                                                                              { "gen.grain", "Granular" },
+                                                                             { "gen.multi", "Multisample" },
+                                                                             { "gen.spectral", "Spectral" },
                                                                              { "gen.harmonic", "Harmonic" } };
     const std::vector<std::pair<std::string, juce::String>> kInsertTypes = {
       { "filter.analog", "Analog Filter" },   { "filter.ladder", "Ladder Filter" },

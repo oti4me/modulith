@@ -21,6 +21,7 @@
 #include "fourier_transform.h"
 #include "noise_generator.h"
 #include "sample_source.h"
+#include "multisample.h"
 #include "simple_generators.h"
 #include "synth_oscillator.h"
 #include "synth_parameters.h"
@@ -69,6 +70,7 @@ namespace modulith::ui2 {
     kSineWave, // the sine generator's shape
     kAliasWave, // the alias generator's steps
     kPartials, // the harmonic generator's two drawn sets of partials
+    kKeyMap, // the multisample generator's instrument: its name and its regions over the keys
     kModes // the modal generator's modes: where they sit and how long they ring
   };
 
@@ -233,6 +235,51 @@ namespace modulith::ui2 {
                               }),
                          { { Part::kSample, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
                          { { "PITCH", 142, 16, 112, 34 }, { "UNISON", 966, 16, 112, 34 }, { "ROOT", 1236, 16, 94, 34 } },
+                         { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
+
+        // The pitch frame without a selector, for generators whose display does the choosing.
+        auto plain = [] {
+          return std::vector<FaceItem>{
+            { "transpose", Style::kValue, 68, 19, 70, 50, nullptr, Format::kWhole },
+            { "tune", Style::kValue, 259, 19, 70, 50, nullptr, Format::kWhole },
+            { "level", Style::kKnob, 65, 106, 131, 150, "Level" },
+            { "pan", Style::kKnob, 201, 106, 131, 150, "Pan" },
+          };
+        };
+
+        // Multisample: the instrument and its key map; four knobs and two switches.
+        list.push_back({ { "gen.multi" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+                         with(plain(),
+                              {
+                                { "start", Style::kKnob, 896, 58, 131, 160, "Start" },
+                                { "release", Style::kKnob, 1030, 58, 131, 160, "Release" },
+                                { "velocity_level", Style::kKnob, 1164, 58, 131, 160, "Vel Level" },
+                                { "velocity_layer", Style::kKnob, 1298, 58, 131, 160, "Vel Layer" },
+                                { "round_robin", Style::kTextToggle, 960, 236, 200, 36, "Round Robin" },
+                                { "loop", Style::kTextToggle, 1200, 236, 140, 36, "Loop" },
+                              }),
+                         { { Part::kKeyMap, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 } },
+                         { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 69, 8, 259, 54 } } });
+
+        // Spectral: the sample; three switches over six knobs.
+        list.push_back({ { "gen.spectral" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
+                         with(plain(),
+                              {
+                                { "freeze", Style::kTextToggle, 906, 18, 140, 34, "Freeze" },
+                                { "transients", Style::kTextToggle, 1066, 18, 190, 34, "Transients" },
+                                { "loop", Style::kTextToggle, 1280, 18, 130, 34, "Loop" },
+                                { "position", Style::kKnob, 902, 66, 170, 110, "Position" },
+                                { "speed", Style::kKnob, 1078, 66, 170, 110, "Speed" },
+                                { "harmonics", Style::kKnob, 1254, 66, 170, 110, "Harmonics" },
+                                { "formant", Style::kKnob, 902, 178, 170, 110, "Formant" },
+                                { "smear", Style::kKnob, 1078, 178, 170, 110, "Smear" },
+                                { "noise", Style::kKnob, 1254, 178, 170, 110, "Noise" },
+                              }),
+                         { { Part::kSample, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 } },
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
                          { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
 
@@ -1094,8 +1141,14 @@ namespace modulith::ui2 {
             auto plot = bounds.withTrimmedTop(bounds.getHeight() * 0.25f).reduced(2.0f);
             auto at = [&](float t) { return plot.getX() + juce::jlimit(0.0f, 1.0f, t) * plot.getWidth(); };
             const patch::Module* module = context_.patch().findModule(module_id_);
-            bool grains = module && module->type == "gen.grain";
-            if (grains) {
+            bool spectral = module && module->type == "gen.spectral";
+            bool grains = (module && module->type == "gen.grain") || spectral;
+            if (spectral) {
+              // Where playing starts in the recording.
+              g.setColour(colours::kBrightText.withAlpha(0.6f));
+              g.fillRect(at(param("position")) - 0.5f, plot.getY(), 1.0f, plot.getHeight());
+            }
+            else if (grains) {
               // Where grains come from: the position, and how far spray scatters them.
               float position = param("position", 0.25f);
               float spray = param("spray", 0.1f) * 0.5f;
@@ -2321,6 +2374,111 @@ namespace modulith::ui2 {
         float last_level_ = 0.0f;
     };
 
+    // The multisample generator's instrument: its name (click to choose one), how much is in
+    // it, and its regions laid over the keys (across) and velocities (up).
+    class KeyMapPart : public PartBase {
+      public:
+        using PartBase::PartBase;
+
+        juce::Rectangle<float> header() const {
+          return getLocalBounds().toFloat().removeFromTop(getHeight() * 0.24f).reduced(getWidth() * 0.02f, 0.0f);
+        }
+
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(colours::kDisplay);
+          g.fillRoundedRectangle(bounds, 3.0f);
+          std::shared_ptr<const MultisampleData> data = instrument();
+          auto head = header();
+          g.setColour(colours::kText);
+          g.setFont(fonts::light(juce::jlimit(12.0f, 22.0f, head.getHeight() * 0.66f)));
+          g.drawFittedText(data ? juce::String(data->name) : juce::String("Import SFZ..."), head.toNearestInt(),
+                           juce::Justification::centred, 1, 0.7f);
+          auto body = bounds.withTrimmedTop(bounds.getHeight() * 0.25f).reduced(8.0f, 4.0f);
+          auto counts = body.removeFromBottom(16.0f);
+          g.setFont(fonts::label(10.5f));
+          g.setColour(colours::kDimText);
+          if (!data) {
+            g.drawText("No instrument: click to import an SFZ file", body, juce::Justification::centred);
+            return;
+          }
+          g.drawText(juce::String(static_cast<int>(data->zones.size())) + " SAMPLES    " + juce::String(data->layers) +
+                         (data->layers == 1 ? " LAYER" : " LAYERS"),
+                     counts, juce::Justification::centredLeft);
+          body.removeFromBottom(3.0f);
+          // Octave lines, then each region as a box.
+          for (int key = 0; key <= 127; key += 12) {
+            g.setColour(juce::Colour(0x14bbbbbb));
+            g.fillRect(body.getX() + body.getWidth() * key / 128.0f, body.getY(), 1.0f, body.getHeight());
+          }
+          for (const MultisampleData::Zone& zone : data->zones) {
+            float x = body.getX() + body.getWidth() * zone.low_key / 128.0f;
+            float right = body.getX() + body.getWidth() * (zone.high_key + 1) / 128.0f;
+            float bottom = body.getBottom() - body.getHeight() * zone.low_velocity / 128.0f;
+            float top = body.getBottom() - body.getHeight() * (zone.high_velocity + 1) / 128.0f;
+            juce::Rectangle<float> box(x, top, std::max(1.5f, right - x), std::max(1.5f, bottom - top));
+            g.setColour(colour_.withAlpha(0.28f));
+            g.fillRect(box.reduced(0.5f));
+            g.setColour(colour_.withAlpha(0.8f));
+            g.drawRect(box.reduced(0.5f), 1.0f);
+          }
+        }
+
+        void mouseDown(const juce::MouseEvent&) override {
+          juce::PopupMenu menu;
+          juce::Component::SafePointer<KeyMapPart> safe(this);
+          menu.addItem("Import SFZ...", [safe] {
+            if (!safe)
+              return;
+            safe->chooser_ = std::make_unique<juce::FileChooser>("Import an SFZ instrument", safe->folder(), "*.sfz");
+            safe->chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                        [safe](const juce::FileChooser& chooser) {
+                                          if (safe && chooser.getResult().existsAsFile())
+                                            safe->load(chooser.getResult());
+                                        });
+          });
+          // Instruments kept beside the presets.
+          juce::Array<juce::File> files = folder().findChildFiles(juce::File::findFiles, true, "*.sfz");
+          files.sort();
+          juce::PopupMenu library;
+          for (const juce::File& file : files)
+            library.addItem(file.getRelativePathFrom(folder()).upToLastOccurrenceOf(".", false, false), [safe, file] {
+              if (safe)
+                safe->load(file);
+            });
+          menu.addSubMenu("Multisamples", library, !files.isEmpty());
+          menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this));
+        }
+
+      private:
+        juce::File folder() const { return context_.library().root().getSiblingFile("Multisamples"); }
+
+        std::shared_ptr<const MultisampleData> instrument() const {
+          graph::Node* node = context_.host().builder().node(module_id_);
+          return node ? graph::nodeMultisample(*node) : nullptr;
+        }
+
+        // Reads it here first, to say what went wrong; the engine then gets it from the cache.
+        void load(const juce::File& file) {
+          std::string error, warning;
+          std::shared_ptr<const MultisampleData> loaded = patch::loadSfz(file, &error, &warning);
+          if (!loaded) {
+            if (context_.report)
+              context_.report(error);
+            return;
+          }
+          if (!warning.empty() && context_.report)
+            context_.report(warning);
+          json state;
+          state["sfz"] = file.getFullPathName().toStdString();
+          context_.check(context_.editor().setState(module_id_, state));
+          repaint();
+        }
+
+        std::unique_ptr<juce::FileChooser> chooser_;
+    };
+
     class RandomPart : public PartBase {
       public:
         using PartBase::PartBase;
@@ -2821,6 +2979,10 @@ namespace modulith::ui2 {
         case Part::kAliasWave: component = std::make_unique<AliasWavePart>(context, module.id, colour_); break;
         case Part::kModes: component = std::make_unique<ModesPart>(context, module.id, colour_); break;
         case Part::kPartials: component = std::make_unique<PartialsPart>(context, module.id, colour_); break;
+        case Part::kKeyMap:
+          component = std::make_unique<KeyMapPart>(context, module.id, colour_);
+          component->setMouseCursor(juce::MouseCursor::PointingHandCursor);
+          break;
         case Part::kKeyDots:
           component = std::make_unique<KeyDotsPart>(context, module.id, colour_);
           component->setMouseCursor(juce::MouseCursor::PointingHandCursor);

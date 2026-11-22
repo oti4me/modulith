@@ -16,6 +16,7 @@
 
 #include "simple_generators.h"
 
+#include "fourier_transform.h"
 #include "futils.h"
 
 #include <algorithm>
@@ -1011,5 +1012,310 @@ namespace modulith {
       raw[i] = poly_float(first[at], first[at], second[at], second[at]);
     }
     finish(num_samples, reset_mask);
+  }
+
+  // ---------------------------------------------------------------- multisample
+
+  MultisampleKernel::MultisampleKernel() : GeneratorKernel(kNumInputs), slot_(std::make_shared<Slot>()) { }
+
+  void MultisampleKernel::process(int num_samples) {
+    poly_mask reset_mask = getResetMask(kReset);
+    poly_float frequency = noteFrequency();
+    poly_float midi = input(kMidi)->at(0);
+    poly_float velocity = input(kVelocity)->at(0);
+    const Output* event = input(kEvent)->source;
+    const poly_float* pitch_drive = drive(kPitchMod);
+    poly_float* raw = output(kRaw)->buffer;
+    mono_float sample_rate = static_cast<mono_float>(getSampleRate());
+    // Held for the block: a new instrument only ever arrives with a new node.
+    const MultisampleData* data = slot_->data.get();
+
+    struct Block {
+        mono_float fade_step;
+        bool loop;
+        double step[kMaxLayers];
+    };
+    Block blocks[2];
+    for (int v = 0; v < 2; ++v) {
+      Voice& voice = voices_[v];
+      Block& block = blocks[v];
+      block.loop = setting(kLoop, v) != 0.0f;
+      mono_float release = unit(kRelease, v);
+      // -60 dB over the release time.
+      block.fade_step = release >= 0.999f ? 1.0f : std::exp(-6.9f / (releaseSeconds(release) * sample_rate));
+
+      if (starting(reset_mask, v) || !voice.primed) {
+        voice.primed = true;
+        voice.fade = 1.0f;
+        voice.released = false;
+        for (Layer& layer : voice.layers)
+          layer.zone = -1;
+        if (data) {
+          int key = utils::iclamp(static_cast<int>(std::round(midi[v * 2])), 0, 127);
+          mono_float struck = utils::clamp(velocity[v * 2], 0.0f, 1.0f);
+          // Vel Layer at none always plays the layer a firm touch would; at full, the one struck.
+          mono_float layered = 0.8f + (struck - 0.8f) * unit(kVelocityLayer, v);
+          int level = utils::iclamp(static_cast<int>(std::round(layered * 127.0f)), 1, 127);
+          bool round_robin = setting(kRoundRobin, v) != 0.0f;
+          mono_float loudness = 1.0f - unit(kVelocityLevel, v) * (1.0f - struck);
+          mono_float start = unit(kStart, v) * 0.5f;
+          int used = 0;
+          for (int z = 0; z < static_cast<int>(data->zones.size()) && used < kMaxLayers; ++z) {
+            const MultisampleData::Zone& zone = data->zones[static_cast<size_t>(z)];
+            if (key < zone.low_key || key > zone.high_key || level < zone.low_velocity || level > zone.high_velocity)
+              continue;
+            int turn = round_robin ? note_counter_ % std::max(1, zone.sequence_length) + 1 : 1;
+            if (zone.sequence_position != turn || zone.length < 8)
+              continue;
+            Layer& layer = voice.layers[used++];
+            layer.zone = z;
+            layer.position = std::min<double>(zone.length - 4, zone.offset + start * zone.length);
+            mono_float angle = (utils::clamp(zone.pan, -1.0f, 1.0f) + 1.0f) * 0.25f * kPi;
+            layer.left = 1.41421356237f * std::cos(angle) * zone.gain * loudness;
+            layer.right = 1.41421356237f * std::sin(angle) * zone.gain * loudness;
+          }
+          ++note_counter_;
+        }
+      }
+      // A key let go starts the fade.
+      if (event && event->trigger_mask[v * 2] != 0 && event->trigger_value[v * 2] == kVoiceOff)
+        voice.released = true;
+      for (int l = 0; l < kMaxLayers; ++l) {
+        const Layer& layer = voice.layers[l];
+        block.step[l] = 0.0;
+        if (layer.zone < 0 || !data)
+          continue;
+        const MultisampleData::Zone& zone = data->zones[static_cast<size_t>(layer.zone)];
+        block.step[l] = std::min(64.0f, frequency[v * 2] / utils::midiNoteToFrequency(zone.root)) * zone.sample_rate /
+            sample_rate;
+      }
+    }
+
+    for (int i = 0; i < num_samples; ++i) {
+      mono_float lanes[4];
+      for (int v = 0; v < 2; ++v) {
+        Voice& voice = voices_[v];
+        const Block& block = blocks[v];
+        mono_float left = 0.0f, right = 0.0f;
+        mono_float driven_pitch = bend(pitch_drive, i, v);
+        for (int l = 0; l < kMaxLayers; ++l) {
+          Layer& layer = voice.layers[l];
+          if (layer.zone < 0)
+            continue;
+          const MultisampleData::Zone& zone = data->zones[static_cast<size_t>(layer.zone)];
+          int index = static_cast<int>(layer.position);
+          mono_float t = static_cast<mono_float>(layer.position - index);
+          auto read = [&](const std::vector<mono_float>& buffer) {
+            const mono_float* p = buffer.data() + index;
+            return p[1] + 0.5f * t * (p[2] - p[0] + t * (2.0f * p[0] - 5.0f * p[1] + 4.0f * p[2] - p[3] +
+                                                        t * (3.0f * (p[1] - p[2]) + p[3] - p[0])));
+          };
+          mono_float l_value = read(zone.left);
+          mono_float r_value = zone.right.empty() ? l_value : read(zone.right);
+          left += l_value * layer.left;
+          right += r_value * layer.right;
+          layer.position += block.step[l] * driven_pitch;
+          if (block.loop && zone.loop && zone.loop_end > zone.loop_start + 4) {
+            if (layer.position >= zone.loop_end)
+              layer.position = zone.loop_start + std::fmod(layer.position - zone.loop_end, zone.loop_end - zone.loop_start);
+          }
+          else if (layer.position >= zone.length - 2)
+            layer.zone = -1;
+        }
+        if (voice.released)
+          voice.fade *= block.fade_step;
+        lanes[v * 2] = left * voice.fade;
+        lanes[v * 2 + 1] = right * voice.fade;
+      }
+      write(raw, i, lanes);
+    }
+    finish(num_samples, reset_mask);
+  }
+
+  // ---------------------------------------------------------------- spectral
+
+  std::shared_ptr<const SpectralData> SpectralData::analyse(const mono_float* audio, int length, int sample_rate) {
+    auto data = std::make_shared<SpectralData>();
+    const int size = 1 << kFrameBits;
+    if (!audio || length < 16 || sample_rate <= 0)
+      return data;
+    data->frames = std::max(1, (length + kHop - 1) / kHop);
+    data->seconds = static_cast<mono_float>(length) / sample_rate;
+    data->bands.assign(static_cast<size_t>(data->frames) * kBands, 0.0f);
+    data->loudness.assign(static_cast<size_t>(data->frames), 0.0f);
+    FourierTransform transform(kFrameBits);
+    std::vector<mono_float> frame(static_cast<size_t>(size) + 2);
+    std::vector<mono_float> window(static_cast<size_t>(size));
+    for (int i = 0; i < size; ++i)
+      window[static_cast<size_t>(i)] = 0.5f - 0.5f * std::cos(kTwoPi * i / size);
+    mono_float loudest = 1e-9f;
+    for (int f = 0; f < data->frames; ++f) {
+      // Centred on the frame's place in the recording.
+      int from = f * kHop - size / 2;
+      for (int i = 0; i < size; ++i) {
+        int at = from + i;
+        frame[static_cast<size_t>(i)] = at >= 0 && at < length ? audio[at] * window[static_cast<size_t>(i)] : 0.0f;
+      }
+      frame[static_cast<size_t>(size)] = frame[static_cast<size_t>(size) + 1] = 0.0f;
+      transform.transformRealForward(frame.data());
+      // Mean power in each band (log spaced), then the level a partial there should have.
+      mono_float power[kBands] = {};
+      int counts[kBands] = {};
+      for (int bin = 1; bin < size / 2; ++bin) {
+        mono_float hertz = static_cast<mono_float>(bin) * sample_rate / size;
+        if (hertz < kLowHertz * 0.7f || hertz > kHighHertz)
+          continue;
+        int band = utils::iclamp(static_cast<int>(std::round(bandOf(hertz))), 0, kBands - 1);
+        mono_float real = frame[static_cast<size_t>(bin) * 2], imaginary = frame[static_cast<size_t>(bin) * 2 + 1];
+        power[band] += real * real + imaginary * imaginary;
+        counts[band]++;
+      }
+      mono_float total = 0.0f;
+      mono_float* bands = data->bands.data() + static_cast<size_t>(f) * kBands;
+      for (int b = 0; b < kBands; ++b) {
+        // Low bands narrower than a bin borrow from the band above (filled in below).
+        bands[b] = counts[b] > 0 ? std::sqrt(power[b] / counts[b]) : -1.0f;
+      }
+      for (int b = kBands - 1; b >= 0; --b) {
+        if (bands[b] < 0.0f)
+          bands[b] = b + 1 < kBands ? bands[b + 1] : 0.0f;
+        total += bands[b] * bands[b];
+      }
+      mono_float level = std::sqrt(total);
+      data->loudness[static_cast<size_t>(f)] = level;
+      loudest = std::max(loudest, level);
+      if (level > 1e-9f)
+        for (int b = 0; b < kBands; ++b)
+          bands[b] /= level;
+    }
+    for (mono_float& level : data->loudness)
+      level /= loudest;
+    return data;
+  }
+
+  SpectralGenerator::SpectralGenerator() :
+      GeneratorKernel(kNumInputs), sample_(std::make_shared<Sample>()), slot_(std::make_shared<Slot>()),
+      phase_output_(std::make_shared<cr::Output>()) {
+    mix_.assign(kMaxBlock * 2, 0.0f);
+  }
+
+  void SpectralGenerator::process(int num_samples) {
+    poly_mask reset_mask = getResetMask(kReset);
+    poly_float frequency = noteFrequency();
+    mono_float sample_rate = static_cast<mono_float>(getSampleRate());
+    poly_float* raw = output(kRaw)->buffer;
+    int n = std::min(num_samples, kMaxBlock);
+    mono_float tick = 1.0f / n;
+    const SpectralData* data = slot_->data.get();
+    mono_float places[2] = { 0.0f, 0.0f };
+
+    for (int v = 0; v < 2; ++v) {
+      Voice& voice = voices_[v];
+      mono_float* mix = mix_.data() + v * kMaxBlock;
+      std::fill(mix, mix + n, 0.0f);
+      bool start = starting(reset_mask, v) || !voice.primed;
+      voice.primed = true;
+      if (!data || data->frames < 1)
+        continue;
+      int last = data->frames - 1;
+      mono_float position = unit(kPosition, v) * last;
+      bool frozen = setting(kFreeze, v) != 0.0f;
+      bool loop = setting(kLoop, v) != 0.0f;
+      if (start)
+        voice.frame = 0.0;
+      // Frames a block at the recording's own speed, times the speed knob (which can run back).
+      mono_float speed = std::min(kMaxSpeed, std::max(-kMaxSpeed, setting(kSpeed, v)));
+      double frames_a_block = static_cast<double>(n) / sample_rate * data->frames / std::max(0.01f, data->seconds);
+      if (frozen)
+        voice.frame = 0.0;
+      double at = position + voice.frame;
+      bool ended = false;
+      if (loop && last > 0)
+        at = std::fmod(std::fmod(at, last) + last, last);
+      else {
+        ended = !frozen && (at > last || at < 0.0);
+        at = std::min<double>(last, std::max(0.0, at));
+      }
+      if (!frozen)
+        voice.frame += frames_a_block * speed;
+      places[v] = static_cast<mono_float>(at / std::max(1, last));
+
+      // The spectrum here, between two frames; smear lets the last one linger.
+      int first = static_cast<int>(at);
+      int second = std::min(last, first + 1);
+      mono_float between = static_cast<mono_float>(at - first);
+      const mono_float* low = data->bands.data() + static_cast<size_t>(first) * SpectralData::kBands;
+      const mono_float* high = data->bands.data() + static_cast<size_t>(second) * SpectralData::kBands;
+      mono_float smear = unit(kSmear, v);
+      // How much of the new spectrum each block takes: all of it down to a few percent.
+      mono_float take = start ? 1.0f : std::pow(0.02f, smear);
+      for (int b = 0; b < SpectralData::kBands; ++b)
+        voice.shape[b] += (low[b] + (high[b] - low[b]) * between - voice.shape[b]) * take;
+      mono_float loud = data->loudness[static_cast<size_t>(first)] +
+          (data->loudness[static_cast<size_t>(second)] - data->loudness[static_cast<size_t>(first)]) * between;
+      voice.loud += (loud - voice.loud) * take;
+      // With transients, the recording's own rise and fall; without, a steady level.
+      mono_float dynamics = setting(kTransients, v) != 0.0f ? std::sqrt(voice.loud) : 1.0f;
+      if (ended)
+        dynamics = 0.0f;
+
+      int count = utils::iclamp(static_cast<int>(std::round(setting(kHarmonics, v))), 1, kMaxPartials);
+      mono_float formant = std::exp2(std::min(1.0f, std::max(-1.0f, setting(kFormant, v))) * kFormantOctaves);
+      mono_float noise = unit(kNoise, v);
+      mono_float targets[kMaxPartials];
+      mono_float steps[kMaxPartials];
+      mono_float power = 0.0f;
+      for (int k = 0; k < kMaxPartials; ++k) {
+        mono_float hertz = frequency[v * 2] * (k + 1);
+        // Noise wanders each partial off its place, a little more the higher it is.
+        mono_float wander = 1.0f + noise * white(noise_) * 0.03f * std::sqrt(static_cast<mono_float>(k + 1));
+        steps[k] = kTwoPi * hertz * wander / sample_rate;
+        targets[k] = 0.0f;
+        if (k >= count || steps[k] >= kTwoPi * 0.45f)
+          continue;
+        // The spectrum's level where this partial falls, with the formants moved.
+        mono_float band = SpectralData::bandOf(hertz / formant);
+        int b = utils::iclamp(static_cast<int>(band), 0, SpectralData::kBands - 2);
+        mono_float t = std::min(1.0f, std::max(0.0f, band - b));
+        targets[k] = voice.shape[b] + (voice.shape[b + 1] - voice.shape[b]) * t;
+        if (noise > 0.0f)
+          targets[k] *= 1.0f + noise * white(noise_) * 0.5f;
+        power += targets[k] * targets[k];
+      }
+      mono_float scale = power > 1e-12f ? 0.7f * dynamics / std::sqrt(power) : 0.0f;
+
+      for (int k = 0; k < kMaxPartials; ++k) {
+        mono_float target = targets[k] * scale;
+        mono_float level = start ? target : voice.level[k];
+        if (start)
+          voice.phase[k] = 0.0f;
+        if (target == 0.0f && level == 0.0f) {
+          voice.phase[k] = std::fmod(voice.phase[k] + steps[k] * n, kTwoPi);
+          continue;
+        }
+        mono_float delta = (target - level) * tick;
+        mono_float twice = 2.0f * std::cos(steps[k]);
+        mono_float now = std::sin(voice.phase[k]);
+        mono_float before = std::sin(voice.phase[k] - steps[k]);
+        for (int i = 0; i < n; ++i) {
+          level += delta;
+          mix[i] += now * level;
+          mono_float next = twice * now - before;
+          before = now;
+          now = next;
+        }
+        voice.level[k] = target;
+        voice.phase[k] = std::fmod(voice.phase[k] + steps[k] * n, kTwoPi);
+      }
+    }
+    const mono_float* first = mix_.data();
+    const mono_float* second = mix_.data() + kMaxBlock;
+    for (int i = 0; i < num_samples; ++i) {
+      int at = std::min(i, n - 1);
+      raw[i] = poly_float(first[at], first[at], second[at], second[at]);
+    }
+    finish(num_samples, reset_mask);
+    poly_float phase = utils::clamp(poly_float(places[0], places[0], places[1], places[1]), 0.0f, 1.0f);
+    phase_output_->buffer[0] = utils::encodePhaseAndVoice(phase, input(kNoteCount)->at(0));
   }
 } // namespace modulith

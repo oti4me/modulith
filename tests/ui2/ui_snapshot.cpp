@@ -126,6 +126,9 @@ int main(int argc, char* argv[]) {
     std::string harmonic = editor.addSource(chain, "gen.harmonic");
     editor.setParam(harmonic, "tilt", -0.3f);
     editor.setParam(harmonic, "morph", 0.4f);
+    editor.addSource(chain, "gen.multi");
+    std::string spectral = editor.addSource(chain, "gen.spectral");
+    editor.setParam(spectral, "position", 0.3f);
   }
   if (generators) {
     // The newer generator types, set as the design shows them.

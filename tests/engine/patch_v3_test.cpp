@@ -1462,3 +1462,138 @@ TEST_CASE("patch v3: the harmonic generator sums its drawn partials", "[patch3]"
     CHECK(std::abs(brightness(out) - brightness(saw)) > brightness(saw) * 0.02f);
   }
 }
+
+#include "multisample.h"
+
+TEST_CASE("patch v3: SFZ text becomes regions", "[patch3]") {
+  std::vector<modulith::patch::SfzRegion> regions = modulith::patch::parseSfz(R"(
+    // a comment
+    <control> default_path=Samples\
+    <global> volume=-6 loop_mode=no_loop
+    <group> lokey=c2 hikey=b3 pitch_keycenter=c3 hivel=63
+    <region> sample=soft low.wav tune=50
+    <region> sample=loud low.wav lovel=64 hivel=127 loop_mode=loop_continuous loop_start=10 loop_end=900
+    <group> key=f#4 seq_length=2
+    <region> sample=one.wav seq_position=1
+    <region> sample=two.wav seq_position=2 pan=-100
+  )");
+  REQUIRE(regions.size() == 4);
+  CHECK(regions[0].sample == "Samples/soft low.wav");
+  CHECK(regions[0].zone.low_key == 36);
+  CHECK(regions[0].zone.high_key == 59);
+  CHECK(regions[0].zone.high_velocity == 63);
+  CHECK(regions[0].zone.root == 47.5f); // c3 = 48, tuned up half a semitone
+  CHECK(std::abs(regions[0].zone.gain - 0.501f) < 0.01f);
+  CHECK_FALSE(regions[0].zone.loop);
+  CHECK(regions[1].zone.low_velocity == 64);
+  CHECK(regions[1].zone.high_velocity == 127);
+  CHECK(regions[1].zone.loop);
+  CHECK(regions[1].zone.loop_start == 10);
+  CHECK(regions[1].zone.loop_end == 900);
+  CHECK(regions[2].zone.low_key == 66);
+  CHECK(regions[2].zone.high_key == 66);
+  CHECK(regions[2].zone.root == 66.0f);
+  CHECK(regions[2].zone.high_velocity == 127); // the first group's limit does not carry over
+  CHECK(regions[3].zone.sequence_length == 2);
+  CHECK(regions[3].zone.sequence_position == 2);
+  CHECK(regions[3].zone.pan == -1.0f);
+}
+
+TEST_CASE("patch v3: the multisample generator plays an SFZ instrument across keys", "[patch3]") {
+  // Two one-second recordings and the SFZ file that maps them, in a scratch folder.
+  juce::File folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("modulith_sfz_test_" + juce::String(juce::Random::getSystemRandom().nextInt(1 << 30)));
+  REQUIRE(folder.createDirectory());
+  auto write = [&](const char* name, float hertz) {
+    juce::AudioBuffer<float> audio(1, kSampleRate);
+    for (int i = 0; i < kSampleRate; ++i)
+      audio.setSample(0, i, 0.8f * std::sin(6.2831853f * hertz * i / kSampleRate));
+    juce::File file = folder.getChildFile(name);
+    std::unique_ptr<juce::FileOutputStream> stream = file.createOutputStream();
+    REQUIRE(stream);
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(stream.release(), kSampleRate, 1, 16, {}, 0));
+    REQUIRE(writer);
+    REQUIRE(writer->writeFromAudioSampleBuffer(audio, 0, kSampleRate));
+  };
+  write("low.wav", 240.0f);
+  write("high.wav", 500.0f);
+  juce::File sfz = folder.getChildFile("Test Keys.sfz");
+  REQUIRE(sfz.replaceWithText("<region> sample=low.wav lokey=0 hikey=65 pitch_keycenter=60\n"
+                              "<region> sample=high.wav lokey=66 hikey=127 pitch_keycenter=72\n"));
+
+  std::string error;
+  std::shared_ptr<const modulith::MultisampleData> instrument = modulith::patch::loadSfz(sfz, &error);
+  REQUIRE(instrument);
+  CHECK(instrument->name == "Test Keys");
+  REQUIRE(instrument->zones.size() == 2);
+  CHECK(instrument->zones[0].length == kSampleRate);
+  CHECK(modulith::patch::loadSfz(sfz) == instrument); // cached while in use
+
+  auto mapped = [&](std::vector<std::pair<std::string, float>> values) {
+    return [&, values](PatchEditor& editor, const std::string& id) {
+      json state;
+      state["sfz"] = sfz.getFullPathName().toStdString();
+      REQUIRE(editor.setState(id, state));
+      for (const auto& [name, value] : values)
+        REQUIRE(editor.setParam(id, name, value));
+    };
+  };
+  // Each key plays its region's recording, moved from that region's root.
+  std::vector<float> root = playGenerator("gen.multi", mapped({}), 60, 60);
+  REQUIRE(finite(root));
+  REQUIRE(rms(root) > 0.05f);
+  CHECK(std::abs(pitchOf(root, 240.0) - 240.0) < 240.0 * 0.02);
+  double up_two = 240.0 * std::pow(2.0, 2.0 / 12.0);
+  CHECK(std::abs(pitchOf(playGenerator("gen.multi", mapped({}), 62, 60), up_two) - up_two) < up_two * 0.02);
+  CHECK(std::abs(pitchOf(playGenerator("gen.multi", mapped({}), 72, 60), 500.0) - 500.0) < 500.0 * 0.02);
+  // A one-second recording, not looped, is over after a second; start skips into it.
+  std::vector<float> whole = playGenerator("gen.multi", mapped({}), 60, 260);
+  CHECK(rms(std::vector<float>(whole.end() - 4800, whole.end())) < 1e-4f);
+  std::vector<float> skipped = playGenerator("gen.multi", mapped({ { "start", 1.0f } }), 60, 130);
+  CHECK(rms(std::vector<float>(skipped.end() - 4800, skipped.end())) < 1e-4f); // half skipped: done sooner
+  // Without an instrument it is silent, not broken.
+  CHECK(rms(playGenerator("gen.multi", nullptr, 60, 40)) < 1e-6f);
+
+  CHECK(folder.deleteRecursively());
+}
+
+TEST_CASE("patch v3: the spectral generator plays a sample's spectrum at the note's pitch", "[patch3]") {
+  // A bright 240 Hz tone: the note sets the pitch, the recording only the tone.
+  auto bright = [](float t) {
+    float value = 0.0f;
+    for (int k = 1; k <= 20; ++k)
+      value += std::sin(6.2831853f * 120.0f * k * t) / k;
+    return value * 0.4f;
+  };
+  std::vector<float> played = playGenerator("gen.spectral", sampled(bright, 0.5f, {}), 69);
+  REQUIRE(finite(played));
+  REQUIRE(rms(played) > 0.02f);
+  CHECK(std::abs(pitchOf(played, 440.0) - 440.0) < 440.0 * 0.02);
+  CHECK(*std::max_element(played.begin(), played.end()) < 4.0f);
+
+  // One harmonic is a sine; moving the formants up brightens the same spectrum.
+  std::vector<float> one = playGenerator("gen.spectral", sampled(bright, 0.5f, { { "harmonics", 1.0f } }), 69);
+  CHECK(brightness(one) < brightness(played) * 0.6f);
+  auto dull = [](float t) { return 0.6f * std::sin(6.2831853f * 120.0f * t) + 0.1f * std::sin(6.2831853f * 240.0f * t); };
+  std::vector<float> plain = playGenerator("gen.spectral", sampled(dull, 0.5f, { { "freeze", 1.0f } }), 45);
+  std::vector<float> lifted =
+      playGenerator("gen.spectral", sampled(dull, 0.5f, { { "freeze", 1.0f }, { "formant", 1.0f } }), 45);
+  CHECK(brightness(lifted) > brightness(plain) * 1.15f);
+
+  // Time is its own thing: frozen in the silent half it stays silent; moving, it reaches the tone.
+  auto late = [&](float t) { return t < 0.5f ? 0.0f : bright(t); };
+  CHECK(rms(playGenerator("gen.spectral", sampled(late, 0.5f, { { "position", 0.2f }, { "freeze", 1.0f } }), 69)) <
+        1e-3f);
+  CHECK(rms(playGenerator("gen.spectral", sampled(late, 0.5f, { { "position", 0.8f }, { "freeze", 1.0f } }), 69)) >
+        0.02f);
+  std::vector<float> moving = playGenerator("gen.spectral", sampled(late, 0.5f, { { "position", 0.2f } }), 69, 80);
+  CHECK(rms(std::vector<float>(moving.end() - 4800, moving.end())) > 0.02f);
+  // Not looped, it ends with the recording; noise and smear keep it finite.
+  std::vector<float> once = playGenerator("gen.spectral", sampled(bright, 0.5f, { { "loop", 0.0f } }), 69, 200);
+  CHECK(rms(std::vector<float>(once.end() - 4800, once.end())) < 1e-3f);
+  std::vector<float> rough = playGenerator(
+      "gen.spectral", sampled(bright, 0.5f, { { "noise", 1.0f }, { "smear", 1.0f }, { "speed", -1.5f } }), 69);
+  CHECK(finite(rough));
+  CHECK(rms(rough) > 0.01f);
+}

@@ -140,6 +140,8 @@ namespace modulith::ui2 {
       { "gen.modal", "Modal" },
       { "gen.alias", "Alias" },
       { "gen.grain", "Granular" },
+      { "gen.multi", "Multisample" },
+      { "gen.spectral", "Spectral" },
       { "gen.harmonic", "Harmonic" },
       { "filter.analog", "Analog Filter" },
       { "filter.dirty", "Dirty Filter" },

@@ -19,6 +19,7 @@
 #include "line_generator.h"
 #include "node_library.h"
 #include "sample_source.h"
+#include "multisample.h"
 #include "simple_generators.h"
 #include "tuning.h"
 #include "wavetable_creator.h"
@@ -101,7 +102,9 @@ namespace modulith::patch {
 
   PatchBuilder::Entry& PatchBuilder::ensureNode(const Module& module) {
     auto found = nodes_.find(module.id);
-    bool plays_sample = module.type == "gen.sampler" || module.type == "gen.grain";
+    // Types whose audio is replaced whole: a new one gets a new node.
+    bool plays_sample = module.type == "gen.sampler" || module.type == "gen.grain" || module.type == "gen.spectral" ||
+        module.type == "gen.multi";
     bool sample_changed = found != nodes_.end() && plays_sample && found->second->state_applied &&
         found->second->applied_state != module.state;
     if (found != nodes_.end() && found->second->type == module.type && !sample_changed)
@@ -139,9 +142,17 @@ namespace modulith::patch {
         shape->jsonToState(module.state);
       shape->render();
     }
+    else if (module.type == "gen.multi") {
+      // {"sfz": path}: the instrument is read from disk (once: see loadSfz's cache).
+      std::shared_ptr<const MultisampleData> instrument;
+      if (module.state.is_object() && module.state.count("sfz") > 0 && module.state["sfz"].is_string())
+        instrument = loadSfz(juce::File(juce::String(module.state["sfz"].get<std::string>())));
+      graph::setNodeMultisample(node, instrument);
+    }
     else if (Sample* sample = graph::nodeSample(node)) {
       if (!module.state.is_null())
         sample->jsonToState(module.state);
+      graph::analyseSpectral(node);
     }
     else if (PartialSets* sets = graph::nodePartials(node)) {
       // {"a": [...], "b": [...]}: the two drawn sets; anything missing keeps its default.

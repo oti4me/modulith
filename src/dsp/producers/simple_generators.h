@@ -28,6 +28,7 @@
 #include <atomic>
 #include <cmath>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace modulith {
@@ -459,6 +460,148 @@ namespace modulith {
       };
       Voice voices_[2];
       std::shared_ptr<PartialSets> sets_;
+      std::vector<mono_float> mix_;
+  };
+
+  // ---------------------------------------------------------------- multisample
+  // A sampled instrument: recordings mapped across keys and velocities (read from an SFZ
+  // file). Built once, then only read.
+  struct MultisampleData {
+      struct Zone {
+          int low_key = 0, high_key = 127;
+          int low_velocity = 0, high_velocity = 127;
+          mono_float root = 60.0f; // the key the recording plays at its own pitch (with tune)
+          mono_float gain = 1.0f, pan = 0.0f;
+          int offset = 0;
+          bool loop = false;
+          int loop_start = 0, loop_end = 0;
+          int sequence_length = 1, sequence_position = 1; // round robin
+          int sample_rate = 44100;
+          int length = 0;
+          // Sample n sits at [n + 1]; a few zeros follow the end.
+          std::vector<mono_float> left, right;
+      };
+      std::string name;
+      std::vector<Zone> zones;
+      int layers = 1; // the most velocity layers any key has
+  };
+
+  class MultisampleKernel : public GeneratorKernel {
+    public:
+      enum {
+        kStart = kNumCommonInputs,
+        kRelease,
+        kVelocityLevel,
+        kVelocityLayer,
+        kRoundRobin,
+        kLoop,
+        kVelocity, // not parameters: the note's velocity and the voice's events
+        kEvent,
+        kNumInputs
+      };
+      static constexpr int kMaxLayers = 4; // recordings one note may sound at once
+      // What every clone and twin reads: set before the node goes live.
+      struct Slot {
+          std::shared_ptr<const MultisampleData> data;
+      };
+      // The fade after a key is let go, for the release knob: 5 ms up to 5 s; at full, none
+      // (the patch's envelopes end the note).
+      static mono_float releaseSeconds(mono_float setting) { return 0.005f * std::pow(1000.0f, setting); }
+
+      MultisampleKernel();
+      void process(int num_samples) override;
+      Processor* clone() const override { return new MultisampleKernel(*this); }
+      const std::shared_ptr<Slot>& slot() const { return slot_; }
+      void shareSlot(const MultisampleKernel& other) { slot_ = other.slot_; }
+
+    private:
+      struct Layer {
+          int zone = -1;
+          double position = 0.0;
+          mono_float left = 0.0f, right = 0.0f;
+      };
+      struct Voice {
+          Layer layers[kMaxLayers];
+          mono_float fade = 1.0f;
+          bool released = false;
+          bool primed = false;
+      };
+      Voice voices_[2];
+      int note_counter_ = 0;
+      std::shared_ptr<Slot> slot_;
+  };
+
+  // ---------------------------------------------------------------- spectral
+  // A sample taken apart into the shape of its spectrum over time: `kBands` levels a frame.
+  // Built once, then only read.
+  struct SpectralData {
+      static constexpr int kBands = 64;
+      static constexpr int kFrameBits = 11; // 2048-sample frames...
+      static constexpr int kHop = 512; // ...every 512 samples
+      static constexpr mono_float kLowHertz = 40.0f, kHighHertz = 18000.0f;
+      int frames = 0;
+      mono_float seconds = 0.0f;
+      std::vector<mono_float> bands; // frames * kBands, each frame scaled to unit power
+      std::vector<mono_float> loudness; // a frame's level against the loudest, 0..1
+
+      // Analyses a mono recording.
+      static std::shared_ptr<const SpectralData> analyse(const mono_float* audio, int length, int sample_rate);
+      // The band (fractional) a frequency falls in.
+      static mono_float bandOf(mono_float hertz) {
+        return (kBands - 1) * std::log(std::max(hertz, kLowHertz) / kLowHertz) / std::log(kHighHertz / kLowHertz);
+      }
+  };
+
+  // Plays a sample from its spectrum: a bank of sine partials at the note's pitch takes its
+  // levels from the sample's spectral shape at a position that moves at its own speed.
+  class SpectralGenerator : public GeneratorKernel {
+    public:
+      enum {
+        kPosition = kNumCommonInputs,
+        kSpeed,
+        kHarmonics,
+        kFormant,
+        kSmear,
+        kNoise,
+        kFreeze,
+        kTransients,
+        kLoop,
+        kNoteCount, // not a parameter: for the editor's playhead
+        kNumInputs
+      };
+      static constexpr int kMaxPartials = 64;
+      static constexpr int kMaxBlock = 2048;
+      static constexpr mono_float kMaxSpeed = 2.0f;
+      static constexpr mono_float kFormantOctaves = 1.0f; // either way
+      struct Slot {
+          std::shared_ptr<const SpectralData> data;
+      };
+
+      SpectralGenerator();
+      void process(int num_samples) override;
+      Processor* clone() const override { return new SpectralGenerator(*this); }
+      Sample* getSample() { return sample_.get(); }
+      const std::shared_ptr<Slot>& slot() const { return slot_; }
+      void share(const SpectralGenerator& other) {
+        sample_ = other.sample_;
+        slot_ = other.slot_;
+      }
+      force_inline Output* getPhaseOutput() const { return phase_output_.get(); }
+
+    private:
+      struct Voice {
+          mono_float phase[kMaxPartials] = {};
+          mono_float level[kMaxPartials] = {};
+          mono_float shape[SpectralData::kBands] = {}; // the smeared spectrum
+          double frame = 0.0;
+          mono_float loud = 0.0f;
+          bool primed = false;
+      };
+      Voice voices_[2];
+      uint32_t noise_ = 0x7f4a7c15u;
+      std::shared_ptr<Sample> sample_;
+      std::shared_ptr<Slot> slot_;
+      std::shared_ptr<cr::Output> phase_output_;
       std::vector<mono_float> mix_;
   };
 } // namespace modulith

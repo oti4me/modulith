@@ -564,6 +564,112 @@ namespace modulith::graph {
         HarmonicNode* primary_ = nullptr;
     };
 
+    // ---------------------------------------------------------------- multisample
+    const std::vector<ParamSpec>& multiParams() {
+      static const ValueDetails start = makeDetails("start", 0, 1, 0, 100, "%", "Start");
+      static const ValueDetails release = makeDetails("release", 0, 1, 0.6f, 100, "%", "Release");
+      static const ValueDetails velocity_level = makeDetails("velocity_level", 0, 1, 0.7f, 100, "%", "Vel Level");
+      static const ValueDetails velocity_layer = makeDetails("velocity_layer", 0, 1, 1, 100, "%", "Vel Layer");
+      static const ValueDetails round_robin = makeDetails("round_robin", 0, 1, 1, 0, "", "Round Robin");
+      static const ValueDetails loop = makeDetails("loop", 0, 1, 1, 0, "", "Loop");
+      static const std::vector<ParamSpec> params =
+          framedParams({ &start, &release, &velocity_level, &velocity_layer, &round_robin, &loop });
+      return params;
+    }
+
+    class MultisampleNode : public KernelNode {
+      public:
+        using KernelNode::KernelNode;
+
+        void setAudioInput(int index, const Output* source) override {
+          if (index == kGeneratorPitch && source == Node::silence())
+            source = &voice().note;
+          KernelNode::setAudioInput(index, source);
+        }
+        MultisampleKernel::Slot* slot() { return multi_raw_ ? multi_raw_->slot().get() : nullptr; }
+
+      protected:
+        void shareStateFrom(Node& primary) override { primary_ = &static_cast<MultisampleNode&>(primary); }
+
+        void build(const PrepareInfo& info) override {
+          auto* multi = addKernel(std::make_unique<MultisampleKernel>());
+          multi_raw_ = multi;
+          if (primary_ && primary_->multi_raw_)
+            multi->shareSlot(*primary_->multi_raw_);
+          multi->plug(&voice().reset, MultisampleKernel::kReset);
+          multi->plug(&voice().velocity, MultisampleKernel::kVelocity);
+          multi->plug(&voice().voice_event, MultisampleKernel::kEvent);
+          bindAudioInput(kGeneratorPitch, multi, MultisampleKernel::kMidi);
+          multi->setQuiet(Node::silence());
+          bindAudioInput(kGeneratorPitchMod, multi, MultisampleKernel::kPitchMod);
+          for (int p = 0; p < numParams(); ++p)
+            multi->plug(paramOut(p), MultisampleKernel::kTranspose + p);
+          setAudioOutput(kGeneratorLevelled, multi->output(MultisampleKernel::kLevelled));
+          setAudioOutput(kGeneratorRaw, multi->output(MultisampleKernel::kRaw));
+        }
+
+      private:
+        MultisampleKernel* multi_raw_ = nullptr;
+        MultisampleNode* primary_ = nullptr;
+    };
+
+    // ---------------------------------------------------------------- spectral
+    const std::vector<ParamSpec>& spectralParams() {
+      static const ValueDetails position = makeDetails("position", 0, 1, 0, 100, "%", "Position");
+      static const ValueDetails speed = makeDetails("speed", -2, 2, 1, 100, "%", "Speed");
+      static const ValueDetails harmonics = makeDetails("harmonics", 1, 64, 48, 1, "", "Harmonics");
+      static const ValueDetails formant = makeDetails("formant", -1, 1, 0, 12, " st", "Formant");
+      static const ValueDetails smear = makeDetails("smear", 0, 1, 0.2f, 100, "%", "Smear");
+      static const ValueDetails noise = makeDetails("noise", 0, 1, 0, 100, "%", "Noise");
+      static const ValueDetails freeze = makeDetails("freeze", 0, 1, 0, 0, "", "Freeze");
+      static const ValueDetails transients = makeDetails("transients", 0, 1, 1, 0, "", "Transients");
+      static const ValueDetails loop = makeDetails("loop", 0, 1, 1, 0, "", "Loop");
+      static const std::vector<ParamSpec> params =
+          framedParams({ &position, &speed, &harmonics, &formant, &smear, &noise, &freeze, &transients, &loop });
+      return params;
+    }
+
+    class SpectralNode : public KernelNode, public SampleHolder {
+      public:
+        using KernelNode::KernelNode;
+
+        void setAudioInput(int index, const Output* source) override {
+          if (index == kGeneratorPitch && source == Node::silence())
+            source = &voice().note;
+          KernelNode::setAudioInput(index, source);
+        }
+        Sample* builtSample() override { return spectral_raw_ ? spectral_raw_->getSample() : nullptr; }
+        SpectralGenerator::Slot* slot() { return spectral_raw_ ? spectral_raw_->slot().get() : nullptr; }
+        int liveOutputs(int slot, const Output** outputs) override {
+          auto* spectral = static_cast<SpectralGenerator*>(kernelFor(slot, 0));
+          if (!spectral)
+            return 0;
+          outputs[0] = spectral->getPhaseOutput();
+          return 1;
+        }
+
+      protected:
+        void shareStateFrom(Node& primary) override { primary_ = &static_cast<SpectralNode&>(primary); }
+
+        void build(const PrepareInfo& info) override {
+          auto* spectral = addKernel(std::make_unique<SpectralGenerator>());
+          spectral_raw_ = spectral;
+          if (primary_ && primary_->spectral_raw_)
+            spectral->share(*primary_->spectral_raw_);
+          spectral->plug(&voice().reset, SpectralGenerator::kReset);
+          spectral->plug(&voice().note_count, SpectralGenerator::kNoteCount);
+          bindAudioInput(kGeneratorPitch, spectral, SpectralGenerator::kMidi);
+          for (int p = 0; p < numParams(); ++p)
+            spectral->plug(paramOut(p), SpectralGenerator::kTranspose + p);
+          setAudioOutput(kGeneratorLevelled, spectral->output(SpectralGenerator::kLevelled));
+          setAudioOutput(kGeneratorRaw, spectral->output(SpectralGenerator::kRaw));
+        }
+
+      private:
+        SpectralGenerator* spectral_raw_ = nullptr;
+        SpectralNode* primary_ = nullptr;
+    };
+
     const std::vector<ParamSpec>& stringParams() {
       static const std::string kExciters[] = { "Pluck", "Strike", "Bow", "Burst" };
       static const ValueDetails exciter_type = makeDetails("exciter_type", 0, 3, 0, 1, "", "Exciter", kExciters);
@@ -759,6 +865,18 @@ namespace modulith::graph {
     return type;
   }
 
+  const NodeType& multiType() {
+    static const NodeType type = { "gen.multi", Polyphony::kPoly, multiParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
+                                   &create<MultisampleNode> };
+    return type;
+  }
+
+  const NodeType& spectralType() {
+    static const NodeType type = { "gen.spectral", Polyphony::kPoly, spectralParams(), kNumGeneratorInputs, 2, 0,
+                                   kNoFlags, &create<SpectralNode> };
+    return type;
+  }
+
   const NodeType& modalType() {
     static const NodeType type = { "gen.modal", Polyphony::kPoly, modalParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
                                    &create<FramedGeneratorNode<ModalGenerator>> };
@@ -861,7 +979,7 @@ namespace modulith::graph {
     const unsigned phase = 1u << kDrivePhase, pitch = 1u << kDrivePitch, level = 1u << kDriveLevel;
     if (type == "gen.wavetable" || type == "gen.fm" || type == "gen.sine" || type == "gen.alias")
       return phase | pitch | level;
-    if (type == "gen.analog" || type == "gen.sampler" || type == "gen.grain")
+    if (type == "gen.analog" || type == "gen.sampler" || type == "gen.grain" || type == "gen.multi")
       return pitch | level;
     return level;
   }
@@ -880,6 +998,25 @@ namespace modulith::graph {
   Sample* nodeSample(Node& node) {
     auto* holder = dynamic_cast<SampleHolder*>(&node);
     return holder ? holder->builtSample() : nullptr;
+  }
+
+  void setNodeMultisample(Node& node, std::shared_ptr<const MultisampleData> data) {
+    auto* multi = dynamic_cast<MultisampleNode*>(&node);
+    if (multi && multi->slot())
+      multi->slot()->data = std::move(data);
+  }
+
+  std::shared_ptr<const MultisampleData> nodeMultisample(Node& node) {
+    auto* multi = dynamic_cast<MultisampleNode*>(&node);
+    return multi && multi->slot() ? multi->slot()->data : nullptr;
+  }
+
+  void analyseSpectral(Node& node) {
+    auto* spectral = dynamic_cast<SpectralNode*>(&node);
+    Sample* sample = spectral ? spectral->builtSample() : nullptr;
+    if (!sample || !spectral->slot())
+      return;
+    spectral->slot()->data = SpectralData::analyse(sample->buffer(), sample->originalLength(), sample->sampleRate());
   }
 
   PartialSets* nodePartials(Node& node) {

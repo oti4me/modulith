@@ -31,6 +31,7 @@ class LineGenerator;
 namespace modulith {
   class Sample;
   struct PartialSets;
+  struct MultisampleData;
   class Wavetable;
 } // namespace modulith
 
@@ -54,6 +55,8 @@ namespace modulith::graph {
   const NodeType& aliasType(); // gen.alias
   const NodeType& modalType(); // gen.modal
   const NodeType& grainType(); // gen.grain: granular, from a sample
+  const NodeType& multiType(); // gen.multi: a sampled instrument, from an SFZ file
+  const NodeType& spectralType(); // gen.spectral: a sample resynthesised from its spectrum
   const NodeType& harmonicType(); // gen.harmonic: additive, two drawn sets of partials
 
   enum GeneratorInput {
@@ -142,6 +145,11 @@ namespace modulith::graph {
   // ---- Per-instance state ----
   Wavetable* nodeWavetable(Node& node); // wavetable oscillators
   Sample* nodeSample(Node& node); // samplers and the granular generator
+  // The multisample generator's instrument: set only on a node that is not yet running.
+  void setNodeMultisample(Node& node, std::shared_ptr<const MultisampleData> data);
+  std::shared_ptr<const MultisampleData> nodeMultisample(Node& node);
+  // The spectral generator: analyses its sample (again, on a node that is not yet running).
+  void analyseSpectral(Node& node);
   PartialSets* nodePartials(Node& node); // the harmonic generator's two drawn sets
   ::LineGenerator* nodeLfoShape(Node& node); // LFOs
 } // namespace modulith::graph
