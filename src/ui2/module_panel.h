@@ -22,6 +22,7 @@
 
 #include "module_face.h"
 #include "param_control.h"
+#include "side_panels.h"
 
 #include <memory>
 #include <vector>
@@ -47,6 +48,8 @@ namespace modulith::ui2 {
       // Width at a height (faces keep their proportions).
       int preferredWidth(int height) const;
       bool hasFace() const { return face_ != nullptr; }
+      // Modulators: asks the editor to collapse this panel to its name strip.
+      std::function<void()> onCollapse;
       void refresh();
       // Updates the CPU readout in the header.
       void updateMeter();
@@ -99,6 +102,7 @@ namespace modulith::ui2 {
       std::unique_ptr<juce::FileChooser> chooser_;
       bool drop_hover_ = false;
       std::unique_ptr<Face> face_;
+      std::unique_ptr<IconButton> collapse_;
       juce::String meter_text_;
       int basic_shape_ = 0;
   };

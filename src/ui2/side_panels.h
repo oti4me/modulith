@@ -1,0 +1,118 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// The editor's side pieces (design: docs/07-engine-v2.md, E6):
+//   - MacroCell: one macro in the left column: its knob and name, and a handle cell to drag
+//     from, whose ring shows how many controls the macro drives; right-click lists them.
+//   - VoiceBar: voice settings as a scrolling, collapsible bar at the right of the
+//     modulator strip.
+//   - CollapsedModulator: a modulator reduced to its name strip.
+
+#pragma once
+
+#include "param_control.h"
+
+#include <memory>
+#include <vector>
+
+namespace modulith::ui2 {
+  // Small drawn icons used as buttons.
+  class IconButton : public juce::Button {
+    public:
+      enum class Kind {
+        kCollapse, // arrows pointing together
+        kExpand, // arrows pointing apart
+        kPanel, // a panel with a side bar
+        kDots, // three dots
+        kPlus
+      };
+      explicit IconButton(Kind kind) : juce::Button({}), kind_(kind) { }
+      void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
+
+    private:
+      Kind kind_;
+  };
+
+  // A box outline for a section sitting on the board.
+  void drawSectionBox(juce::Graphics& g, juce::Rectangle<float> bounds);
+
+  class MacroCell : public juce::Component, public juce::SettableTooltipClient {
+    public:
+      MacroCell(UiContext& context, int index);
+      ~MacroCell() override;
+      void refresh();
+      void resized() override;
+      void paint(juce::Graphics& g) override;
+      void paintOverChildren(juce::Graphics& g) override;
+      void mouseDown(const juce::MouseEvent& event) override;
+      void mouseDrag(const juce::MouseEvent& event) override;
+      void mouseDoubleClick(const juce::MouseEvent& event) override;
+
+    private:
+      int count() const;
+      juce::Rectangle<int> handleCell() const;
+      void showMenu();
+      void rename();
+
+      UiContext& context_;
+      int index_;
+      std::string id_;
+      std::unique_ptr<ParamControl> knob_;
+  };
+
+  class VoiceBar : public juce::Component {
+    public:
+      static constexpr int kWidth = 86;
+      static constexpr int kCollapsedWidth = 24;
+
+      explicit VoiceBar(UiContext& context);
+      ~VoiceBar() override;
+      void refresh();
+      bool collapsed() const { return collapsed_; }
+      std::function<void()> onCollapseChanged;
+      void resized() override;
+      void paintOverChildren(juce::Graphics& g) override;
+
+    private:
+      class Content;
+      UiContext& context_;
+      bool collapsed_ = false;
+      juce::Viewport view_;
+      std::unique_ptr<Content> content_;
+      IconButton toggle_{ IconButton::Kind::kPanel };
+  };
+
+  class CollapsedModulator : public juce::Component, public juce::SettableTooltipClient {
+    public:
+      static constexpr int kWidth = 64;
+      CollapsedModulator(UiContext& context, const patch::Module& module);
+      std::function<void()> onExpand;
+      void resized() override;
+      void paint(juce::Graphics& g) override;
+      void mouseDrag(const juce::MouseEvent& event) override;
+
+    private:
+      UiContext& context_;
+      std::string id_;
+      std::string type_;
+      IconButton expand_{ IconButton::Kind::kExpand };
+  };
+
+  // "Osc 1" style names for strips.
+  juce::String shortModuleName(const juce::String& name);
+  // The modulation handle: a ring, with a wedge when the source drives something.
+  void drawModulationPie(juce::Graphics& g, juce::Rectangle<float> area, bool connected);
+} // namespace modulith::ui2

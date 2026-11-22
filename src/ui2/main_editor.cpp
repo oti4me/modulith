@@ -135,9 +135,13 @@ namespace modulith::ui2 {
           g.fillRect(filler);
       }
 
+      void track(ParamControl* control) { tracked_.push_back(control); }
+
       void refresh() {
         for (auto& panel : panels_)
           panel->refresh();
+        for (ParamControl* control : tracked_)
+          control->refresh();
       }
 
       void updateMeters() {
@@ -153,6 +157,7 @@ namespace modulith::ui2 {
       };
       std::vector<Item> items_;
       std::vector<juce::Rectangle<int>> fillers_;
+      std::vector<ParamControl*> tracked_;
       std::vector<std::unique_ptr<ModulePanel>> panels_;
       std::vector<std::unique_ptr<juce::Component>> owned_;
   };
@@ -179,41 +184,54 @@ namespace modulith::ui2 {
         }
     };
 
-    // A chain's header: name and where it goes, then its buttons and output fader.
-    class ChainHeader : public juce::Component {
+    // A generator's caption line: its name, where it goes, its level, and the tucked-away
+    // "+" (add a source or an insert) and options.
+    class Caption : public juce::Component {
       public:
-        ChainHeader(juce::String name, juce::String route) : name_(std::move(name)), route_(std::move(route)) { }
+        Caption(UiContext& context, juce::String name, juce::String route, const patch::Module& fader) :
+            name_(std::move(name)), route_(std::move(route)) {
+          if (const graph::NodeType* type = graph::findNodeType(fader.type)) {
+            for (const graph::ParamSpec& spec : type->params) {
+              if (spec.name == "gain") {
+                level = std::make_unique<ParamControl>(context, fader.id, spec, skin::theme(fader.type).arc);
+                level->setStyle(ParamControl::Style::kHSlider);
+                addAndMakeVisible(*level);
+              }
+            }
+          }
+          add.setTooltip("Add a source or an insert");
+          options.setTooltip("Routing and options");
+          addAndMakeVisible(add);
+          addAndMakeVisible(options);
+        }
         void paint(juce::Graphics& g) override {
-          auto bounds = getLocalBounds().toFloat();
-          g.setColour(skin::kBody);
-          g.fillRect(bounds);
-          auto text = bounds.reduced(10.0f, 0.0f).withWidth(text_width_);
-          g.setColour(accent);
-          g.setFont(fonts::light(16.0f));
-          g.drawFittedText(name_.toUpperCase(), text.removeFromTop(bounds.getHeight() * 0.55f).toNearestInt(),
-                           juce::Justification::bottomLeft, 1, 0.8f);
-          g.setColour(colours::kDimText);
-          g.setFont(fonts::label(12.0f));
-          g.drawFittedText(route_, text.toNearestInt(), juce::Justification::topLeft, 1, 0.8f);
+          auto bounds = getLocalBounds().reduced(10, 0);
+          g.setFont(fonts::label(11.0f));
+          g.setColour(juce::Colour(0xffb07a2a));
+          juce::String name = name_.toUpperCase();
+          int name_width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), name)) + 12;
+          g.drawText(name, bounds.removeFromLeft(name_width), juce::Justification::centredLeft);
+          g.setColour(juce::Colour(0xff9a9ca0));
+          g.drawText(route_, bounds.removeFromLeft(220), juce::Justification::centredLeft);
+          if (level)
+            g.drawText("LEVEL", level->getX() - 44, 0, 38, getHeight(), juce::Justification::centredRight);
         }
         void resized() override {
-          auto bounds = getLocalBounds().reduced(4, 2);
-          text_width_ = std::min(200.0f, bounds.getWidth() * 0.3f);
-          bounds.removeFromLeft(static_cast<int>(text_width_) + 10);
-          if (fader)
-            fader->setBounds(bounds.removeFromRight(std::min(bounds.getWidth() / 2, fader->preferredWidth(bounds.getHeight()))));
-          int each = std::min(100, bounds.getWidth() / std::max<int>(1, static_cast<int>(buttons.size())));
-          for (juce::Button* button : buttons)
-            button->setBounds(bounds.removeFromLeft(each).reduced(2, 10));
+          auto bounds = getLocalBounds().reduced(8, 0);
+          options.setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(14, 14));
+          bounds.removeFromRight(8);
+          add.setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(12, 12));
+          bounds.removeFromRight(14);
+          if (level)
+            level->setBounds(bounds.removeFromRight(90).withSizeKeepingCentre(90, 6));
         }
-        std::vector<juce::Button*> buttons;
-        ModulePanel* fader = nullptr;
-        juce::Colour accent = colours::kAccent;
+        std::unique_ptr<ParamControl> level;
+        IconButton add{ IconButton::Kind::kPlus };
+        IconButton options{ IconButton::Kind::kDots };
 
       private:
         juce::String name_;
         juce::String route_;
-        float text_width_ = 200.0f;
     };
 
     // Effect lane tabs: one per lane, then MASTER, then "+".
@@ -230,20 +248,15 @@ namespace modulith::ui2 {
           auto bounds = getLocalBounds().toFloat();
           g.setColour(skin::kBody);
           g.fillRect(bounds);
-          g.setColour(juce::Colour(0xff19191b));
-          g.fillRect(bounds.removeFromBottom(1.0f));
           for (size_t i = 0; i < tabs.size(); ++i) {
             auto tab = tabArea(static_cast<int>(i));
             bool on = tabs[i].first == selected;
-            g.setColour(on ? juce::Colour(skin::kModulationSelected).overlaidWith(juce::Colours::transparentBlack) : skin::kBody);
-            if (on)
-              g.fillRect(tab);
             g.setColour(on ? colours::kEffect : colours::kDimText);
             g.setFont(fonts::label(13.0f));
             g.drawFittedText(tabs[i].second.toUpperCase(), tab.toNearestInt(), juce::Justification::centred, 1, 0.7f);
             if (on) {
               g.setColour(colours::kEffect);
-              g.fillRect(tab.removeFromBottom(2.0f).reduced(6.0f, 0.0f));
+              g.fillRect(tab.withTrimmedBottom(3.0f).removeFromBottom(2.0f).reduced(8.0f, 0.0f));
             }
           }
           auto add = addArea();
@@ -270,37 +283,42 @@ namespace modulith::ui2 {
       private:
         float tabWidth() const {
           float available = getWidth() - 40.0f;
-          return std::min(130.0f, available / std::max<size_t>(1, tabs.size()));
+          return std::min(100.0f, available / std::max<size_t>(1, tabs.size()));
         }
         juce::Rectangle<float> tabArea(int index) const {
-          return { 4.0f + index * tabWidth(), 2.0f, tabWidth() - 4.0f, getHeight() - 2.0f };
+          return { 10.0f + index * tabWidth(), 1.0f, tabWidth() - 4.0f, getHeight() - 2.0f };
         }
         juce::Rectangle<float> addArea() const {
-          return { 4.0f + tabs.size() * tabWidth(), 2.0f, 32.0f, getHeight() - 2.0f };
+          return { 10.0f + tabs.size() * tabWidth(), 1.0f, 32.0f, getHeight() - 2.0f };
         }
     };
 
     // The bar along the top of the modulator strip: drag it to resize the strip.
-    class StripResizer : public juce::Component {
+    // A grip between two sections: drag to resize them.
+    class Resizer : public juce::Component {
       public:
+        explicit Resizer(bool horizontal_drag) : horizontal_(horizontal_drag) {
+          setMouseCursor(horizontal_ ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
+        }
         std::function<void(int delta)> onDrag;
-        StripResizer() { setMouseCursor(juce::MouseCursor::UpDownResizeCursor); }
         void paint(juce::Graphics& g) override {
-          g.fillAll(juce::Colour(0xff19191b));
-          g.setColour(colours::kGrid);
-          auto grip = getLocalBounds().toFloat().withSizeKeepingCentre(40.0f, 2.0f);
+          g.setColour(juce::Colour(0xff4a4c50));
+          auto grip = horizontal_ ? getLocalBounds().toFloat().withSizeKeepingCentre(2.0f, 60.0f)
+                                  : getLocalBounds().toFloat().withSizeKeepingCentre(60.0f, 2.0f);
           g.fillRoundedRectangle(grip, 1.0f);
         }
-        void mouseDown(const juce::MouseEvent& event) override { last_y_ = event.getScreenY(); }
+        void mouseDown(const juce::MouseEvent& event) override { last_ = horizontal_ ? event.getScreenX() : event.getScreenY(); }
         void mouseDrag(const juce::MouseEvent& event) override {
-          int delta = last_y_ - event.getScreenY();
-          last_y_ = event.getScreenY();
+          int now = horizontal_ ? event.getScreenX() : event.getScreenY();
+          int delta = now - last_;
+          last_ = now;
           if (onDrag && delta != 0)
             onDrag(delta);
         }
 
       private:
-        int last_y_ = 0;
+        bool horizontal_;
+        int last_ = 0;
     };
   } // namespace
 
@@ -392,6 +410,21 @@ namespace modulith::ui2 {
         tuning_.setTooltip("Microtuning: load a Scala (.scl), keyboard map (.kbm) or .tun file");
         tuning_.onClick = [this] { showTuningMenu(); };
         addAndMakeVisible(tuning_);
+        // Voice settings moved to the voice bar; Init and Load sit under the dots.
+        for (juce::Component* hidden : { static_cast<juce::Component*>(&voice_), static_cast<juce::Component*>(&legato_),
+                                         static_cast<juce::Component*>(&mpe_), static_cast<juce::Component*>(&tuning_),
+                                         static_cast<juce::Component*>(&polyphony_),
+                                         static_cast<juce::Component*>(&oversampling_),
+                                         static_cast<juce::Component*>(&init_), static_cast<juce::Component*>(&load_) })
+          hidden->setVisible(false);
+        more_.setTooltip("Init patch, load a file");
+        more_.onClick = [this] {
+          juce::PopupMenu menu;
+          menu.addItem("Init Patch", [this] { context_.check(context_.editor().reset()); });
+          menu.addItem("Load File...", [this] { loadPatch(); });
+          menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&more_));
+        };
+        addAndMakeVisible(more_);
         refresh();
       }
 
@@ -422,16 +455,12 @@ namespace modulith::ui2 {
         // Left: wordmark and file buttons. Centre: the preset name between < and >.
         // Right: voice settings and the meter. The status line sits under the name.
         auto bounds = getLocalBounds().reduced(8, 6);
-        title_.setBounds(bounds.removeFromLeft(108));
-        for (auto* button : { &browse_, &init_, &load_, &save_, &undo_, &redo_ })
+        title_.setBounds(bounds.removeFromLeft(118));
+        for (auto* button : { &browse_, &save_, &undo_, &redo_ })
           button->setBounds(bounds.removeFromLeft(54).reduced(1, 4));
-        meter_.setBounds(bounds.removeFromRight(128));
-        oversampling_.setBounds(bounds.removeFromRight(64).reduced(2, 4));
-        polyphony_.setBounds(bounds.removeFromRight(100).reduced(0, 4));
-        tuning_.setBounds(bounds.removeFromRight(84).reduced(2, 4));
-        mpe_.setBounds(bounds.removeFromRight(56));
-        legato_.setBounds(bounds.removeFromRight(70));
-        voice_.setBounds(bounds.removeFromRight(56).reduced(1, 4));
+        more_.setBounds(bounds.removeFromLeft(24).withSizeKeepingCentre(16, 16));
+        meter_.setBounds(bounds.removeFromRight(150));
+        bounds.removeFromRight(248); // keeps the name centred in the window
         auto centre = bounds.reduced(8, 0);
         auto name_row = centre.removeFromTop(centre.getHeight() * 2 / 3);
         previous_.setBounds(name_row.removeFromLeft(24).reduced(0, 4));
@@ -558,6 +587,7 @@ namespace modulith::ui2 {
       FlatButton undo_{ "Undo" };
       FlatButton redo_{ "Redo" };
       FlatButton voice_{ "Voice" };
+      IconButton more_{ IconButton::Kind::kDots };
       FlatButton previous_{ "<" };
       FlatButton next_{ ">" };
       juce::ToggleButton legato_;
@@ -583,12 +613,28 @@ namespace modulith::ui2 {
     addAndMakeVisible(effects_view_);
     for (juce::Viewport* view : { &main_view_, &effects_view_, &modulator_view_ })
       view->setScrollBarThickness(6);
-    strip_resizer_ = std::make_unique<StripResizer>();
-    static_cast<StripResizer*>(strip_resizer_.get())->onDrag = [this](int delta) {
-      modulator_height_ += delta;
+    auto strip_resizer = std::make_unique<Resizer>(false);
+    strip_resizer->onDrag = [this](int delta) {
+      modulator_height_ -= delta;
       resized();
     };
+    strip_resizer_ = std::move(strip_resizer);
     addAndMakeVisible(*strip_resizer_);
+    auto column_resizer = std::make_unique<Resizer>(true);
+    column_resizer->onDrag = [this](int delta) {
+      int width = std::max(1, generator_frame_.getWidth() + lane_frame_.getWidth());
+      split_ = juce::jlimit(0.3f, 0.7f, split_ + static_cast<float>(delta) / width);
+      resized();
+    };
+    column_resizer_ = std::move(column_resizer);
+    addAndMakeVisible(*column_resizer_);
+    voice_bar_ = std::make_unique<VoiceBar>(context);
+    voice_bar_->onCollapseChanged = [this] { resized(); };
+    addAndMakeVisible(*voice_bar_);
+    lane_route_.setFont(fonts::label(11.0f));
+    lane_route_.setColour(juce::Label::textColourId, juce::Colour(0xff9a9ca0));
+    lane_route_.setJustificationType(juce::Justification::centredRight);
+    addAndMakeVisible(lane_route_);
     modulator_view_.setViewedComponent(&modulator_canvas_, false);
     modulator_view_.setScrollBarsShown(false, true);
     addAndMakeVisible(modulator_view_);
@@ -702,6 +748,12 @@ namespace modulith::ui2 {
     macro_group_ = nullptr;
     macro_group_owned_ = nullptr;
     lane_tabs_ = nullptr;
+    lane_level_ = nullptr;
+    lane_options_ = nullptr;
+    macro_cells_.clear();
+    modulator_items_.clear();
+    collapsed_panels_.clear();
+    add_modulator_ = nullptr;
     const patch::Patch& patch = context_.patch();
 
     // ---- Generators (left) ----
@@ -718,25 +770,27 @@ namespace modulith::ui2 {
           route += "  +" + juce::String(other->name).toUpperCase();
       }
       std::string chain_id = chain.id;
-      auto header = std::make_unique<ChainHeader>(chain.name, route);
-      auto* header_raw = header.get();
-      auto add_source = std::make_unique<FlatButton>("+ Source");
-      auto add_insert = std::make_unique<FlatButton>("+ Insert");
-      auto options = std::make_unique<FlatButton>("Options");
-      auto* add_source_raw = add_source.get();
-      auto* add_insert_raw = add_insert.get();
-      auto* options_raw = options.get();
-      add_source->onClick = [this, chain_id, add_source_raw] {
-        showAddMenu(*add_source_raw, kSourceTypes, [this, chain_id](const std::string& type) {
-          context_.check(!context_.editor().addSource(chain_id, type).empty());
+      auto header = std::make_unique<Caption>(context_, chain.name, route, chain.output);
+      Caption* header_raw = header.get();
+      if (header_raw->level)
+        generators->track(header_raw->level.get());
+      header_raw->add.onClick = [this, chain_id, header_raw] {
+        juce::PopupMenu sources, inserts, menu;
+        for (size_t i = 0; i < kSourceTypes.size(); ++i)
+          sources.addItem(1 + static_cast<int>(i), kSourceTypes[i].second);
+        for (size_t i = 0; i < kInsertTypes.size(); ++i)
+          inserts.addItem(100 + static_cast<int>(i), kInsertTypes[i].second);
+        menu.addSubMenu("Add Source", sources);
+        menu.addSubMenu("Add Insert", inserts);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&header_raw->add), [this, chain_id](int result) {
+          if (result >= 100)
+            context_.check(!context_.editor().addInsert(chain_id, kInsertTypes[result - 100].first).empty());
+          else if (result > 0)
+            context_.check(!context_.editor().addSource(chain_id, kSourceTypes[result - 1].first).empty());
         });
       };
-      add_insert->onClick = [this, chain_id, add_insert_raw] {
-        showAddMenu(*add_insert_raw, kInsertTypes, [this, chain_id](const std::string& type) {
-          context_.check(!context_.editor().addInsert(chain_id, type).empty());
-        });
-      };
-      options->onClick = [this, chain_id, options_raw] {
+      juce::Button* options_raw = &header_raw->options;
+      header_raw->options.onClick = [this, chain_id, options_raw] {
         juce::PopupMenu menu;
         const patch::Patch& current = context_.patch();
         const patch::Chain* target = current.findChain(chain_id);
@@ -792,19 +846,7 @@ namespace modulith::ui2 {
           context_.check(context_.editor().setChainLanes(chain_id, lanes));
         });
       };
-      auto fader = std::make_unique<ModulePanel>(context_, chain.output, PanelRole::kFader);
-      header_raw->fader = fader.get();
-      header_raw->addAndMakeVisible(*fader);
-      for (juce::Button* button : { static_cast<juce::Button*>(add_source.get()), static_cast<juce::Button*>(add_insert.get()),
-                                    static_cast<juce::Button*>(options.get()) }) {
-        header_raw->buttons.push_back(button);
-        header_raw->addAndMakeVisible(*button);
-      }
-      header_owned_.push_back(std::move(add_source));
-      header_owned_.push_back(std::move(add_insert));
-      header_owned_.push_back(std::move(options));
-      header_faders_.push_back(std::move(fader));
-      generators->addFixed(std::move(header), 50);
+      generators->addFixed(std::move(header), 24);
 
       for (const patch::Module& source : chain.sources)
         generators->addPanel(std::make_unique<ModulePanel>(context_, source, PanelRole::kSource));
@@ -826,7 +868,7 @@ namespace modulith::ui2 {
       }
       flushFilters();
     }
-    auto& add_chain = generators->addButton("+ Generator");
+    auto& add_chain = generators->addFixed(std::make_unique<FlatButton>("+ Generator"), 19);
     add_chain.onClick = [this, &add_chain] {
       showAddMenu(add_chain, kSourceTypes,
                   [this](const std::string& type) { context_.check(!context_.editor().addChain(type).empty()); });
@@ -867,68 +909,85 @@ namespace modulith::ui2 {
       fader = &lane->fader;
     }
     std::string lane_id = selected_lane_;
+    for (const patch::Module& effect : *list)
+      effects->addPanel(std::make_unique<ModulePanel>(context_, effect, PanelRole::kEffect));
+    auto& add_effect = effects->addFixed(std::make_unique<FlatButton>("+ Effect"), 19);
+    add_effect.onClick = [this, lane_id, &add_effect] {
+      showAddMenu(add_effect, kEffectTypes, [this, lane_id](const std::string& type) {
+        context_.check(!context_.editor().addEffect(lane_id, type).empty());
+      });
+    };
     {
-      // Footer first in the stack's order below the effects: name, output, buttons, fader.
       const patch::Lane* lane = patch.findLane(lane_id);
       const patch::Lane* output = lane ? patch.findLane(lane->output) : nullptr;
-      juce::String route = lane ? "TO " + juce::String(output ? output->name : std::string("Master")).toUpperCase()
-                                : juce::String("TO OUTPUT");
-      auto footer = std::make_unique<ChainHeader>(lane ? juce::String(lane->name) : juce::String("Master"), route);
-      footer->accent = colours::kEffect;
-      auto add_effect = std::make_unique<FlatButton>("+ Effect");
-      auto* add_raw = add_effect.get();
-      add_effect->onClick = [this, lane_id, add_raw] {
-        showAddMenu(*add_raw, kEffectTypes, [this, lane_id](const std::string& type) {
-          context_.check(!context_.editor().addEffect(lane_id, type).empty());
-        });
-      };
-      footer->buttons.push_back(add_effect.get());
-      footer->addAndMakeVisible(*add_effect);
-      header_owned_.push_back(std::move(add_effect));
-      if (lane) {
-        auto options = std::make_unique<FlatButton>("Options");
-        options->onClick = [this, lane_id] { showLaneMenu(lane_id); };
-        footer->buttons.push_back(options.get());
-        footer->addAndMakeVisible(*options);
-        header_owned_.push_back(std::move(options));
+      lane_route_.setText(lane ? "TO " + juce::String(output ? output->name : std::string("Master")).toUpperCase() + "     LEVEL"
+                               : juce::String("TO OUTPUT     LEVEL"),
+                          juce::dontSendNotification);
+      if (const graph::NodeType* type = graph::findNodeType(fader->type)) {
+        for (const graph::ParamSpec& spec : type->params) {
+          if (spec.name == "gain") {
+            lane_level_ = std::make_unique<ParamControl>(context_, fader->id, spec, juce::Colour(0x99bbbbbb));
+            lane_level_->setStyle(ParamControl::Style::kHSlider);
+            addAndMakeVisible(*lane_level_);
+          }
+        }
       }
-      auto fader_panel = std::make_unique<ModulePanel>(context_, *fader, PanelRole::kFader);
-      footer->fader = fader_panel.get();
-      footer->addAndMakeVisible(*fader_panel);
-      header_faders_.push_back(std::move(fader_panel));
-      for (const patch::Module& effect : *list)
-        effects->addPanel(std::make_unique<ModulePanel>(context_, effect, PanelRole::kEffect));
-      effects->addFixed(std::move(footer), 50);
+      if (lane) {
+        auto options = std::make_unique<IconButton>(IconButton::Kind::kDots);
+        options->setTooltip("Lane output, rename, remove");
+        options->onClick = [this, lane_id] { showLaneMenu(lane_id); };
+        addAndMakeVisible(*options);
+        lane_options_ = std::move(options);
+      }
     }
     effects_canvas_.addAndMakeVisible(*effects);
     columns_.push_back(std::move(effects));
 
-    // ---- Modulators (bottom): macros, then modulators, one height ----
-    auto group = std::make_unique<juce::Component>();
-    macro_group_ = group.get();
-    for (const patch::Module& macro : patch.macros) {
-      auto panel = std::make_unique<ModulePanel>(context_, macro, PanelRole::kMacro);
-      group->addAndMakeVisible(*panel);
-      macro_panels_.push_back(std::move(panel));
-    }
-    modulator_canvas_.addAndMakeVisible(*group);
-    macro_group_owned_ = std::move(group);
+    // ---- Modulators (bottom): one height; each can collapse to its name strip ----
     for (const patch::Module& modulator : patch.modulators) {
-      auto panel = std::make_unique<ModulePanel>(context_, modulator, PanelRole::kModulator);
-      modulator_canvas_.addAndMakeVisible(*panel);
-      modulator_panels_.push_back(std::move(panel));
+      std::string id = modulator.id;
+      if (collapsed_.count(id)) {
+        auto strip = std::make_unique<CollapsedModulator>(context_, modulator);
+        strip->onExpand = [this, id] {
+          collapsed_.erase(id);
+          rebuildSoon();
+        };
+        modulator_canvas_.addAndMakeVisible(*strip);
+        modulator_items_.push_back(strip.get());
+        collapsed_panels_.push_back(std::move(strip));
+      } else {
+        auto panel = std::make_unique<ModulePanel>(context_, modulator, PanelRole::kModulator);
+        panel->onCollapse = [this, id] {
+          collapsed_.insert(id);
+          rebuildSoon();
+        };
+        modulator_canvas_.addAndMakeVisible(*panel);
+        modulator_items_.push_back(panel.get());
+        modulator_panels_.push_back(std::move(panel));
+      }
     }
-    add_modulator_ = std::make_unique<FlatButton>("+ Modulator");
+    auto add_modulator = std::make_unique<IconButton>(IconButton::Kind::kPlus);
+    add_modulator->setTooltip("Add a modulator");
+    add_modulator_ = std::move(add_modulator);
     add_modulator_->onClick = [this] {
       showAddMenu(*add_modulator_, kModulatorTypes,
                   [this](const std::string& type) { context_.check(!context_.editor().addModulator(type).empty()); });
     };
     modulator_canvas_.addAndMakeVisible(*add_modulator_);
 
+    // ---- Macros (left column): the first eight ----
+    for (int i = 0; i < 8 && i < patch::kNumMacros; ++i) {
+      auto cell = std::make_unique<MacroCell>(context_, i);
+      addAndMakeVisible(*cell);
+      macro_cells_.push_back(std::move(cell));
+    }
+
     signature_ = structureSignature();
     revision_ = context_.editor().revision();
     top_bar_->refresh();
+    voice_bar_->refresh();
     resized();
+    repaint();
   }
 
   void MainEditor::showLaneMenu(const std::string& lane_id) {
@@ -989,66 +1048,96 @@ namespace modulith::ui2 {
     effects_canvas_.setSize(effects_width, effects_height);
     effects_canvas_.extent = { 0, 0, effects_width, effects_height };
 
-    // Modulator strip: every panel the strip's height.
-    int panel_height = std::max(80, modulator_view_.getMaximumVisibleHeight() - 3);
-    int x = 3;
-    if (macro_group_) {
-      // Sixteen macros, four by four.
-      int cell_height = (panel_height - 6) / 4;
-      int cell_width = macro_panels_.empty() ? 80 : std::max(60, macro_panels_[0]->preferredWidth(cell_height));
-      for (size_t i = 0; i < macro_panels_.size(); ++i) {
-        int column = static_cast<int>(i) % 4;
-        int row = static_cast<int>(i) / 4;
-        macro_panels_[i]->setBounds(column * (cell_width + 2), row * (cell_height + 2), cell_width, cell_height);
-      }
-      macro_group_->setBounds(x, 0, 4 * (cell_width + 2), panel_height);
-      x += macro_group_->getWidth() + 1;
-    }
-    for (auto& panel : modulator_panels_) {
-      int width = panel->preferredWidth(panel_height);
-      panel->setBounds(x, 0, width, panel_height);
+    // Modulator strip: every item the strip's height; collapsed ones a fixed narrow width.
+    int panel_height = std::max(80, modulator_view_.getMaximumVisibleHeight());
+    int x = 0;
+    for (juce::Component* item : modulator_items_) {
+      auto* panel = dynamic_cast<ModulePanel*>(item);
+      int width = panel ? panel->preferredWidth(panel_height) : CollapsedModulator::kWidth;
+      item->setBounds(x, 0, width, panel_height);
       x += width + 3;
     }
     if (add_modulator_) {
-      add_modulator_->setBounds(x, 0, 120, 32);
-      x += 126;
+      add_modulator_->setBounds(x + 10, panel_height / 2 - 8, 16, 16);
+      x += 39;
     }
-    int sections_end = add_modulator_ ? add_modulator_->getX() : x;
-    modulator_canvas_.extent = { 0, 0, sections_end, panel_height };
     modulator_canvas_.setSize(std::max(x, modulator_view_.getWidth()), panel_height);
   }
 
+  void MainEditor::rebuildSoon() {
+    juce::MessageManager::callAsync([safe = juce::Component::SafePointer<MainEditor>(this)] {
+      if (safe != nullptr)
+        safe->rebuild();
+    });
+  }
+
   void MainEditor::resized() {
+    constexpr int kPad = 3;
     auto bounds = getLocalBounds();
     top_bar_->setBounds(bounds.removeFromTop(kTopBarHeight));
     if (browser_)
       browser_->setBounds(bounds);
     if (wavetable_editor_)
       wavetable_editor_->setBounds(bounds);
+    bounds.reduce(1, 1);
+
+    // Macro column: eight cells sharing the height.
+    macro_frame_ = bounds.removeFromLeft(102);
+    {
+      auto column = macro_frame_.reduced(kPad);
+      int count = std::max<int>(1, static_cast<int>(macro_cells_.size()));
+      float each = (column.getHeight() - (count - 1) * kPad) / static_cast<float>(count);
+      for (size_t i = 0; i < macro_cells_.size(); ++i)
+        macro_cells_[i]->setBounds(column.getX(), column.getY() + juce::roundToInt(i * (each + kPad)), column.getWidth(),
+                                   juce::roundToInt(each));
+    }
+    bounds.removeFromLeft(2);
+
+    // Modulators along the bottom, the voice bar pinned at their right.
     modulator_height_ = juce::jlimit(160, std::max(160, bounds.getHeight() - 240), modulator_height_);
-    modulator_view_.setBounds(bounds.removeFromBottom(modulator_height_));
+    modulator_frame_ = bounds.removeFromBottom(modulator_height_);
     strip_resizer_->setBounds(bounds.removeFromBottom(6));
-    auto generators = bounds.removeFromLeft(bounds.getWidth() * 52 / 100);
-    main_view_.setBounds(generators.withTrimmedLeft(3).withTrimmedTop(3));
-    auto effects = bounds.withTrimmedLeft(3).withTrimmedTop(3).withTrimmedRight(3);
+    {
+      auto strip = modulator_frame_.reduced(kPad);
+      int bar = voice_bar_->collapsed() ? VoiceBar::kCollapsedWidth : VoiceBar::kWidth;
+      voice_bar_->setBounds(strip.removeFromRight(bar));
+      strip.removeFromRight(kPad);
+      modulator_view_.setBounds(strip);
+    }
+
+    // Generators and lanes share the rest; the grip between them trades width.
+    generator_frame_ = bounds.removeFromLeft(juce::roundToInt(bounds.getWidth() * split_));
+    column_resizer_->setBounds(bounds.removeFromLeft(6));
+    lane_frame_ = bounds;
+    main_view_.setBounds(generator_frame_.reduced(kPad));
+    auto lanes = lane_frame_.reduced(kPad);
+    auto row = lanes.removeFromTop(26);
+    if (lane_options_)
+      lane_options_->setBounds(row.removeFromRight(22).withSizeKeepingCentre(14, 14));
+    else
+      row.removeFromRight(22);
+    row.removeFromRight(8);
+    if (lane_level_)
+      lane_level_->setBounds(row.removeFromRight(76).withSizeKeepingCentre(76, 6));
+    row.removeFromRight(8);
+    lane_route_.setBounds(row.removeFromRight(170));
     if (lane_tabs_)
-      lane_tabs_->setBounds(effects.removeFromTop(30));
-    effects.removeFromTop(3);
-    effects_view_.setBounds(effects);
+      lane_tabs_->setBounds(row);
+    lanes.removeFromTop(kPad);
+    effects_view_.setBounds(lanes);
     layoutCanvas();
   }
 
   void MainEditor::paint(juce::Graphics& g) {
-    // One body colour from top to bottom; dark lines only where sections meet.
+    // The board: one body colour. Sections are boxes on it, grouped by four frames.
     g.fillAll(skin::kBody);
-    g.setColour(juce::Colour(0xff19191b));
-    auto top = top_bar_->getBounds();
-    g.fillRect(0, top.getBottom(), getWidth(), 3);
-    g.fillRect(0, top.getBottom(), 3, main_view_.getHeight() + 3);
-    g.fillRect(main_view_.getRight(), top.getBottom(), effects_view_.getX() - main_view_.getRight(),
-               main_view_.getHeight() + 3);
-    g.fillRect(effects_view_.getRight(), top.getBottom(), getWidth() - effects_view_.getRight(),
-               main_view_.getHeight() + 3);
+    for (const auto& frame : { macro_frame_, generator_frame_, lane_frame_, modulator_frame_ }) {
+      auto box = frame.toFloat().reduced(0.5f);
+      g.setColour(juce::Colour(0x12bb7500));
+      g.drawRoundedRectangle(box.expanded(1.0f), 5.0f, 1.0f);
+      g.setColour(juce::Colour(0xff161614));
+      g.drawRoundedRectangle(box, 4.0f, 1.0f);
+    }
   }
 
   bool MainEditor::keyPressed(const juce::KeyPress& key) {
@@ -1104,6 +1193,13 @@ namespace modulith::ui2 {
       panel->refresh();
     for (auto& panel : header_faders_)
       panel->refresh();
+    for (auto& cell : macro_cells_)
+      cell->refresh();
+    for (auto& strip : collapsed_panels_)
+      strip->repaint();
+    if (lane_level_)
+      lane_level_->refresh();
+    voice_bar_->refresh();
     top_bar_->refresh();
   }
 } // namespace modulith::ui2

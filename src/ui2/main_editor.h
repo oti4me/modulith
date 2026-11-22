@@ -25,6 +25,7 @@
 #include "wavetable_editor.h"
 
 #include <memory>
+#include <set>
 #include <vector>
 
 namespace modulith::ui2 {
@@ -33,15 +34,12 @@ namespace modulith::ui2 {
   class Backdrop : public juce::Component {
     public:
       juce::Rectangle<int> extent;
-      void paint(juce::Graphics& g) override {
-        g.setColour(juce::Colour(0xff19191b));
-        g.fillRect(extent);
-      }
+      void paint(juce::Graphics&) override { } // the board shows through between sections
   };
 
   class MainEditor : public juce::Component, public juce::DragAndDropContainer, private juce::Timer {
     public:
-      static constexpr int kDefaultWidth = 1400;
+      static constexpr int kDefaultWidth = 1500;
       static constexpr int kDefaultHeight = 860;
 
       explicit MainEditor(UiContext& context);
@@ -89,7 +87,22 @@ namespace modulith::ui2 {
       std::vector<std::unique_ptr<Column>> columns_;
       std::vector<std::unique_ptr<ModulePanel>> modulator_panels_;
       std::vector<std::unique_ptr<ModulePanel>> macro_panels_;
-      std::unique_ptr<juce::TextButton> add_modulator_;
+      std::unique_ptr<juce::Button> add_modulator_;
+      // Left column: the first eight macros.
+      std::vector<std::unique_ptr<MacroCell>> macro_cells_;
+      // Modulator strip, in order: expanded panels and collapsed strips.
+      std::vector<juce::Component*> modulator_items_;
+      std::vector<std::unique_ptr<CollapsedModulator>> collapsed_panels_;
+      std::set<std::string> collapsed_;
+      std::unique_ptr<VoiceBar> voice_bar_;
+      std::unique_ptr<juce::Component> column_resizer_;
+      float split_ = 0.52f; // generators' share of the width
+      // Lane row: where the selected lane goes, its level, its options.
+      juce::Label lane_route_;
+      std::unique_ptr<ParamControl> lane_level_;
+      std::unique_ptr<juce::Button> lane_options_;
+      juce::Rectangle<int> macro_frame_, generator_frame_, lane_frame_, modulator_frame_;
+      void rebuildSoon();
       std::unique_ptr<juce::TextButton> add_chain_;
       std::unique_ptr<juce::TextButton> add_lane_;
       std::string signature_;

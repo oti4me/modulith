@@ -79,12 +79,8 @@ namespace modulith::ui2 {
         setMouseCursor(juce::MouseCursor::DraggingHandCursor);
       }
       void paint(juce::Graphics& g) override {
-        auto bounds = getLocalBounds().toFloat().reduced(3.0f);
-        g.setColour(colours::kModulation);
-        g.fillEllipse(bounds.withSizeKeepingCentre(bounds.getHeight(), bounds.getHeight()));
-        g.setColour(colours::kBackground);
-        auto dot = bounds.withSizeKeepingCentre(bounds.getHeight() * 0.35f, bounds.getHeight() * 0.35f);
-        g.fillEllipse(dot);
+        auto bounds = getLocalBounds().toFloat();
+        drawModulationPie(g, bounds.withSizeKeepingCentre(16.0f, 16.0f), true);
       }
       void mouseDrag(const juce::MouseEvent&) override {
         if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this))
@@ -450,6 +446,15 @@ namespace modulith::ui2 {
       power_.setVisible(can_toggle && dot);
       if (handle_)
         handle_->setVisible(face_->chrome() == Face::Chrome::kModulatorStrip || role == PanelRole::kMacro);
+      if (role == PanelRole::kModulator && face_->chrome() == Face::Chrome::kModulatorStrip) {
+        collapse_ = std::make_unique<IconButton>(IconButton::Kind::kCollapse);
+        collapse_->setTooltip("Collapse");
+        collapse_->onClick = [this] {
+          if (onCollapse)
+            onCollapse();
+        };
+        addAndMakeVisible(*collapse_);
+      }
     }
   }
 
@@ -502,6 +507,8 @@ namespace modulith::ui2 {
         int size = std::max(14, getWidth() / 7);
         handle_->setBounds(getWidth() - size - 2, 2, size, size);
       }
+      if (collapse_ && handle_)
+        collapse_->setBounds(handle_->getBounds().getCentreX() - 7, getHeight() - 26, 14, 14);
       return;
     }
     auto bounds = getLocalBounds();
@@ -566,6 +573,9 @@ namespace modulith::ui2 {
   }
 
   void ModulePanel::paintOverChildren(juce::Graphics& g) {
+    // Each section is a box sitting on the board.
+    if (face_ && face_->chrome() != Face::Chrome::kNone)
+      drawSectionBox(g, getLocalBounds().toFloat());
     if (!drop_hover_)
       return;
     g.setColour(colours::kText.withAlpha(0.8f));
