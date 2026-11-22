@@ -910,6 +910,10 @@ namespace modulith::ui2 {
                                       safe->loadWavetableFile(chooser.getResult());
                                   });
     });
+    menu.addItem("Resynthesize Preset to Wavetable", [safe] {
+      if (safe)
+        safe->resynthesize();
+    });
     menu.addItem("Show Wavetables Folder", [table_root] {
       table_root.createDirectory();
       table_root.revealToUser();
@@ -1147,6 +1151,55 @@ namespace modulith::ui2 {
                                 safe->context_.check(safe->context_.editor().setState(safe->module_id_, state));
                             }),
                             true);
+  }
+
+  void ModulePanel::resynthesize() {
+    // A private copy of the engine plays the patch as it is now: half a second of silence to
+    // settle, then three seconds of a low C, whose periods become the wavetable's frames.
+    constexpr int kRate = 48000;
+    constexpr int kBlock = 256;
+    constexpr int kNote = 24;
+    constexpr int kSamples = kRate * 3;
+    patch::EngineHost offline(0);
+    if (!offline.editor().loadJson(context_.editor().saveJson())) {
+      context_.check(false);
+      return;
+    }
+    offline.prepare(kRate);
+    offline.idle();
+    juce::AudioBuffer<float> block(2, kBlock);
+    std::vector<float> audio(kSamples, 0.0f);
+    for (int done = 0; done < kRate / 2; done += kBlock) {
+      juce::MidiBuffer midi;
+      block.clear();
+      offline.processBlock(block, midi);
+    }
+    float loudest = 0.01f;
+    for (int done = 0; done < kSamples; done += kBlock) {
+      juce::MidiBuffer midi;
+      if (done == 0)
+        midi.addEvent(juce::MidiMessage::noteOn(1, kNote, 0.7f), 0);
+      block.clear();
+      offline.processBlock(block, midi);
+      int count = std::min(kBlock, kSamples - done);
+      for (int i = 0; i < count; ++i) {
+        float sample = block.getSample(0, i);
+        audio[static_cast<size_t>(done + i)] = sample;
+        loudest = std::max(loudest, std::abs(sample));
+      }
+    }
+    if (loudest <= 0.011f) {
+      if (context_.report)
+        context_.report("The patch made no sound to resynthesize");
+      return;
+    }
+    for (float& sample : audio)
+      sample /= loudest;
+    Wavetable wavetable(kNumOscillatorWaveFrames);
+    WavetableCreator creator(&wavetable);
+    creator.initFromAudioFile(audio.data(), kSamples, kRate, WavetableCreator::kPitched, FileSource::kWaveBlend);
+    creator.setName("Resynthesized");
+    context_.check(context_.editor().setState(module_id_, creator.stateToJson()));
   }
 
   // Init, the five basic shapes, then every wavetable in the library, wrapping.

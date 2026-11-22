@@ -687,7 +687,38 @@ namespace modulith::ui2 {
               }
               return path;
             };
-            if (three_d_ && num_frames > 1) {
+            if (view_ == 2) {
+              // Spectrum: the sounding frame's harmonics on a log axis, tilted 3 dB an octave
+              // and mirrored about the centre line (the reference's third view).
+              const mono_float* samples = sounding ? sounding : wavetable->getBuffer(current);
+              for (int i = 0; i < size; ++i)
+                spectrum_frame_.time_domain[i] = samples[i];
+              spectrum_frame_.toFrequencyDomain();
+              const float octaves = 10.0f;
+              juce::Path upper, lower;
+              int points = std::max(64, juce::roundToInt(plot.getWidth()));
+              for (int i = 0; i <= points; ++i) {
+                float t = static_cast<float>(i) / points;
+                float position = std::pow(2.0f, t * octaves);
+                int bin = juce::jlimit(1, size / 2 - 2, static_cast<int>(position));
+                float fraction = juce::jlimit(0.0f, 1.0f, position - bin);
+                float magnitude = std::abs(spectrum_frame_.frequency_domain[bin]) * (1.0f - fraction) +
+                    std::abs(spectrum_frame_.frequency_domain[bin + 1]) * fraction;
+                float db = 20.0f * std::log10(std::max(1e-7f, magnitude / size)) + t * 11.0f * 3.0f;
+                float level = juce::jlimit(0.0f, 1.0f, (db + 30.0f) / 80.0f + 0.4f);
+                float x = plot.getX() + plot.getWidth() * t;
+                float reach = level * plot.getHeight() * 0.48f;
+                if (i == 0) {
+                  upper.startNewSubPath(x, plot.getCentreY() - reach);
+                  lower.startNewSubPath(x, plot.getCentreY() + reach);
+                } else {
+                  upper.lineTo(x, plot.getCentreY() - reach);
+                  lower.lineTo(x, plot.getCentreY() + reach);
+                }
+              }
+              glowCurve(g, upper, plot, colour_, plot.getCentreY());
+              glowCurve(g, lower, plot, colour_, plot.getCentreY());
+            } else if (view_ == 1 && num_frames > 1) {
               int shown = std::min(16, num_frames);
               float depth = plot.getHeight() * 0.3f;
               auto back = plot.withTrimmedTop(depth).withTrimmedRight(depth);
@@ -710,7 +741,7 @@ namespace modulith::ui2 {
           auto footer = bounds.removeFromBottom(bounds.getHeight() * 0.2f).reduced(bounds.getWidth() * 0.02f, 0.0f);
           g.setColour(colours::kBrightText);
           g.setFont(fonts::label(juce::jlimit(11.0f, 20.0f, footer.getHeight() * 0.6f)));
-          g.drawText(three_d_ ? "3D" : "2D", footer, juce::Justification::centredLeft);
+          g.drawText(view_ == 0 ? "2D" : view_ == 1 ? "3D" : "SP", footer, juce::Justification::centredLeft);
           drawPencil(g, pencilArea());
         }
 
@@ -736,7 +767,7 @@ namespace modulith::ui2 {
           }
           auto footer = getLocalBounds().toFloat().removeFromBottom(getHeight() * 0.2f);
           if (footer.contains(position) && position.x < getWidth() * 0.15f) {
-            three_d_ = !three_d_;
+            view_ = (view_ + 1) % 3; // 2D, 3D, spectrum
             repaint();
           }
         }
@@ -814,7 +845,8 @@ namespace modulith::ui2 {
         std::unique_ptr<FourierTransform> transform_;
         std::unique_ptr<poly_float[]> spectrum_;
         std::array<mono_float, Wavetable::kWaveformSize + 8> warped_{};
-        bool three_d_ = false;
+        int view_ = 0; // 0: 2D, 1: 3D, 2: spectrum
+        WaveFrame spectrum_frame_;
     };
 
     class SamplePart : public PartBase {
