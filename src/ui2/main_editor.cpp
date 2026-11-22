@@ -1529,6 +1529,12 @@ namespace modulith::ui2 {
       add_effect_->setBounds(lanes.removeFromBottom(20));
     effects_view_.setBounds(lanes);
     layoutCanvas();
+    // Rebuilding the page adds its pieces last, which would put them over an open overlay:
+    // the browser and the wavetable editor stay on top.
+    if (browser_ && browser_->isVisible())
+      browser_->toFront(false);
+    if (wavetable_editor_)
+      wavetable_editor_->toFront(false);
   }
 
   void MainEditor::paint(juce::Graphics& g) {

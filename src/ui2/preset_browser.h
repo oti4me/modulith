@@ -67,6 +67,7 @@ namespace modulith::ui2 {
       std::string folder_;
 
       juce::TextEditor search_;
+      juce::TextButton init_{ "Init Patch" };
       juce::TextButton rescan_{ "Rescan" };
       juce::TextButton new_folder_{ "New Folder" };
       juce::TextButton reveal_{ "Show Folder" };

@@ -229,6 +229,13 @@ namespace modulith::ui2 {
     };
     addAndMakeVisible(search_);
 
+    init_.setTooltip("Start again from the empty patch");
+    init_.onClick = [this] {
+      if (context_.check(context_.editor().reset())) {
+        context_.current_preset = juce::File();
+        refresh();
+      }
+    };
     rescan_.onClick = [this] { refresh(); };
     new_folder_.onClick = [this] { newFolder(); };
     reveal_.onClick = [this] {
@@ -243,7 +250,7 @@ namespace modulith::ui2 {
     import_.setTooltip("Convert presets you have for the upstream synth (.vital files) into Modulith patches, "
                        "in the library's Imported folder. Your original files are not changed.");
     import_.onClick = [this] { importVital(); };
-    for (auto* button : { &rescan_, &new_folder_, &reveal_, &import_, &close_ })
+    for (auto* button : { &init_, &rescan_, &new_folder_, &reveal_, &import_, &close_ })
       addAndMakeVisible(*button);
     count_.setColour(juce::Label::textColourId, colours::kDimText);
     count_.setFont(juce::Font(juce::FontOptions(12.0f)));
@@ -573,6 +580,7 @@ namespace modulith::ui2 {
     import_.setBounds(top.removeFromRight(120).reduced(2, 0));
     new_folder_.setBounds(top.removeFromRight(96).reduced(2, 0));
     rescan_.setBounds(top.removeFromRight(76).reduced(2, 0));
+    init_.setBounds(top.removeFromRight(92).reduced(2, 0));
     top.removeFromRight(8);
     search_.setBounds(top.removeFromLeft(std::min(top.getWidth(), 420)));
     count_.setBounds(top.reduced(8, 0));
