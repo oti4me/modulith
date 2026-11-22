@@ -122,7 +122,12 @@ namespace modulith::ui2 {
                            { "wave_frame", Style::kVSlider, 879, 0, 11, 290 },
                            { "unison_voices", Style::kValue, 891, 19, 78, 50, nullptr, Format::kVoices },
                            { "unison_detune", Style::kValue, 1083, 19, 78, 50, nullptr, Format::kWhole },
-                           { "unison_blend", Style::kHSlider, 968, 66, 115, 15 },
+                           // Under UNISON: how the unison voices spread across the detune (the
+                           // reference's detune power). Unison blend is on the Advanced page.
+                           { "detune_power", Style::kHSlider, 968, 66, 115, 15 },
+                           // Along the wave's foot: the phase of the phase-based warps (sync,
+                           // formant, quantize...).
+                           { "distortion_phase", Style::kHSlider, 344, 281, 523, 7 },
                            { "phase", Style::kValue, 1161, 19, 78, 50, nullptr, Format::kWhole },
                            { "random_phase", Style::kValue, 1353, 19, 78, 50, nullptr, Format::kWhole },
                            { "spectral_morph_amount", Style::kBigKnob, 948, 86, 154, 166 },
@@ -1948,7 +1953,7 @@ namespace modulith::ui2 {
       if (found == controls_.end() || item.h <= 0.0f)
         continue;
       ParamControl* control = found->second;
-      if (std::string(item.param) == "unison_blend")
+      if (std::string(item.param) == "detune_power" || std::string(item.param) == "distortion_phase")
         control->setTickMarker(true);
       if (item.icon != Icon::kNone)
         control->setIcon(item.icon);

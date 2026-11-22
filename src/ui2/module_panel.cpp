@@ -756,6 +756,15 @@ namespace modulith::ui2 {
       }
       menu.addSubMenu("FM/RM Source A", fm_a);
       menu.addSubMenu("FM/RM Source B", fm_b);
+      // The "from sample" warp modes read a sampler.
+      juce::PopupMenu fm_sample;
+      fm_sample.addItem(300, "None", true, current->fm_sample.empty());
+      for (size_t i = 1; i < fm_choices_.size(); ++i) {
+        const patch::Module* source = context_.patch().findModule(fm_choices_[i]);
+        if (source && source->type == "gen.sampler")
+          fm_sample.addItem(300 + static_cast<int>(i), source->name, true, current->fm_sample == fm_choices_[i]);
+      }
+      menu.addSubMenu("FM/RM Source Sample", fm_sample);
     }
     menu.addSeparator();
     menu.addItem(5, "Copy Settings");
@@ -773,9 +782,9 @@ namespace modulith::ui2 {
       UiContext& context = safe->context_;
       std::string id = safe->module_id_;
       const patch::Patch& patch = context.patch();
-      if (result >= 100 && result < 300) {
-        int slot = result >= 200 ? 1 : 0;
-        size_t index = static_cast<size_t>(result - (slot ? 200 : 100));
+      if (result >= 100 && result < 400) {
+        int slot = (result - 100) / 100; // A, B, sample
+        size_t index = static_cast<size_t>(result - 100 - slot * 100);
         std::string source = index < safe->fm_choices_.size() ? safe->fm_choices_[index] : std::string();
         context.check(context.editor().setFmSource(id, slot, index == 0 ? std::string() : source));
         return;
