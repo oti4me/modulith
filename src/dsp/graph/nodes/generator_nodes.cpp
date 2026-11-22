@@ -475,9 +475,13 @@ namespace modulith::graph {
       static const ValueDetails tempo_sync = makeDetails("tempo_sync", 0, 1, 0, 0, "", "Tempo Sync");
       static const ValueDetails reverse = makeDetails("reverse", 0, 1, 0, 0, "", "Reverse");
       static const ValueDetails freeze = makeDetails("freeze", 0, 1, 1, 0, "", "Freeze");
+      static const ValueDetails size_random = makeDetails("size_random", 0, 1, 0, 100, "%", "Size Rnd");
+      static const ValueDetails level_random = makeDetails("level_random", 0, 1, 0, 100, "%", "Level Rnd");
+      static const ValueDetails direction_random = makeDetails("direction_random", 0, 1, 0, 100, "%", "Direction Rnd");
+      static const ValueDetails scan = makeDetails("scan", -4, 4, 1, 100, "%", "Scan");
       static const std::vector<ParamSpec> params =
           framedParams({ &grains, &shape, &position, &size, &density, &spray, &pitch_random, &pan_random, &tempo_sync,
-                         &reverse, &freeze });
+                         &reverse, &freeze, &size_random, &level_random, &direction_random, &scan });
       return params;
     }
 

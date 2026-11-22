@@ -511,8 +511,9 @@ Twist (12, `gen.twist`). Left out of what was built:
   player (MIT, Emilie Gillet): grains seeded at random moments from an overlap setting, a
   continuous envelope shape, and a level correction that follows the count of sounding
   grains. Still missing against Pigments and Serum 2, most audible first (from the research
-  of the same day): per-grain random size, level and direction; a signed, variable scan rate;
-  grain size as a ratio of density or tempo-synced; unison grain streams; a per-grain filter.
+  of the same day): grain size as a ratio of density or tempo-synced; unison grain streams; a
+  per-grain filter. (Per-grain random size, level and direction and a signed scan rate were
+  added the same day.)
   Other MIT sources worth porting from: the same author's "Beads" (staged grain envelope,
   voice-stealing fades).
 - Unison modes worth considering for every generator that has unison (from Phase Plant):

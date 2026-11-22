@@ -355,6 +355,10 @@ namespace modulith {
         kTempoSync,
         kReverse,
         kFreeze,
+        kSizeRandom,
+        kLevelRandom,
+        kDirectionRandom,
+        kScan,
         kBps, // not parameters: the host tempo, and the voice's note count for the playhead
         kNoteCount,
         kNumInputs
@@ -363,6 +367,8 @@ namespace modulith {
       static constexpr mono_float kRootNote = 60.0f; // the key that plays grains as recorded
       static constexpr mono_float kMaxPitchRandom = 12.0f; // semitones either way
       static constexpr int kNumDivisions = 7;
+      static constexpr mono_float kMaxSizeRandom = 2.0f; // octaves of length either way
+      static constexpr mono_float kMaxScan = 4.0f; // times the recorded speed, either way
 
       // A grain's length for the size knob: 5 ms to a second.
       static mono_float sizeSeconds(mono_float setting) { return 0.005f * std::pow(200.0f, setting); }
@@ -392,7 +398,7 @@ namespace modulith {
           double position = 0.0, step = 0.0;
           // The envelope: a phase running 0..2 (up, then down), shaped by slope or smoothness.
           mono_float phase = 2.0f, phase_step = 0.0f, smoothness = 0.0f, slope = 0.0f;
-          mono_float left = 0.0f, right = 0.0f;
+          mono_float left = 0.0f, right = 0.0f, level = 1.0f;
           bool active = false;
       };
       struct Voice {

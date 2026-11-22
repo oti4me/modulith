@@ -1425,6 +1425,30 @@ TEST_CASE("patch v3: the granular generator plays grains of its sample in tune",
       CHECK(*std::max_element(out.begin(), out.end()) < 4.0f);
     }
   }
+  // Each grain may stray in length, level and direction; the level one makes the cloud quieter.
+  std::vector<float> even = playGenerator("gen.grain", sampled(sine, 0.5f, { { "pan_random", 0.0f } }), 60);
+  std::vector<float> uneven =
+      playGenerator("gen.grain", sampled(sine, 0.5f, { { "pan_random", 0.0f }, { "level_random", 1.0f } }), 60);
+  CHECK(rms(uneven) < rms(even) * 0.9f);
+  std::vector<float> stray = playGenerator(
+      "gen.grain", sampled(sine, 0.5f, { { "size_random", 1.0f }, { "direction_random", 0.5f }, { "level_random", 0.5f } }),
+      60);
+  CHECK(finite(stray));
+  CHECK(rms(stray) > 0.01f);
+  CHECK(*std::max_element(stray.begin(), stray.end()) < 4.0f);
+  // Scan sets how fast, and which way, the position travels: from the sine half back into
+  // the silent half, or not at all.
+  auto ending = [&](float scan) {
+    std::vector<float> out = playGenerator(
+        "gen.grain", sampled(late, 0.5f, { { "position", 0.6f }, { "spray", 0.0f }, { "freeze", 0.0f },
+                                           { "scan", scan }, { "size", 0.2f } }),
+        60, 50); // a quarter of a second in all: not long enough to wrap round the sample
+    return rms(std::vector<float>(out.end() - 2400, out.end()));
+  };
+  CHECK(ending(0.0f) > 0.02f); // stays in the sine
+  CHECK(ending(-1.0f) < 0.005f); // has gone back into the silence
+  CHECK(ending(0.25f) > 0.02f); // creeps forward, still in the sine
+
   // Grains arrive at random moments: the cloud has no beat of its own. A regular train of
   // short grains would repeat exactly; this one does not.
   std::vector<float> cloud = playGenerator(

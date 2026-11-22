@@ -864,6 +864,8 @@ namespace modulith {
         const mono_float* right;
         double last, centre, spray, step;
         mono_float grain_length, target, chance, spacing, pitch_random, pan_random, smoothness, slope, gain_target;
+        mono_float size_random, level_random, direction_random;
+        double scan;
         bool reverse, frozen, regular;
     };
     Block blocks[2];
@@ -877,6 +879,12 @@ namespace modulith {
       block.pan_random = unit(kPanRandom, v);
       block.reverse = setting(kReverse, v) != 0.0f;
       block.frozen = setting(kFreeze, v) != 0.0f;
+      block.size_random = unit(kSizeRandom, v) * kMaxSizeRandom;
+      block.level_random = unit(kLevelRandom, v);
+      block.direction_random = unit(kDirectionRandom, v);
+      // How fast the position travels when not frozen: the recorded speed times this, back
+      // or forth.
+      block.scan = rate * std::min(kMaxScan, std::max(-kMaxScan, setting(kScan, v)));
       mono_float shape = unit(kShape, v);
       envelopeShape(shape, block.smoothness, block.slope);
       block.grain_length = std::max(32.0f, sizeSeconds(unit(kSize, v)) * sample_rate);
@@ -941,8 +949,11 @@ namespace modulith {
           lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
           continue;
         }
-        if (!block.frozen)
-          voice.travel = std::fmod(voice.travel + rate, block.last);
+        if (!block.frozen) {
+          voice.travel = std::fmod(voice.travel + block.scan, block.last);
+          if (voice.travel < 0.0)
+            voice.travel += block.last;
+        }
 
         voice.since_seed += 1.0f;
         bool seed = voice.strike;
@@ -959,14 +970,20 @@ namespace modulith {
                 std::exp2(white(noise_) * block.pitch_random * (1.0f / 12.0f));
             grain.step = block.step * bend_by;
             grain.phase = 0.0f;
-            grain.phase_step = 2.0f / block.grain_length;
+            // Its own length, level and direction, each as far from the settings as its
+            // random amount allows.
+            mono_float grain_length =
+                std::max(32.0f, block.grain_length * std::exp2(white(noise_) * block.size_random));
+            mono_float grain_level = 1.0f - block.level_random * (white(noise_) * 0.5f + 0.5f);
+            bool backwards = block.reverse != ((white(noise_) * 0.5f + 0.5f) < block.direction_random);
+            grain.phase_step = 2.0f / grain_length;
             grain.smoothness = block.smoothness;
             grain.slope = block.slope;
             double from = std::fmod(block.centre + voice.travel + white(noise_) * block.spray + 2.0 * block.last,
                                     block.last);
-            if (block.reverse) {
+            if (backwards) {
               // Backwards over the same stretch: start at its far end.
-              from += grain.step * block.grain_length;
+              from += grain.step * grain_length;
               grain.step = -grain.step;
             }
             grain.position = from;
@@ -981,6 +998,7 @@ namespace modulith {
               grain.left = pan < 0.5f ? 1.0f : 2.0f * (1.0f - pan);
               grain.right = pan < 0.5f ? 2.0f * pan : 1.0f;
             }
+            grain.level = grain_level;
             grain.active = true;
             voice.active++;
             voice.since_seed = 0.0f;
@@ -996,7 +1014,7 @@ namespace modulith {
             continue;
           if (grain.position >= 0.0 && grain.position < block.last) {
             mono_float folded = grain.phase >= 1.0f ? 2.0f - grain.phase : grain.phase;
-            mono_float level = grainEnvelope(folded, grain.smoothness, grain.slope);
+            mono_float level = grainEnvelope(folded, grain.smoothness, grain.slope) * grain.level;
             mono_float l = read(block.left, grain.position, block.shift) * level;
             if (block.right == block.left) {
               left += l * grain.left;
