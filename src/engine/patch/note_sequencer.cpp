@@ -29,6 +29,70 @@ namespace modulith::patch {
     }
   } // namespace
 
+  RenderedSequence renderSequence(const Sequencer& sequencer) {
+    RenderedSequence out;
+    const SequencePattern& pattern = sequencer.current();
+    int direction = sequencer.direction == 3 ? 0 : sequencer.direction;
+    int length = std::clamp(pattern.length, 1, kSequenceSteps);
+    // A pendulum's pass is there and back.
+    long long steps = direction == 2 ? std::max(1, 2 * length - 2) : length;
+    double step_beats = graph::sequenceRateBeats(static_cast<float>(sequencer.rate));
+    out.beats = steps * step_beats;
+    bool arpeggio = sequencer.mode == 1;
+    // The arpeggio's keys: the root, third and fifth of the scale.
+    int chord[3];
+    for (int i = 0; i < 3; ++i)
+      chord[i] = sequencer.root + sequenceRowSemitones(sequencer.scale, i * 2);
+    int octaves = std::clamp(sequencer.arp_octaves, 1, 4);
+    long long span = 3LL * octaves;
+    for (long long count = 0; count < steps; ++count) {
+      auto row = [&](int which) -> const SequenceStep& {
+        return pattern.steps[static_cast<size_t>(NoteSequencer::patternStep(direction, sequencer.rowLength(which), count))];
+      };
+      unsigned notes = pattern.steps[static_cast<size_t>(NoteSequencer::patternStep(direction, length, count))].notes;
+      if (!arpeggio && notes == 0)
+        continue;
+      double at = NoteSequencer::stepStart(sequencer.swing, count) * step_beats;
+      int octave = std::clamp(row(kSequenceOctave).octave, -2, 2);
+      float velocity = std::clamp(row(kSequenceVelocity).velocity, 0.01f, 1.0f);
+      int repeat = std::clamp(row(kSequenceRepeat).repeat, 1, 4);
+      double each = step_beats / repeat;
+      double gate = std::max(0.05, static_cast<double>(row(kSequenceGate).gate) * sequencer.gate);
+      for (int hit = 0; hit < repeat; ++hit) {
+        double on = at + hit * each;
+        double held = hit + 1 < repeat ? std::min(gate, 0.9) * each : gate * each;
+        auto add = [&](int note) {
+          if (note >= 0 && note <= 127)
+            out.notes.push_back({ on, held, note, velocity });
+        };
+        if (!arpeggio) {
+          for (int note_row = 0; note_row < kSequenceRows; ++note_row)
+            if (notes & (1u << note_row))
+              add(sequencer.root + sequenceRowSemitones(sequencer.scale, note_row) + 12 * octave);
+          continue;
+        }
+        if (sequencer.arp_style == 5) {
+          for (int note : chord)
+            add(note + 12 * (static_cast<int>(floorMod(count, octaves)) + octave));
+          continue;
+        }
+        long long place = 0;
+        switch (sequencer.arp_style) {
+          case 1: place = span - 1 - floorMod(count, span); break;
+          case 2: {
+            long long period = std::max<long long>(1, 2 * span - 2);
+            long long along = floorMod(count, period);
+            place = along < span ? along : period - along;
+            break;
+          }
+          default: place = floorMod(count, span); break; // up; random and as played have no keys to go by
+        }
+        add(chord[place % 3] + 12 * (static_cast<int>(place / 3) + octave));
+      }
+    }
+    return out;
+  }
+
   void NoteSequencer::setPattern(const Sequencer& pattern) {
     version_.fetch_add(1, std::memory_order_acq_rel); // odd: being written
     shared_ = pattern;

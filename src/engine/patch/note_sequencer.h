@@ -25,8 +25,25 @@
 
 #include <array>
 #include <atomic>
+#include <vector>
 
 namespace modulith::patch {
+  // One pass of a sequencer's pattern as notes, for writing out as MIDI.
+  struct SequenceNote {
+      double on = 0.0; // in quarter notes from the start
+      double length = 0.0;
+      int note = 60;
+      float velocity = 1.0f;
+  };
+  struct RenderedSequence {
+      std::vector<SequenceNote> notes;
+      double beats = 0.0; // the length of the pass
+  };
+  // The pattern shown, played once through from its root, as it is written: every step
+  // played (chance is not rolled), a random direction taken forward. The arpeggiator, with
+  // no keys to go on, plays the root's chord in the scale. Not for the audio thread.
+  RenderedSequence renderSequence(const Sequencer& sequencer);
+
   class NoteSequencer {
     public:
       explicit NoteSequencer(graph::VoiceAllocator& voices) : voices_(voices) { }

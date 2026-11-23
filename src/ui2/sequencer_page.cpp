@@ -17,6 +17,7 @@
 #include "sequencer_page.h"
 
 #include "node_library.h"
+#include "note_sequencer.h"
 #include "param_control.h"
 #include "side_panels.h"
 
@@ -398,6 +399,8 @@ namespace modulith::ui2 {
       juce::Rectangle<int> power() const { return { 14, 14, 16, 16 }; }
       juce::Rectangle<int> expandArea() const { return { getWidth() - 40, 10, 24, 24 }; }
       juce::Rectangle<int> dieAll() const { return { getWidth() - 72, 10, 24, 24 }; }
+      // Dragged onto a track in the host: the pattern as a MIDI clip.
+      juce::Rectangle<int> midiHandle() const { return { getWidth() - 146, 10, 66, 24 }; }
       juce::Rectangle<int> patternButton(int index) const { return { 46 + 64 + index * 30, 56, 26, 24 }; }
       juce::Rectangle<int> stopButton() const { return { 46 + (arpeggio() ? 452 : 262), 56, 58, 24 }; }
       bool stopShown() const { return sequencer().keys == 2; }
@@ -482,6 +485,32 @@ namespace modulith::ui2 {
           g.fillRect(juce::Rectangle<float>(8.0f, 8.0f).withCentre({ box.getX() + 13.0f, static_cast<float>(box.getCentreY()) }));
           g.setFont(fonts::light(13.0f));
           g.drawText("Stop", box.withTrimmedLeft(22), juce::Justification::centredLeft);
+        }
+        // The MIDI handle: a page with a note on it, in a dashed box (it is dragged out).
+        {
+          auto box = midiHandle().toFloat();
+          g.setColour(blue.withAlpha(hover_midi_ ? 0.26f : 0.14f));
+          g.fillRoundedRectangle(box, 3.0f);
+          const float dashes[] = { 3.0f, 2.5f };
+          juce::Path outline, dashed;
+          outline.addRoundedRectangle(box.reduced(0.5f), 3.0f);
+          juce::PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
+          g.setColour(blue.withAlpha(0.7f));
+          g.fillPath(dashed);
+          auto icon = juce::Rectangle<float>(10.0f, 13.0f).withCentre({ box.getX() + 13.0f, box.getCentreY() });
+          juce::Path page;
+          page.startNewSubPath(icon.getX(), icon.getY());
+          page.lineTo(icon.getRight() - 3.0f, icon.getY());
+          page.lineTo(icon.getRight(), icon.getY() + 3.0f);
+          page.lineTo(icon.getRight(), icon.getBottom());
+          page.lineTo(icon.getX(), icon.getBottom());
+          page.closeSubPath();
+          g.setColour(blue);
+          g.strokePath(page, juce::PathStrokeType(1.1f));
+          g.fillEllipse(icon.getX() + 2.0f, icon.getBottom() - 5.0f, 3.0f, 2.6f);
+          g.fillRect(icon.getX() + 4.4f, icon.getY() + 4.0f, 1.0f, 5.5f);
+          g.setFont(fonts::label(11.0f));
+          g.drawText("MIDI", box.withTrimmedLeft(22.0f), juce::Justification::centredLeft);
         }
         // Randomise everything: a die. Expand: corners pulling apart (or together, to go back).
         {
@@ -716,14 +745,16 @@ namespace modulith::ui2 {
           if (patternButton(i).contains(at))
             over_pattern = i;
         bool over_expand = expandArea().contains(at), over_all = dieAll().contains(at);
+        bool over_midi = midiHandle().contains(at);
         bool over_stop = stopShown() && stopButton().contains(at);
         if (row != hover_row_ || step != hover_step_ || note != hover_note_ || over_expand != hover_expand_ ||
-            over_all != hover_all_ || over_stop != hover_stop_ || over_setting != hover_setting_ || over_pattern != hover_pattern_) {
+            over_all != hover_all_ || over_stop != hover_stop_ || over_midi != hover_midi_ || over_setting != hover_setting_ || over_pattern != hover_pattern_) {
           hover_row_ = row;
           hover_step_ = step;
           hover_note_ = note;
           hover_expand_ = over_expand;
           hover_all_ = over_all;
+          hover_midi_ = over_midi;
           hover_stop_ = over_stop;
           hover_setting_ = over_setting;
           hover_pattern_ = over_pattern;
@@ -736,6 +767,8 @@ namespace modulith::ui2 {
           tip = expanded ? "Back to the page (right-click for the size)" : "Open the sequencer large, over the whole window (right-click for the size)";
         if (over_all)
           tip = "Randomise every row of this pattern";
+        if (over_midi)
+          tip = "Drag onto a track to drop this pattern as MIDI. Click to save it as a file.";
         if (over_stop)
           tip = "Stop the latched run";
         if (over_pattern >= 0)
@@ -770,7 +803,7 @@ namespace modulith::ui2 {
 
       void mouseExit(const juce::MouseEvent&) override {
         hover_row_ = hover_step_ = hover_note_ = hover_setting_ = hover_pattern_ = -1;
-        hover_expand_ = hover_all_ = hover_stop_ = false;
+        hover_expand_ = hover_all_ = hover_stop_ = hover_midi_ = false;
         repaint();
       }
 
@@ -791,6 +824,10 @@ namespace modulith::ui2 {
         if (expandArea().contains(at)) {
           if (onExpand)
             onExpand();
+          return;
+        }
+        if (midiHandle().contains(at)) {
+          mode_ = kMidiDrag; // dragged out as a file, or clicked to save one
           return;
         }
         if (dieAll().contains(at)) {
@@ -866,6 +903,18 @@ namespace modulith::ui2 {
         }
       }
       void mouseDrag(const juce::MouseEvent& event) override {
+        if (mode_ == kMidiDrag) {
+          if (event.getDistanceFromDragStart() < 5)
+            return;
+          // Out of the plugin: the host takes the file as it would one from the Finder.
+          mode_ = kMidiDragged;
+          juce::File file = writeMidi(juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("Modulith"));
+          if (file.existsAsFile())
+            juce::DragAndDropContainer::performExternalDragDropOfFiles({ file.getFullPathName() }, false, this);
+          return;
+        }
+        if (mode_ == kMidiDragged)
+          return;
         if (mode_ >= 100) {
           bool swing = mode_ == 100 + kSwing;
           float value = drag_start_ - event.getDistanceFromDragStartY() / 160.0f * (swing ? 1.0f : 1.9f);
@@ -880,9 +929,53 @@ namespace modulith::ui2 {
           apply(event);
       }
       void mouseUp(const juce::MouseEvent&) override {
-        if (mode_ >= 0)
+        if (mode_ == kMidiDrag)
+          saveMidi(); // a click, not a drag
+        else if (mode_ >= 0 && mode_ != kMidiDragged)
           context_.editor().endGesture();
         mode_ = -1;
+      }
+
+      // One pass of the pattern shown, as a MIDI file in `folder` (or at `target`); the file, or none.
+      juce::File writeMidi(const juce::File& folder, juce::File target = {}) {
+        const patch::Sequencer& seq = sequencer();
+        patch::RenderedSequence pass = patch::renderSequence(seq);
+        constexpr int kTicks = 960;
+        juce::MidiMessageSequence track;
+        juce::String pattern_name = "Pattern " + juce::String::charToString(static_cast<juce::juce_wchar>('A' + seq.pattern));
+        track.addEvent(juce::MidiMessage::textMetaEvent(3, pattern_name), 0.0);
+        track.addEvent(juce::MidiMessage::timeSignatureMetaEvent(4, 4), 0.0);
+        for (const patch::SequenceNote& note : pass.notes) {
+          double on = note.on * kTicks;
+          // A note ends before the same note starts again, and inside the pass.
+          double off = std::min(pass.beats * kTicks, (note.on + note.length) * kTicks);
+          for (const patch::SequenceNote& later : pass.notes)
+            if (later.note == note.note && later.on > note.on + 1e-9)
+              off = std::min(off, later.on * kTicks);
+          if (off - on < 1.0)
+            off = on + 1.0;
+          track.addEvent(juce::MidiMessage::noteOn(1, note.note, juce::jlimit(0.01f, 1.0f, note.velocity)), on);
+          track.addEvent(juce::MidiMessage::noteOff(1, note.note), off);
+        }
+        // The clip is as long as the pass, however its last note ends.
+        track.addEvent(juce::MidiMessage::endOfTrack(), pass.beats * kTicks);
+        track.sort();
+        track.updateMatchedPairs();
+        juce::MidiFile midi;
+        midi.setTicksPerQuarterNote(kTicks);
+        midi.addTrack(track);
+        if (target == juce::File()) {
+          juce::String name = juce::File::createLegalFileName(juce::String(context_.patch().name) + " " + pattern_name);
+          target = folder.getChildFile(name.trim().isEmpty() ? juce::String("Pattern") : name).withFileExtension("mid");
+        }
+        if (!target.getParentDirectory().createDirectory())
+          return {};
+        target.deleteFile(); // written afresh, never added to
+        juce::FileOutputStream stream(target);
+        if (!stream.openedOk() || !midi.writeTo(stream))
+          return {};
+        stream.flush();
+        return target;
       }
 
       void animate() {
@@ -896,6 +989,24 @@ namespace modulith::ui2 {
       }
 
     private:
+      static constexpr int kMidiDrag = 200, kMidiDragged = 201;
+
+      void saveMidi() {
+        juce::File start = juce::File::getSpecialLocation(juce::File::userDesktopDirectory)
+                               .getChildFile(juce::File::createLegalFileName(juce::String(context_.patch().name) + " pattern.mid"));
+        chooser_ = std::make_unique<juce::FileChooser>("Save the pattern as MIDI", start, "*.mid");
+        juce::Component::SafePointer<Notes> safe(this);
+        chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
+                                  juce::FileBrowserComponent::warnAboutOverwriting,
+                              [safe](const juce::FileChooser& chooser) {
+                                juce::File file = chooser.getResult();
+                                if (!safe || file == juce::File())
+                                  return;
+                                file = file.withFileExtension("mid");
+                                if (safe->writeMidi({}, file) == juce::File() && safe->context_.report)
+                                  safe->context_.report("Could not write " + file.getFullPathName().toStdString());
+                              });
+      }
       static void drawDie(juce::Graphics& g, juce::Rectangle<float> cube, juce::Colour colour) {
         g.setColour(colour);
         g.drawRoundedRectangle(cube, 3.0f, 1.2f);
@@ -1085,7 +1196,8 @@ namespace modulith::ui2 {
       int playing_ = -1;
       bool running_ = false;
       int hover_row_ = -1, hover_step_ = -1, hover_note_ = -1, hover_setting_ = -1, hover_pattern_ = -1;
-      bool hover_expand_ = false, hover_all_ = false, hover_stop_ = false;
+      bool hover_expand_ = false, hover_all_ = false, hover_stop_ = false, hover_midi_ = false;
+      std::unique_ptr<juce::FileChooser> chooser_;
   };
 
   SequencerPage::SequencerPage(UiContext& context) : context_(context) {
@@ -1179,6 +1291,10 @@ namespace modulith::ui2 {
     }
     place(*add_, kLeft, y + 2, 74, 22);
     canvas_.setSize(juce::roundToInt(width * scale), juce::roundToInt((y + 30) * scale));
+  }
+
+  juce::File SequencerPage::writePatternMidi(const juce::File& folder) {
+    return notes_->writeMidi(folder);
   }
 
   void SequencerPage::setExpanded(bool expanded) {

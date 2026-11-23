@@ -548,6 +548,30 @@ int main(int argc, char* argv[]) {
       if (juce::Component* anchor = first(main))
         modulith::ui2::showRoutingMenu(context, *anchor, source, true, modulith::ui2::sourceMenuItems(context, source));
     }
+    if (sequencer) {
+      // The pattern as the MIDI handle would drag it out: written, read back and described.
+      for (juce::Component* child : main.getChildren()) {
+        auto* page = dynamic_cast<modulith::ui2::SequencerPage*>(child);
+        if (!page)
+          continue;
+        juce::File written = page->writePatternMidi(juce::File(args[0]).getParentDirectory());
+        juce::FileInputStream stream(written);
+        juce::MidiFile midi;
+        if (!written.existsAsFile() || !stream.openedOk() || !midi.readFrom(stream)) {
+          std::cerr << "pattern MIDI: could not write or read " << written.getFullPathName() << "\n";
+          return 1;
+        }
+        int notes = 0;
+        double last = 0.0;
+        const juce::MidiMessageSequence* track = midi.getTrack(0);
+        for (int i = 0; track && i < track->getNumEvents(); ++i) {
+          notes += track->getEventPointer(i)->message.isNoteOn() ? 1 : 0;
+          last = std::max(last, track->getEventPointer(i)->message.getTimeStamp());
+        }
+        std::cout << "pattern MIDI: " << written.getFileName() << ", " << midi.getNumTracks() << " track, " << notes
+                  << " notes, " << last / midi.getTimeFormat() << " beats\n";
+      }
+    }
     if (sequencer_large) {
       for (juce::Component* child : main.getChildren())
         if (auto* page = dynamic_cast<modulith::ui2::SequencerPage*>(child))

@@ -40,6 +40,9 @@ namespace modulith::ui2 {
       // page's own button toggles it; `onExpand` tells the editor to place it.
       void setExpanded(bool expanded);
       bool expanded() const { return expanded_; }
+      // One pass of the note sequencer's pattern as a MIDI file in `folder` (what its MIDI
+      // handle drags out); the file written, or none.
+      juce::File writePatternMidi(const juce::File& folder);
       std::function<void()> onExpand;
 
       explicit SequencerPage(UiContext& context);

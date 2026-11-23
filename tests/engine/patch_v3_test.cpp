@@ -2966,3 +2966,51 @@ TEST_CASE("Note sequencer: with the transport, and across a jump in the song", "
 }
 
 
+
+TEST_CASE("Sequencer to MIDI: one pass of the pattern as notes", "[sequencer]") {
+  Sequencer sequencer = fourSteps(); // the root, a rest, the fifth, a rest: major, sixteenths
+  sequencer.root = 48;
+  SequencePattern& pattern = sequencer.current();
+  pattern.steps[0].repeat = 2;
+  pattern.steps[2].gate = 1.5f;
+  pattern.steps[2].octave = 1;
+  pattern.steps[2].velocity = 0.25f;
+  RenderedSequence out = renderSequence(sequencer);
+  CHECK(out.beats == Catch::Approx(1.0)); // four sixteenths
+  REQUIRE(out.notes.size() == 3);
+  // The first step, hit twice.
+  CHECK(out.notes[0].note == 48);
+  CHECK(out.notes[0].on == Catch::Approx(0.0));
+  CHECK(out.notes[1].note == 48);
+  CHECK(out.notes[1].on == Catch::Approx(0.125));
+  // The third: a fifth and an octave up, tied over, quiet.
+  CHECK(out.notes[2].note == 48 + 7 + 12);
+  CHECK(out.notes[2].on == Catch::Approx(0.5));
+  CHECK(out.notes[2].length == Catch::Approx(0.375));
+  CHECK(out.notes[2].velocity == Catch::Approx(0.25f));
+  // Swing moves the off-beat steps; chance is not rolled.
+  for (SequenceStep& step : pattern.steps) {
+    step.notes = 1u;
+    step.chance = 0.0f;
+  }
+  sequencer.swing = 1.0f;
+  out = renderSequence(sequencer);
+  REQUIRE(out.notes.size() == 5);
+  CHECK(out.notes[2].on == Catch::Approx(0.25 * (1.0 + 1.0 / 3.0)));
+  // A pendulum goes there and back: six steps of the four.
+  sequencer.direction = 2;
+  CHECK(renderSequence(sequencer).beats == Catch::Approx(1.5));
+  // The arpeggiator, with no keys held: the root's chord, up, over the octaves.
+  Sequencer arp;
+  arp.mode = 1;
+  arp.root = 60;
+  arp.scale = 0;
+  arp.arp_octaves = 2;
+  arp.current().length = 6;
+  out = renderSequence(arp);
+  REQUIRE(out.notes.size() == 6);
+  std::vector<int> notes;
+  for (const SequenceNote& note : out.notes)
+    notes.push_back(note.note);
+  CHECK(notes == std::vector<int>{ 60, 64, 67, 72, 76, 79 });
+}
