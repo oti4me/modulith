@@ -183,6 +183,9 @@ namespace modulith::patch {
       float humanise = 0.0f; // 0 .. 1: how loose the timing and velocity are
       int voicing = 1; // 0 close, 1 with the root an octave below, 2 wide
       int colour = 0; // the chords' colour unless they say otherwise: 0 triads, 1 sevenths, 2 ninths
+      // Chords left to choose their inversion move as little as they can from the one before
+      // (smooth voice leading); off, each is played in root position.
+      bool smooth = true;
       int pattern = 0; // which of the patterns plays (and is edited)
       std::array<SequencePattern, kSequencePatterns> patterns;
 

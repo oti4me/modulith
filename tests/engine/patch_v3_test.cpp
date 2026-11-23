@@ -3657,3 +3657,41 @@ TEST_CASE("The editor's keyboard: keys held, and the notes the sequencer sounds"
     CHECK(rig.host.songPosition() == Catch::Approx(1.5));
   }
 }
+
+TEST_CASE("Chords: smooth voice leading, or each chord in root position", "[sequencer][chords]") {
+  Sequencer seq;
+  seq.mode = 2;
+  seq.root = 60;
+  seq.scale = 0; // major
+  auto& chords = seq.current().chords;
+  chords = {};
+  chords[0] = { 4, 0, -1, -1 }; // I
+  chords[4] = { 4, 3, -1, -1 }; // IV
+  chords[8] = { 4, 4, -1, -1 }; // V
+  std::array<ChordVoicing, kSequenceSteps> led, plain;
+  sequenceChordVoicings(seq, led);
+  seq.smooth = false;
+  sequenceChordVoicings(seq, plain);
+  // Not led: each chord's lowest note is its root (F for IV, G for V).
+  CHECK(((plain[4].notes[0] % 12) + 12) % 12 == 5);
+  CHECK(((plain[8].notes[0] % 12) + 12) % 12 == 7);
+  // Led: IV moves less from I than in root position (an inversion, near C).
+  auto middle = [](const ChordVoicing& v) {
+    double sum = 0.0;
+    for (int i = 0; i < v.count; ++i)
+      sum += v.notes[static_cast<size_t>(i)];
+    return sum / v.count;
+  };
+  CHECK(std::abs(middle(led[4]) - middle(led[0])) <= std::abs(middle(plain[4]) - middle(plain[0])));
+  CHECK(led[0].notes == plain[0].notes); // the first chord is the same either way
+  // Saved with the patch.
+  Patch patch = initPatch();
+  patch.sequencer = seq;
+  Patch back;
+  REQUIRE(fromJson(toJson(patch), back));
+  CHECK_FALSE(back.sequencer.smooth);
+  patch.sequencer.smooth = true;
+  patch.sequencer.root = 62;
+  REQUIRE(fromJson(toJson(patch), back));
+  CHECK(back.sequencer.smooth);
+}
