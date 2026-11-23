@@ -468,24 +468,42 @@ namespace modulith::ui2 {
         // Filter, as an insert or on a lane: the same panel as the other inserts. Model and
         // style at the left, the response in the middle (drag it: across for cutoff, up for
         // resonance), six knobs at the right. The model is chosen here: one filter, any kind.
+        // The knobs are the model's own: the formant filter has no cutoff, the comb no drive.
         {
-          FaceSpec filter = { {}, Face::Chrome::kEffectStrip, 1071, 270, 58,
-                              {
-                                { "cutoff", Style::kKnob, 770, 2, 98, 130, "Cutoff" },
-                                { "resonance", Style::kKnob, 868, 2, 98, 130, "Reso" },
-                                { "blend", Style::kKnob, 966, 2, 98, 130, "Blend" },
-                                { "drive", Style::kKnob, 770, 135, 98, 132, "Drive" },
-                                { "mix", Style::kKnob, 868, 135, 98, 132, "Mix" },
-                                { "keytrack", Style::kKnob, 966, 135, 98, 132, "Key Trk" },
-                              },
-                              { { Part::kFilterModel, 70, 22, 290, 56 }, { Part::kFilterStyle, 70, 152, 290, 56 },
-                                { Part::kFilter, 372, 10, 388, 250 } },
-                              { { "MODEL", 155, 92, 120, 30 }, { "STYLE", 155, 222, 120, 30 } },
-                              {} };
-          for (const char* prefix : { "filter.", "fx.filter." })
-            for (const char* model : { "analog", "dirty", "ladder", "digital", "diode", "formant", "comb", "phaser" })
-              filter.types.push_back(std::string(prefix) + model);
-          list.push_back(filter);
+          struct FilterKnob {
+              const char* param;
+              const char* label;
+          };
+          auto filterFace = [&](std::initializer_list<const char*> models, std::initializer_list<FilterKnob> knobs) {
+            FaceSpec filter = { {}, Face::Chrome::kEffectStrip, 1071, 270, 58, {},
+                                { { Part::kFilterModel, 70, 22, 290, 56 }, { Part::kFilterStyle, 70, 152, 290, 56 },
+                                  { Part::kFilter, 372, 10, 388, 250 } },
+                                { { "MODEL", 155, 92, 120, 30 }, { "STYLE", 155, 222, 120, 30 } },
+                                {} };
+            int index = 0;
+            for (const FilterKnob& knob : knobs) {
+              bool top = index < 3;
+              filter.items.push_back({ knob.param, Style::kKnob, 770.0f + 98.0f * (index % 3), top ? 2.0f : 135.0f, 98,
+                                       top ? 130.0f : 132.0f, knob.label });
+              index++;
+            }
+            for (const char* prefix : { "filter.", "fx.filter." })
+              for (const char* model : models)
+                filter.types.push_back(std::string(prefix) + model);
+            list.push_back(filter);
+          };
+          filterFace({ "analog", "dirty", "ladder", "digital", "diode", "phaser" },
+                     { { "cutoff", "Cutoff" }, { "resonance", "Reso" }, { "blend", "Blend" },
+                       { "drive", "Drive" }, { "mix", "Mix" }, { "keytrack", "Key Trk" } });
+          // The vowel position (also by dragging the display), then the formants' pitch,
+          // sharpness and spread.
+          filterFace({ "formant" },
+                     { { "formant_x", "X" }, { "formant_y", "Y" }, { "formant_transpose", "Transpose" },
+                       { "formant_resonance", "Peak" }, { "formant_spread", "Spread" }, { "mix", "Mix" } });
+          // Band: how far apart the comb's two cuts (or its band's edges) sit.
+          filterFace({ "comb" },
+                     { { "cutoff", "Cutoff" }, { "resonance", "Reso" }, { "blend", "Blend" },
+                       { "blend_transpose", "Band" }, { "mix", "Mix" }, { "keytrack", "Key Trk" } });
         }
 
         // Effects: a 1071 x 270 panel, the first 58 units being the strip.
