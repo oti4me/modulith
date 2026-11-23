@@ -1063,14 +1063,34 @@ namespace modulith::ui2 {
       repaint();
     };
     addAndMakeVisible(*macro_toggle_);
-    modulator_toggle_ = std::make_unique<IconButton>(IconButton::Kind::kPanel);
-    modulator_toggle_->setTooltip("Collapse or expand the modulators");
-    modulator_toggle_->onClick = [this] {
+    // The modulation section's strip: on/off for every modulator, its title, and minimise.
+    auto fold = [this] {
       modulators_collapsed_ = !modulators_collapsed_;
       resized();
       repaint();
     };
+    modulator_toggle_ = std::make_unique<IconButton>(IconButton::Kind::kCollapse);
+    modulator_toggle_->setTooltip("Minimise the modulation section");
+    modulator_toggle_->onClick = fold;
     addAndMakeVisible(*modulator_toggle_);
+    modulator_expand_ = std::make_unique<IconButton>(IconButton::Kind::kExpand);
+    modulator_expand_->setTooltip("Show the modulation section");
+    modulator_expand_->onClick = fold;
+    addChildComponent(*modulator_expand_);
+    modulation_power_.colour = colours::kModulation;
+    modulation_power_.setTooltip("All modulators on / off");
+    modulation_power_.onClick = [this] {
+      // Every modulator at once, as one step to undo.
+      bool on = modulation_power_.getToggleState();
+      patch::Patch now = context_.patch();
+      context_.editor().beginGesture();
+      for (const patch::Module& modulator : now.modulators)
+        if (modulator.enabled != on)
+          context_.editor().setEnabled(modulator.id, on);
+      context_.editor().endGesture();
+    };
+    addAndMakeVisible(modulation_power_);
+    refreshModulationPower();
     macro_page_ = std::make_unique<FlatButton>("MACROS 1-8");
     macro_page_->setTooltip("Switch between macros 1 to 8 and 9 to 16");
     macro_page_->onClick = [this] {
@@ -1897,15 +1917,22 @@ namespace modulith::ui2 {
     voice_bar_->setVisible(!modulators_collapsed_);
     if (add_modulator_)
       add_modulator_->setVisible(!modulators_collapsed_);
+    modulator_toggle_->setVisible(!modulators_collapsed_);
+    modulator_expand_->setVisible(modulators_collapsed_);
     if (modulators_collapsed_) {
-      // A thin bar: the button, and "MODULATORS" beside it (painted).
-      modulator_toggle_->setBounds(modulator_frame_.withWidth(26).withSizeKeepingCentre(12, 12));
+      // A thin bar: on/off, "MODULATION" (painted), and the button to bring it back.
+      modulation_strip_ = {};
+      modulation_power_.setBounds(modulator_frame_.withWidth(30).withSizeKeepingCentre(12, 12));
+      modulator_expand_->setBounds(modulator_frame_.withLeft(modulator_frame_.getRight() - 30).withSizeKeepingCentre(14, 14));
     }
     else {
       auto strip = modulator_frame_.reduced(kPad);
-      // The collapse button, in a narrow margin at the left.
-      modulator_toggle_->setBounds(strip.removeFromLeft(14).withHeight(18).withSizeKeepingCentre(11, 11));
-      strip.removeFromLeft(2);
+      // The section's strip, as wide as a collapsed modulator's: on/off at the top, the
+      // title up its length (painted), minimise at the foot.
+      modulation_strip_ = strip.removeFromLeft(CollapsedModulator::kWidth - 6);
+      modulation_power_.setBounds(modulation_strip_.getCentreX() - 7, modulation_strip_.getY() + 10, 14, 14);
+      modulator_toggle_->setBounds(modulation_strip_.getCentreX() - 7, modulation_strip_.getBottom() - 26, 14, 14);
+      strip.removeFromLeft(kPad);
       int bar = voice_bar_->collapsed() ? VoiceBar::kCollapsedWidth : VoiceBar::kWidth;
       voice_bar_->setBounds(strip.removeFromRight(bar));
       strip.removeFromRight(kPad);
@@ -1988,10 +2015,37 @@ namespace modulith::ui2 {
       g.setColour(themed(0xff161614));
       g.drawRoundedRectangle(box, 4.0f, 1.0f);
     }
+    bool modulating = modulation_power_.getToggleState();
+    juce::Colour title = modulating ? juce::Colour(colours::kModulation) : juce::Colour(colours::kDisabled);
     if (modulators_collapsed_) {
-      g.setColour(themed(0xff9a9ca0));
-      g.setFont(fonts::label(10.5f));
-      g.drawText("MODULATORS", modulator_frame_.withTrimmedLeft(28), juce::Justification::centredLeft);
+      g.setColour(title);
+      g.setFont(fonts::light(13.0f));
+      g.drawText("MODULATION", modulator_frame_.withTrimmedLeft(30), juce::Justification::centredLeft);
+    }
+    else if (!modulation_strip_.isEmpty()) {
+      // The title reads up the strip, as on a generator's or an effect's.
+      auto strip = modulation_strip_.toFloat();
+      g.setColour(themed(0x08bbbbbb));
+      g.fillRect(strip);
+      auto text = strip.withTrimmedTop(34.0f).withTrimmedBottom(36.0f);
+      juce::String name = "MODULATION";
+      juce::Font font = fonts::light(juce::jlimit(9.0f, 22.0f, strip.getWidth() * 0.5f));
+      float width = juce::GlyphArrangement::getStringWidth(font, name);
+      if (width > text.getHeight() && width > 0.0f)
+        font = fonts::light(std::max(8.0f, font.getHeight() * text.getHeight() / width));
+      skin::drawVerticalText(g, name, text, font, title);
+      drawSectionBox(g, strip);
+    }
+  }
+
+  // The section's on/off dot is lit while any modulator is on.
+  void MainEditor::refreshModulationPower() {
+    bool any = false;
+    for (const patch::Module& modulator : context_.patch().modulators)
+      any = any || modulator.enabled;
+    if (any != modulation_power_.getToggleState()) {
+      modulation_power_.setToggleState(any, juce::dontSendNotification);
+      repaint(modulator_frame_);
     }
   }
 
@@ -2063,6 +2117,7 @@ namespace modulith::ui2 {
       return;
     }
     revision_ = revision;
+    refreshModulationPower();
     matrix_->refresh();
     sequencer_->refresh();
     advanced_->refresh();

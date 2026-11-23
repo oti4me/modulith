@@ -118,7 +118,11 @@ namespace modulith::ui2 {
       bool& macro_collapsed_ = context_.layout().macro_collapsed;
       std::unique_ptr<IconButton> macro_toggle_;
       bool& modulators_collapsed_ = context_.layout().modulators_collapsed;
-      std::unique_ptr<IconButton> modulator_toggle_;
+      std::unique_ptr<IconButton> modulator_toggle_; // on the section's strip: minimise it
+      std::unique_ptr<IconButton> modulator_expand_; // on the thin bar: bring it back
+      PowerDot modulation_power_; // every modulator on or off
+      juce::Rectangle<int> modulation_strip_;
+      void refreshModulationPower();
       // The column's heading: switches between macros 1 to 8 and 9 to 16.
       std::unique_ptr<juce::TextButton> macro_page_;
       void showModulatorMenu(juce::Component* anchor);
