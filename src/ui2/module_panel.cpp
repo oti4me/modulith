@@ -593,7 +593,16 @@ namespace modulith::ui2 {
       handle_ = std::make_unique<DragHandle>(module.id);
       juce::Component::SafePointer<ModulePanel> panel(this);
       handle_->onMenu = [panel] {
-        if (panel)
+        if (!panel)
+          return;
+        // Modulating something: what it modulates, each with its amount. Else the module's menu.
+        bool modulating = false;
+        for (const patch::Routing& routing : panel->context_.patch().routings)
+          modulating = modulating || routing.source == panel->module_id_;
+        if (modulating && panel->handle_)
+          showRoutingMenu(panel->context_, *panel->handle_, panel->module_id_, true,
+                          sourceMenuItems(panel->context_, panel->module_id_));
+        else
           panel->showModuleMenu();
       };
       handle_->onDoubleClick = [panel] {

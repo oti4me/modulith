@@ -136,4 +136,7 @@ namespace modulith::ui2 {
   juce::String shortModuleName(const juce::String& name);
   // The modulation handle: a ring, with a wedge when the source drives something.
   void drawModulationPie(juce::Graphics& g, juce::Rectangle<float> area, bool connected);
+  // Menu items for a modulation source's destinations as a whole: bypass all, remove all
+  // (none when it modulates nothing).
+  std::vector<std::pair<juce::String, std::function<void()>>> sourceMenuItems(UiContext& context, const std::string& source);
 } // namespace modulith::ui2

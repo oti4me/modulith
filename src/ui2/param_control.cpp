@@ -532,8 +532,10 @@ namespace modulith::ui2 {
         static constexpr int kWidth = 330;
         static constexpr int kButton = 22;
 
-        ControlMenu(UiContext& context, std::string target, std::vector<Item> items, juce::Component* owner) :
-            context_(context), target_(std::move(target)), items_(std::move(items)), owner_(owner) {
+        // `by_source`: the rows are what `target` (a source's id) modulates, named by destination.
+        ControlMenu(UiContext& context, std::string target, std::vector<Item> items, juce::Component* owner,
+                    bool by_source = false) :
+            context_(context), target_(std::move(target)), items_(std::move(items)), owner_(owner), by_source_(by_source) {
           int width = kWidth;
           for (const Item& item : items_)
             width = std::max(width, juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::light(16.0f), item.first)) + 44);
@@ -554,7 +556,7 @@ namespace modulith::ui2 {
         std::vector<patch::Routing> routings() const {
           std::vector<patch::Routing> list;
           for (const patch::Routing& routing : context_.patch().routings)
-            if (routing.target == target_)
+            if ((by_source_ ? routing.source : routing.target) == target_)
               list.push_back(routing);
           return list;
         }
@@ -600,6 +602,8 @@ namespace modulith::ui2 {
             g.setColour(routing.bypass ? off : colours::kBrightText.withAlpha(0.92f));
             g.setFont(fonts::light(15.0f));
             juce::String name = source ? juce::String(source->name) : juce::String(routing.source);
+            if (by_source_)
+              name = destinationName(routing.target);
             g.drawFittedText(name, juce::Rectangle<int>(58, area.getY() + 4, buttonArea(row, 0).getX() - 64, 18),
                              juce::Justification::centredLeft, 1, 0.8f);
             if (!(editor_.isVisible() && edit_row_ == row)) {
@@ -751,6 +755,22 @@ namespace modulith::ui2 {
         }
 
       private:
+        // "Osc 1  >  Level" for a routing's target.
+        juce::String destinationName(const std::string& target) const {
+          size_t dot = target.rfind('.');
+          if (dot == std::string::npos)
+            return target;
+          std::string param = target.substr(dot + 1);
+          const patch::Module* module = context_.patch().findModule(target.substr(0, dot));
+          if (!module)
+            return "Routing amount";
+          const graph::ParamSpec* spec = nullptr;
+          if (const graph::NodeType* type = graph::findNodeType(module->type))
+            for (const graph::ParamSpec& candidate : type->params)
+              if (candidate.name == param)
+                spec = &candidate;
+          return juce::String(module->name) + "  >  " + (spec ? paramLabel(*spec) : juce::String(param));
+        }
         void setAmount(const std::string& id, float amount) {
           const patch::Routing* routing = context_.patch().findRouting(id);
           if (!routing)
@@ -851,6 +871,7 @@ namespace modulith::ui2 {
         std::string target_;
         std::vector<Item> items_;
         juce::Component::SafePointer<juce::Component> owner_;
+        bool by_source_ = false;
         juce::TextEditor editor_;
         int hover_row_ = -1, hover_button_ = -1, hover_item_ = -1;
         int drag_row_ = -1;
@@ -899,14 +920,19 @@ namespace modulith::ui2 {
       refresh();
     });
 
-    bool modulated = false;
-    for (const patch::Routing& routing : patch.routings)
-      modulated = modulated || routing.target == target;
-    juce::Component* top = getTopLevelComponent();
-    if (modulated && top && top != this) {
-      // Modulated: the menu with a knob for each modulation, under the control.
-      auto* menu = new ControlMenu(context_, target, std::move(items), this);
-      auto under = top->getLocalArea(this, getLocalBounds());
+    showRoutingMenu(context_, *this, target, false, std::move(items));
+  }
+
+  void showRoutingMenu(UiContext& context, juce::Component& anchor, const std::string& address, bool by_source,
+                       std::vector<std::pair<juce::String, std::function<void()>>> items) {
+    bool any = false;
+    for (const patch::Routing& routing : context.patch().routings)
+      any = any || (by_source ? routing.source : routing.target) == address;
+    juce::Component* top = anchor.getTopLevelComponent();
+    if (any && top && top != &anchor) {
+      // The menu with a knob for each modulation, under the control.
+      auto* menu = new ControlMenu(context, address, std::move(items), &anchor, by_source);
+      auto under = top->getLocalArea(&anchor, anchor.getLocalBounds());
       int x = juce::jlimit(4, std::max(4, top->getWidth() - menu->getWidth() - 4), under.getX());
       int y = under.getBottom() + 2;
       if (y + menu->getHeight() > top->getHeight() - 4)
@@ -920,8 +946,8 @@ namespace modulith::ui2 {
     juce::PopupMenu menu;
     for (size_t i = 0; i < items.size(); ++i)
       menu.addItem(static_cast<int>(i) + 1, items[i].first);
-    juce::Component::SafePointer<ParamControl> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe, items](int result) {
+    juce::Component::SafePointer<juce::Component> safe(&anchor);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&anchor), [safe, items](int result) {
       if (safe != nullptr && result > 0 && result <= static_cast<int>(items.size()))
         items[static_cast<size_t>(result - 1)].second();
     });

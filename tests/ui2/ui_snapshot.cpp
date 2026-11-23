@@ -102,6 +102,9 @@ int main(int argc, char* argv[]) {
   // The first oscillator's level modulated four ways, with its menu open.
   bool control_menu = args.contains("--controlmenu");
   args.removeString("--controlmenu");
+  // The first modulator's destinations menu open (what it modulates).
+  bool source_menu = args.contains("--sourcemenu");
+  args.removeString("--sourcemenu");
   bool filter_block = args.contains("--filterblock");
   args.removeString("--filterblock");
   bool unison = args.contains("--unison");
@@ -455,6 +458,23 @@ int main(int argc, char* argv[]) {
     wavetable.select(0, 1 + WavetableComponentFactory::getModifierType(3) - WavetableComponentFactory::kBeginModifierTypes);
     image = wavetable.createComponentSnapshot(wavetable.getLocalBounds(), true, 1.0f);
   } else {
+    if (source_menu && !editor.patch().modulators.empty()) {
+      modulith::patch::Patch now = editor.patch();
+      std::string source = now.modulators[0].id;
+      editor.addRouting(source, now.chains[0].sources[0].id + ".level", 0.5f);
+      editor.addRouting(source, now.chains[0].sources[0].id + ".pan", -0.3f);
+      std::function<juce::Component*(juce::Component&)> first = [&](juce::Component& parent) -> juce::Component* {
+        for (juce::Component* child : parent.getChildren()) {
+          if (dynamic_cast<modulith::ui2::ParamControl*>(child))
+            return child;
+          if (juce::Component* found = first(*child))
+            return found;
+        }
+        return nullptr;
+      };
+      if (juce::Component* anchor = first(main))
+        modulith::ui2::showRoutingMenu(context, *anchor, source, true, modulith::ui2::sourceMenuItems(context, source));
+    }
     if (control_menu) {
       modulith::patch::Patch now = editor.patch();
       std::string target = now.chains[0].sources[0].id + ".level";

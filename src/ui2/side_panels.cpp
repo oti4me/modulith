@@ -334,45 +334,21 @@ namespace modulith::ui2 {
                             true);
   }
 
-  void MacroCell::showMenu() {
-    const patch::Patch& patch = context_.patch();
-    juce::PopupMenu menu;
-    std::vector<std::string> routing_ids;
-    for (const patch::Routing& routing : patch.routings) {
-      if (routing.source == id_)
-        routing_ids.push_back(routing.id);
-    }
-    int total = static_cast<int>(routing_ids.size());
-    menu.addSectionHeader(juce::String(patch.macros[index_].name) + "  -  " + juce::String(total) +
-                          (total == 1 ? " destination" : " destinations"));
-    UiContext& context = context_;
-    for (const std::string& routing_id : routing_ids) {
-      const patch::Routing* routing = patch.findRouting(routing_id);
-      size_t dot = routing->target.rfind('.');
-      std::string target_id = routing->target.substr(0, dot);
-      std::string param = routing->target.substr(dot + 1);
-      juce::String text;
-      if (const patch::Module* module = patch.findModule(target_id)) {
-        const graph::ParamSpec* spec = specOf(module->type, param);
-        text = juce::String(module->name) + "  >  " + (spec ? paramLabel(*spec) : juce::String(param));
-      } else {
-        text = "Routing amount";
-      }
-      text << "    " << juce::roundToInt(routing->amount * 100.0f) << "%";
-      // Ticked = active; choosing it bypasses or restores the destination.
-      menu.addItem(text, true, !routing->bypass, [&context, routing_id] {
-        if (const patch::Routing* current = context.patch().findRouting(routing_id)) {
-          patch::Routing changed = *current;
-          changed.bypass = !changed.bypass;
-          context.check(context.editor().setRouting(changed));
-        }
-      });
-    }
-    menu.addSeparator();
-    menu.addItem("Bypass All Destinations", total > 0, false, [&context, routing_ids] {
+  std::vector<std::pair<juce::String, std::function<void()>>> sourceMenuItems(UiContext& context, const std::string& source) {
+    std::vector<std::pair<juce::String, std::function<void()>>> items;
+    auto all = [&context, source] {
+      std::vector<std::string> ids;
+      for (const patch::Routing& routing : context.patch().routings)
+        if (routing.source == source)
+          ids.push_back(routing.id);
+      return ids;
+    };
+    if (all().empty())
+      return items;
+    items.emplace_back("Bypass All Destinations", [&context, all] {
       context.editor().beginGesture();
-      for (const std::string& routing_id : routing_ids) {
-        if (const patch::Routing* current = context.patch().findRouting(routing_id)) {
+      for (const std::string& id : all()) {
+        if (const patch::Routing* current = context.patch().findRouting(id)) {
           patch::Routing changed = *current;
           changed.bypass = true;
           context.editor().setRouting(changed);
@@ -380,23 +356,31 @@ namespace modulith::ui2 {
       }
       context.editor().endGesture();
     });
-    menu.addItem("Remove All Destinations", total > 0, false, [&context, routing_ids] {
-      for (const std::string& routing_id : routing_ids)
-        context.check(context.editor().removeRouting(routing_id));
+    items.emplace_back("Remove All Destinations", [&context, all] {
+      context.editor().beginGesture();
+      for (const std::string& id : all())
+        context.check(context.editor().removeRouting(id));
+      context.editor().endGesture();
     });
-    menu.addSeparator();
+    return items;
+  }
+
+  void MacroCell::showMenu() {
+    // What the macro modulates, each with its amount, then the macro's own items.
+    auto items = sourceMenuItems(context_, id_);
+    UiContext& context = context_;
     juce::Component::SafePointer<MacroCell> safe(this);
-    menu.addItem("Rename...", [safe] {
+    items.emplace_back("Rename...", [safe] {
       if (safe != nullptr)
         safe->rename();
     });
     std::string target = id_ + ".value";
-    menu.addItem("MIDI Learn", [&context, target] {
+    items.emplace_back("MIDI Learn", [&context, target] {
       context.host().startMidiLearn(target);
       if (context.report)
         context.report("MIDI learn: move a controller for the macro");
     });
-    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition());
+    showRoutingMenu(context_, *this, id_, true, std::move(items));
   }
 
   // ---------------------------------------------------------------- voice bar
@@ -703,18 +687,20 @@ namespace modulith::ui2 {
   void CollapsedModulator::mouseDown(const juce::MouseEvent& event) {
     if (!event.mods.isPopupMenu())
       return;
-    juce::PopupMenu menu;
+    // What it modulates, each with its amount, then the strip's own items.
     const patch::Module* module = context_.patch().findModule(id_);
     bool enabled = !module || module->enabled;
-    menu.addItem(1, "Expand");
-    menu.addItem(2, enabled ? "Disable" : "Enable");
+    auto items = sourceMenuItems(context_, id_);
     juce::Component::SafePointer<CollapsedModulator> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe, enabled](int result) {
-      if (safe && result == 1 && safe->onExpand)
+    items.emplace_back("Expand", [safe] {
+      if (safe && safe->onExpand)
         safe->onExpand();
-      else if (safe && result == 2)
+    });
+    items.emplace_back(enabled ? "Disable" : "Enable", [safe, enabled] {
+      if (safe)
         safe->context_.check(safe->context_.editor().setEnabled(safe->id_, !enabled));
     });
+    showRoutingMenu(context_, *this, id_, true, std::move(items));
   }
 
   void CollapsedModulator::mouseDoubleClick(const juce::MouseEvent& event) {

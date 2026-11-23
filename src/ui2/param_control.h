@@ -156,4 +156,10 @@ namespace modulith::ui2 {
       float live_right_ = 0.0f;
       float hover_ = 0.0f;
   };
+  // The menu of something that is modulated (`address` is a control's "<module>.<param>") or
+  // that modulates (`by_source`: `address` is the source's id): a row per routing with a knob
+  // for its amount and bipolar, bypass and remove buttons, then `items`. With no routings it
+  // is a plain menu of the items. Under `anchor`; an item runs only while `anchor` lives.
+  void showRoutingMenu(UiContext& context, juce::Component& anchor, const std::string& address, bool by_source,
+                       std::vector<std::pair<juce::String, std::function<void()>>> items);
 } // namespace modulith::ui2
