@@ -249,7 +249,11 @@ namespace modulith::ui2 {
   }
 
   // Stacked, so the strip can be narrow: the knob, the handle under it, the name at the foot.
-  juce::Rectangle<int> MacroCell::handleCell() const { return { 4, getHeight() - 39, getWidth() - 8, 18 }; }
+  // (The same room, 6 pixels, on every side of the handle: the cell's edges, the knob, the name.)
+  static constexpr int kHandlePad = 6, kNameRow = 13;
+  juce::Rectangle<int> MacroCell::handleCell() const {
+    return { kHandlePad, getHeight() - 5 - kNameRow - kHandlePad - 18, getWidth() - 2 * kHandlePad, 18 };
+  }
 
   void MacroCell::refresh() {
     if (knob_)
@@ -259,7 +263,7 @@ namespace modulith::ui2 {
 
   void MacroCell::resized() {
     if (knob_)
-      knob_->setBounds(3, 3, getWidth() - 6, std::max(10, handleCell().getY() - 5));
+      knob_->setBounds(3, 3, getWidth() - 6, std::max(10, handleCell().getY() - kHandlePad - 3));
   }
 
   void MacroCell::paint(juce::Graphics& g) {
@@ -299,9 +303,9 @@ namespace modulith::ui2 {
     juce::String name = context_.patch().macros[index_].name;
     juce::String shown = name.trim().equalsIgnoreCase("Macro " + juce::String(index_ + 1)) ? "M" + juce::String(index_ + 1) : name;
     juce::Font font = fonts::label(11.0f);
-    auto row = juce::Rectangle<float>(3.0f, getHeight() - 20.0f, getWidth() - 6.0f, 17.0f);
+    auto row = juce::Rectangle<float>(3.0f, static_cast<float>(getHeight() - 5 - kNameRow), getWidth() - 6.0f, static_cast<float>(kNameRow));
     float name_width = juce::GlyphArrangement::getStringWidth(font, shown);
-    constexpr float kRing = 15.0f, kGap = 4.0f;
+    constexpr float kRing = 12.0f, kGap = 4.0f; // the ring about as tall as the name
     bool ring = name_width + kGap + kRing <= row.getWidth();
     juce::String bracket = !ring && total > 0 ? " (" + juce::String(total) + ")" : juce::String();
     float bracket_width = juce::GlyphArrangement::getStringWidth(font, bracket);
@@ -320,8 +324,8 @@ namespace modulith::ui2 {
       g.setColour(ink);
       g.strokePath(arc, juce::PathStrokeType(1.2f));
       if (total > 0) {
-        g.setFont(fonts::label(9.0f));
-        g.drawText(juce::String(total), circle, juce::Justification::centred);
+        g.setFont(fonts::label(8.0f));
+        g.drawText(juce::String(total), circle.translated(0.0f, 0.5f), juce::Justification::centred);
       }
     }
     else if (total > 0) {
@@ -346,7 +350,7 @@ namespace modulith::ui2 {
   }
 
   void MacroCell::mouseDoubleClick(const juce::MouseEvent& event) {
-    if (event.position.y > getHeight() - 20)
+    if (event.position.y > getHeight() - 5 - kNameRow - 2)
       rename();
   }
 
