@@ -129,6 +129,8 @@ namespace modulith::ui2 {
       // Sources: a row for each other generator driving this one, under the face.
       std::vector<std::unique_ptr<DriveRow>> drive_rows_;
       std::unique_ptr<IconButton> collapse_;
+      // An x at the foot of the side strip: removes the module.
+      std::unique_ptr<IconButton> remove_;
       juce::String meter_text_;
       int basic_shape_ = 0;
       int sample_slot_ = 0; // the granular generator's slot being shown and loaded into

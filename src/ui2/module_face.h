@@ -70,7 +70,11 @@ namespace modulith::ui2 {
       // Gives the side strip a width in pixels (a generator's inserts take its sources' strip
       // width, whatever their own scale). 0 goes back to the face's own.
       void setStripPixels(float pixels) { strip_pixels_ = pixels; }
+      // Room kept clear at the foot of the strip (for the panel's remove button).
+      void setStripFoot(float pixels) { strip_foot_ = pixels; }
       int widthForHeight(int height) const;
+      // The side strip's width in pixels, as laid out.
+      float stripWidth() const;
 
       // Places the controls, displays, power dot and modulation handle.
       void layout(juce::Rectangle<int> bounds, juce::Component* power, juce::Component* handle);
@@ -104,8 +108,8 @@ namespace modulith::ui2 {
       float source_level_ = 0.0f;
       float source_smooth_ = 0.0f;
       float scale_x_ = 1.0f;
+      float strip_foot_ = 0.0f;
       float strip_pixels_ = 0.0f; // the side strip's width when it is set from outside (0: by the face's scale)
-      float stripWidth() const;
       float scale_y_ = 1.0f;
   };
 } // namespace modulith::ui2

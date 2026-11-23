@@ -3503,7 +3503,7 @@ namespace modulith::ui2 {
         auto side = stripArea();
         g.setColour(themed(0x08bbbbbb)); // Widget Accent 2: barely lighter than the body
         g.fillRect(side);
-        auto text = side.withTrimmedTop(strip * scale_y_ + 6.0f).withTrimmedBottom(12.0f);
+        auto text = side.withTrimmedTop(strip * scale_y_ + 6.0f).withTrimmedBottom(12.0f + strip_foot_);
         // As large as the strip allows, shrinking long names to fit its height.
         float size = juce::jlimit(9.0f, 24.0f, side.getWidth() * 0.55f);
         juce::Font font = fonts::light(size);
@@ -3511,6 +3511,8 @@ namespace modulith::ui2 {
         if (width > text.getHeight() && width > 0.0f)
           font = fonts::light(std::max(8.0f, size * text.getHeight() / width));
         skin::drawVerticalText(g, name, text, font, title);
+        // The CPU reading sits just above the remove button.
+        side.removeFromBottom(strip_foot_ > 0.0f ? strip_foot_ + 4.0f : 0.0f);
         meterText(side.removeFromBottom(14.0f));
         break;
       }
@@ -3521,7 +3523,7 @@ namespace modulith::ui2 {
         {
           // The name reads up the strip, like a generator's or an effect's, in the
           // modulator's own colour, between the drag handle and the collapse button.
-          auto text = side.withTrimmedTop(140.0f * scale_y_ + kFacePadding).withTrimmedBottom(46.0f);
+          auto text = side.withTrimmedTop(140.0f * scale_y_ + kFacePadding).withTrimmedBottom(46.0f + strip_foot_);
           float size = juce::jlimit(9.0f, 22.0f, side.getWidth() * 0.5f);
           juce::Font font = fonts::light(size);
           float width = juce::GlyphArrangement::getStringWidth(font, name);
@@ -3529,7 +3531,7 @@ namespace modulith::ui2 {
             font = fonts::light(std::max(8.0f, size * text.getHeight() / width));
           skin::drawVerticalText(g, name, text, font, enabled ? skin::theme(type_).line.withAlpha(1.0f) : juce::Colour(colours::kDisabled));
         }
-        meterText(scaled(0, spec_.height - 40, strip, 30).translated(0.0f, -22.0f));
+        meterText(scaled(0, spec_.height - 40, strip, 30).translated(0.0f, -22.0f - strip_foot_));
         if (source_live_) {
           auto track = stripArea().withWidth(4.0f).translated(2.0f, 0.0f).reduced(0.0f, 3.0f);
           float now = track.getBottom() - source_level_ * track.getHeight();

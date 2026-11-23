@@ -95,6 +95,24 @@ namespace modulith::ui2 {
     auto bounds = getLocalBounds().toFloat();
     float size = std::min(bounds.getWidth(), bounds.getHeight());
     auto box = bounds.withSizeKeepingCentre(size, size).reduced(size * 0.12f);
+    if (kind_ == Kind::kRemove) {
+      // Quiet until the mouse is on it, then plainly a delete.
+      juce::Colour red = themed(0xffe0564a);
+      if (highlighted && isEnabled()) {
+        g.setColour(red.withAlpha(0.18f));
+        g.fillRoundedRectangle(bounds.withSizeKeepingCentre(size, size), 3.0f);
+      }
+      g.setColour(highlighted && isEnabled() ? red : themed(0xff6a6c70));
+      auto cross = bounds.withSizeKeepingCentre(size, size).reduced(size * 0.3f);
+      juce::Path lines;
+      lines.startNewSubPath(cross.getTopLeft());
+      lines.lineTo(cross.getBottomRight());
+      lines.startNewSubPath(cross.getTopRight());
+      lines.lineTo(cross.getBottomLeft());
+      g.strokePath(lines, juce::PathStrokeType(std::max(1.3f, size * 0.08f), juce::PathStrokeType::curved,
+                                               juce::PathStrokeType::rounded));
+      return;
+    }
     if (padded) {
       g.setColour(colour.isTransparent() ? themed(0x18bbbbbb) : colour.withAlpha(0.16f));
       g.fillRoundedRectangle(bounds, 3.0f);
@@ -188,6 +206,7 @@ namespace modulith::ui2 {
         path.startNewSubPath(x + w * 0.15f, y + h * 0.5f);
         path.lineTo(x + w * 0.85f, y + h * 0.5f);
         break;
+      case Kind::kRemove: break; // drawn above
     }
     g.strokePath(path, type);
   }
@@ -636,6 +655,16 @@ namespace modulith::ui2 {
         onExpand();
     };
     addAndMakeVisible(expand_);
+    remove_.setTooltip("Remove");
+    remove_.onClick = [this] {
+      // Removing rebuilds the editor, this strip included: after the click has returned.
+      juce::Component::SafePointer<CollapsedModulator> safe(this);
+      juce::MessageManager::callAsync([safe] {
+        if (safe)
+          safe->context_.check(safe->context_.editor().removeModule(safe->id_));
+      });
+    };
+    addAndMakeVisible(remove_);
     power_.colour = skin::theme(module.type).line;
     power_.setToggleState(module.enabled, juce::dontSendNotification);
     power_.setTooltip("On / off: while off it modulates nothing");
@@ -648,7 +677,8 @@ namespace modulith::ui2 {
 
   void CollapsedModulator::resized() {
     power_.setBounds(getWidth() / 2 - 7, 10, 14, 14);
-    expand_.setBounds(getWidth() / 2 - 7, getHeight() - 26, 14, 14);
+    expand_.setBounds(getWidth() / 2 - 7, getHeight() - 48, 14, 14);
+    remove_.setBounds(getWidth() / 2 - 9, getHeight() - 26, 18, 18);
   }
 
   void CollapsedModulator::paint(juce::Graphics& g) {
@@ -660,7 +690,7 @@ namespace modulith::ui2 {
     drawModulationPie(g, juce::Rectangle<float>(getWidth() * 0.5f - 8.0f, 34.0f, 16.0f, 16.0f), connected);
 
     juce::String name = shortModuleName(module ? juce::String(module->name) : juce::String()).toUpperCase();
-    auto text = getLocalBounds().toFloat().withTrimmedTop(60.0f).withTrimmedBottom(36.0f);
+    auto text = getLocalBounds().toFloat().withTrimmedTop(60.0f).withTrimmedBottom(58.0f);
     float size = juce::jlimit(9.0f, 22.0f, getWidth() * 0.5f);
     juce::Font font = fonts::light(size);
     float width = juce::GlyphArrangement::getStringWidth(font, name);

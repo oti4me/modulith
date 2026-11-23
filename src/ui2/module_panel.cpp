@@ -723,6 +723,24 @@ namespace modulith::ui2 {
         };
         addAndMakeVisible(*collapse_);
       }
+      bool strip = face_->chrome() == Face::Chrome::kSourceStrip || face_->chrome() == Face::Chrome::kEffectStrip ||
+          face_->chrome() == Face::Chrome::kModulatorStrip;
+      bool removable = role == PanelRole::kSource || role == PanelRole::kInsert || role == PanelRole::kEffect ||
+          role == PanelRole::kModulator;
+      if (strip && removable) {
+        remove_ = std::make_unique<IconButton>(IconButton::Kind::kRemove);
+        remove_->setTooltip("Remove");
+        remove_->onClick = [this] {
+          // Removing rebuilds the editor, this panel included: after the click has returned.
+          juce::Component::SafePointer<ModulePanel> safe(this);
+          juce::MessageManager::callAsync([safe] {
+            if (safe)
+              safe->context_.check(safe->context_.editor().removeModule(safe->module_id_));
+          });
+        };
+        addAndMakeVisible(*remove_);
+        face_->setStripFoot(22.0f);
+      }
     }
   }
 
@@ -793,7 +811,13 @@ namespace modulith::ui2 {
         handle_->setBounds(getWidth() - size - 2, 2, size, size);
       }
       if (collapse_ && handle_)
-        collapse_->setBounds(handle_->getBounds().getCentreX() - 7, getHeight() - 26, 14, 14);
+        collapse_->setBounds(handle_->getBounds().getCentreX() - 7, getHeight() - (remove_ ? 48 : 26), 14, 14);
+      if (remove_) {
+        float strip = face_->stripWidth();
+        int size = juce::jlimit(12, 18, static_cast<int>(strip) - 4);
+        remove_->setBounds(face_bounds.getX() + static_cast<int>(strip * 0.5f) - size / 2, face_bounds.getBottom() - size - 7,
+                           size, size);
+      }
       return;
     }
     auto bounds = getLocalBounds();

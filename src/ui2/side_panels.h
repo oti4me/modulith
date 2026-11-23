@@ -44,7 +44,8 @@ namespace modulith::ui2 {
         kMenu, // three lines
         kUndo,
         kRedo,
-        kEnvelope // an attack, decay, sustain, release outline
+        kEnvelope, // an attack, decay, sustain, release outline
+        kRemove // an x: grey at rest, red on a red pad under the mouse
       };
       explicit IconButton(Kind kind) : juce::Button({}), kind_(kind) { }
       void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
@@ -128,6 +129,7 @@ namespace modulith::ui2 {
       std::string type_;
       PowerDot power_; // on/off, as on the expanded panel
       IconButton expand_{ IconButton::Kind::kExpand };
+      IconButton remove_{ IconButton::Kind::kRemove };
   };
 
   // "Osc 1" style names for strips.

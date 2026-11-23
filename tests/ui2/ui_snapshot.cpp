@@ -252,6 +252,8 @@ int main(int argc, char* argv[]) {
   }
   if (collapse_first && !editor.patch().chains.empty())
     context.layout().collapsed_generators.insert(editor.patch().chains[0].id);
+  if (collapse_first && !editor.patch().modulators.empty())
+    context.layout().collapsed_modulators.insert(editor.patch().modulators[0].id); // and the first modulator to its strip
   if (unison) {
     // Every generator with unison shows some voices.
     modulith::patch::Patch now = editor.patch();
