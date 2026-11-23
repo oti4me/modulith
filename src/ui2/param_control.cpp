@@ -539,7 +539,7 @@ namespace modulith::ui2 {
             width = std::max(width, juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::light(16.0f), item.first)) + 44);
           setSize(width, 10);
           fit();
-          juce::Desktop::getInstance().addGlobalMouseListener(this);
+          juce::Desktop::getInstance().addGlobalMouseListener(&outside_);
           editor_.setFont(fonts::label(12.0f));
           editor_.setJustification(juce::Justification::centredLeft);
           editor_.setInputRestrictions(8, "-.0123456789");
@@ -548,7 +548,7 @@ namespace modulith::ui2 {
           editor_.onFocusLost = [this] { commitText(); };
           addChildComponent(editor_);
         }
-        ~ControlMenu() override { juce::Desktop::getInstance().removeGlobalMouseListener(this); }
+        ~ControlMenu() override { juce::Desktop::getInstance().removeGlobalMouseListener(&outside_); }
 
         // The routings into the control, in the patch's order.
         std::vector<patch::Routing> routings() const {
@@ -662,11 +662,6 @@ namespace modulith::ui2 {
           repaint();
         }
         void mouseDown(const juce::MouseEvent& event) override {
-          // Any press outside the menu closes it (this also hears the rest of the desktop).
-          if (event.eventComponent != this && !isParentOf(event.eventComponent)) {
-            close();
-            return;
-          }
           if (event.eventComponent != this)
             return;
           int row, button, item;
@@ -841,6 +836,17 @@ namespace modulith::ui2 {
           g.strokePath(path, juce::PathStrokeType(1.4f * u, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
 
+        // Hears every press on the desktop: one outside the menu closes it. (Its own listener,
+        // so the menu's mouse handlers hear each of its events once, not twice.)
+        struct Outside : juce::MouseListener {
+            explicit Outside(ControlMenu& owner) : menu(owner) { }
+            void mouseDown(const juce::MouseEvent& event) override {
+              if (event.eventComponent != &menu && !menu.isParentOf(event.eventComponent))
+                menu.close();
+            }
+            ControlMenu& menu;
+        };
+        Outside outside_{ *this };
         UiContext& context_;
         std::string target_;
         std::vector<Item> items_;
