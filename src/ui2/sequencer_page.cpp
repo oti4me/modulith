@@ -360,7 +360,7 @@ namespace modulith::ui2 {
   // repeat and chance.
   class SequencerPage::Notes : public juce::Component, public juce::SettableTooltipClient {
     public:
-      static constexpr int kBar = 104;
+      static constexpr int kBar = 104; // the settings at full width: two lines (they wrap onto more)
       static constexpr int kNumbers = 16;
       static constexpr int kCell = 13; // a row of the note grid
       enum Row { kGrid, kOctave, kVelocity, kGate, kRepeat, kChance, kNumRows };
@@ -387,12 +387,12 @@ namespace modulith::ui2 {
       bool advancedView() const { return chords() && context_.layout().sequencer_advanced; }
       int gridHeight() const { return advancedView() ? kRollRows * kRollCell : kCell * patch::kSequenceRows; }
       // As tall as it needs to be (taller with the piano roll).
-      int preferredHeight() const { return kHeight - kCell * patch::kSequenceRows + gridHeight(); }
+      int preferredHeight(int width) const { return kHeight - kBar - kCell * patch::kSequenceRows + toolbar(width).height + gridHeight(); }
       // The page lays it out again when its height changes.
       std::function<void()> onLayout;
       juce::Rectangle<int> rowArea(int row) const {
         const int heights[] = { gridHeight(), 24, 44, 24, 24, 34 };
-        int y = kBar + kNumbers;
+        int y = barHeight() + kNumbers;
         for (int i = 0; i < row; ++i)
           y += heights[i] + 6;
         return { kLeft, y, getWidth() - kLeft - kRight, heights[row] };
@@ -403,7 +403,7 @@ namespace modulith::ui2 {
         return kRollLowest + juce::jlimit(0, kRollRows - 1, static_cast<int>((grid.getBottom() - y) / kRollCell));
       }
       float rollY(int note) const { return static_cast<float>(rowArea(kGrid).getBottom() - (note - kRollLowest + 1) * kRollCell); }
-      juce::Rectangle<int> advancedButton() const { return { secondLineEnd() + 112, 56, 92, 24 }; }
+      juce::Rectangle<int> advancedButton() const { return toolbar(getWidth()).advanced; }
       float stepWidth() const { return static_cast<float>(getWidth() - kLeft - kRight) / patch::kSequenceSteps; }
       int stepAt(float x) const {
         return juce::jlimit(0, patch::kSequenceSteps - 1, static_cast<int>((x - kLeft) / stepWidth()));
@@ -436,26 +436,56 @@ namespace modulith::ui2 {
           default: return 80;
         }
       }
-      int secondLineEnd() const {
-        int x = 46 + 216;
+      // Where the settings sit at a width: the common ones from the top left (as far as the
+      // buttons at the top right allow), then a new line for the patterns and the mode's own.
+      // Each wraps onto another line where there is no room (a narrow window, the large view).
+      struct Toolbar {
+          std::array<juce::Rectangle<int>, kNumSettings> settings = {};
+          std::array<juce::Rectangle<int>, patch::kSequencePatterns> patterns = {};
+          juce::Rectangle<int> pattern_label, detect, advanced, stop;
+          int height = 0;
+      };
+      Toolbar toolbar(int width) const {
+        static constexpr int kFirst[] = { kMode, kRate, kSteps, kDirection, kKeys, kRoot, kScale, kSwing, kGateScale, kTrigger };
+        static constexpr int kFirstWidths[] = { 104, 60, 48, 112, 98, 52, 136, 50, 50, 92 };
+        constexpr int kLeftEdge = 46, kGap = 8, kRowHeight = 46, kTop = 10;
+        Toolbar out;
+        int x = kLeftEdge, y = kTop;
+        // The first line stops short of the buttons at the top right; later lines run on.
+        auto limit = [&] { return y == kTop ? width - 190 : width - 16; };
+        auto place = [&](int w) {
+          if (x + w > limit() && x > kLeftEdge) {
+            x = kLeftEdge;
+            y += kRowHeight;
+          }
+          juce::Rectangle<int> box(x, y, w, 24);
+          x += w + kGap;
+          return box;
+        };
+        for (int i = 0; i < 10; ++i)
+          out.settings[static_cast<size_t>(kFirst[i])] = place(kFirstWidths[i]);
+        x = kLeftEdge;
+        y += kRowHeight;
+        auto block = place(208); // "PATTERN" and its four buttons
+        out.pattern_label = block.withWidth(60);
+        for (int i = 0; i < patch::kSequencePatterns; ++i)
+          out.patterns[static_cast<size_t>(i)] = { block.getX() + 64 + i * 30, block.getY(), 26, 24 };
         for (int which : secondLine())
-          x += secondWidth(which) + 8;
-        return x;
-      }
-      juce::Rectangle<int> setting(int which) const {
-        static constexpr int kX[] = { 0, 112, 180, 236, 356, 462, 522, 666, 724 };
-        static constexpr int kW[] = { 104, 60, 48, 112, 98, 52, 136, 50, 50 };
-        if (which <= kGateScale)
-          return { 46 + kX[which], 10, kW[which], 24 };
-        if (which == kTrigger)
-          return { 46 + 782, 10, 92, 24 };
-        int x = 46 + 216;
-        for (int item : secondLine()) {
-          if (item == which)
-            return { x, 56, secondWidth(item), 24 };
-          x += secondWidth(item) + 8;
+          out.settings[static_cast<size_t>(which)] = place(secondWidth(which));
+        if (chords()) {
+          out.detect = place(104);
+          out.advanced = place(92);
         }
-        return {};
+        if (stopShown())
+          out.stop = place(58);
+        out.height = y + kRowHeight + 2;
+        return out;
+      }
+      int barHeight() const { return toolbar(getWidth()).height; }
+      juce::Rectangle<int> setting(int which) const {
+        if (!settingShown(which))
+          return {};
+        return toolbar(getWidth()).settings[static_cast<size_t>(which)];
       }
       bool settingShown(int which) const {
         if (which <= kGateScale || which == kTrigger)
@@ -466,7 +496,7 @@ namespace modulith::ui2 {
         return false;
       }
       // Chords: listens to what is played and sets the root and scale.
-      juce::Rectangle<int> detectButton() const { return { secondLineEnd(), 56, 104, 24 }; }
+      juce::Rectangle<int> detectButton() const { return toolbar(getWidth()).detect; }
       juce::Rectangle<int> power() const { return { 14, 14, 16, 16 }; }
       juce::Rectangle<int> expandArea() const { return { getWidth() - 40, 10, 24, 24 }; }
       juce::Rectangle<int> dieAll() const { return { getWidth() - 72, 10, 24, 24 }; }
@@ -474,8 +504,8 @@ namespace modulith::ui2 {
       juce::Rectangle<int> midiHandle() const { return { getWidth() - 146, 10, 66, 24 }; }
       // Back to the defaults: the pattern shown, its chords, or everything.
       juce::Rectangle<int> resetButton() const { return { getWidth() - 178, 10, 24, 24 }; }
-      juce::Rectangle<int> patternButton(int index) const { return { 46 + 64 + index * 30, 56, 26, 24 }; }
-      juce::Rectangle<int> stopButton() const { return { secondLineEnd() + (chords() ? 224 : 0), 56, 58, 24 }; }
+      juce::Rectangle<int> patternButton(int index) const { return toolbar(getWidth()).patterns[static_cast<size_t>(index)]; }
+      juce::Rectangle<int> stopButton() const { return toolbar(getWidth()).stop; }
       bool stopShown() const { return sequencer().keys == 2; }
       // The right edge of a note on the grid: where its length is dragged from.
       juce::Rectangle<float> noteBox(int step, int note) const {
@@ -782,7 +812,7 @@ namespace modulith::ui2 {
         // The patterns.
         g.setColour(themed(0xff838486));
         g.setFont(fonts::label(9.5f));
-        g.drawText("PATTERN", juce::Rectangle<int>(46, 56, 60, 24), juce::Justification::centredLeft);
+        g.drawText("PATTERN", toolbar(getWidth()).pattern_label, juce::Justification::centredLeft);
         for (int i = 0; i < patch::kSequencePatterns; ++i) {
           auto box = patternButton(i);
           bool on = i == seq.pattern;
@@ -905,7 +935,7 @@ namespace modulith::ui2 {
         g.setFont(fonts::label(9.5f));
         for (int i = 0; i < patch::kSequenceSteps; ++i) {
           g.setColour(i == playing ? ink : themed(i < pattern.length ? 0xff7c7e82 : 0xff4a4d53));
-          g.drawText(juce::String(i + 1), juce::Rectangle<float>(kLeft + i * width, static_cast<float>(kBar), width, kNumbers - 2.0f),
+          g.drawText(juce::String(i + 1), juce::Rectangle<float>(kLeft + i * width, static_cast<float>(barHeight()), width, kNumbers - 2.0f),
                      juce::Justification::centred);
         }
         static const char* const kNames[] = { "NOTE", "OCTAVE", "VELOCITY", "GATE", "REPEAT", "CHANCE" };
@@ -2315,7 +2345,7 @@ namespace modulith::ui2 {
     heading_->repaint();
     notes_->repaint();
     notes_->syncPanel();
-    if (notes_->getHeight() != notes_->preferredHeight())
+    if (notes_->getHeight() != notes_->preferredHeight(notes_->getWidth()))
       resized(); // the mode changed, and with it how tall the notes are
     repaint();
     for (auto& lane : lanes_)
@@ -2339,8 +2369,9 @@ namespace modulith::ui2 {
       part.setTransform(larger);
       part.setBounds(x, y, w, h);
     };
-    place(*notes_, 0, 0, width, notes_->preferredHeight());
-    int y = notes_->preferredHeight() + 8;
+    int notes_height = notes_->preferredHeight(width);
+    place(*notes_, 0, 0, width, notes_height);
+    int y = notes_height + 8;
     place(*heading_, 0, y, width, 22);
     y += 30;
     for (auto& lane : lanes_) {

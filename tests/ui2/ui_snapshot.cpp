@@ -116,6 +116,11 @@ int main(int argc, char* argv[]) {
   args.removeString("--foldmodulators");
   // With --sequencer: the page opened large.
   bool sequencer_large = args.contains("--large");
+  // With --large: at the largest size (200%).
+  bool largest = args.contains("--largest");
+  args.removeString("--largest");
+  if (largest)
+    sequencer_large = true;
   // With --sequencer: as an arpeggiator, latched.
   bool arp = args.contains("--arp");
   args.removeString("--arp");
@@ -607,6 +612,8 @@ int main(int argc, char* argv[]) {
           page->openChordPanel(4);
     }
     if (sequencer_large) {
+      if (largest)
+        context.layout().sequencer_scale = 2.0f;
       for (juce::Component* child : main.getChildren())
         if (auto* page = dynamic_cast<modulith::ui2::SequencerPage*>(child))
           page->setExpanded(true);
