@@ -3382,3 +3382,85 @@ TEST_CASE("Sequencer directions: free random, random walk, scatter random", "[se
   REQUIRE(fromJson(toJson(with), again));
   CHECK(again.sequencer.direction == 4);
 }
+
+TEST_CASE("Sequencer run by the transport: plays from the playhead with no key held", "[sequencer][chords]") {
+  // Plays from the song position, as the transport moves (twelve 500-sample blocks a step).
+  auto withTransport = [](SequencerRig& rig, int blocks, double& seconds) {
+    std::vector<std::vector<int>> seen;
+    for (int i = 0; i < blocks; ++i) {
+      rig.host.setSongPosition(seconds);
+      seconds += 500.0 / kSampleRate;
+      seen.push_back(rig.run(1)[0]);
+    }
+    return seen;
+  };
+  Sequencer chords;
+  chords.enabled = true;
+  chords.mode = 2;
+  chords.voicing = 0;
+  chords.root = 48;
+  chords.transport = true;
+  {
+    SequencerRig rig(chords);
+    rig.host.setTransportPlaying(true);
+    double seconds = 0.0;
+    auto seen = withTransport(rig, 52, seconds);
+    CHECK(seen[2] == std::vector<int>{ 48, 51, 55 }); // C minor from the root, no key held
+    CHECK(rig.host.sequencerRunning());
+    std::set<int> second;
+    for (int note : seen[50])
+      second.insert(note % 12);
+    CHECK(second == std::set<int>{ 8, 0, 3 }); // then Ab
+    // A key held transposes it (Keys: Transpose); let go, back to the root.
+    rig.midi.addEvent(MidiMessage::noteOn(1, 55, 1.0f), 0);
+    seen = withTransport(rig, 48, seconds);
+    std::set<int> lifted;
+    for (int note : seen[46])
+      lifted.insert(note % 12);
+    CHECK(lifted == std::set<int>{ 10, 2, 5 }); // the third chord (III) from G: Bb D F
+    rig.midi.addEvent(MidiMessage::noteOff(1, 55), 0);
+    seen = withTransport(rig, 14, seconds);
+    CHECK(rig.host.sequencerRunning()); // the transport still runs it
+    // The transport stops: so does it, and nothing is left sounding.
+    rig.host.setTransportPlaying(false);
+    rig.run(3);
+    CHECK(rig.notes().empty());
+    CHECK_FALSE(rig.host.sequencerRunning());
+  }
+  // Not set to: the transport alone plays nothing.
+  {
+    Sequencer keys = chords;
+    keys.transport = false;
+    SequencerRig rig(keys);
+    rig.host.setTransportPlaying(true);
+    double seconds = 0.0;
+    for (const auto& playing : withTransport(rig, 30, seconds))
+      CHECK(playing.empty());
+  }
+  // The step pattern and the arpeggiator run from it too (the arpeggiator on the root's chord).
+  {
+    Sequencer steps;
+    steps.enabled = true;
+    steps.transport = true;
+    steps.root = 60;
+    SequencerRig rig(steps);
+    rig.host.setTransportPlaying(true);
+    double seconds = 0.0;
+    CHECK(withTransport(rig, 3, seconds)[2] == std::vector<int>{ 60 });
+    Sequencer arp = steps;
+    arp.mode = 1;
+    arp.scale = 0;
+    SequencerRig arpeggio(arp);
+    arpeggio.host.setTransportPlaying(true);
+    seconds = 0.0;
+    std::vector<int> heard;
+    for (int step = 0; step < 3; ++step)
+      heard.push_back(withTransport(arpeggio, 12, seconds)[2].at(0));
+    CHECK(heard == std::vector<int>{ 60, 64, 67 });
+  }
+  // Saved and loaded.
+  Patch with = initPatch(), again;
+  with.sequencer = chords;
+  REQUIRE(fromJson(toJson(with), again));
+  CHECK(again.sequencer.transport);
+}

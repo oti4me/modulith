@@ -271,8 +271,8 @@ namespace modulith::patch {
         next_ = -1; // the steps are another length now: find the place again
       if (pattern_.mode != old_mode)
         arp_count_ = 0;
-      // The latch was let go of with no key down: the run ends.
-      if (pattern_.keys != 2 && num_down_ == 0 && running_)
+      // The latch was let go of (or the transport stopped driving it) with no key down: the run ends.
+      if (pattern_.keys != 2 && num_down_ == 0 && running_ && !byTransport())
         allKeysUp(0);
       break;
     }
@@ -364,6 +364,8 @@ namespace modulith::patch {
     }
     if (num_keys_ > 0)
       root_ = keys_[static_cast<size_t>(num_keys_ - 1)]; // back to the newest still held
+    else if (byTransport())
+      root_ = rootKey(); // the transport plays on, from the root
     else
       stop();
     return true;
@@ -499,7 +501,16 @@ namespace modulith::patch {
     unsigned notes = pattern.steps[static_cast<size_t>(index)].notes;
     if (!arpeggio && notes == 0)
       return;
-    if (arpeggio && num_keys_ == 0)
+    // The keys arpeggiated: those held, or (run by the transport with none held) the root's
+    // chord in the scale.
+    std::array<Key, kMaxKeys> held = keys_;
+    int held_count = num_keys_;
+    if (arpeggio && held_count == 0 && byTransport()) {
+      for (int i = 0; i < 3; ++i)
+        held[static_cast<size_t>(i)] = { pattern_.root + sequenceRowSemitones(pattern_.scale, 2 * i), 1.0f, 0 };
+      held_count = 3;
+    }
+    if (arpeggio && held_count == 0)
       return;
     long long arp = arp_count_++;
     if (roll() >= row(kSequenceChance).chance)
@@ -513,11 +524,11 @@ namespace modulith::patch {
     auto velocityOf = [&](const Key& key) { return std::clamp(level * std::max(0.05f, key.velocity), 0.01f, 1.0f); };
 
     // The keys of an arpeggio, lowest first.
-    std::array<Key, kMaxKeys> sorted = keys_;
+    std::array<Key, kMaxKeys> sorted = held;
     if (arpeggio)
-      std::sort(sorted.begin(), sorted.begin() + num_keys_, [](const Key& a, const Key& b) { return a.note < b.note; });
+      std::sort(sorted.begin(), sorted.begin() + held_count, [](const Key& a, const Key& b) { return a.note < b.note; });
     int octaves = std::clamp(pattern_.arp_octaves, 1, 4);
-    long long span = static_cast<long long>(num_keys_) * octaves;
+    long long span = static_cast<long long>(held_count) * octaves;
 
     for (int hit = 0; hit < repeat; ++hit) {
       double on = beat + hit * each;
@@ -533,7 +544,7 @@ namespace modulith::patch {
       if (pattern_.arp_style == 5) {
         // The whole chord, an octave higher each step.
         int lift = static_cast<int>(floorMod(arp, octaves));
-        for (int i = 0; i < num_keys_; ++i)
+        for (int i = 0; i < held_count; ++i)
           add(on, length, sorted[static_cast<size_t>(i)].note + 12 * (lift + octave), velocityOf(sorted[static_cast<size_t>(i)]),
               sorted[static_cast<size_t>(i)].channel);
         continue;
@@ -551,8 +562,8 @@ namespace modulith::patch {
         default: at = floorMod(arp, span); break;
       }
       // As played: in the order the keys went down. The rest: by pitch.
-      const Key& key = pattern_.arp_style == 4 ? keys_[static_cast<size_t>(at % num_keys_)] : sorted[static_cast<size_t>(at % num_keys_)];
-      add(on, length, key.note + 12 * (static_cast<int>(at / num_keys_) + octave), velocityOf(key), key.channel);
+      const Key& key = pattern_.arp_style == 4 ? held[static_cast<size_t>(at % held_count)] : sorted[static_cast<size_t>(at % held_count)];
+      add(on, length, key.note + 12 * (static_cast<int>(at / held_count) + octave), velocityOf(key), key.channel);
     }
   }
 
@@ -589,6 +600,16 @@ namespace modulith::patch {
     }
     expected_ = block_end_;
 
+    // Run by the transport: it plays while the host does, from the root unless a key is held.
+    if (byTransport() && !running_) {
+      running_ = true;
+      is_running_.store(true, std::memory_order_relaxed);
+      next_ = -1;
+      arp_count_ = 0;
+      chord_start_ = -1;
+    }
+    if (byTransport() && num_keys_ == 0)
+      root_ = rootKey();
     if (running_ && next_ < 0)
       start(block_start_);
     while (running_) {

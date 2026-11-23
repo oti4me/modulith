@@ -815,7 +815,7 @@ namespace modulith::patch {
     if (!(patch.sequencer == Sequencer())) {
       const Sequencer& seq = patch.sequencer;
       json sequencer = { { "enabled", seq.enabled },     { "mode", seq.mode },   { "rate", seq.rate },
-                         { "direction", seq.direction }, { "keys", seq.keys },   { "root", seq.root },
+                         { "direction", seq.direction }, { "keys", seq.keys },   { "root", seq.root }, { "transport", seq.transport },
                          { "scale", seq.scale },         { "swing", seq.swing }, { "gate", seq.gate },
                          { "arp_style", seq.arp_style }, { "arp_octaves", seq.arp_octaves }, { "pattern", seq.pattern },
                          { "chord_play", seq.chord_play }, { "strum", seq.strum }, { "humanise", seq.humanise },
@@ -963,6 +963,7 @@ namespace modulith::patch {
         seq.rate = std::clamp(in.value("rate", 2), 0, 10);
         seq.direction = std::clamp(in.value("direction", 0), 0, 5);
         seq.keys = std::clamp(in.value("keys", 0), 0, 2);
+        seq.transport = in.value("transport", false);
         seq.root = std::clamp(in.value("root", 60), 0, 127);
         seq.scale = std::clamp(in.value("scale", 1), 0, static_cast<int>(sequenceScales().size()) - 1);
         seq.swing = std::clamp(in.value("swing", 0.0f), 0.0f, 1.0f);

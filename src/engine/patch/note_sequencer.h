@@ -110,6 +110,10 @@ namespace modulith::patch {
       void fireChord(long long count, double beat);
       void add(double on, double length, int note, float velocity, int channel);
       void stop();
+      // Whether the host's transport is what keeps it running now.
+      bool byTransport() const { return pattern_.transport && was_host_playing_; }
+      // The root it plays from with no key held.
+      Key rootKey() const { return { pattern_.root, 1.0f, 0 }; }
       void silence(int sample);
       int sampleAt(double beat) const;
       float roll();

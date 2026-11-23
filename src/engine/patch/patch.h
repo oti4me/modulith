@@ -165,6 +165,9 @@ namespace modulith::patch {
       // way), 5 scatter random (every step once a pass, in a new order each pass).
       int direction = 0;
       int keys = 0; // 0 transpose (the key held is the root), 1 fixed, 2 latch
+      // What runs it: false a key held (or latched); true the host's transport too, from the
+      // root with no key held (a key held then transposes it, as Keys says).
+      bool transport = false;
       int root = 60; // the root when keys is fixed, and the name the rows are shown by
       int scale = 1; // an index into sequenceScales()
       float swing = 0.0f; // 0 .. 1: how late the off-beat steps are

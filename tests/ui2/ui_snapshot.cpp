@@ -369,6 +369,7 @@ int main(int argc, char* argv[]) {
       if (chord_mode) {
         pattern.mode = 2;
         pattern.chord_play = 1;
+        pattern.transport = true;
         pattern.humanise = 0.1f;
         pattern.current().chords[12] = { 2, 6, -1, -1 };
         pattern.current().chords[14] = { 2, 4, 1, -1 };

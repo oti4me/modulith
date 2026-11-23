@@ -365,7 +365,7 @@ namespace modulith::ui2 {
       enum Row { kGrid, kOctave, kVelocity, kGate, kRepeat, kChance, kNumRows };
       // The settings, in two lines.
       enum Setting { kMode, kRate, kSteps, kDirection, kKeys, kRoot, kScale, kSwing, kGateScale, kArpStyle, kArpOctaves,
-                     kPlay, kStrum, kHumanise, kVoicing, kColour, kNumSettings };
+                     kPlay, kStrum, kHumanise, kVoicing, kColour, kTrigger, kNumSettings };
       static constexpr int kHeight = kBar + kNumbers + kCell * patch::kSequenceRows + 6 + 24 + 6 + 44 + 6 + 24 + 6 + 24 + 6 + 34 + 12;
 
       explicit Notes(UiContext& context) : context_(context) { }
@@ -430,6 +430,8 @@ namespace modulith::ui2 {
         static constexpr int kW[] = { 104, 60, 48, 112, 98, 52, 136, 50, 50 };
         if (which <= kGateScale)
           return { 46 + kX[which], 10, kW[which], 24 };
+        if (which == kTrigger)
+          return { 46 + 782, 10, 92, 24 };
         int x = 46 + 216;
         for (int item : secondLine()) {
           if (item == which)
@@ -439,7 +441,7 @@ namespace modulith::ui2 {
         return {};
       }
       bool settingShown(int which) const {
-        if (which <= kGateScale)
+        if (which <= kGateScale || which == kTrigger)
           return true;
         for (int item : secondLine())
           if (item == which)
@@ -664,9 +666,10 @@ namespace modulith::ui2 {
                                   juce::String(juce::roundToInt(seq.strum * 1000.0f)) + " ms",
                                   juce::String(juce::roundToInt(seq.humanise * 100.0f)) + "%",
                                   kVoicings[juce::jlimit(0, 2, seq.voicing)],
-                                  kColours[juce::jlimit(0, 2, seq.colour)] };
+                                  kColours[juce::jlimit(0, 2, seq.colour)],
+                                  seq.transport ? "Transport" : "Keys" };
         static const char* const kLabels[] = { "MODE", "RATE", "STEPS", "DIRECTION", "KEYS", "ROOT", "SCALE", "SWING", "GATE", "STYLE",
-                                               "OCTAVES", "PLAY", "STRUM", "HUMANISE", "VOICING", "COLOUR" };
+                                               "OCTAVES", "PLAY", "STRUM", "HUMANISE", "VOICING", "COLOUR", "TRIGGER" };
         for (int i = 0; i < kNumSettings; ++i) {
           if (!settingShown(i))
             continue;
@@ -964,6 +967,7 @@ namespace modulith::ui2 {
           "Humanise: how loose the timing and velocity are (drag up or down)",
           "Close: the chord's notes only. Root Below: its root under it. Wide: spread out.",
           "Triads, sevenths or ninths, for every chord that does not choose its own",
+          "Keys: a key held runs it. Transport: it also plays whenever the DAW plays, from the root (a key held transposes it).",
         };
         juce::String tip;
         auto at = event.getPosition();
@@ -1572,6 +1576,7 @@ namespace modulith::ui2 {
           case kPlay: names({ "Block", "Strum", "Arpeggio" }, seq.chord_play); break;
           case kVoicing: names({ "Close", "Root Below", "Wide" }, seq.voicing); break;
           case kColour: names({ "Triads", "Sevenths", "Ninths" }, seq.colour); break;
+          case kTrigger: names({ "Keys", "Transport" }, seq.transport ? 1 : 0); break;
           case kRate: {
             const graph::ParamSpec* rate = stepsSpec("rate");
             for (int i = 0; rate && i <= juce::roundToInt(rate->max); ++i)
@@ -1635,6 +1640,7 @@ namespace modulith::ui2 {
               case kPlay: seq.chord_play = result - 1; break;
               case kVoicing: seq.voicing = result - 1; break;
               case kColour: seq.colour = result - 1; break;
+              case kTrigger: seq.transport = result == 2; break;
               default: seq.arp_octaves = result; break;
             }
           });
