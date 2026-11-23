@@ -83,6 +83,13 @@ int main(int argc, char* argv[]) {
   }
   bool airwindows = args.contains("--airwindows");
   args.removeString("--airwindows");
+  // "--extras <n>": the further lane effects, four at a time from the n-th.
+  int extras_flag = args.indexOf("--extras");
+  int extras_from = -1;
+  if (extras_flag >= 0 && extras_flag + 1 < args.size()) {
+    extras_from = args[extras_flag + 1].getIntValue();
+    args.removeRange(extras_flag, 2);
+  }
   bool unison = args.contains("--unison");
   args.removeString("--unison");
   bool generators = args.contains("--generators");
@@ -256,6 +263,14 @@ int main(int argc, char* argv[]) {
     editor.addEffect(lane, "fx.airwindows");
     editor.setAirwindows(editor.addEffect(lane, "fx.airwindows"), 42);
     editor.setAirwindows(editor.addEffect(lane, "fx.airwindows"), 24);
+  }
+  if (extras_from >= 0 && !editor.patch().lanes.empty()) {
+    std::string lane = editor.patch().lanes[0].id;
+    for (const modulith::patch::Module& effect : std::vector<modulith::patch::Module>(editor.patch().lanes[0].effects))
+      editor.removeModule(effect.id);
+    const auto& extras = modulith::graph::extraEffects();
+    for (int i = extras_from; i < extras_from + 4 && i < static_cast<int>(extras.size()); ++i)
+      editor.addEffect(lane, std::string(extras[static_cast<size_t>(i)].type->id));
   }
   if (macros2)
     context.layout().macro_page = 1;

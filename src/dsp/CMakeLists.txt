@@ -57,6 +57,7 @@ set(MODULITH_DSP_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/modulator_nodes.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/effect_nodes.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/airwindows_node.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/extra_effect_nodes.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/mixer_nodes.cpp")
 
 set(MODULITH_DSP_INCLUDE_DIRS

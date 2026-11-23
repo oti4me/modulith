@@ -2243,3 +2243,65 @@ TEST_CASE("zz surge folder import", "[.dump]") {
   VitalImportSummary again = importSurgeFolder(defaultSurgeFolder(), juce::File(out));
   std::printf("second run: converted %d skipped %d\n", again.converted, again.skipped);
 }
+
+TEST_CASE("patch v3: the further lane effects each change the sound and stay in range", "[patch3]") {
+  // Each on the lane of a held saw, moved off its defaults where its defaults do nothing.
+  auto play = [](const std::string& type, const std::vector<std::pair<std::string, float>>& settings) {
+    EngineHost host(0);
+    Patch patch = initPatch();
+    patch.voice.oversampling = 1;
+    REQUIRE(host.editor().load(patch));
+    if (!type.empty()) {
+      std::string id = host.editor().addEffect(host.editor().patch().lanes[0].id, type);
+      REQUIRE(!id.empty());
+      for (const auto& [name, value] : settings)
+        REQUIRE(host.editor().setParam(id, name, value));
+    }
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::noteOn(1, 57, 1.0f), 0);
+    std::vector<float> left;
+    for (int b = 0; b < 80; ++b) {
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      if (b >= 20)
+        for (int i = 0; i < 256; ++i)
+          left.push_back(buffer.getSample(0, i));
+    }
+    return left;
+  };
+  std::vector<float> dry = play("", {});
+  REQUIRE(rms(dry) > 0.01f);
+  const std::vector<std::pair<std::string, std::vector<std::pair<std::string, float>>>> cases = {
+    { "fx.parametric", { { "gain_2", 12.0f } } },
+    { "fx.graphic", { { "band_5", 12.0f }, { "band_9", -12.0f } } },
+    { "fx.conditioner", { { "threshold", -18.0f }, { "bass", 6.0f } } },
+    { "fx.shifter", { { "shift", 120.0f } } },
+    { "fx.rotary", {} },
+    { "fx.ringmod", {} },
+    { "fx.midside", { { "mid", -12.0f } } },
+    { "fx.combs", {} },
+    { "fx.resonator", {} },
+  };
+  REQUIRE(cases.size() == modulith::graph::extraEffects().size());
+  for (const auto& [type, settings] : cases) {
+    INFO(type);
+    std::vector<float> wet = play(type, settings);
+    CHECK(finite(wet));
+    float peak = 0.0f;
+    double difference = 0.0;
+    for (size_t i = 0; i < wet.size(); ++i) {
+      peak = std::max(peak, std::abs(wet[i]));
+      difference += std::abs(wet[i] - dry[i]);
+    }
+    CHECK(peak < 6.0f);
+    CHECK(rms(wet) > 0.0005f);
+    CHECK(difference / wet.size() > 1e-4);
+  }
+  // The conditioner's limiter holds a pushed signal at full scale.
+  std::vector<float> limited = play("fx.conditioner", { { "threshold", -36.0f } });
+  CHECK(*std::max_element(limited.begin(), limited.end()) <= 1.0001f);
+}

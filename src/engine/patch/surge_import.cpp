@@ -460,28 +460,141 @@ namespace modulith::patch {
               break;
             }
             case kFxEq: {
-              Module& m = make("fx.eq", "EQ");
-              static const char* const kGain[] = { "low_gain", "band_gain", "high_gain" };
-              static const char* const kCutoff[] = { "low_cutoff", "band_cutoff", "high_cutoff" };
+              // Three bells, as in Surge XT.
+              Module& m = make("fx.parametric", "EQ");
               for (int band = 0; band < 3; ++band) {
+                std::string n = std::to_string(band + 1);
                 if (off(band * 3))
-                  set(m, kGain[band], 0.0f);
+                  set(m, "gain_" + n, 0.0f);
                 else
-                  bind(m, kGain[band], p + std::to_string(band * 3));
-                bind(m, kCutoff[band], p + std::to_string(band * 3 + 1), note69);
+                  bind(m, "gain_" + n, p + std::to_string(band * 3));
+                bind(m, "freq_" + n, p + std::to_string(band * 3 + 1), note69);
+                bind(m, "width_" + n, p + std::to_string(band * 3 + 2));
               }
-              note("the EQ's outer bands (shelves here, bells in Surge XT)");
+              bind(m, "gain", p + "9");
               break;
             }
             case kFxConditioner: {
-              Module& m = make("fx.eq", "Conditioner");
-              set(m, "low_cutoff", 48.0f);
-              set(m, "high_cutoff", 100.0f);
+              Module& m = make("fx.conditioner", "Conditioner");
               if (!off(0))
-                bind(m, "low_gain", p + "0");
+                bind(m, "bass", p + "0");
               if (!off(1))
-                bind(m, "high_gain", p + "1");
-              note("the Conditioner's limiter (only its bass and treble carry over)");
+                bind(m, "treble", p + "1");
+              bind(m, "width", p + "2");
+              bind(m, "balance", p + "3");
+              bind(m, "threshold", p + "4");
+              bind(m, "attack", p + "5");
+              bind(m, "release", p + "6");
+              bind(m, "gain", p + "7");
+              break;
+            }
+            case kFxFreqShift: {
+              Module& m = make("fx.shifter", "Frequency Shifter");
+              float range = in_.flag(p + "0", "extend_range") ? 100.0f : 10.0f;
+              bind(m, "shift", p + "0", [range](float v) { return v * range; });
+              bind(m, "right", p + "1");
+              set(m, "delay", surgeSeconds(value(2, -8.0f)));
+              bind(m, "feedback", p + "3");
+              bind(m, "mix", p + "4");
+              break;
+            }
+            case kFxRotary: {
+              Module& m = make("fx.rotary", "Rotary Speaker");
+              bind(m, "rate", p + "0");
+              bind(m, "doppler", p + "1");
+              bind(m, "tremolo", p + "2");
+              bind(m, "rotor", p + "3");
+              bind(m, "drive", p + "4");
+              bind(m, "width", p + "6", [](float v) { return dbToGain(v); });
+              bind(m, "mix", p + "7");
+              break;
+            }
+            case kFxRingMod: {
+              Module& m = make("fx.ringmod", "Ring Modulator");
+              bind(m, "frequency", p + "1");
+              bind(m, "mix", p + "8");
+              if (in_.i(p + "0", 0) != 0 || in_.i(p + "3", 1) > 1)
+                note("a Ring Modulator's carrier shape and unison (a single sine is used)");
+              break;
+            }
+            case 16: { // Graphic EQ
+              Module& m = make("fx.graphic", "Graphic EQ");
+              for (int band = 0; band < 11; ++band) {
+                if (off(band))
+                  set(m, "band_" + std::to_string(band + 1), 0.0f);
+                else
+                  bind(m, "band_" + std::to_string(band + 1), p + std::to_string(band));
+              }
+              bind(m, "gain", p + "11");
+              break;
+            }
+            case 17: { // Resonator
+              Module& m = make("fx.resonator", "Resonator");
+              for (int band = 0; band < 3; ++band) {
+                std::string n = std::to_string(band + 1);
+                bind(m, "freq_" + n, p + std::to_string(band * 3), note69);
+                bind(m, "res_" + n, p + std::to_string(band * 3 + 1));
+                bind(m, "gain_" + n, p + std::to_string(band * 3 + 2));
+              }
+              set(m, "mode", static_cast<float>(in_.i(p + "9", 1)));
+              bind(m, "gain", p + "10");
+              bind(m, "mix", p + "11");
+              break;
+            }
+            case 21: { // Combulator
+              Module& m = make("fx.combs", "Comb Bank");
+              bind(m, "noise", p + "0");
+              bind(m, "frequency", p + "1", note69);
+              bind(m, "offset_2", p + "2");
+              bind(m, "offset_3", p + "3");
+              bind(m, "feedback", p + "4");
+              if (!off(5))
+                bind(m, "tone", p + "5");
+              bind(m, "gain_1", p + "6");
+              bind(m, "gain_2", p + "7");
+              bind(m, "gain_3", p + "8");
+              bind(m, "pan_2", p + "9");
+              bind(m, "pan_3", p + "10");
+              bind(m, "mix", p + "11");
+              break;
+            }
+            case 26: { // Mid-Side Tool
+              Module& m = make("fx.midside", "Mid/Side");
+              bind(m, "mid", p + "9");
+              bind(m, "side", p + "10");
+              bind(m, "balance", p + "11");
+              note("the Mid-Side Tool's filters (its mid and side levels carry over)");
+              break;
+            }
+            case 25: { // Waveshaper
+              Module& m = make("fx.distortion", "Waveshaper");
+              set(m, "type", static_cast<float>(distortionType(in_.i(p + "2", 1))));
+              bind(m, "drive", p + "4");
+              bind(m, "mix", p + "8");
+              break;
+            }
+            case 23: { // Tape: the nearest thing here is the Airwindows tape effect
+              Module& m = make("fx.airwindows", "To Tape");
+              setAirwindows(m, 42);
+              bind(m, "mix", p + "11");
+              note("the Tape effect's own controls (an Airwindows tape effect stands in)");
+              break;
+            }
+            case 20: { // Ensemble: a slow, wide chorus stands in
+              Module& m = make("fx.chorus", "Ensemble");
+              set(m, "sync", 0.0f);
+              set(m, "frequency", -1.0f);
+              set(m, "voices", 4.0f);
+              bind(m, "dry_wet", p + "10");
+              note("the Ensemble effect's own controls (a chorus stands in)");
+              break;
+            }
+            case 27: { // Spring Reverb
+              Module& m = make("fx.reverb", "Spring Reverb");
+              bind(m, "size", p + "0");
+              bind(m, "decay_time", p + "1", [](float v) { return -2.0f + 4.0f * v; });
+              bind(m, "dry_wet", p + "7");
+              note("the Spring Reverb's character (a plain reverb stands in)");
               break;
             }
             case kFxChorus: {

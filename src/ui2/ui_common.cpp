@@ -181,6 +181,15 @@ namespace modulith::ui2 {
       { "mix.gain", "Output" },
       { "mix.amp", "Amp Envelope" },
       { "fx.airwindows", "Airwindows" },
+      { "fx.parametric", "Parametric EQ" },
+      { "fx.graphic", "Graphic EQ" },
+      { "fx.conditioner", "Conditioner" },
+      { "fx.shifter", "Frequency Shifter" },
+      { "fx.rotary", "Rotary Speaker" },
+      { "fx.ringmod", "Ring Modulator" },
+      { "fx.midside", "Mid/Side" },
+      { "fx.combs", "Comb Bank" },
+      { "fx.resonator", "Resonator" },
       { "fx.gain", "Fader" },
     };
     auto found = labels.find(type);
@@ -641,6 +650,8 @@ namespace modulith::ui2 {
       if (type == "fx.gain")
         return effects.at("fx.compressor");
       auto found = effects.find(type);
+      if (found == effects.end() && type.rfind("fx.", 0) == 0)
+        return effects.at("fx.airwindows"); // the general effect colour
       return found == effects.end() ? plain : found->second;
     }
     } // namespace

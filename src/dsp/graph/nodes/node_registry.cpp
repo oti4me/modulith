@@ -61,6 +61,8 @@ namespace modulith::graph {
           &ampType(),
           &airwindowsType(),
         };
+        for (const ExtraEffect& extra : extraEffects())
+          all.push_back(extra.type);
         for (int model = 0; model < static_cast<int>(FilterModel::kNumModels); ++model) {
           all.push_back(&filterType(static_cast<FilterModel>(model), Polyphony::kPoly));
           all.push_back(&filterType(static_cast<FilterModel>(model), Polyphony::kMono));

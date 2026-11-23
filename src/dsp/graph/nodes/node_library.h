@@ -139,6 +139,15 @@ namespace modulith::graph {
   const NodeType& phaserType();
   const NodeType& reverbType();
 
+  // Further lane effects (extra_effect_nodes.cpp): fx.parametric, fx.graphic,
+  // fx.conditioner, fx.shifter, fx.rotary, fx.ringmod, fx.midside, fx.combs, fx.resonator.
+  // Each with the name it goes by in menus.
+  struct ExtraEffect {
+      const NodeType* type;
+      const char* name;
+  };
+  const std::vector<ExtraEffect>& extraEffects();
+
   // fx.airwindows: one of the Airwindows effects (third_party/airwindows), chosen by
   // "algorithm" (the effect's number, the same as in Surge XT), with "mix" and ten generic
   // controls "control_1".."control_10", each 0 to 1, that mean what the chosen effect says.

@@ -687,6 +687,32 @@ namespace modulith::ui2 {
                          {},
                          {},
                          {} });
+        // The further effects have no drawing of their own: their controls are laid out in
+        // rows from their parameters, choices as selectors and the rest as knobs.
+        for (const graph::ExtraEffect& extra : graph::extraEffects()) {
+          FaceSpec face = { { std::string(extra.type->id) }, Face::Chrome::kEffectStrip, 1071, 270, 58, {}, {}, {}, {} };
+          std::span<const graph::ParamSpec> params = extra.type->params;
+          int count = static_cast<int>(params.size());
+          int rows = count > 7 ? 2 : 1;
+          int columns = (count + rows - 1) / rows;
+          float cell = std::min(150.0f, 990.0f / columns);
+          float left = 70.0f + (990.0f - cell * columns) * 0.5f;
+          for (int i = 0; i < count; ++i) {
+            const graph::ParamSpec& param = params[static_cast<size_t>(i)];
+            int row = i / columns, column = i % columns;
+            float x = left + cell * column;
+            float y = rows == 1 ? 60.0f : row == 0 ? 2.0f : 135.0f;
+            float height = rows == 1 ? 150.0f : row == 0 ? 130.0f : 132.0f;
+            bool choice = param.details && param.details->string_lookup;
+            const char* label = param.details ? param.details->display_name.c_str() : param.name.c_str();
+            if (choice)
+              face.items.push_back({ param.name.c_str(), Style::kChoiceText, x, y + height * 0.3f, cell, height * 0.4f });
+            else
+              face.items.push_back({ param.name.c_str(), Style::kKnob, x + 2.0f, y, cell - 4.0f, height, label });
+          }
+          list.push_back(face);
+        }
+
         // Modulators' side strips are narrower than the positions above were drawn for:
         // everything beside the strip moves left with its edge.
         constexpr float kModulatorStrip = 92.0f;
