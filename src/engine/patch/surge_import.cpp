@@ -1122,8 +1122,10 @@ namespace modulith::patch {
             bind(block, "resonance_" + n, f + "resonance");
             bind(block, "keytrack_" + n, f + "keytrack");
             // How far the filter envelope moves the cutoff, in semitones.
-            if (types[unit] != 0 && std::abs(in_.f(f + "envmod", 0.0f)) > 0.01f)
-              env_mod_.push_back({ scene, block.id, "cutoff_" + n, in_.f(f + "envmod") });
+            // (Kept at zero too when the amount itself is modulated: that moves it from there.)
+            bool moved = !in_.routes(f + "envmod").empty();
+            if (types[unit] != 0 && (std::abs(in_.f(f + "envmod", 0.0f)) > 0.01f || moved))
+              env_mod_.push_back({ scene, block.id, "cutoff_" + n, in_.f(f + "envmod"), f + "envmod" });
           }
           set(block, "offset_2", in_.i(s + "f2_cf_is_offset", 0) == 1 ? 1.0f : 0.0f);
           set(block, "link_resonance", in_.i(s + "f2_link_resonance", 0) == 1 ? 1.0f : 0.0f);
@@ -1526,7 +1528,21 @@ namespace modulith::patch {
             bool bipolar = false;
             float scale = 1.0f;
             std::string from = source(kSrcFilterEg, mod.scene, bipolar, scale);
-            addRouting(from, mod.filter + "." + mod.param, mod.semitones / 130.0f, false, false);
+            std::string id = addRouting(from, mod.filter + "." + mod.param, mod.semitones / 130.0f, false, false, true);
+            if (id.empty())
+              continue;
+            env_routing_[mod.surge] = id;
+          }
+          // Modulation of the envelope amount moves that routing's own amount (a range of 2).
+          for (const auto& [surge, routing_id] : env_routing_) {
+            int scene = surge.rfind("b_", 0) == 0 ? 1 : 0;
+            for (const Route& route : in_.routes(surge)) {
+              bool bipolar = false;
+              float scale = 1.0f;
+              std::string from = source(route.source, scene, bipolar, scale);
+              addRouting(from, routing_id + ".amount", route.depth * scale / 130.0f * (bipolar ? 1.0f : 0.5f), bipolar,
+                         route.muted);
+            }
           }
           std::set<std::string> lost;
           // LFOs whose depth is itself modulated (the mod wheel bringing in vibrato): they are
@@ -1627,6 +1643,8 @@ namespace modulith::patch {
             known.insert(bound.surge);
           for (const auto& [lfo_id, where] : magnitude_moved_)
             known.insert(where.second);
+          for (const auto& [surge, routing_id] : env_routing_)
+            known.insert(surge);
           if (const XmlElement* parameters = in_.root()->getChildByName("parameters")) {
             for (auto* element : parameters->getChildIterator()) {
               if (element->getChildByName("modrouting") && known.count(element->getTagName().toStdString()) == 0)
@@ -1668,6 +1686,7 @@ namespace modulith::patch {
             std::string filter; // the Filter Block's id
             std::string param; // its "cutoff_1" or "cutoff_2"
             float semitones;
+            std::string surge; // Surge's envelope amount parameter, whose modulation moves this
         };
 
         const Reader& in_;
@@ -1682,13 +1701,14 @@ namespace modulith::patch {
         std::map<std::pair<int, int>, Made> sources_;
         float level_share_ = 1.0f; // the last oscillator's share of its mixer level (a blend's first layer)
         std::vector<std::pair<Module, float>> extras_; // and its further layers, with theirs
+        std::map<std::string, std::string> env_routing_; // Surge's envelope amount parameter: our routing
         std::map<std::string, float> pitch_ext_; // pitch parameters and their range multiplier
         std::map<std::string, std::pair<int, std::string>> magnitude_moved_; // LFO id: scene, its depth parameter
         std::map<std::string, std::vector<std::pair<std::string, float>>> lfo_routings_; // LFO id: routing, amount per unit depth
         bool macro_bipolar_[8] = {};
     };
 
-    constexpr int kSurgeImporterVersion = 2;
+    constexpr int kSurgeImporterVersion = 3;
 
     bool needsSurgeConversion(const File& source, const File& target) {
       if (!target.existsAsFile())
