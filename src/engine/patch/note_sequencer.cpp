@@ -38,6 +38,74 @@ namespace modulith::patch {
     long long steps = direction == 2 ? std::max(1, 2 * length - 2) : length;
     double step_beats = graph::sequenceRateBeats(static_cast<float>(sequencer.rate));
     out.beats = steps * step_beats;
+    if (sequencer.mode == 2) {
+      // The chords, as voiced: each where it starts, for its length (or a step at a time).
+      std::array<ChordVoicing, kSequenceSteps> voiced;
+      sequenceChordVoicings(sequencer, voiced);
+      int started = -1;
+      long long run = 0;
+      for (long long count = 0; count < steps; ++count) {
+        int index = NoteSequencer::patternStep(direction, length, count);
+        const ChordVoicing& voicing = voiced[static_cast<size_t>(index)];
+        if (voicing.count == 0) {
+          started = -1;
+          continue;
+        }
+        const SequenceChord& chord = pattern.chords[static_cast<size_t>(voicing.start)];
+        if (voicing.start != started) {
+          started = voicing.start;
+          run = 0;
+        }
+        int chord_length = std::max(1, chord.length);
+        long long within = run++ % chord_length;
+        bool as_arpeggio = sequencer.chord_play == 2;
+        if (!as_arpeggio && within != 0)
+          continue;
+        auto row = [&](int which) -> const SequenceStep& {
+          return pattern.steps[static_cast<size_t>(NoteSequencer::patternStep(direction, sequencer.rowLength(which), count))];
+        };
+        double at = NoteSequencer::stepStart(sequencer.swing, count) * step_beats;
+        int octave = std::clamp(row(kSequenceOctave).octave, -2, 2);
+        float velocity = std::clamp(row(kSequenceVelocity).velocity, 0.01f, 1.0f);
+        int repeat = std::clamp(row(kSequenceRepeat).repeat, 1, 4);
+        double gate = std::max(0.05, static_cast<double>(row(kSequenceGate).gate) * sequencer.gate);
+        auto add = [&](double on, double held, int semitones) {
+          int note = sequencer.root + semitones;
+          if (note >= 0 && note <= 127)
+            out.notes.push_back({ on, held, note, velocity });
+        };
+        if (as_arpeggio) {
+          double each = step_beats / repeat;
+          int octaves = std::clamp(sequencer.arp_octaves, 1, 4);
+          long long span = static_cast<long long>(voicing.count) * octaves;
+          for (int hit = 0; hit < repeat; ++hit) {
+            double held = hit + 1 < repeat ? std::min(gate, 0.9) * each : gate * each;
+            if (sequencer.arp_style == 5) {
+              for (int i = 0; i < voicing.count; ++i)
+                add(at + hit * each, held, voicing.notes[static_cast<size_t>(i)] + 12 * (static_cast<int>(floorMod(within, octaves)) + octave));
+              continue;
+            }
+            long long place = sequencer.arp_style == 1 ? span - 1 - floorMod(within, span) : floorMod(within, span);
+            if (sequencer.arp_style == 2) {
+              long long period = std::max<long long>(1, 2 * span - 2);
+              long long along = floorMod(within, period);
+              place = along < span ? along : period - along;
+            }
+            add(at + hit * each, held, voicing.notes[static_cast<size_t>(place % voicing.count)] + 12 * (static_cast<int>(place / voicing.count) + octave));
+          }
+          continue;
+        }
+        double total = chord_length * step_beats;
+        double each = total / repeat;
+        double strum = sequencer.chord_play == 1 ? std::clamp(sequencer.strum, 0.0f, 0.08f) * 2.0 : 0.0;
+        for (int hit = 0; hit < repeat; ++hit) {
+          double held = std::max(0.05 * step_beats, each - (1.0 - gate) * step_beats);
+          for (int i = 0; i < voicing.count; ++i)
+            add(at + hit * each + i * strum, std::max(0.05 * step_beats, held - i * strum), voicing.notes[static_cast<size_t>(i)] + 12 * octave);
+        }
+      }
+      return out;
+    }
     bool arpeggio = sequencer.mode == 1;
     // The arpeggio's keys: the root, third and fifth of the scale.
     int chord[3];
@@ -143,6 +211,9 @@ namespace modulith::patch {
       int old_mode = pattern_.mode;
       pattern_ = copy;
       taken_ = before;
+      sequenceChordVoicings(pattern_, voiced_);
+      if (pattern_.mode != old_mode)
+        chord_start_ = -1;
       if (was_on && !pattern_.enabled)
         allKeysUp(0); // switched off: nothing it started is left sounding
       if (!was_on && pattern_.enabled)
@@ -215,6 +286,7 @@ namespace modulith::patch {
       next_ = -1; // found at the next process()
       expected_ = -1.0;
       arp_count_ = 0;
+      chord_start_ = -1;
     }
   }
 
@@ -273,7 +345,99 @@ namespace modulith::patch {
     }
   }
 
+  // Chords mode: the chord over the step. As a block or a strum it is struck where it starts
+  // (and again each time its length has gone by) and held for its length; as an arpeggio its
+  // notes are played a step at a time.
+  void NoteSequencer::fireChord(long long count, double beat) {
+    const SequencePattern& pattern = pattern_.current();
+    int direction = pattern_.direction;
+    int index = patternStep(direction, pattern.length, count);
+    playing_step_.store(index, std::memory_order_relaxed);
+    const ChordVoicing& voicing = voiced_[static_cast<size_t>(index)];
+    if (voicing.count == 0 || voicing.start < 0) {
+      chord_start_ = -1;
+      return;
+    }
+    const SequenceChord& chord = pattern.chords[static_cast<size_t>(voicing.start)];
+    if (voicing.start != chord_start_) {
+      chord_start_ = voicing.start;
+      chord_run_ = 0;
+    }
+    int length = std::max(1, chord.length);
+    long long within = chord_run_ % length;
+    chord_run_++;
+    bool arpeggio = pattern_.chord_play == 2;
+    if (!arpeggio && within != 0)
+      return;
+    auto row = [&](int which) -> const SequenceStep& {
+      return pattern.steps[static_cast<size_t>(patternStep(direction, pattern_.rowLength(which), count))];
+    };
+    if (roll() >= row(kSequenceChance).chance)
+      return;
+    int root = pattern_.keys == 1 ? pattern_.root : root_.note;
+    int octave = std::clamp(row(kSequenceOctave).octave, -2, 2);
+    float loose = std::clamp(pattern_.humanise, 0.0f, 1.0f);
+    float level = row(kSequenceVelocity).velocity * std::max(0.05f, root_.velocity);
+    int repeat = std::clamp(row(kSequenceRepeat).repeat, 1, 4);
+    double gate = std::max(0.05, static_cast<double>(row(kSequenceGate).gate) * pattern_.gate);
+    // Humanise: each note a little late and a little louder or softer.
+    auto late = [&] { return loose > 0.0f ? roll() * loose * 0.02 * beats_per_second_ : 0.0; };
+    auto touch = [&](float velocity) {
+      float varied = velocity * (1.0f + (loose > 0.0f ? (roll() - 0.5f) * 0.4f * loose : 0.0f));
+      return std::clamp(varied, 0.01f, 1.0f);
+    };
+
+    if (arpeggio) {
+      double each = step_beats_ / repeat;
+      int octaves = std::clamp(pattern_.arp_octaves, 1, 4);
+      long long span = static_cast<long long>(voicing.count) * octaves;
+      for (int hit = 0; hit < repeat; ++hit) {
+        double on = beat + hit * each;
+        double held = hit + 1 < repeat ? std::min(gate, 0.9) * each : gate * each;
+        if (pattern_.arp_style == 5) {
+          int lift = static_cast<int>(floorMod(within, octaves));
+          for (int i = 0; i < voicing.count; ++i)
+            add(on + late(), held, root + voicing.notes[static_cast<size_t>(i)] + 12 * (lift + octave), touch(level), root_.channel);
+          continue;
+        }
+        long long at = 0;
+        switch (pattern_.arp_style) {
+          case 1: at = span - 1 - floorMod(within, span); break;
+          case 2: {
+            long long period = std::max<long long>(1, 2 * span - 2);
+            long long place = floorMod(within, period);
+            at = place < span ? place : period - place;
+            break;
+          }
+          case 3: at = static_cast<long long>(roll() * static_cast<float>(span)) % span; break;
+          default: at = floorMod(within, span); break;
+        }
+        add(on + late(), held, root + voicing.notes[static_cast<size_t>(at % voicing.count)] + 12 * (static_cast<int>(at / voicing.count) + octave),
+            touch(level), root_.channel);
+      }
+      return;
+    }
+    // Held for the chord's length, less what the gate leaves of its last step (over a full
+    // step, it runs on into the next chord); a repeat strikes it again, evenly, in that time.
+    double total = length * step_beats_;
+    double each = total / repeat;
+    double strum = pattern_.chord_play == 1 ? std::clamp(pattern_.strum, 0.0f, 0.08f) * beats_per_second_ : 0.0;
+    for (int hit = 0; hit < repeat; ++hit) {
+      double on = beat + hit * each;
+      double held = std::max(0.05 * step_beats_, each - (1.0 - gate) * step_beats_);
+      for (int i = 0; i < voicing.count; ++i) {
+        double wait = i * strum + late();
+        add(on + wait, std::max(0.05 * step_beats_, held - wait), root + voicing.notes[static_cast<size_t>(i)] + 12 * octave, touch(level),
+            root_.channel);
+      }
+    }
+  }
+
   void NoteSequencer::fire(long long count, double beat) {
+    if (pattern_.mode == 2) {
+      fireChord(count, beat);
+      return;
+    }
     const SequencePattern& pattern = pattern_.current();
     int direction = pattern_.direction;
     int index = patternStep(direction, pattern.length, count);
@@ -346,6 +510,7 @@ namespace modulith::patch {
   void NoteSequencer::process(int samples, double sample_rate, double beats_per_second, bool host_playing,
                               double song_seconds) MODULITH_NONBLOCKING {
     step_beats_ = graph::sequenceRateBeats(static_cast<float>(pattern_.rate));
+    beats_per_second_ = beats_per_second;
     double advance = samples / sample_rate * beats_per_second;
     if (host_playing != was_host_playing_) {
       // The transport started or stopped: nothing hangs, and the pattern starts again on

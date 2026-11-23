@@ -445,6 +445,185 @@ namespace modulith::patch {
     return 12 * (row / size) + notes[static_cast<size_t>(row % size)];
   }
 
+  namespace {
+    // A chord's notes in semitones from the root, lowest first (root position, close).
+    int chordTones(const Sequencer& sequencer, const SequenceChord& chord, int* tones) {
+      int colour = chord.colour >= 0 ? chord.colour : std::clamp(sequencer.colour, 0, 2);
+      int size = static_cast<int>(sequenceScales()[static_cast<size_t>(std::clamp(sequencer.scale, 0, static_cast<int>(sequenceScales().size()) - 1))].semitones.size());
+      int degree = std::clamp(chord.degree, 0, 6);
+      int count = 0;
+      if (size == 12) {
+        // Every note is in a chromatic scale: major chords on the note chosen.
+        static const std::vector<int> kSemitones[kNumChordColours] = {
+          { 0, 4, 7 }, { 0, 4, 7, 10 }, { 0, 4, 7, 10, 14 }, { 0, 2, 7 }, { 0, 5, 7 }, { 0, 4, 7, 14 }, { 0, 4, 7, 9 }
+        };
+        for (int offset : kSemitones[std::clamp(colour, 0, kNumChordColours - 1)])
+          tones[count++] = degree + offset;
+        return count;
+      }
+      // Stacked from the notes of the scale: every other one, as thirds are in a seven-note scale.
+      static const std::vector<int> kSteps[kNumChordColours] = {
+        { 0, 2, 4 }, { 0, 2, 4, 6 }, { 0, 2, 4, 6, 8 }, { 0, 1, 4 }, { 0, 3, 4 }, { 0, 2, 4, 8 }, { 0, 2, 4, 5 }
+      };
+      for (int offset : kSteps[std::clamp(colour, 0, kNumChordColours - 1)])
+        tones[count++] = sequenceRowSemitones(sequencer.scale, degree + offset);
+      std::sort(tones, tones + count);
+      return count;
+    }
+
+    const char* const kNoteNames[] = { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
+  } // namespace
+
+  void sequenceChordVoicings(const Sequencer& sequencer, std::array<ChordVoicing, kSequenceSteps>& by_step) {
+    const SequencePattern& pattern = sequencer.current();
+    for (ChordVoicing& voicing : by_step)
+      voicing = ChordVoicing();
+    bool first = true;
+    double before = 0.0; // the middle of the chord before
+    double anchor = 0.0; // and of the first chord
+    for (int step = 0; step < kSequenceSteps; ++step) {
+      const SequenceChord& chord = pattern.chords[static_cast<size_t>(step)];
+      if (chord.length <= 0)
+        continue;
+      int tones[8];
+      int count = chordTones(sequencer, chord, tones);
+      int root = tones[0];
+      // Inversion k: the lowest k notes go up an octave; the upper inversions come down one,
+      // so the chord stays where it was. `shift` moves the whole chord by octaves.
+      auto invert = [&](int k, int shift, int* out) {
+        for (int i = 0; i < count; ++i)
+          out[i] = tones[i] + (i < k ? 12 : 0) - (2 * k > count ? 12 : 0) + 12 * shift;
+        std::sort(out, out + count);
+        double middle = 0.0;
+        for (int i = 0; i < count; ++i)
+          middle += out[i];
+        return middle / count;
+      };
+      int chosen[8];
+      if (chord.inversion >= 0)
+        before = invert(std::clamp(chord.inversion, 0, count - 1), 0, chosen);
+      else if (first)
+        before = invert(0, 0, chosen); // the first chord: root position
+      else {
+        // The inversion, in the octave, that moves least from the chord before; a slight pull
+        // back to where the first chord sat keeps a long progression from wandering off.
+        double nearest = 1e9;
+        int best_k = 0, best_shift = 0;
+        for (int k = 0; k < count; ++k) {
+          for (int shift = -1; shift <= 1; ++shift) {
+            int trial[8];
+            double middle = invert(k, shift, trial);
+            double distance = std::abs(middle - before) + 0.15 * std::abs(middle - anchor);
+            if (distance < nearest - 1e-9) {
+              nearest = distance;
+              best_k = k;
+              best_shift = shift;
+            }
+          }
+        }
+        before = invert(best_k, best_shift, chosen);
+      }
+      if (first)
+        anchor = before;
+      first = false;
+
+      ChordVoicing voicing;
+      voicing.start = step;
+      auto add = [&](int note) {
+        for (int i = 0; i < voicing.count; ++i)
+          if (voicing.notes[static_cast<size_t>(i)] == note)
+            return;
+        if (voicing.count < static_cast<int>(voicing.notes.size()))
+          voicing.notes[static_cast<size_t>(voicing.count++)] = note;
+      };
+      if (sequencer.voicing == 2 && count >= 3)
+        chosen[count - 2] -= 12; // wide: the second note from the top, an octave down
+      if (sequencer.voicing >= 1) {
+        // The root under it all.
+        int bass = root;
+        int lowest = *std::min_element(chosen, chosen + count);
+        while (bass >= lowest)
+          bass -= 12;
+        add(bass);
+      }
+      for (int i = 0; i < count; ++i)
+        add(chosen[i]);
+      std::sort(voicing.notes.begin(), voicing.notes.begin() + voicing.count);
+      for (int at = step; at < std::min(kSequenceSteps, step + chord.length); ++at) {
+        // A chord gives way where the next one starts.
+        if (at > step && pattern.chords[static_cast<size_t>(at)].length > 0)
+          break;
+        by_step[static_cast<size_t>(at)] = voicing;
+      }
+    }
+  }
+
+  std::vector<int> sequenceChordSuggestions(const Sequencer& sequencer, int degree) {
+    // I -> IV V vi ii, ii -> V vii I, iii -> vi IV ii, IV -> V I ii vi, V -> I vi IV, vi -> IV ii V iii, vii -> I iii vi.
+    static const std::vector<int> kMajor[7] = { { 3, 4, 5, 1 }, { 4, 6, 0 }, { 5, 3, 1 }, { 4, 0, 1, 5 },
+                                                { 0, 5, 3 },    { 3, 1, 4, 2 }, { 0, 2, 5 } };
+    // i -> VI VII iv v, ii° -> v VII, III -> VI VII iv, iv -> v i VII, v -> i VI, VI -> VII III iv, VII -> i III VI.
+    static const std::vector<int> kMinor[7] = { { 5, 6, 3, 4 }, { 4, 6, 0 }, { 5, 6, 3 }, { 4, 0, 6 },
+                                                { 0, 5, 3 },    { 6, 2, 3, 0 }, { 0, 2, 5 } };
+    const std::vector<int>& notes = sequenceScales()[static_cast<size_t>(std::clamp(sequencer.scale, 0, static_cast<int>(sequenceScales().size()) - 1))].semitones;
+    bool minor = notes.size() >= 3 && notes[2] == 3;
+    return (minor ? kMinor : kMajor)[std::clamp(degree, 0, 6)];
+  }
+
+  std::string sequenceNoteName(int note) { return kNoteNames[((note % 12) + 12) % 12]; }
+
+  std::string sequenceChordNumeral(const Sequencer& sequencer, const SequenceChord& chord) {
+    static const char* const kUpper[] = { "I", "II", "III", "IV", "V", "VI", "VII" };
+    static const char* const kLower[] = { "i", "ii", "iii", "iv", "v", "vi", "vii" };
+    static const char* const kColours[] = { "", "7", "9", "sus2", "sus4", "add9", "6" };
+    SequenceChord triad = chord;
+    triad.colour = 0;
+    int tones[8];
+    chordTones(sequencer, triad, tones);
+    int third = tones[1] - tones[0], fifth = tones[2] - tones[0];
+    int degree = std::clamp(chord.degree, 0, 6);
+    std::string numeral = third <= 3 ? kLower[degree] : kUpper[degree];
+    if (third == 3 && fifth == 6)
+      numeral += "\xc2\xb0"; // diminished
+    else if (third == 4 && fifth == 8)
+      numeral += "+";
+    int colour = chord.colour >= 0 ? chord.colour : std::clamp(sequencer.colour, 0, 2);
+    return numeral + kColours[std::clamp(colour, 0, kNumChordColours - 1)];
+  }
+
+  std::string sequenceChordName(const Sequencer& sequencer, const SequenceChord& chord) {
+    SequenceChord triad = chord;
+    triad.colour = 0;
+    int tones[8];
+    chordTones(sequencer, triad, tones);
+    int third = tones[1] - tones[0], fifth = tones[2] - tones[0];
+    int colour = chord.colour >= 0 ? chord.colour : std::clamp(sequencer.colour, 0, 2);
+    std::string name = kNoteNames[((sequencer.root + tones[0]) % 12 + 12) % 12];
+    bool minor = third == 3, diminished = third == 3 && fifth == 6, augmented = third == 4 && fifth == 8;
+    int full[8];
+    int count = chordTones(sequencer, chord, full);
+    int seventh = count >= 4 ? full[3] - full[0] : 0;
+    switch (colour) {
+      case 1:
+      case 2: {
+        std::string number = colour == 1 ? "7" : "9";
+        if (diminished)
+          name += seventh == 9 ? "dim" + number : "m" + number + "b5";
+        else if (minor)
+          name += (seventh == 11 ? "mMaj" : "m") + number;
+        else
+          name += (seventh == 11 ? "maj" : "") + number;
+        break;
+      }
+      case 3: name += "sus2"; break;
+      case 4: name += "sus4"; break;
+      case 5: name += std::string(minor ? "m" : "") + "add9"; break;
+      case 6: name += std::string(minor ? "m" : "") + "6"; break;
+      default: name += diminished ? "dim" : augmented ? "aug" : minor ? "m" : ""; break;
+    }
+    return name;
+  }
+
   double outputLatencyMs(const Patch& patch) {
     auto delay = [](const std::vector<Module>& effects) {
       double total = 0.0;
@@ -577,7 +756,9 @@ namespace modulith::patch {
       json sequencer = { { "enabled", seq.enabled },     { "mode", seq.mode },   { "rate", seq.rate },
                          { "direction", seq.direction }, { "keys", seq.keys },   { "root", seq.root },
                          { "scale", seq.scale },         { "swing", seq.swing }, { "gate", seq.gate },
-                         { "arp_style", seq.arp_style }, { "arp_octaves", seq.arp_octaves }, { "pattern", seq.pattern } };
+                         { "arp_style", seq.arp_style }, { "arp_octaves", seq.arp_octaves }, { "pattern", seq.pattern },
+                         { "chord_play", seq.chord_play }, { "strum", seq.strum }, { "humanise", seq.humanise },
+                         { "voicing", seq.voicing }, { "colour", seq.colour } };
       // Patterns that were never touched are left out.
       json patterns = json::array();
       int last = 0;
@@ -589,7 +770,13 @@ namespace modulith::patch {
         json steps = json::array();
         for (const SequenceStep& step : pattern.steps)
           steps.push_back({ step.notes, step.octave, step.velocity, step.gate, step.repeat, step.chance });
-        patterns.push_back({ { "length", pattern.length }, { "rows", pattern.row_length }, { "steps", steps } });
+        json chords = json::array();
+        for (int step = 0; step < kSequenceSteps; ++step) {
+          const SequenceChord& chord = pattern.chords[static_cast<size_t>(step)];
+          if (chord.length > 0)
+            chords.push_back({ step, chord.length, chord.degree, chord.colour, chord.inversion });
+        }
+        patterns.push_back({ { "length", pattern.length }, { "rows", pattern.row_length }, { "steps", steps }, { "chords", chords } });
       }
       sequencer["patterns"] = patterns;
       data["sequencer"] = sequencer;
@@ -706,7 +893,12 @@ namespace modulith::patch {
         const json& in = data["sequencer"];
         Sequencer& seq = result.sequencer;
         seq.enabled = in.value("enabled", false);
-        seq.mode = std::clamp(in.value("mode", 0), 0, 1);
+        seq.mode = std::clamp(in.value("mode", 0), 0, 2);
+        seq.chord_play = std::clamp(in.value("chord_play", 0), 0, 2);
+        seq.strum = std::clamp(in.value("strum", 0.018f), 0.0f, 0.08f);
+        seq.humanise = std::clamp(in.value("humanise", 0.0f), 0.0f, 1.0f);
+        seq.voicing = std::clamp(in.value("voicing", 1), 0, 2);
+        seq.colour = std::clamp(in.value("colour", 0), 0, 2);
         seq.rate = std::clamp(in.value("rate", 2), 0, 10);
         seq.direction = std::clamp(in.value("direction", 0), 0, 3);
         seq.keys = std::clamp(in.value("keys", 0), 0, 2);
@@ -748,6 +940,21 @@ namespace modulith::patch {
             }
             if (from.count("steps") > 0)
               readSteps(from["steps"], pattern);
+            if (from.count("chords") > 0 && from["chords"].is_array()) {
+              // Written: these are the pattern's chords (none, if the list is empty).
+              pattern.chords = {};
+              for (const json& chord : from["chords"]) {
+                if (!chord.is_array() || chord.size() < 5)
+                  continue;
+                int step = chord[0].get<int>();
+                if (step < 0 || step >= kSequenceSteps)
+                  continue;
+                pattern.chords[static_cast<size_t>(step)] = { std::clamp(chord[1].get<int>(), 0, kSequenceSteps),
+                                                              std::clamp(chord[2].get<int>(), 0, 6),
+                                                              std::clamp(chord[3].get<int>(), -1, kNumChordColours - 1),
+                                                              std::clamp(chord[4].get<int>(), -1, 3) };
+              }
+            }
           }
         }
         else if (in.count("steps") > 0) {

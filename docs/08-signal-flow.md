@@ -56,7 +56,8 @@ Step by step:
 
 0. **Sequencer (when on).** With the note sequencer on (the Sequencer page), keys do not
    start voices themselves: a held key runs the pattern (or, as an arpeggiator, the held
-   keys are played a step at a time), and those notes start the voices. It follows the
+   keys are played a step at a time, or, in Chords mode, a progression of chords is played
+   as blocks, strums or arpeggios), and those notes start the voices. It follows the
    host's tempo, and its position while the transport plays; stopped, it starts from its
    first step at the first key. Latched, it plays on after the keys are let go, until Stop,
    or the transport stopping. With it off, keys go straight to step 1.

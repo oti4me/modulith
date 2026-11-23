@@ -2096,6 +2096,8 @@ namespace modulith::ui2 {
       // Escape closes what is open on top: a modulation menu, then the sequencer's large view.
       if (closeRoutingMenus(*this))
         return true;
+      if (sequencer_->isVisible() && sequencer_->closePopups())
+        return true;
       if (sequencer_->expanded()) {
         sequencer_->setExpanded(false);
         return true;

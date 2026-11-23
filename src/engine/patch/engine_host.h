@@ -108,6 +108,15 @@ namespace modulith::patch {
       bool sequencerRunning() const { return sequencer_.running(); }
       // Ends a latched run. Message thread.
       void stopSequencer() { sequencer_.requestStop(); }
+      // Key detection: forgets the notes heard, then counts every note played (by pitch
+      // class) until asked. Any thread.
+      void listenForKey() {
+        for (auto& count : heard_)
+          count.store(0, std::memory_order_relaxed);
+      }
+      // The key that fits what was played since: `root` (0 .. 11, C upward) and whether it is
+      // minor. False when too little was played to say.
+      bool detectedKey(int& root, bool& minor) const;
       // Hands the patch's pattern to the sequencer now (it is otherwise done on idle()): after
       // a project is loaded, so a render that starts at once has it. Message thread.
       void syncSequencer();
@@ -137,6 +146,7 @@ namespace modulith::patch {
       graph::GraphEngine engine_;
       graph::MidiDispatcher midi_;
       NoteSequencer sequencer_;
+      std::array<std::atomic<int>, 12> heard_ = {};
       int sequencer_revision_ = -1;
       std::atomic<bool> transport_playing_{ false };
       double sample_rate_ = 48000.0;

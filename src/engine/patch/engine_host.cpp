@@ -275,6 +275,8 @@ namespace modulith::patch {
           if (sequencing && ((message.data[1] & 0x7f) == 120 || (message.data[1] & 0x7f) == 123))
             sequencer_.allKeysUp(offset);
         }
+        if (status == 0x90 && message.data[2] > 0)
+          heard_[static_cast<size_t>((message.data[1] & 0x7f) % 12)].fetch_add(1, std::memory_order_relaxed);
         if (sequencing && status == 0x90 && message.data[2] > 0)
           sequencer_.keyDown(message.data[1] & 0x7f, (message.data[2] & 0x7f) / 127.0f, channel, offset);
         else if (sequencing && (status == 0x80 || status == 0x90)) {
@@ -334,6 +336,39 @@ namespace modulith::patch {
         scope_write_.store(write, std::memory_order_release);
       }
     }
+  }
+
+  bool EngineHost::detectedKey(int& root, bool& minor) const {
+    int counts[12], total = 0, distinct = 0;
+    for (int i = 0; i < 12; ++i) {
+      counts[i] = heard_[static_cast<size_t>(i)].load(std::memory_order_relaxed);
+      total += counts[i];
+      distinct += counts[i] > 0 ? 1 : 0;
+    }
+    if (total < 3 || distinct < 3)
+      return false;
+    // How well the notes sit in each major and minor key: notes of the key count for it,
+    // others against, and the key's own note, third and fifth count a little more.
+    static const int kMajor[] = { 0, 2, 4, 5, 7, 9, 11 }, kMinor[] = { 0, 2, 3, 5, 7, 8, 10 };
+    double best = -1e9;
+    for (int key = 0; key < 12; ++key) {
+      for (int mode = 0; mode < 2; ++mode) {
+        const int* scale = mode == 0 ? kMajor : kMinor;
+        bool in_key[12] = {};
+        for (int i = 0; i < 7; ++i)
+          in_key[(key + scale[i]) % 12] = true;
+        double score = 0.0;
+        for (int note = 0; note < 12; ++note)
+          score += in_key[note] ? counts[note] : -2.0 * counts[note];
+        score += 0.6 * counts[key] + 0.25 * counts[(key + 7) % 12] + 0.3 * counts[(key + scale[2]) % 12];
+        if (score > best + 1e-9) {
+          best = score;
+          root = key;
+          minor = mode == 1;
+        }
+      }
+    }
+    return true;
   }
 
   void EngineHost::readScope(float* dest, int count) const {

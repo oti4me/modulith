@@ -120,6 +120,26 @@ namespace modulith::patch {
       float chance = 1.0f; // 0 .. 1
       bool operator==(const SequenceStep&) const = default;
   };
+  // A chord of the Chords mode: it starts at the step it is stored at and lasts `length` steps
+  // (0: no chord starts here). It is a place in the scale, so it follows the root and scale.
+  struct SequenceChord {
+      int length = 0;
+      int degree = 0; // 0 .. 6: the note of the scale it is built on
+      int colour = -1; // -1 the sequencer's; else 0 triad, 1 seventh, 2 ninth, 3 sus2, 4 sus4, 5 add9, 6 sixth
+      int inversion = -1; // -1 the one nearest the chord before; else 0 root position, 1, 2, 3
+      bool operator==(const SequenceChord&) const = default;
+  };
+  constexpr int kNumChordColours = 7;
+  // A new pattern's chords: i, VI, III, VII of the scale, four steps each.
+  constexpr std::array<SequenceChord, kSequenceSteps> defaultSequenceChords() {
+    std::array<SequenceChord, kSequenceSteps> chords = {};
+    chords[0] = { 4, 0, -1, -1 };
+    chords[4] = { 4, 5, -1, -1 };
+    chords[8] = { 4, 2, -1, -1 };
+    chords[12] = { 4, 6, -1, -1 };
+    return chords;
+  }
+
   // The rows under the notes, which may each have a length of their own.
   enum SequenceRow { kSequenceOctave, kSequenceVelocity, kSequenceGate, kSequenceRepeat, kSequenceChance, kNumSequenceRows };
   constexpr int kSequencePatterns = 4;
@@ -128,11 +148,12 @@ namespace modulith::patch {
       // A row's own length (it goes round on its own against the notes); 0 follows `length`.
       std::array<int, kNumSequenceRows> row_length = {};
       std::array<SequenceStep, kSequenceSteps> steps;
+      std::array<SequenceChord, kSequenceSteps> chords = defaultSequenceChords(); // the Chords mode's
       bool operator==(const SequencePattern&) const = default;
   };
   struct Sequencer {
       bool enabled = false;
-      int mode = 0; // 0 the step pattern, 1 an arpeggiator on the keys held
+      int mode = 0; // 0 the step pattern, 1 an arpeggiator on the keys held, 2 a progression of chords
       int rate = 2; // as a lane's rate (graph::sequenceRateBeats): 2 is 1/16
       int direction = 0; // 0 forward, 1 backward, 2 pendulum, 3 random
       int keys = 0; // 0 transpose (the key held is the root), 1 fixed, 2 latch
@@ -142,6 +163,11 @@ namespace modulith::patch {
       float gate = 1.0f; // scales every step's gate, 0.1 .. 2
       int arp_style = 0; // 0 up, 1 down, 2 up and down, 3 random, 4 as played, 5 chord
       int arp_octaves = 1; // 1 .. 4
+      int chord_play = 0; // 0 block, 1 strum (low to high), 2 arpeggio (arp_style, arp_octaves)
+      float strum = 0.018f; // seconds between a strummed chord's notes, 0 .. 0.08
+      float humanise = 0.0f; // 0 .. 1: how loose the timing and velocity are
+      int voicing = 1; // 0 close, 1 with the root an octave below, 2 wide
+      int colour = 0; // the chords' colour unless they say otherwise: 0 triads, 1 sevenths, 2 ninths
       int pattern = 0; // which of the patterns plays (and is edited)
       std::array<SequencePattern, kSequencePatterns> patterns;
 
@@ -161,6 +187,24 @@ namespace modulith::patch {
       std::vector<int> semitones; // within an octave, from the root
   };
   const std::vector<SequenceScale>& sequenceScales();
+  // The notes a chord is played with, in semitones from the root, lowest first.
+  struct ChordVoicing {
+      std::array<int, 8> notes = {};
+      int count = 0;
+      int start = -1; // the step its chord starts at
+  };
+  // For each step of the pattern shown, the chord over it as it is voiced (count 0: none).
+  // Inversions left to choose themselves take the one nearest the chord before.
+  void sequenceChordVoicings(const Sequencer& sequencer, std::array<ChordVoicing, kSequenceSteps>& by_step);
+  // "VI" and "Ab" for a chord of the pattern shown (its place and its name from the root).
+  std::string sequenceChordNumeral(const Sequencer& sequencer, const SequenceChord& chord);
+  std::string sequenceChordName(const Sequencer& sequencer, const SequenceChord& chord);
+  // The places in the scale (0 .. 6) of chords that often follow one on `degree`, the
+  // likeliest first: common progressions of major keys, or of minor ones when the scale's
+  // third is minor.
+  std::vector<int> sequenceChordSuggestions(const Sequencer& sequencer, int degree);
+  // A note's name with flats ("Eb"), as chords are named.
+  std::string sequenceNoteName(int note);
   // The semitones above the root of a row (a note of the scale, running on up the octaves).
   int sequenceRowSemitones(int scale, int row);
 

@@ -41,7 +41,8 @@ namespace modulith::patch {
   };
   // The pattern shown, played once through from its root, as it is written: every step
   // played (chance is not rolled), a random direction taken forward. The arpeggiator, with
-  // no keys to go on, plays the root's chord in the scale. Not for the audio thread.
+  // no keys to go on, plays the root's chord in the scale. Chords are written as voiced, a
+  // strum at 120 beats a minute, with nothing humanised. Not for the audio thread.
   RenderedSequence renderSequence(const Sequencer& sequencer);
 
   class NoteSequencer {
@@ -105,6 +106,7 @@ namespace modulith::patch {
 
       void start(double beat);
       void fire(long long count, double beat);
+      void fireChord(long long count, double beat);
       void add(double on, double length, int note, float velocity, int channel);
       void stop();
       void silence(int sample);
@@ -138,6 +140,12 @@ namespace modulith::patch {
       double step_beats_ = 0.25;
       long long next_ = -1; // the next step to play (-1: to be found)
       long long arp_count_ = 0; // steps of the arpeggio played since it started
+      // Chords mode: each step's chord as it is voiced, the chord last played and how many
+      // steps of it have gone by.
+      std::array<ChordVoicing, kSequenceSteps> voiced_;
+      int chord_start_ = -1;
+      long long chord_run_ = 0;
+      double beats_per_second_ = 2.0;
       std::array<Hit, kMaxHits> hits_;
       unsigned random_ = 0x2545f491u;
   };

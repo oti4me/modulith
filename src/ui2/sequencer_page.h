@@ -43,6 +43,10 @@ namespace modulith::ui2 {
       // One pass of the note sequencer's pattern as a MIDI file in `folder` (what its MIDI
       // handle drags out); the file written, or none.
       juce::File writePatternMidi(const juce::File& folder);
+      // Closes a chord's panel if one is open; whether one was.
+      bool closePopups();
+      // Opens the panel of the chord starting at `start` (Chords mode).
+      void openChordPanel(int start);
       std::function<void()> onExpand;
 
       explicit SequencerPage(UiContext& context);
@@ -54,9 +58,10 @@ namespace modulith::ui2 {
       void resized() override;
       void paint(juce::Graphics& g) override;
 
+      class Notes;
+
     private:
       class Lane;
-      class Notes;
       class Heading;
       UiContext& context_;
       juce::Viewport view_;

@@ -119,6 +119,9 @@ int main(int argc, char* argv[]) {
   // With --sequencer: as an arpeggiator, latched.
   bool arp = args.contains("--arp");
   args.removeString("--arp");
+  // With --sequencer: in Chords mode, strummed, with the second chord's panel open.
+  bool chord_mode = args.contains("--chords");
+  args.removeString("--chords");
   // With --sequencer: stay on the Synth page (the lanes as strips in the modulator row).
   bool lanes_on_synth = args.contains("--synth");
   args.removeString("--synth");
@@ -360,6 +363,13 @@ int main(int argc, char* argv[]) {
       }
       pattern.current().row_length[modulith::patch::kSequenceVelocity] = 5;
       pattern.patterns[1].steps[3].notes = 4u;
+      if (chord_mode) {
+        pattern.mode = 2;
+        pattern.chord_play = 1;
+        pattern.humanise = 0.1f;
+        pattern.current().chords[12] = { 2, 6, -1, -1 };
+        pattern.current().chords[14] = { 2, 4, 1, -1 };
+      }
       if (arp) {
         pattern.mode = 1;
         pattern.keys = 2;
@@ -571,6 +581,11 @@ int main(int argc, char* argv[]) {
         std::cout << "pattern MIDI: " << written.getFileName() << ", " << midi.getNumTracks() << " track, " << notes
                   << " notes, " << last / midi.getTimeFormat() << " beats\n";
       }
+    }
+    if (chord_mode) {
+      for (juce::Component* child : main.getChildren())
+        if (auto* page = dynamic_cast<modulith::ui2::SequencerPage*>(child))
+          page->openChordPanel(4);
     }
     if (sequencer_large) {
       for (juce::Component* child : main.getChildren())

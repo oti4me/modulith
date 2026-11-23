@@ -3014,3 +3014,255 @@ TEST_CASE("Sequencer to MIDI: one pass of the pattern as notes", "[sequencer]") 
     notes.push_back(note.note);
   CHECK(notes == std::vector<int>{ 60, 64, 67, 72, 76, 79 });
 }
+
+TEST_CASE("Chords: named by their place, voiced to move smoothly", "[sequencer][chords]") {
+  Sequencer sequencer; // C minor; a new pattern's chords are i, VI, III, VII
+  sequencer.voicing = 0; // close: the chord's own notes only
+  const SequencePattern& pattern = sequencer.current();
+  REQUIRE(pattern.chords[0].length == 4);
+  CHECK(sequenceChordNumeral(sequencer, pattern.chords[0]) == "i");
+  CHECK(sequenceChordNumeral(sequencer, pattern.chords[4]) == "VI");
+  CHECK(sequenceChordNumeral(sequencer, pattern.chords[8]) == "III");
+  CHECK(sequenceChordNumeral(sequencer, pattern.chords[12]) == "VII");
+  CHECK(sequenceChordName(sequencer, pattern.chords[0]) == "Cm");
+  CHECK(sequenceChordName(sequencer, pattern.chords[4]) == "Ab");
+  CHECK(sequenceChordName(sequencer, pattern.chords[8]) == "Eb");
+  CHECK(sequenceChordName(sequencer, pattern.chords[12]) == "Bb");
+  SequenceChord second{ 4, 1, -1, -1 }; // the second note of a minor scale: diminished
+  CHECK(sequenceChordNumeral(sequencer, second) == "ii\xc2\xb0");
+  CHECK(sequenceChordName(sequencer, second) == "Ddim");
+  SequenceChord seventh{ 4, 0, 1, -1 };
+  CHECK(sequenceChordName(sequencer, seventh) == "Cm7");
+  CHECK(sequenceChordNumeral(sequencer, seventh) == "i7");
+  Sequencer major = sequencer;
+  major.scale = 0;
+  CHECK(sequenceChordName(major, SequenceChord{ 4, 0, 1, -1 }) == "Cmaj7");
+  CHECK(sequenceChordName(major, SequenceChord{ 4, 4, 1, -1 }) == "G7");
+  CHECK(sequenceChordName(major, SequenceChord{ 4, 3, 3, -1 }) == "Fsus2");
+  // A root further up: the names follow.
+  major.root = 62;
+  CHECK(sequenceChordName(major, SequenceChord{ 4, 0, 0, -1 }) == "D");
+
+  std::array<ChordVoicing, kSequenceSteps> voiced;
+  sequenceChordVoicings(sequencer, voiced);
+  auto notes = [&](int step) {
+    const ChordVoicing& voicing = voiced[static_cast<size_t>(step)];
+    return std::vector<int>(voicing.notes.begin(), voicing.notes.begin() + voicing.count);
+  };
+  auto middle = [&](int step) {
+    double sum = 0.0;
+    for (int note : notes(step))
+      sum += note;
+    return sum / notes(step).size();
+  };
+  CHECK(notes(0) == std::vector<int>{ 0, 3, 7 }); // the first chord: root position
+  CHECK(notes(3) == notes(0)); // it lasts its four steps
+  CHECK(voiced[5].start == 4);
+  // Every chord has its own three notes (by pitch class), and no chord is far from the last.
+  auto classes = [&](int step) {
+    std::set<int> out;
+    for (int note : notes(step))
+      out.insert(((note % 12) + 12) % 12);
+    return out;
+  };
+  CHECK(classes(4) == std::set<int>{ 8, 0, 3 }); // Ab C Eb
+  CHECK(classes(8) == std::set<int>{ 3, 7, 10 }); // Eb G Bb
+  CHECK(classes(12) == std::set<int>{ 10, 2, 5 }); // Bb D F
+  for (int step : { 4, 8, 12 })
+    CHECK(std::abs(middle(step) - middle(step - 4)) <= 4.0);
+  CHECK(notes(4) == std::vector<int>{ 0, 3, 8 }); // C and Eb stay where they were; only G moves, up to Ab
+  // Told its inversion, a chord takes it.
+  Sequencer fixed = sequencer;
+  fixed.current().chords[4].inversion = 0;
+  sequenceChordVoicings(fixed, voiced);
+  CHECK(notes(4) == std::vector<int>{ 8, 12, 15 });
+  fixed.current().chords[4].inversion = 1;
+  sequenceChordVoicings(fixed, voiced);
+  CHECK(notes(4) == std::vector<int>{ 12, 15, 20 });
+  // With the root underneath, and wide.
+  fixed.voicing = 1;
+  sequenceChordVoicings(fixed, voiced);
+  CHECK(notes(0) == std::vector<int>{ -12, 0, 3, 7 });
+  fixed.voicing = 2;
+  sequenceChordVoicings(fixed, voiced);
+  CHECK(notes(0) == std::vector<int>{ -12, -9, 0, 7 });
+  // A chord gives way where the next starts, and a gap plays nothing.
+  Sequencer cut = sequencer;
+  cut.current().chords[0].length = 8;
+  cut.current().chords[12].length = 0;
+  sequenceChordVoicings(cut, voiced);
+  CHECK(voiced[3].start == 0);
+  CHECK(voiced[4].start == 4);
+  CHECK(voiced[13].count == 0);
+  // In a chromatic scale: a major chord on the note chosen.
+  Sequencer chromatic = sequencer;
+  chromatic.scale = static_cast<int>(sequenceScales().size()) - 1;
+  CHECK(sequenceChordName(chromatic, SequenceChord{ 4, 2, 0, -1 }) == "D");
+
+  // Saved and loaded, chords and all.
+  Patch with = initPatch(), again;
+  with.sequencer = sequencer;
+  with.sequencer.mode = 2;
+  with.sequencer.chord_play = 1;
+  with.sequencer.strum = 0.03f;
+  with.sequencer.humanise = 0.4f;
+  with.sequencer.colour = 1;
+  with.sequencer.current().chords[4] = { 2, 3, 4, 1 };
+  with.sequencer.current().chords[6] = { 2, 4, -1, -1 };
+  REQUIRE(fromJson(toJson(with), again));
+  CHECK(again.sequencer == with.sequencer);
+  // A pattern saved before there were chords gets a new pattern's.
+  json old = toJson(with);
+  old["sequencer"]["patterns"][0].erase("chords");
+  Patch from_old;
+  REQUIRE(fromJson(old, from_old));
+  CHECK(from_old.sequencer.patterns[0].chords == defaultSequenceChords());
+}
+
+TEST_CASE("Chords: played as blocks, strums and arpeggios", "[sequencer][chords]") {
+  Sequencer chords;
+  chords.enabled = true;
+  chords.mode = 2;
+  chords.voicing = 0;
+  // A block: struck where it starts, held most of its four steps, then the next chord.
+  {
+    SequencerRig rig(chords);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    auto seen = rig.run(64);
+    CHECK(seen[2] == std::vector<int>{ 60, 63, 67 }); // C minor on the key held
+    CHECK(seen[38] == std::vector<int>{ 60, 63, 67 }); // still, in its fourth step
+    CHECK(seen[46].empty()); // let go half way through that step
+    REQUIRE(seen[50].size() == 3); // the next chord: Ab, in the inversion nearest
+    std::set<int> classes;
+    for (int note : seen[50])
+      classes.insert(note % 12);
+    CHECK(classes == std::set<int>{ 8, 0, 3 });
+  }
+  // Fixed: any key plays it from the root.
+  {
+    Sequencer fixed = chords;
+    fixed.keys = 1;
+    fixed.root = 48;
+    SequencerRig rig(fixed);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 72, 1.0f), 0);
+    CHECK(rig.run(3)[2] == std::vector<int>{ 48, 51, 55 });
+  }
+  // A strum: the notes come one after another, lowest first.
+  {
+    Sequencer strummed = chords;
+    strummed.chord_play = 1;
+    strummed.strum = 0.04f; // 1920 samples apart: about four blocks
+    SequencerRig rig(strummed);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    auto seen = rig.run(12);
+    CHECK(seen[1] == std::vector<int>{ 60 });
+    CHECK(seen[5] == std::vector<int>{ 60, 63 });
+    CHECK(seen[10] == std::vector<int>{ 60, 63, 67 });
+  }
+  // An arpeggio: the chord's notes a step at a time, starting again with each chord.
+  {
+    Sequencer arpeggio = chords;
+    arpeggio.chord_play = 2;
+    SequencerRig rig(arpeggio);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    std::vector<int> heard;
+    for (int step = 0; step < 5; ++step) {
+      auto seen = rig.run(12);
+      REQUIRE(seen[2].size() == 1);
+      heard.push_back(seen[2][0]);
+    }
+    CHECK(std::vector<int>(heard.begin(), heard.begin() + 4) == std::vector<int>{ 60, 63, 67, 60 });
+    CHECK(heard[4] % 12 != 7); // the fifth step is the next chord's lowest note (Ab major has no G)
+  }
+  // A repeat strikes the chord again within its length; no chance, no chord.
+  {
+    Sequencer twice = chords;
+    twice.current().steps[0].repeat = 2;
+    SequencerRig rig(twice);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    auto seen = rig.run(48);
+    CHECK(seen[2].size() == 3);
+    CHECK(seen[20].empty()); // between the two strikes (the first ends half a step early)
+    CHECK(seen[26].size() == 3); // struck again at the half
+    Sequencer never = chords;
+    for (SequenceStep& step : never.current().steps)
+      step.chance = 0.0f;
+    SequencerRig silent(never);
+    silent.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    for (const auto& playing : silent.run(60))
+      CHECK(playing.empty());
+  }
+  // Humanised, it still plays every note of the chord, a little later.
+  {
+    Sequencer loose = chords;
+    loose.humanise = 1.0f;
+    SequencerRig rig(loose);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    CHECK(rig.run(6)[5] == std::vector<int>{ 60, 63, 67 });
+  }
+  // To MIDI: four chords, each its four steps less half a step, as voiced.
+  {
+    RenderedSequence out = renderSequence(chords);
+    CHECK(out.beats == Catch::Approx(4.0));
+    REQUIRE(out.notes.size() == 12);
+    CHECK(out.notes[0].on == Catch::Approx(0.0));
+    CHECK(out.notes[0].length == Catch::Approx(0.875));
+    CHECK(out.notes[3].on == Catch::Approx(1.0));
+    Sequencer strummed = chords;
+    strummed.chord_play = 1;
+    out = renderSequence(strummed);
+    CHECK(out.notes[1].on > out.notes[0].on);
+    Sequencer arpeggio = chords;
+    arpeggio.chord_play = 2;
+    CHECK(renderSequence(arpeggio).notes.size() == 16);
+  }
+}
+
+TEST_CASE("Key detection: the key that fits what was played", "[sequencer][chords]") {
+  EngineHost host;
+  host.prepare(kSampleRate);
+  AudioBuffer<float> buffer(2, 256);
+  auto play = [&](std::initializer_list<int> notes) {
+    host.listenForKey();
+    for (int note : notes) {
+      MidiBuffer midi;
+      midi.addEvent(MidiMessage::noteOn(1, note, 0.8f), 0);
+      midi.addEvent(MidiMessage::noteOff(1, note), 200);
+      buffer.clear();
+      host.processBlock(buffer, midi);
+    }
+  };
+  int root = -1;
+  bool minor = false;
+  host.listenForKey();
+  CHECK_FALSE(host.detectedKey(root, minor)); // nothing played
+  play({ 60, 64 });
+  CHECK_FALSE(host.detectedKey(root, minor)); // too little to say
+  play({ 60, 62, 64, 65, 67, 69, 71, 72, 67, 64, 60 });
+  REQUIRE(host.detectedKey(root, minor));
+  CHECK(root == 0);
+  CHECK_FALSE(minor);
+  play({ 57, 60, 64, 69, 67, 65, 64, 62, 60, 59, 57, 64, 57 }); // the same notes, around A
+  REQUIRE(host.detectedKey(root, minor));
+  CHECK(root == 9);
+  CHECK(minor);
+  play({ 62, 66, 69, 62, 64, 66, 67, 69, 71, 73, 74 }); // D major, with its F sharp and C sharp
+  REQUIRE(host.detectedKey(root, minor));
+  CHECK(root == 2);
+  CHECK_FALSE(minor);
+}
+
+TEST_CASE("Chords: what often comes next", "[sequencer][chords]") {
+  Sequencer minor; // C minor
+  CHECK(sequenceChordSuggestions(minor, 0).front() == 5); // i -> VI
+  CHECK(sequenceChordSuggestions(minor, 6).front() == 0); // VII -> i
+  Sequencer major = minor;
+  major.scale = 0;
+  CHECK(sequenceChordSuggestions(major, 4).front() == 0); // V -> I
+  CHECK(sequenceChordSuggestions(major, 0).front() == 3); // I -> IV
+  for (int degree = 0; degree < 7; ++degree)
+    for (int next : sequenceChordSuggestions(major, degree))
+      CHECK((next >= 0 && next < 7 && next != degree));
+  CHECK(sequenceNoteName(70) == "Bb");
+  CHECK(sequenceNoteName(-2) == "Bb");
+}
