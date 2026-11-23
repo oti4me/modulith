@@ -111,6 +111,9 @@ int main(int argc, char* argv[]) {
   // The sequencer page, with three lanes of different lengths; one modulates the level.
   bool sequencer = args.contains("--sequencer");
   args.removeString("--sequencer");
+  // The modulator section as its thin bar.
+  bool fold_modulators = args.contains("--foldmodulators");
+  args.removeString("--foldmodulators");
   bool filter_block = args.contains("--filterblock");
   args.removeString("--filterblock");
   bool unison = args.contains("--unison");
@@ -271,6 +274,7 @@ int main(int argc, char* argv[]) {
     for (const modulith::patch::Chain& chain : now.chains)
       context.layout().folded_inserts.insert(chain.id);
   }
+  context.layout().modulators_collapsed = fold_modulators;
   if (collapse_first && !editor.patch().chains.empty())
     context.layout().collapsed_generators.insert(editor.patch().chains[0].id);
   if (collapse_first && !editor.patch().modulators.empty())

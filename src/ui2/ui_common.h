@@ -131,6 +131,7 @@ namespace modulith::ui2 {
     int page = 0; // 0: synth, 1: matrix, 2: sequencer, 3: advanced
     int macro_page = 0; // 0: macros 1 to 8, 1: macros 9 to 16
     bool voice_collapsed = false;
+    bool modulators_collapsed = false; // the bottom section (modulators and voice) as a thin bar
     float split = 0.575f; // generators' share of the width: an insert shows whole in the default window
     std::set<std::string> collapsed_modulators;
     std::set<std::string> folded_inserts; // generators whose insert row is hidden

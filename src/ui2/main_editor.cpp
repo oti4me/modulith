@@ -1063,6 +1063,14 @@ namespace modulith::ui2 {
       repaint();
     };
     addAndMakeVisible(*macro_toggle_);
+    modulator_toggle_ = std::make_unique<IconButton>(IconButton::Kind::kPanel);
+    modulator_toggle_->setTooltip("Collapse or expand the modulators");
+    modulator_toggle_->onClick = [this] {
+      modulators_collapsed_ = !modulators_collapsed_;
+      resized();
+      repaint();
+    };
+    addAndMakeVisible(*modulator_toggle_);
     macro_page_ = std::make_unique<FlatButton>("MACROS 1-8");
     macro_page_->setTooltip("Switch between macros 1 to 8 and 9 to 16");
     macro_page_->onClick = [this] {
@@ -1882,10 +1890,22 @@ namespace modulith::ui2 {
 
     // Modulators along the bottom, the voice bar pinned at their right.
     modulator_height_ = juce::jlimit(160, std::max(160, bounds.getHeight() - 240), modulator_height_);
-    modulator_frame_ = bounds.removeFromBottom(modulator_height_);
+    modulator_frame_ = bounds.removeFromBottom(modulators_collapsed_ ? 24 : modulator_height_);
     strip_resizer_->setBounds(bounds.removeFromBottom(6));
-    {
+    strip_resizer_->setVisible(!modulators_collapsed_);
+    modulator_view_.setVisible(!modulators_collapsed_);
+    voice_bar_->setVisible(!modulators_collapsed_);
+    if (add_modulator_)
+      add_modulator_->setVisible(!modulators_collapsed_);
+    if (modulators_collapsed_) {
+      // A thin bar: the button, and "MODULATORS" beside it (painted).
+      modulator_toggle_->setBounds(modulator_frame_.withWidth(26).withSizeKeepingCentre(12, 12));
+    }
+    else {
       auto strip = modulator_frame_.reduced(kPad);
+      // The collapse button, in a narrow margin at the left.
+      modulator_toggle_->setBounds(strip.removeFromLeft(14).withHeight(18).withSizeKeepingCentre(11, 11));
+      strip.removeFromLeft(2);
       int bar = voice_bar_->collapsed() ? VoiceBar::kCollapsedWidth : VoiceBar::kWidth;
       voice_bar_->setBounds(strip.removeFromRight(bar));
       strip.removeFromRight(kPad);
@@ -1967,6 +1987,11 @@ namespace modulith::ui2 {
       g.drawRoundedRectangle(box.expanded(1.0f), 5.0f, 1.0f);
       g.setColour(themed(0xff161614));
       g.drawRoundedRectangle(box, 4.0f, 1.0f);
+    }
+    if (modulators_collapsed_) {
+      g.setColour(themed(0xff9a9ca0));
+      g.setFont(fonts::label(10.5f));
+      g.drawText("MODULATORS", modulator_frame_.withTrimmedLeft(28), juce::Justification::centredLeft);
     }
   }
 

@@ -117,6 +117,8 @@ namespace modulith::ui2 {
       int& macro_width_ = context_.layout().macro_width;
       bool& macro_collapsed_ = context_.layout().macro_collapsed;
       std::unique_ptr<IconButton> macro_toggle_;
+      bool& modulators_collapsed_ = context_.layout().modulators_collapsed;
+      std::unique_ptr<IconButton> modulator_toggle_;
       // The column's heading: switches between macros 1 to 8 and 9 to 16.
       std::unique_ptr<juce::TextButton> macro_page_;
       void showModulatorMenu(juce::Component* anchor);
