@@ -464,25 +464,28 @@ namespace modulith::ui2 {
                          { { 63, 0, 271, 196 }, { 750, 0, 684, 196 } },
                          { { 69, 8, 259, 54 }, { 756, 8, 672, 54 } } });
 
-        // Filter (in a chain): header, response, sliders, knobs.
-        FaceSpec filter = { {}, Face::Chrome::kFilterHeader, 706, 450, 55,
-                            {
-                              // Measured from the reference: thin pill sliders hugging the display,
-                              // the blend slider inset between its two response glyphs.
-                              { "blend", Style::kHSlider, 69, 61, 555, 11 },
-                              { "resonance", Style::kVSlider, 660, 83, 11, 190 },
-                              { "cutoff", Style::kHSlider, 21, 283, 629, 11 },
-                              { "style", Style::kSelector, 30, 322, 220, 44 },
-                              { "drive", Style::kKnob, 275, 298, 130, 128, "Drive" },
-                              { "mix", Style::kKnob, 410, 298, 130, 128, "Mix" },
-                              { "keytrack", Style::kKnob, 544, 298, 130, 128, "Key Trk" },
-                            },
-                            { { Part::kFilterModel, 280, 8, 416, 40 }, { Part::kFilter, 21, 83, 629, 190 } },
-                            {},
-                            {} };
-        for (const char* model : { "analog", "dirty", "ladder", "digital", "diode", "formant", "comb", "phaser" })
-          filter.types.push_back(std::string("filter.") + model);
-        list.push_back(filter);
+        // Filter, as an insert or on a lane: the same panel as the other inserts. Model and
+        // style at the left, the response in the middle (drag it: across for cutoff, up for
+        // resonance), six knobs at the right. The model is chosen here: one filter, any kind.
+        {
+          FaceSpec filter = { {}, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                              {
+                                { "style", Style::kSelector, 70, 152, 290, 56 },
+                                { "cutoff", Style::kKnob, 770, 2, 98, 130, "Cutoff" },
+                                { "resonance", Style::kKnob, 868, 2, 98, 130, "Reso" },
+                                { "blend", Style::kKnob, 966, 2, 98, 130, "Blend" },
+                                { "drive", Style::kKnob, 770, 135, 98, 132, "Drive" },
+                                { "mix", Style::kKnob, 868, 135, 98, 132, "Mix" },
+                                { "keytrack", Style::kKnob, 966, 135, 98, 132, "Key Trk" },
+                              },
+                              { { Part::kFilterModel, 70, 22, 290, 56 }, { Part::kFilter, 372, 10, 388, 250 } },
+                              { { "MODEL", 155, 92, 120, 30 }, { "STYLE", 155, 222, 120, 30 } },
+                              {} };
+          for (const char* prefix : { "filter.", "fx.filter." })
+            for (const char* model : { "analog", "dirty", "ladder", "digital", "diode", "formant", "comb", "phaser" })
+              filter.types.push_back(std::string(prefix) + model);
+          list.push_back(filter);
+        }
 
         // Effects: a 1071 x 270 panel, the first 58 units being the strip.
         list.push_back({ { "fx.compressor" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
@@ -613,21 +616,6 @@ namespace modulith::ui2 {
                          { { Part::kReverb, 410, 10, 330, 250 } },
                          {},
                          {} });
-
-        FaceSpec fx_filter = { {}, Face::Chrome::kEffectStrip, 1071, 270, 58,
-                               {
-                                 { "style", Style::kSelector, 70, 152, 310, 56 },
-                                 { "cutoff", Style::kKnob, 760, 2, 120, 128, "Cutoff" },
-                                 { "resonance", Style::kKnob, 925, 2, 120, 128, "Resonance" },
-                                 { "drive", Style::kKnob, 760, 133, 120, 132, "Drive" },
-                                 { "mix", Style::kKnob, 925, 133, 120, 132, "Mix" },
-                               },
-                               { { Part::kFilterModel, 70, 22, 310, 56 }, { Part::kFilter, 405, 10, 330, 250 } },
-                               { { "MODEL", 165, 92, 120, 30 }, { "STYLE", 165, 222, 120, 30 } },
-                               {} };
-        for (const char* model : { "analog", "dirty", "ladder", "digital", "diode", "formant", "comb", "phaser" })
-          fx_filter.types.push_back(std::string("fx.filter.") + model);
-        list.push_back(fx_filter);
 
         // Modulators: one height (570 units), the first 140 the strip.
         FaceSpec envelope = { { "mod.envelope" }, Face::Chrome::kModulatorStrip, 1210, 570, 140,

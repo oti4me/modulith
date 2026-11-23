@@ -38,10 +38,8 @@ namespace modulith::ui2 {
                                                                              { "gen.spectral", "Spectral" },
                                                                              { "gen.harmonic", "Harmonic" } };
     const std::vector<std::pair<std::string, juce::String>> kInsertTypes = {
-      { "filter.analog", "Analog Filter" },   { "filter.ladder", "Ladder Filter" },
-      { "filter.digital", "Digital Filter" }, { "filter.diode", "Diode Filter" },
-      { "filter.dirty", "Dirty Filter" },     { "filter.formant", "Formant Filter" },
-      { "filter.comb", "Comb Filter" },       { "filter.phaser", "Phaser Filter" },
+      // One filter: its model (analog, ladder, comb...) is chosen on its panel.
+      { "filter.analog", "Filter" },
       { "insert.distortion", "Distortion" },  { "insert.eq", "EQ" },
       { "insert.filters", "Filter Block" },
     };
@@ -64,11 +62,7 @@ namespace modulith::ui2 {
       { "fx.midside", "Mid/Side" },
       { "fx.combs", "Comb Bank" },
       { "fx.resonator", "Resonator" },
-      { "fx.filter.analog", "Analog Filter" },
-      { "fx.filter.ladder", "Ladder Filter" },
-      { "fx.filter.digital", "Digital Filter" },
-      { "fx.filter.comb", "Comb Filter" },
-      { "fx.filter.formant", "Formant Filter" },
+      { "fx.filter.analog", "Filter" },
     };
     const std::vector<std::pair<std::string, juce::String>> kModulatorTypes = {
       { "mod.envelope", "Envelope" },           { "mod.lfo", "LFO" },
