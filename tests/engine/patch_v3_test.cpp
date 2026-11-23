@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <set>
 #include <vector>
 
 using namespace modulith;
@@ -2586,87 +2587,382 @@ TEST_CASE("Step modulator: its values in time with the tempo, each lane at its o
   CHECK(again.findModule(lane)->params.at("step_2") == 0.0f);
 }
 
+namespace {
+  // A host with the sequencer on, and what its voices are playing.
+  struct SequencerRig {
+      EngineHost host;
+      AudioBuffer<float> buffer{ 2, 500 };
+      MidiBuffer midi;
+
+      explicit SequencerRig(const Sequencer& sequencer) {
+        Patch init = initPatch();
+        init.voice.oversampling = 1;
+        init.sequencer = sequencer;
+        REQUIRE(host.editor().load(init));
+        host.prepare(kSampleRate);
+        host.setBpm(120.0); // a sixteenth is 6000 samples: twelve blocks of 500
+        host.idle();
+        // One block first: the engine takes the patch's polyphony as it runs.
+        buffer.clear();
+        host.processBlock(buffer, midi);
+      }
+      std::vector<int> notes() {
+        std::vector<int> playing;
+        for (graph::Voice* voice : host.engine().voices().activeVoices())
+          if (voice->keyState() == graph::Voice::kHeld || voice->keyState() == graph::Voice::kTriggering)
+            playing.push_back(voice->state().midi_note);
+        std::sort(playing.begin(), playing.end());
+        return playing;
+      }
+      // Runs `blocks` blocks and returns what was sounding at the end of each.
+      std::vector<std::vector<int>> run(int blocks) {
+        std::vector<std::vector<int>> seen;
+        for (int block = 0; block < blocks; ++block) {
+          buffer.clear();
+          host.processBlock(buffer, midi);
+          midi.clear();
+          seen.push_back(notes());
+        }
+        return seen;
+      }
+      void set(const Sequencer& sequencer) {
+        REQUIRE(host.editor().setSequencer(sequencer));
+        host.idle();
+      }
+  };
+
+  // Four steps at a sixteenth, major: the root, silence, the fifth up, silence.
+  Sequencer fourSteps() {
+    Sequencer sequencer;
+    sequencer.enabled = true;
+    sequencer.scale = 0;
+    SequencePattern& pattern = sequencer.current();
+    pattern.length = 4;
+    for (SequenceStep& step : pattern.steps)
+      step.notes = 0;
+    pattern.steps[0].notes = 1u;
+    pattern.steps[2].notes = 1u << 4;
+    return sequencer;
+  }
+} // namespace
+
 TEST_CASE("Note sequencer: a held key plays the pattern in time, in the scale, and stops clean", "[sequencer]") {
   // What step plays when, on its own.
-  Sequencer shape;
-  shape.length = 4;
-  CHECK(NoteSequencer::patternStep(shape, 5) == 1);
-  shape.direction = 1;
-  CHECK(NoteSequencer::patternStep(shape, 5) == 2);
-  shape.direction = 2; // 0 1 2 3 2 1 0 1 ...
-  CHECK(NoteSequencer::patternStep(shape, 4) == 2);
-  CHECK(NoteSequencer::patternStep(shape, 6) == 0);
-  shape.swing = 1.0f;
-  CHECK(NoteSequencer::stepStart(shape, 2) == Catch::Approx(2.0));
-  CHECK(NoteSequencer::stepStart(shape, 3) == Catch::Approx(3.0 + 1.0 / 3.0));
+  CHECK(NoteSequencer::patternStep(0, 4, 5) == 1);
+  CHECK(NoteSequencer::patternStep(1, 4, 5) == 2);
+  CHECK(NoteSequencer::patternStep(2, 4, 4) == 2); // 0 1 2 3 2 1 0 1 ...
+  CHECK(NoteSequencer::patternStep(2, 4, 6) == 0);
+  CHECK(NoteSequencer::patternStep(0, 4, -1) == 3); // before the start of the song
+  for (long long count = -40; count < 40; ++count) {
+    int random = NoteSequencer::patternStep(3, 5, count);
+    CHECK((random >= 0 && random < 5));
+  }
+  CHECK(NoteSequencer::stepStart(1.0f, 2) == Catch::Approx(2.0));
+  CHECK(NoteSequencer::stepStart(1.0f, 3) == Catch::Approx(3.0 + 1.0 / 3.0));
   CHECK(sequenceRowSemitones(1, 2) == 3); // minor: the third note is three semitones up
   CHECK(sequenceRowSemitones(1, 7) == 12);
 
-  EngineHost host;
-  Patch init = initPatch();
-  init.voice.oversampling = 1;
-  // Four steps at a sixteenth: the root, silence, the fifth up, silence.
-  init.sequencer.enabled = true;
-  init.sequencer.length = 4;
-  init.sequencer.scale = 0;
-  for (SequenceStep& step : init.sequencer.steps)
-    step.notes = 0;
-  init.sequencer.steps[0].notes = 1u;
-  init.sequencer.steps[2].notes = 1u << 4;
-  REQUIRE(host.editor().load(init));
-  host.prepare(kSampleRate);
-  host.setBpm(120.0); // a sixteenth is 6000 samples
-  host.idle();
-
-  // The voices sounding and the notes they play, block by block.
-  auto notes = [&] {
-    std::vector<int> playing;
-    for (graph::Voice* voice : host.engine().voices().activeVoices())
-      if (voice->keyState() == graph::Voice::kHeld || voice->keyState() == graph::Voice::kTriggering)
-        playing.push_back(voice->state().midi_note);
-    return playing;
-  };
-  AudioBuffer<float> buffer(2, 500);
-  MidiBuffer midi;
-  midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
-  std::vector<std::vector<int>> seen;
-  for (int block = 0; block < 60; ++block) { // 30000 samples: five steps
-    buffer.clear();
-    host.processBlock(buffer, midi);
-    midi.clear();
-    seen.push_back(notes());
-  }
+  SequencerRig rig(fourSteps());
+  rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+  auto seen = rig.run(60); // 30000 samples: five steps
   // Step 1 (from 0): the key itself. Step 2 (from 6000): nothing new. Step 3 (from 12000): a fifth up.
   CHECK(seen[2] == std::vector<int>{ 60 });
   CHECK(seen[9].empty()); // its half-step gate is over, and step 2 is empty
   CHECK(seen[26] == std::vector<int>{ 67 });
   CHECK(seen[33].empty());
   CHECK(seen[50] == std::vector<int>{ 60 }); // the pattern has come round
-  CHECK(host.sequencerStep() >= 0);
+  CHECK(rig.host.sequencerStep() >= 0);
+  CHECK(rig.host.sequencerRunning());
 
   // Released: no more steps, and nothing left sounding.
-  midi.addEvent(MidiMessage::noteOff(1, 60), 0);
-  for (int block = 0; block < 40; ++block) {
-    buffer.clear();
-    host.processBlock(buffer, midi);
-    midi.clear();
-  }
-  CHECK(notes().empty());
-  CHECK(host.sequencerStep() == -1);
+  rig.midi.addEvent(MidiMessage::noteOff(1, 60), 0);
+  rig.run(40);
+  CHECK(rig.notes().empty());
+  CHECK(rig.host.sequencerStep() == -1);
+  CHECK_FALSE(rig.host.sequencerRunning());
 
   // Switched off, a key plays the voice directly again.
-  Sequencer off = host.editor().patch().sequencer;
+  Sequencer off = rig.host.editor().patch().sequencer;
   off.enabled = false;
-  REQUIRE(host.editor().setSequencer(off));
-  host.idle();
-  midi.addEvent(MidiMessage::noteOn(1, 72, 1.0f), 0);
-  buffer.clear();
-  host.processBlock(buffer, midi);
-  CHECK(notes() == std::vector<int>{ 72 });
+  rig.set(off);
+  rig.midi.addEvent(MidiMessage::noteOn(1, 72, 1.0f), 0);
+  rig.run(1);
+  CHECK(rig.notes() == std::vector<int>{ 72 });
 
-  // The pattern saves and loads.
-  Patch again;
-  REQUIRE(fromJson(toJson(init), again));
-  CHECK(again.sequencer == init.sequencer);
-  CHECK(toJson(initPatch()).count("sequencer") == 0); // untouched, it is not written
+  // Switched on while that key is down: it is let go, and its release (when it comes)
+  // does not confuse the sequencer.
+  rig.set(fourSteps());
+  rig.run(2);
+  CHECK(rig.notes().empty());
+  rig.midi.addEvent(MidiMessage::noteOff(1, 72), 0);
+  rig.run(2);
+  CHECK(rig.notes().empty());
+  CHECK_FALSE(rig.host.sequencerRunning());
+
+  // The pattern saves and loads; untouched, it is not written.
+  Patch with = initPatch(), again;
+  with.sequencer = fourSteps();
+  with.sequencer.pattern = 2;
+  with.sequencer.patterns[2].steps[5].notes = 1u << 7;
+  with.sequencer.patterns[2].row_length[kSequenceVelocity] = 3;
+  with.sequencer.mode = 1;
+  with.sequencer.arp_style = 4;
+  with.sequencer.arp_octaves = 3;
+  REQUIRE(fromJson(toJson(with), again));
+  CHECK(again.sequencer == with.sequencer);
+  CHECK(toJson(initPatch()).count("sequencer") == 0);
+  // The first form it was saved in (one pattern, written straight in the sequencer) still loads.
+  json old = toJson(with);
+  old["sequencer"].erase("patterns");
+  old["sequencer"]["length"] = 4;
+  old["sequencer"]["steps"] = json::array();
+  for (int step = 0; step < 16; ++step)
+    old["sequencer"]["steps"].push_back({ step == 0 ? 1 : 0, 0, 0.8, 0.5, 1, 1.0 });
+  Patch from_old;
+  REQUIRE(fromJson(old, from_old));
+  CHECK(from_old.sequencer.patterns[0].length == 4);
+  CHECK(from_old.sequencer.patterns[0].steps[0].notes == 1u);
+  CHECK(from_old.sequencer.patterns[0].steps[1].notes == 0u);
 }
+
+TEST_CASE("Note sequencer: keys, latch, patterns, rows of their own length", "[sequencer]") {
+  // The newest key leads; letting it go falls back to the one still held.
+  {
+    Sequencer every = fourSteps();
+    for (SequenceStep& step : every.current().steps)
+      step.notes = 1u;
+    SequencerRig rig(every);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    rig.run(13); // into the second step
+    CHECK(rig.notes() == std::vector<int>{ 60 });
+    rig.midi.addEvent(MidiMessage::noteOn(1, 65, 1.0f), 0);
+    rig.run(12);
+    CHECK(rig.notes() == std::vector<int>{ 65 });
+    rig.midi.addEvent(MidiMessage::noteOff(1, 65), 0);
+    rig.run(12);
+    CHECK(rig.notes() == std::vector<int>{ 60 });
+    // Fixed: any key plays it from the root, as written.
+    Sequencer fixed = every;
+    fixed.keys = 1;
+    fixed.root = 48;
+    rig.set(fixed);
+    rig.run(12);
+    CHECK(rig.notes() == std::vector<int>{ 48 });
+    // All notes off: nothing sounds and nothing more is played.
+    rig.midi.addEvent(MidiMessage::allNotesOff(1), 0);
+    rig.run(14);
+    CHECK(rig.notes().empty());
+    CHECK_FALSE(rig.host.sequencerRunning());
+  }
+  // Latch: it plays on after the key is let go, follows the next key, and stops when told.
+  {
+    Sequencer latched = fourSteps();
+    for (SequenceStep& step : latched.current().steps)
+      step.notes = 1u;
+    latched.keys = 2;
+    SequencerRig rig(latched);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    rig.run(2);
+    rig.midi.addEvent(MidiMessage::noteOff(1, 60), 0);
+    rig.run(24);
+    CHECK(rig.host.sequencerRunning());
+    CHECK(rig.notes() == std::vector<int>{ 60 });
+    rig.midi.addEvent(MidiMessage::noteOn(1, 62, 1.0f), 0);
+    rig.midi.addEvent(MidiMessage::noteOff(1, 62), 250);
+    rig.run(13);
+    CHECK(rig.notes() == std::vector<int>{ 62 });
+    rig.host.stopSequencer();
+    rig.run(3);
+    CHECK(rig.notes().empty());
+    CHECK_FALSE(rig.host.sequencerRunning());
+    // Latched again, then the latch itself is taken off with no key down: it ends.
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    rig.midi.addEvent(MidiMessage::noteOff(1, 60), 250);
+    rig.run(14);
+    CHECK(rig.host.sequencerRunning());
+    latched.keys = 0;
+    rig.set(latched);
+    rig.run(3);
+    CHECK_FALSE(rig.host.sequencerRunning());
+    CHECK(rig.notes().empty());
+  }
+  // Another pattern: what plays changes with it.
+  {
+    Sequencer two = fourSteps();
+    for (SequenceStep& step : two.current().steps)
+      step.notes = 1u;
+    for (SequenceStep& step : two.patterns[1].steps)
+      step.notes = 1u << 2; // the third of the scale
+    SequencerRig rig(two);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    rig.run(3);
+    CHECK(rig.notes() == std::vector<int>{ 60 });
+    two.pattern = 1;
+    rig.set(two);
+    rig.run(12);
+    CHECK(rig.notes() == std::vector<int>{ 64 });
+  }
+  // A row with a length of its own goes round against the notes: octave over two steps,
+  // notes over four.
+  {
+    Sequencer rows = fourSteps();
+    SequencePattern& pattern = rows.current();
+    for (SequenceStep& step : pattern.steps)
+      step.notes = 1u;
+    pattern.row_length[kSequenceOctave] = 2;
+    pattern.steps[1].octave = 1;
+    SequencerRig rig(rows);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    std::vector<int> firsts;
+    for (int step = 0; step < 4; ++step) {
+      auto seen = rig.run(12);
+      firsts.push_back(seen[2].empty() ? -1 : seen[2][0]);
+    }
+    CHECK(firsts == std::vector<int>{ 60, 72, 60, 72 });
+    CHECK(rows.rowLength(kSequenceOctave) == 2);
+    CHECK(rows.rowLength(kSequenceVelocity) == 4);
+  }
+  // A repeat plays the step's note more than once; a tie holds it into the next step.
+  {
+    Sequencer shaped = fourSteps();
+    SequencePattern& pattern = shaped.current();
+    pattern.steps[0].repeat = 2;
+    pattern.steps[0].gate = 0.5f;
+    pattern.steps[2].gate = 1.5f;
+    SequencerRig rig(shaped);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    auto seen = rig.run(48);
+    // Two hits in the first step: sounding, a gap, sounding again.
+    CHECK(seen[1] == std::vector<int>{ 60 });
+    CHECK(seen[4].empty());
+    CHECK(seen[7] == std::vector<int>{ 60 });
+    // The third step's note is still sounding half way through the fourth.
+    CHECK(seen[40] == std::vector<int>{ 67 });
+    CHECK(seen[46].empty());
+  }
+  // Chance at nothing: the step is never played.
+  {
+    Sequencer never = fourSteps();
+    for (SequenceStep& step : never.current().steps)
+      step.chance = 0.0f;
+    SequencerRig rig(never);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    for (const auto& playing : rig.run(60))
+      CHECK(playing.empty());
+  }
+}
+
+TEST_CASE("Arpeggiator: the keys held, in order, over octaves", "[sequencer]") {
+  auto arpeggio = [](int style, int octaves) {
+    Sequencer sequencer;
+    sequencer.enabled = true;
+    sequencer.mode = 1;
+    sequencer.arp_style = style;
+    sequencer.arp_octaves = octaves;
+    return sequencer;
+  };
+  // What each of `steps` steps plays, with C, E and G held (E played last).
+  auto played = [&](const Sequencer& sequencer, int steps) {
+    SequencerRig rig(sequencer);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 67, 1.0f), 0);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 64, 1.0f), 0);
+    std::vector<std::vector<int>> out;
+    for (int step = 0; step < steps; ++step)
+      out.push_back(rig.run(12)[2]);
+    return out;
+  };
+  using Steps = std::vector<std::vector<int>>;
+  CHECK(played(arpeggio(0, 1), 4) == Steps{ { 60 }, { 64 }, { 67 }, { 60 } });
+  CHECK(played(arpeggio(1, 1), 4) == Steps{ { 67 }, { 64 }, { 60 }, { 67 } });
+  CHECK(played(arpeggio(2, 1), 5) == Steps{ { 60 }, { 64 }, { 67 }, { 64 }, { 60 } });
+  CHECK(played(arpeggio(4, 1), 4) == Steps{ { 60 }, { 67 }, { 64 }, { 60 } }); // as played
+  CHECK(played(arpeggio(0, 2), 7) == Steps{ { 60 }, { 64 }, { 67 }, { 72 }, { 76 }, { 79 }, { 60 } });
+  CHECK(played(arpeggio(5, 2), 3) == Steps{ { 60, 64, 67 }, { 72, 76, 79 }, { 60, 64, 67 } }); // the chord
+  for (const std::vector<int>& step : played(arpeggio(3, 1), 8)) { // random: always one of the keys
+    REQUIRE(step.size() == 1);
+    CHECK((step[0] == 60 || step[0] == 64 || step[0] == 67));
+  }
+  // The rows still apply: an octave on every second step.
+  Sequencer lifted = arpeggio(0, 1);
+  lifted.current().row_length[kSequenceOctave] = 2;
+  lifted.current().steps[1].octave = 1;
+  CHECK(played(lifted, 4) == Steps{ { 60 }, { 76 }, { 67 }, { 72 } });
+
+  // One key let go: the arpeggio goes on with the rest. All let go: it stops.
+  SequencerRig rig(arpeggio(0, 1));
+  rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+  rig.midi.addEvent(MidiMessage::noteOn(1, 64, 1.0f), 0);
+  rig.run(12);
+  rig.midi.addEvent(MidiMessage::noteOff(1, 60), 0);
+  for (int step = 0; step < 3; ++step)
+    CHECK(rig.run(12)[2] == std::vector<int>{ 64 });
+  rig.midi.addEvent(MidiMessage::noteOff(1, 64), 0);
+  rig.run(14);
+  CHECK(rig.notes().empty());
+  CHECK_FALSE(rig.host.sequencerRunning());
+
+  // Latched: the chord goes on after the keys are let go, and a new chord replaces it.
+  Sequencer latched = arpeggio(0, 1);
+  latched.keys = 2;
+  SequencerRig hold(latched);
+  hold.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+  hold.midi.addEvent(MidiMessage::noteOn(1, 64, 1.0f), 0);
+  hold.midi.addEvent(MidiMessage::noteOff(1, 60), 300);
+  hold.midi.addEvent(MidiMessage::noteOff(1, 64), 300);
+  hold.run(12);
+  std::vector<int> heard;
+  for (int step = 0; step < 4; ++step)
+    heard.push_back(hold.run(12)[2].at(0));
+  CHECK(std::count(heard.begin(), heard.end(), 60) == 2);
+  CHECK(std::count(heard.begin(), heard.end(), 64) == 2);
+  hold.midi.addEvent(MidiMessage::noteOn(1, 72, 1.0f), 0);
+  hold.midi.addEvent(MidiMessage::noteOff(1, 72), 300);
+  hold.run(12);
+  for (int step = 0; step < 3; ++step)
+    CHECK(hold.run(12)[2] == std::vector<int>{ 72 });
+}
+
+TEST_CASE("Note sequencer: with the transport, and across a jump in the song", "[sequencer]") {
+  Sequencer every = fourSteps();
+  SequencePattern& pattern = every.current();
+  // A different note on each step, so the step played can be told.
+  for (int step = 0; step < 4; ++step)
+    pattern.steps[static_cast<size_t>(step)].notes = 1u << step;
+  SequencerRig rig(every);
+  rig.host.setTransportPlaying(true);
+  // The song is at the third sixteenth of a bar (0.5 beats = 0.25 s): a key played there
+  // gets the third step, not the first.
+  double seconds = 0.25;
+  auto block = [&] {
+    rig.host.setSongPosition(seconds);
+    seconds += 500.0 / kSampleRate;
+    return rig.run(1)[0];
+  };
+  rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+  block();
+  CHECK(block() == std::vector<int>{ 64 }); // major: the third note of the scale is E
+  for (int i = 0; i < 11; ++i)
+    block();
+  CHECK(block() == std::vector<int>{ 65 }); // the fourth step
+  // The song jumps back to the start (a loop): nothing hangs, and it picks up there.
+  seconds = 0.0;
+  block();
+  CHECK(block() == std::vector<int>{ 60 });
+  // The transport stops with the key still down: it starts again from its first step.
+  rig.host.setTransportPlaying(false);
+  rig.run(1);
+  CHECK(rig.run(1)[0] == std::vector<int>{ 60 });
+  CHECK(rig.host.sequencerRunning());
+  // The rate is changed while it plays: it goes on, at the new length of step.
+  Sequencer faster = every;
+  faster.rate = 0; // thirty-seconds
+  rig.set(faster);
+  std::set<int> heard;
+  for (const auto& playing : rig.run(30))
+    for (int note : playing)
+      heard.insert(note);
+  CHECK(heard.size() >= 3);
+}
+
+

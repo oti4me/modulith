@@ -939,6 +939,17 @@ namespace modulith::ui2 {
     showRoutingMenu(context_, *this, target, false, std::move(items));
   }
 
+  bool closeRoutingMenus(juce::Component& top) {
+    bool any = false;
+    for (int i = top.getNumChildComponents(); --i >= 0;) {
+      if (auto* menu = dynamic_cast<ControlMenu*>(top.getChildComponent(i))) {
+        menu->close();
+        any = true;
+      }
+    }
+    return any;
+  }
+
   void showRoutingMenu(UiContext& context, juce::Component& anchor, const std::string& address, bool by_source,
                        std::vector<std::pair<juce::String, std::function<void()>>> items) {
     bool any = false;

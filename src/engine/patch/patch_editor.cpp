@@ -332,8 +332,11 @@ namespace modulith::patch {
   bool PatchEditor::clearModulators() {
     if (patch_.modulators.empty())
       return true;
+    // The modulators of the Synth page: the sequencer's lanes are kept (they are removed on its page).
     Patch next = patch_;
-    next.modulators.clear();
+    std::erase_if(next.modulators, [](const Module& modulator) { return modulator.type != "mod.steps"; });
+    if (next.modulators.size() == patch_.modulators.size())
+      return true;
     return commit(std::move(next));
   }
 

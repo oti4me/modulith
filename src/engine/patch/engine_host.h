@@ -104,6 +104,13 @@ namespace modulith::patch {
       void setTransportPlaying(bool playing) { transport_playing_.store(playing, std::memory_order_relaxed); }
       // The step of the note sequencer's pattern in play (-1: not running). Any thread.
       int sequencerStep() const { return sequencer_.playingStep(); }
+      // Whether the sequencer is playing (a key held, or a latched run). Any thread.
+      bool sequencerRunning() const { return sequencer_.running(); }
+      // Ends a latched run. Message thread.
+      void stopSequencer() { sequencer_.requestStop(); }
+      // Hands the patch's pattern to the sequencer now (it is otherwise done on idle()): after
+      // a project is loaded, so a render that starts at once has it. Message thread.
+      void syncSequencer();
 
     private:
       bool input_held_ = false; // audio thread: the engine's input buffer holds a block

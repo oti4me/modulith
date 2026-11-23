@@ -574,13 +574,24 @@ namespace modulith::patch {
     data["automation_slots"] = slots;
     if (!(patch.sequencer == Sequencer())) {
       const Sequencer& seq = patch.sequencer;
-      json sequencer = { { "enabled", seq.enabled }, { "rate", seq.rate },   { "length", seq.length },
-                         { "direction", seq.direction }, { "keys", seq.keys }, { "root", seq.root },
-                         { "scale", seq.scale },     { "swing", seq.swing }, { "gate", seq.gate } };
-      json steps = json::array();
-      for (const SequenceStep& step : seq.steps)
-        steps.push_back({ step.notes, step.octave, step.velocity, step.gate, step.repeat, step.chance });
-      sequencer["steps"] = steps;
+      json sequencer = { { "enabled", seq.enabled },     { "mode", seq.mode },   { "rate", seq.rate },
+                         { "direction", seq.direction }, { "keys", seq.keys },   { "root", seq.root },
+                         { "scale", seq.scale },         { "swing", seq.swing }, { "gate", seq.gate },
+                         { "arp_style", seq.arp_style }, { "arp_octaves", seq.arp_octaves }, { "pattern", seq.pattern } };
+      // Patterns that were never touched are left out.
+      json patterns = json::array();
+      int last = 0;
+      for (int i = 0; i < kSequencePatterns; ++i)
+        if (!(seq.patterns[static_cast<size_t>(i)] == SequencePattern()))
+          last = i;
+      for (int i = 0; i <= last; ++i) {
+        const SequencePattern& pattern = seq.patterns[static_cast<size_t>(i)];
+        json steps = json::array();
+        for (const SequenceStep& step : pattern.steps)
+          steps.push_back({ step.notes, step.octave, step.velocity, step.gate, step.repeat, step.chance });
+        patterns.push_back({ { "length", pattern.length }, { "rows", pattern.row_length }, { "steps", steps } });
+      }
+      sequencer["patterns"] = patterns;
       data["sequencer"] = sequencer;
     }
     if (!patch.midi_map.empty()) {
@@ -695,20 +706,25 @@ namespace modulith::patch {
         const json& in = data["sequencer"];
         Sequencer& seq = result.sequencer;
         seq.enabled = in.value("enabled", false);
+        seq.mode = std::clamp(in.value("mode", 0), 0, 1);
         seq.rate = std::clamp(in.value("rate", 2), 0, 10);
-        seq.length = std::clamp(in.value("length", 16), 1, kSequenceSteps);
         seq.direction = std::clamp(in.value("direction", 0), 0, 3);
         seq.keys = std::clamp(in.value("keys", 0), 0, 2);
         seq.root = std::clamp(in.value("root", 60), 0, 127);
         seq.scale = std::clamp(in.value("scale", 1), 0, static_cast<int>(sequenceScales().size()) - 1);
         seq.swing = std::clamp(in.value("swing", 0.0f), 0.0f, 1.0f);
         seq.gate = std::clamp(in.value("gate", 1.0f), 0.1f, 2.0f);
-        if (in.count("steps") > 0 && in["steps"].is_array()) {
+        seq.arp_style = std::clamp(in.value("arp_style", 0), 0, 5);
+        seq.arp_octaves = std::clamp(in.value("arp_octaves", 1), 1, 4);
+        seq.pattern = std::clamp(in.value("pattern", 0), 0, kSequencePatterns - 1);
+        auto readSteps = [](const json& from, SequencePattern& pattern) {
+          if (!from.is_array())
+            return;
           size_t index = 0;
-          for (const json& step : in["steps"]) {
-            if (index >= seq.steps.size() || !step.is_array() || step.size() < 6)
+          for (const json& step : from) {
+            if (index >= pattern.steps.size() || !step.is_array() || step.size() < 6)
               break;
-            SequenceStep& out = seq.steps[index++];
+            SequenceStep& out = pattern.steps[index++];
             out.notes = step[0].get<unsigned>() & ((1u << kSequenceRows) - 1u);
             out.octave = std::clamp(step[1].get<int>(), -2, 2);
             out.velocity = std::clamp(step[2].get<float>(), 0.0f, 1.0f);
@@ -716,8 +732,31 @@ namespace modulith::patch {
             out.repeat = std::clamp(step[4].get<int>(), 1, 4);
             out.chance = std::clamp(step[5].get<float>(), 0.0f, 1.0f);
           }
+        };
+        if (in.count("patterns") > 0 && in["patterns"].is_array()) {
+          size_t index = 0;
+          for (const json& from : in["patterns"]) {
+            if (index >= seq.patterns.size() || !from.is_object())
+              break;
+            SequencePattern& pattern = seq.patterns[index++];
+            pattern.length = std::clamp(from.value("length", 16), 1, kSequenceSteps);
+            if (from.count("rows") > 0 && from["rows"].is_array()) {
+              size_t row = 0;
+              for (const json& length : from["rows"])
+                if (row < pattern.row_length.size() && length.is_number_integer())
+                  pattern.row_length[row++] = std::clamp(length.get<int>(), 0, kSequenceSteps);
+            }
+            if (from.count("steps") > 0)
+              readSteps(from["steps"], pattern);
+          }
+        }
+        else if (in.count("steps") > 0) {
+          // The first form: one pattern, written straight in the sequencer.
+          seq.patterns[0].length = std::clamp(in.value("length", 16), 1, kSequenceSteps);
+          readSteps(in["steps"], seq.patterns[0]);
         }
       }
+
       if (data.count("midi_map") > 0 && data["midi_map"].is_array()) {
         for (const json& mapping : data["midi_map"]) {
           MidiMapping entry;

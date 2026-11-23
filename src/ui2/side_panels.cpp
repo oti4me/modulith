@@ -15,6 +15,7 @@
  */
 
 #include "side_panels.h"
+#include "sequencer_page.h"
 
 #include "tuning.h"
 
@@ -661,7 +662,8 @@ namespace modulith::ui2 {
       });
     };
     addAndMakeVisible(remove_);
-    power_.colour = skin::theme(module.type).line;
+    // A sequencer lane keeps the colour it has on its page.
+    power_.colour = module.type == "mod.steps" ? sequencerLaneColour(context.patch(), module.id) : skin::theme(module.type).line;
     power_.setToggleState(module.enabled, juce::dontSendNotification);
     power_.setTooltip("On / off: while off it modulates nothing");
     power_.onClick = [this] { context_.check(context_.editor().setEnabled(id_, power_.getToggleState())); };
@@ -692,7 +694,8 @@ namespace modulith::ui2 {
     float width = juce::GlyphArrangement::getStringWidth(font, name);
     if (width > text.getHeight() && width > 0.0f)
       font = fonts::light(std::max(8.0f, size * text.getHeight() / width));
-    skin::drawVerticalText(g, name, text, font, enabled ? skin::theme(type_).line.withAlpha(1.0f) : juce::Colour(colours::kDisabled));
+    juce::Colour line = type_ == "mod.steps" ? sequencerLaneColour(context_.patch(), id_) : skin::theme(type_).line.withAlpha(1.0f);
+    skin::drawVerticalText(g, name, text, font, enabled ? line : juce::Colour(colours::kDisabled));
     drawSectionBox(g, getLocalBounds().toFloat());
   }
 

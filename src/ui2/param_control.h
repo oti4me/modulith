@@ -165,4 +165,6 @@ namespace modulith::ui2 {
   // is a plain menu of the items. Under `anchor`; an item runs only while `anchor` lives.
   void showRoutingMenu(UiContext& context, juce::Component& anchor, const std::string& address, bool by_source,
                        std::vector<std::pair<juce::String, std::function<void()>>> items);
+  // Closes any such menu open on `top` (the editor); returns whether there was one.
+  bool closeRoutingMenus(juce::Component& top);
 } // namespace modulith::ui2

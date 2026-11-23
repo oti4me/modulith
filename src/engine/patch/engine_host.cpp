@@ -84,10 +84,20 @@ namespace modulith::patch {
     syncHostValues();
     scope_rate_.store(sample_rate, std::memory_order_relaxed);
     sample_rate_ = sample_rate;
+    syncSequencer();
     engine_.setSampleRate(static_cast<int>(sample_rate));
     builder_->reprepare(editor_->patch());
     refreshBindings();
     applyMpe();
+  }
+
+  // The note sequencer plays a copy of the patch's pattern: handed over whenever the patch
+  // has changed (and before audio starts, so an offline render has it from its first block).
+  void EngineHost::syncSequencer() {
+    if (sequencer_revision_ == editor_->revision())
+      return;
+    sequencer_revision_ = editor_->revision();
+    sequencer_.setPattern(editor_->patch().sequencer);
   }
 
   void EngineHost::idle() {
@@ -104,10 +114,7 @@ namespace modulith::patch {
       refreshBindings();
       applyMpe();
     }
-    if (sequencer_revision_ != editor_->revision()) {
-      sequencer_revision_ = editor_->revision();
-      sequencer_.setPattern(editor_->patch().sequencer);
-    }
+    syncSequencer();
     retired_.erase(std::remove_if(retired_.begin(), retired_.end(),
                                   [this](const Retired& retired) { return tick_ - retired.tick > kRetireTicks; }),
                    retired_.end());
@@ -253,16 +260,27 @@ namespace modulith::patch {
       int samples = std::min(kMaxBufferSize, total - start);
       // While the note sequencer is on, the keys play its pattern, not the voices.
       bool sequencing = sequencer_.begin();
+      // Switched on with keys down: what they were playing directly is let go (their
+      // releases, when they come, pass straight through).
+      if (sequencer_.takeSwitchedOn())
+        engine_.voices().allNotesOff(0);
       for (; event != midi.cend() && (*event).samplePosition < start + samples; ++event) {
         const MidiMessageMetadata message = *event;
         int status = message.numBytes >= 3 ? message.data[0] & 0xf0 : 0;
+        int channel = message.numBytes >= 1 ? message.data[0] & 0x0f : 0;
         int offset = std::max(0, message.samplePosition - start);
-        if (status == 0xb0)
+        if (status == 0xb0) {
           controlChange(message.data[1] & 0x7f, message.data[2] & 0x7f);
+          // All sound off, all notes off: the sequencer's too.
+          if (sequencing && ((message.data[1] & 0x7f) == 120 || (message.data[1] & 0x7f) == 123))
+            sequencer_.allKeysUp(offset);
+        }
         if (sequencing && status == 0x90 && message.data[2] > 0)
-          sequencer_.keyDown(message.data[1] & 0x7f, (message.data[2] & 0x7f) / 127.0f, offset);
-        else if (sequencing && (status == 0x80 || status == 0x90))
-          sequencer_.keyUp(message.data[1] & 0x7f, offset);
+          sequencer_.keyDown(message.data[1] & 0x7f, (message.data[2] & 0x7f) / 127.0f, channel, offset);
+        else if (sequencing && (status == 0x80 || status == 0x90)) {
+          if (!sequencer_.keyUp(message.data[1] & 0x7f, offset))
+            midi_.process(message.data, message.numBytes, offset);
+        }
         else
           midi_.process(message.data, message.numBytes, offset);
       }

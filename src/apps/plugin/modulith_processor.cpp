@@ -123,6 +123,7 @@ void ModulithProcessor::getStateInformation(juce::MemoryBlock& dest) {
                         { "macro_page", layout_.macro_page },
                         { "voice_collapsed", layout_.voice_collapsed },
                         { "modulators_collapsed", layout_.modulators_collapsed },
+                        { "sequencer_scale", layout_.sequencer_scale },
                         { "split", layout_.split },
                         { "collapsed_modulators", layout_.collapsed_modulators },
                         { "folded_inserts", layout_.folded_inserts },
@@ -142,6 +143,7 @@ void ModulithProcessor::setStateInformation(const void* data, int size) {
       state.erase(kLayoutKey);
     }
     if (host_.editor().loadJson(state)) {
+      host_.syncSequencer();
       reprepareIfNeeded();
       if (saved_layout.is_object()) {
         modulith::ui2::EditorLayout layout;
@@ -154,6 +156,7 @@ void ModulithProcessor::setStateInformation(const void* data, int size) {
           layout.macro_page = saved_layout.value("macro_page", 0);
           layout.voice_collapsed = saved_layout.value("voice_collapsed", false);
           layout.modulators_collapsed = saved_layout.value("modulators_collapsed", false);
+          layout.sequencer_scale = juce::jlimit(1.0f, 2.0f, saved_layout.value("sequencer_scale", 1.4f));
           layout.split = juce::jlimit(0.3f, 0.7f, saved_layout.value("split", layout.split));
           layout.collapsed_modulators = saved_layout.value("collapsed_modulators", std::set<std::string>());
           layout.folded_inserts = saved_layout.value("folded_inserts", std::set<std::string>());

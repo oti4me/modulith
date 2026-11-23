@@ -35,29 +35,33 @@ namespace modulith::patch {
     version_.fetch_add(1, std::memory_order_acq_rel);
   }
 
-  double NoteSequencer::stepStart(const Sequencer& pattern, long long count) {
-    // Every second step is late by up to a third of a step.
+  double NoteSequencer::stepStart(float swing, long long count) {
     bool off_beat = floorMod(count, 2) == 1;
-    return static_cast<double>(count) + (off_beat ? std::clamp(pattern.swing, 0.0f, 1.0f) / 3.0 : 0.0);
+    return static_cast<double>(count) + (off_beat ? std::clamp(swing, 0.0f, 1.0f) / 3.0 : 0.0);
   }
 
-  int NoteSequencer::patternStep(const Sequencer& pattern, long long count) {
-    long long length = std::clamp(pattern.length, 1, kSequenceSteps);
-    switch (pattern.direction) {
-      case 1: return static_cast<int>(length - 1 - floorMod(count, length));
+  int NoteSequencer::patternStep(int direction, int length, long long count) {
+    long long size = std::clamp(length, 1, kSequenceSteps);
+    switch (direction) {
+      case 1: return static_cast<int>(size - 1 - floorMod(count, size));
       case 2: {
-        long long period = std::max<long long>(1, 2 * length - 2);
+        long long period = std::max<long long>(1, 2 * size - 2);
         long long at = floorMod(count, period);
-        return static_cast<int>(at < length ? at : period - at);
+        return static_cast<int>(at < size ? at : period - at);
       }
       case 3: {
         // The same step every time the song passes the same place.
         unsigned long long hash = static_cast<unsigned long long>(count) * 0x9e3779b97f4a7c15ull;
         hash ^= hash >> 29;
-        return static_cast<int>((hash >> 8) % static_cast<unsigned long long>(length));
+        return static_cast<int>((hash >> 8) % static_cast<unsigned long long>(size));
       }
-      default: return static_cast<int>(floorMod(count, length));
+      default: return static_cast<int>(floorMod(count, size));
     }
+  }
+
+  float NoteSequencer::roll() {
+    random_ = random_ * 1664525u + 1013904223u;
+    return static_cast<float>(random_ >> 8) / 16777216.0f;
   }
 
   bool NoteSequencer::begin() MODULITH_NONBLOCKING {
@@ -68,20 +72,28 @@ namespace modulith::patch {
       if (before & 1u)
         continue;
       Sequencer copy = shared_;
-      if (version_.load(std::memory_order_acquire) == before) {
-        bool was_on = pattern_.enabled;
-        pattern_ = copy;
-        taken_ = before;
-        if (was_on && !pattern_.enabled) {
-          // Switched off: nothing it started is left sounding.
-          silence(0);
-          running_ = false;
-          num_keys_ = 0;
-          playing_step_.store(-1, std::memory_order_relaxed);
-        }
-        break;
-      }
+      if (version_.load(std::memory_order_acquire) != before)
+        continue;
+      bool was_on = pattern_.enabled;
+      int old_rate = pattern_.rate;
+      int old_mode = pattern_.mode;
+      pattern_ = copy;
+      taken_ = before;
+      if (was_on && !pattern_.enabled)
+        allKeysUp(0); // switched off: nothing it started is left sounding
+      if (!was_on && pattern_.enabled)
+        switched_on_ = true;
+      if (pattern_.rate != old_rate)
+        next_ = -1; // the steps are another length now: find the place again
+      if (pattern_.mode != old_mode)
+        arp_count_ = 0;
+      // The latch was let go of with no key down: the run ends.
+      if (pattern_.keys != 2 && num_down_ == 0 && running_)
+        allKeysUp(0);
+      break;
     }
+    if (stop_request_.exchange(false, std::memory_order_relaxed))
+      allKeysUp(0);
     return pattern_.enabled;
   }
 
@@ -96,28 +108,67 @@ namespace modulith::patch {
   void NoteSequencer::silence(int sample) {
     for (Hit& hit : hits_) {
       if (hit.used && hit.sounding)
-        voices_.noteOff(hit.note, 0.5f, sample, 0);
+        voices_.noteOff(hit.note, 0.5f, sample, hit.channel);
       hit.used = false;
     }
   }
 
-  void NoteSequencer::keyDown(int note, float velocity, int sample) MODULITH_NONBLOCKING {
-    for (int i = 0; i < num_keys_; ++i)
-      if (keys_[static_cast<size_t>(i)].note == note)
+  // No more steps; what is sounding plays out its length.
+  void NoteSequencer::stop() {
+    running_ = false;
+    for (Hit& hit : hits_)
+      if (hit.used && !hit.sounding)
+        hit.used = false;
+    playing_step_.store(-1, std::memory_order_relaxed);
+    is_running_.store(false, std::memory_order_relaxed);
+  }
+
+  void NoteSequencer::allKeysUp(int sample) MODULITH_NONBLOCKING {
+    stop();
+    silence(sample);
+    num_keys_ = 0;
+    num_down_ = 0;
+  }
+
+  void NoteSequencer::keyDown(int note, float velocity, int channel, int) MODULITH_NONBLOCKING {
+    for (int i = 0; i < num_down_; ++i)
+      if (down_[static_cast<size_t>(i)] == note)
         return;
-    if (num_keys_ < kMaxKeys)
-      keys_[static_cast<size_t>(num_keys_++)] = { note, velocity };
-    root_ = { note, velocity }; // the newest key leads
+    // A latched run takes the next keys played as a new chord, not more of the old one.
+    if (num_down_ == 0 && pattern_.keys == 2)
+      num_keys_ = 0;
+    if (num_down_ < kMaxKeys)
+      down_[static_cast<size_t>(num_down_++)] = note;
+    bool known = false;
+    for (int i = 0; i < num_keys_; ++i)
+      known = known || keys_[static_cast<size_t>(i)].note == note;
+    if (!known && num_keys_ < kMaxKeys)
+      keys_[static_cast<size_t>(num_keys_++)] = { note, velocity, channel };
+    root_ = { note, velocity, channel }; // the newest key leads
     if (!running_) {
       running_ = true;
-      // Started at the next process(), from this sample.
-      next_ = -1;
+      is_running_.store(true, std::memory_order_relaxed);
+      next_ = -1; // found at the next process()
       expected_ = -1.0;
-      (void)sample;
+      arp_count_ = 0;
     }
   }
 
-  void NoteSequencer::keyUp(int note, int) MODULITH_NONBLOCKING {
+  bool NoteSequencer::keyUp(int note, int) MODULITH_NONBLOCKING {
+    bool ours = false;
+    for (int i = 0; i < num_down_; ++i) {
+      if (down_[static_cast<size_t>(i)] != note)
+        continue;
+      for (int j = i; j + 1 < num_down_; ++j)
+        down_[static_cast<size_t>(j)] = down_[static_cast<size_t>(j + 1)];
+      num_down_--;
+      ours = true;
+      break;
+    }
+    if (!ours)
+      return false;
+    if (pattern_.keys == 2)
+      return true; // latched: the keys stay in play
     for (int i = 0; i < num_keys_; ++i) {
       if (keys_[static_cast<size_t>(i)].note != note)
         continue;
@@ -128,62 +179,103 @@ namespace modulith::patch {
     }
     if (num_keys_ > 0)
       root_ = keys_[static_cast<size_t>(num_keys_ - 1)]; // back to the newest still held
-    else if (pattern_.keys != 2) {
-      // Not latched: no more steps; what is sounding plays out its length.
-      running_ = false;
-      for (Hit& hit : hits_)
-        if (hit.used && !hit.sounding)
-          hit.used = false;
-      playing_step_.store(-1, std::memory_order_relaxed);
-    }
+    else
+      stop();
+    return true;
   }
 
   // The first step after a start or a jump: the one under way if it has only just begun
   // (a key played on the beat, or a hair after it, gets its step), else the next.
-  void NoteSequencer::start(double beat, int sample) {
+  void NoteSequencer::start(double beat) {
     double position = beat / step_beats_;
     long long count = static_cast<long long>(std::floor(position));
-    double begun = position - stepStart(pattern_, count);
+    double begun = position - stepStart(pattern_.swing, count);
     if (begun >= 0.0 && begun < 0.3) {
-      fire(count, beat, sample);
+      fire(count, beat);
       next_ = count + 1;
     }
     else
       next_ = begun < 0.0 ? count : count + 1;
   }
 
-  void NoteSequencer::fire(long long count, double beat, int) {
-    int index = patternStep(pattern_, count);
+  void NoteSequencer::add(double on, double length, int note, float velocity, int channel) {
+    if (note < 0 || note > 127)
+      return;
+    for (Hit& hit : hits_) {
+      if (hit.used)
+        continue;
+      hit = { on, on + length, note, channel, velocity, false, true };
+      return;
+    }
+  }
+
+  void NoteSequencer::fire(long long count, double beat) {
+    const SequencePattern& pattern = pattern_.current();
+    int direction = pattern_.direction;
+    int index = patternStep(direction, pattern.length, count);
     playing_step_.store(index, std::memory_order_relaxed);
-    const SequenceStep& step = pattern_.steps[static_cast<size_t>(index)];
-    if (step.notes == 0)
+    // Each row goes round in its own length.
+    auto row = [&](int which) -> const SequenceStep& {
+      return pattern.steps[static_cast<size_t>(patternStep(direction, pattern_.rowLength(which), count))];
+    };
+    bool arpeggio = pattern_.mode == 1;
+    unsigned notes = pattern.steps[static_cast<size_t>(index)].notes;
+    if (!arpeggio && notes == 0)
       return;
-    random_ = random_ * 1664525u + 1013904223u;
-    float roll = static_cast<float>(random_ >> 8) / 16777216.0f;
-    if (roll >= step.chance)
+    if (arpeggio && num_keys_ == 0)
       return;
-    int root = pattern_.keys == 1 ? pattern_.root : root_.note;
-    float velocity = std::clamp(step.velocity * std::max(0.05f, root_.velocity), 0.01f, 1.0f);
-    int repeat = std::clamp(step.repeat, 1, 4);
+    long long arp = arp_count_++;
+    if (roll() >= row(kSequenceChance).chance)
+      return;
+
+    int octave = std::clamp(row(kSequenceOctave).octave, -2, 2);
+    float level = row(kSequenceVelocity).velocity;
+    int repeat = std::clamp(row(kSequenceRepeat).repeat, 1, 4);
     double each = step_beats_ / repeat;
-    double gate = std::max(0.05, static_cast<double>(step.gate) * pattern_.gate);
-    for (int hit_index = 0; hit_index < repeat; ++hit_index) {
-      double on = beat + hit_index * each;
+    double gate = std::max(0.05, static_cast<double>(row(kSequenceGate).gate) * pattern_.gate);
+    auto velocityOf = [&](const Key& key) { return std::clamp(level * std::max(0.05f, key.velocity), 0.01f, 1.0f); };
+
+    // The keys of an arpeggio, lowest first.
+    std::array<Key, kMaxKeys> sorted = keys_;
+    if (arpeggio)
+      std::sort(sorted.begin(), sorted.begin() + num_keys_, [](const Key& a, const Key& b) { return a.note < b.note; });
+    int octaves = std::clamp(pattern_.arp_octaves, 1, 4);
+    long long span = static_cast<long long>(num_keys_) * octaves;
+
+    for (int hit = 0; hit < repeat; ++hit) {
+      double on = beat + hit * each;
       // A repeat's hits each take their share of the step; only the last may tie on.
-      double length = hit_index + 1 < repeat ? std::min(gate, 0.9) * each : gate * each;
-      for (int row = 0; row < kSequenceRows; ++row) {
-        if (!(step.notes & (1u << row)))
-          continue;
-        int note = root + sequenceRowSemitones(pattern_.scale, row) + 12 * step.octave;
-        if (note < 0 || note > 127)
-          continue;
-        for (Hit& hit : hits_) {
-          if (hit.used)
-            continue;
-          hit = { on, on + length, note, velocity, false, true };
+      double length = hit + 1 < repeat ? std::min(gate, 0.9) * each : gate * each;
+      if (!arpeggio) {
+        int root = pattern_.keys == 1 ? pattern_.root : root_.note;
+        for (int note_row = 0; note_row < kSequenceRows; ++note_row)
+          if (notes & (1u << note_row))
+            add(on, length, root + sequenceRowSemitones(pattern_.scale, note_row) + 12 * octave, velocityOf(root_), root_.channel);
+        continue;
+      }
+      if (pattern_.arp_style == 5) {
+        // The whole chord, an octave higher each step.
+        int lift = static_cast<int>(floorMod(arp, octaves));
+        for (int i = 0; i < num_keys_; ++i)
+          add(on, length, sorted[static_cast<size_t>(i)].note + 12 * (lift + octave), velocityOf(sorted[static_cast<size_t>(i)]),
+              sorted[static_cast<size_t>(i)].channel);
+        continue;
+      }
+      long long at = 0;
+      switch (pattern_.arp_style) {
+        case 1: at = span - 1 - floorMod(arp, span); break;
+        case 2: {
+          long long period = std::max<long long>(1, 2 * span - 2);
+          long long place = floorMod(arp, period);
+          at = place < span ? place : period - place;
           break;
         }
+        case 3: at = static_cast<long long>(roll() * static_cast<float>(span)) % span; break;
+        default: at = floorMod(arp, span); break;
       }
+      // As played: in the order the keys went down. The rest: by pitch.
+      const Key& key = pattern_.arp_style == 4 ? keys_[static_cast<size_t>(at % num_keys_)] : sorted[static_cast<size_t>(at % num_keys_)];
+      add(on, length, key.note + 12 * (static_cast<int>(at / num_keys_) + octave), velocityOf(key), key.channel);
     }
   }
 
@@ -192,12 +284,15 @@ namespace modulith::patch {
     step_beats_ = graph::sequenceRateBeats(static_cast<float>(pattern_.rate));
     double advance = samples / sample_rate * beats_per_second;
     if (host_playing != was_host_playing_) {
-      // The transport started or stopped: the pattern starts again on the new clock.
+      // The transport started or stopped: nothing hangs, and the pattern starts again on
+      // the new clock. A latched run with no key down ends with the transport.
       was_host_playing_ = host_playing;
       silence(0);
       free_beat_ = 0.0;
       next_ = -1;
       expected_ = -1.0;
+      if (!host_playing && running_ && num_down_ == 0)
+        allKeysUp(0);
     }
     if (!host_playing && running_ && next_ < 0) {
       // Stopped: the first key starts the pattern from its first step, on a fresh clock.
@@ -217,19 +312,19 @@ namespace modulith::patch {
     expected_ = block_end_;
 
     if (running_ && next_ < 0)
-      start(block_start_, 0);
+      start(block_start_);
     while (running_) {
-      double at = stepStart(pattern_, next_) * step_beats_;
+      double at = stepStart(pattern_.swing, next_) * step_beats_;
       if (at >= block_end_)
         break;
-      fire(next_, std::max(at, block_start_), 0);
+      fire(next_, std::max(at, block_start_));
       next_++;
     }
 
     // Ends first, so a note that ends as it is played again is released before it restarts.
     for (Hit& hit : hits_) {
       if (hit.used && hit.sounding && hit.off < block_end_) {
-        voices_.noteOff(hit.note, 0.5f, sampleAt(hit.off), 0);
+        voices_.noteOff(hit.note, 0.5f, sampleAt(hit.off), hit.channel);
         hit.used = false;
       }
     }
@@ -239,12 +334,12 @@ namespace modulith::patch {
       int sample = sampleAt(hit.on);
       // The same note still sounding from an earlier step ends here.
       for (Hit& other : hits_) {
-        if (&other != &hit && other.used && other.sounding && other.note == hit.note) {
-          voices_.noteOff(other.note, 0.5f, sample, 0);
+        if (&other != &hit && other.used && other.sounding && other.note == hit.note && other.channel == hit.channel) {
+          voices_.noteOff(other.note, 0.5f, sample, other.channel);
           other.used = false;
         }
       }
-      voices_.noteOn(hit.note, hit.velocity, sample, 0);
+      voices_.noteOn(hit.note, hit.velocity, sample, hit.channel);
       hit.sounding = true;
     }
   }

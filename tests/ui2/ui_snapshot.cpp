@@ -116,6 +116,12 @@ int main(int argc, char* argv[]) {
   args.removeString("--foldmodulators");
   // With --sequencer: the page opened large.
   bool sequencer_large = args.contains("--large");
+  // With --sequencer: as an arpeggiator, latched.
+  bool arp = args.contains("--arp");
+  args.removeString("--arp");
+  // With --sequencer: stay on the Synth page (the lanes as strips in the modulator row).
+  bool lanes_on_synth = args.contains("--synth");
+  args.removeString("--synth");
   args.removeString("--large");
   bool filter_block = args.contains("--filterblock");
   args.removeString("--filterblock");
@@ -341,10 +347,10 @@ int main(int argc, char* argv[]) {
       // A pattern with a chord, a tie, repeats and some chance.
       modulith::patch::Sequencer pattern = editor.patch().sequencer;
       pattern.enabled = true;
-      pattern.length = 14;
+      pattern.current().length = 14;
       const unsigned kNotes[] = { 1, 1, 1u << 3, 0, 1u | (1u << 2) | (1u << 4), 1, 1u << 5, 1u << 4, 1, 0, 1u << 2, 1u << 1, 1u | (1u << 3), 1, 1u << 7, 1u << 6 };
       for (int step = 0; step < 16; ++step) {
-        modulith::patch::SequenceStep& out = pattern.steps[static_cast<size_t>(step)];
+        modulith::patch::SequenceStep& out = pattern.current().steps[static_cast<size_t>(step)];
         out.notes = kNotes[step];
         out.velocity = 0.5f + 0.4f * std::sin(step * 1.7f) * std::sin(step * 1.7f);
         out.gate = step == 8 ? 1.8f : step % 3 == 0 ? 0.9f : 0.5f;
@@ -352,9 +358,17 @@ int main(int argc, char* argv[]) {
         out.chance = step % 5 == 2 ? 0.5f : 1.0f;
         out.octave = step == 6 || step == 7 ? 1 : step == 10 ? -1 : 0;
       }
+      pattern.current().row_length[modulith::patch::kSequenceVelocity] = 5;
+      pattern.patterns[1].steps[3].notes = 4u;
+      if (arp) {
+        pattern.mode = 1;
+        pattern.keys = 2;
+        pattern.arp_style = 2;
+        pattern.arp_octaves = 2;
+      }
       editor.setSequencer(pattern);
     }
-    context.layout().page = 2;
+    context.layout().page = lanes_on_synth ? 0 : 2;
   }
   if (filter_block && !editor.patch().chains.empty()) {
     // A Filter Block in place of the first generator's inserts.

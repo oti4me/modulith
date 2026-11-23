@@ -120,17 +120,40 @@ namespace modulith::patch {
       float chance = 1.0f; // 0 .. 1
       bool operator==(const SequenceStep&) const = default;
   };
+  // The rows under the notes, which may each have a length of their own.
+  enum SequenceRow { kSequenceOctave, kSequenceVelocity, kSequenceGate, kSequenceRepeat, kSequenceChance, kNumSequenceRows };
+  constexpr int kSequencePatterns = 4;
+  struct SequencePattern {
+      int length = 16; // steps played, 1 .. kSequenceSteps
+      // A row's own length (it goes round on its own against the notes); 0 follows `length`.
+      std::array<int, kNumSequenceRows> row_length = {};
+      std::array<SequenceStep, kSequenceSteps> steps;
+      bool operator==(const SequencePattern&) const = default;
+  };
   struct Sequencer {
       bool enabled = false;
+      int mode = 0; // 0 the step pattern, 1 an arpeggiator on the keys held
       int rate = 2; // as a lane's rate (graph::sequenceRateBeats): 2 is 1/16
-      int length = 16; // steps played, 1 .. kSequenceSteps
       int direction = 0; // 0 forward, 1 backward, 2 pendulum, 3 random
       int keys = 0; // 0 transpose (the key held is the root), 1 fixed, 2 latch
       int root = 60; // the root when keys is fixed, and the name the rows are shown by
       int scale = 1; // an index into sequenceScales()
       float swing = 0.0f; // 0 .. 1: how late the off-beat steps are
       float gate = 1.0f; // scales every step's gate, 0.1 .. 2
-      std::array<SequenceStep, kSequenceSteps> steps;
+      int arp_style = 0; // 0 up, 1 down, 2 up and down, 3 random, 4 as played, 5 chord
+      int arp_octaves = 1; // 1 .. 4
+      int pattern = 0; // which of the patterns plays (and is edited)
+      std::array<SequencePattern, kSequencePatterns> patterns;
+
+      SequencePattern& current() { return patterns[static_cast<size_t>(pattern < 0 || pattern >= kSequencePatterns ? 0 : pattern)]; }
+      const SequencePattern& current() const {
+        return patterns[static_cast<size_t>(pattern < 0 || pattern >= kSequencePatterns ? 0 : pattern)];
+      }
+      // How many steps a row goes round in.
+      int rowLength(int row) const {
+        int own = current().row_length[static_cast<size_t>(row)];
+        return own > 0 ? own : current().length;
+      }
       bool operator==(const Sequencer&) const = default;
   };
   struct SequenceScale {

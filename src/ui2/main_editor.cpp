@@ -1307,13 +1307,19 @@ namespace modulith::ui2 {
       menu.addItem(static_cast<int>(i) + 1, kModulatorTypes[i].second);
     const std::vector<patch::Module>& modulators = context_.patch().modulators;
     size_t collapsed = 0;
-    for (const patch::Module& modulator : modulators)
+    // The sequencer's lanes are always strips here and are removed on their own page: not counted.
+    size_t count = 0;
+    for (const patch::Module& modulator : modulators) {
+      if (modulator.type == "mod.steps")
+        continue;
+      count++;
       collapsed += collapsed_.count(modulator.id);
+    }
     menu.addSeparator();
     menu.addItem(101, "Expand All Modulators", collapsed > 0);
-    menu.addItem(102, "Collapse All Modulators", collapsed < modulators.size());
+    menu.addItem(102, "Collapse All Modulators", collapsed < count);
     menu.addSeparator();
-    menu.addItem(100, "Remove All Modulators", !modulators.empty());
+    menu.addItem(100, "Remove All Modulators", count > 0);
     juce::PopupMenu::Options options;
     if (anchor)
       options = options.withTargetComponent(anchor);
@@ -1737,7 +1743,17 @@ namespace modulith::ui2 {
     columns_.push_back(std::move(effects));
 
     // ---- Modulators (bottom): one height; each can collapse to its name strip ----
-    for (const patch::Module& modulator : patch.modulators) {
+    // The sequencer's lanes first (narrow strips, always in reach without scrolling), then
+    // the modulators in their order.
+    std::vector<const patch::Module*> in_row;
+    for (const patch::Module& modulator : patch.modulators)
+      if (modulator.type == "mod.steps")
+        in_row.push_back(&modulator);
+    for (const patch::Module& modulator : patch.modulators)
+      if (modulator.type != "mod.steps")
+        in_row.push_back(&modulator);
+    for (const patch::Module* each : in_row) {
+      const patch::Module& modulator = *each;
       std::string id = modulator.id;
       // A sequencer lane is edited on its own page: here it is a strip to drag from.
       bool lane = modulator.type == "mod.steps";
@@ -2076,6 +2092,16 @@ namespace modulith::ui2 {
   }
 
   bool MainEditor::keyPressed(const juce::KeyPress& key) {
+    if (key == juce::KeyPress::escapeKey) {
+      // Escape closes what is open on top: a modulation menu, then the sequencer's large view.
+      if (closeRoutingMenus(*this))
+        return true;
+      if (sequencer_->expanded()) {
+        sequencer_->setExpanded(false);
+        return true;
+      }
+      return false;
+    }
     bool command = key.getModifiers().isCommandDown();
     if (command && key.getKeyCode() == 'Z') {
       if (key.getModifiers().isShiftDown())

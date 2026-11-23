@@ -29,10 +29,12 @@
 #include <vector>
 
 namespace modulith::ui2 {
+  // The colour of a sequencer lane (a mod.steps modulator), by its place among them.
+  juce::Colour sequencerLaneColour(const patch::Patch& patch, const std::string& id);
+
   class SequencerPage : public juce::Component {
     public:
       static constexpr int kMaxLanes = 8;
-      static constexpr float kExpandedScale = 1.4f;
 
       // Large: the page takes the whole editor and everything on it is drawn bigger. The
       // page's own button toggles it; `onExpand` tells the editor to place it.
