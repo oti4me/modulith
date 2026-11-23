@@ -112,7 +112,7 @@ namespace modulith::ui2 {
 
   class CollapsedModulator : public juce::Component, public juce::SettableTooltipClient {
     public:
-      static constexpr int kWidth = 64;
+      static constexpr int kWidth = 40; // about an expanded modulator's side strip
       CollapsedModulator(UiContext& context, const patch::Module& module);
       std::function<void()> onExpand;
       void resized() override;
@@ -126,6 +126,7 @@ namespace modulith::ui2 {
       UiContext& context_;
       std::string id_;
       std::string type_;
+      PowerDot power_; // on/off, as on the expanded panel
       IconButton expand_{ IconButton::Kind::kExpand };
   };
 

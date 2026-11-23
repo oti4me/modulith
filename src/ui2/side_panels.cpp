@@ -626,6 +626,8 @@ namespace modulith::ui2 {
 
   // ---------------------------------------------------------------- collapsed modulator
 
+  // The expanded panel's side strip on its own: the on/off dot, the drag handle, the name
+  // up the strip in the modulator's colour, and the button to expand it.
   CollapsedModulator::CollapsedModulator(UiContext& context, const patch::Module& module) :
       context_(context), id_(module.id), type_(module.type) {
     expand_.setTooltip("Expand");
@@ -634,48 +636,37 @@ namespace modulith::ui2 {
         onExpand();
     };
     addAndMakeVisible(expand_);
+    power_.colour = skin::theme(module.type).line;
+    power_.setToggleState(module.enabled, juce::dontSendNotification);
+    power_.setTooltip("On / off: while off it modulates nothing");
+    power_.onClick = [this] { context_.check(context_.editor().setEnabled(id_, power_.getToggleState())); };
+    addAndMakeVisible(power_);
     setTooltip("Drag onto a control to modulate it");
     if (!module.enabled)
       setComponentEffect(greyEffect()); // switched off: no colour
   }
 
   void CollapsedModulator::resized() {
+    power_.setBounds(getWidth() / 2 - 7, 10, 14, 14);
     expand_.setBounds(getWidth() / 2 - 7, getHeight() - 26, 14, 14);
   }
 
   void CollapsedModulator::paint(juce::Graphics& g) {
     const patch::Module* module = context_.patch().findModule(id_);
-    g.setColour(module && !module->enabled ? colours::kDimText : skin::kBodyText);
-    g.setFont(fonts::label(11.5f));
-    g.drawFittedText(shortModuleName(module ? juce::String(module->name) : juce::String()), 2, 8, getWidth() - 4, 16,
-                     juce::Justification::centred, 1, 0.7f);
+    bool enabled = !module || module->enabled;
     bool connected = false;
     for (const patch::Routing& routing : context_.patch().routings)
       connected = connected || routing.source == id_;
     drawModulationPie(g, juce::Rectangle<float>(getWidth() * 0.5f - 8.0f, 34.0f, 16.0f, 16.0f), connected);
 
-    // A small picture of what kind of modulator it is.
-    auto area = juce::Rectangle<float>(10.0f, 66.0f, getWidth() - 20.0f, 30.0f);
-    juce::Path preview;
-    float x = area.getX(), y = area.getY(), w = area.getWidth(), h = area.getHeight();
-    if (type_ == "mod.envelope") {
-      preview.startNewSubPath(x, y + h);
-      preview.lineTo(x + w * 0.15f, y);
-      preview.lineTo(x + w * 0.42f, y + h * 0.35f);
-      preview.lineTo(x + w * 0.72f, y + h * 0.35f);
-      preview.lineTo(x + w, y + h);
-    } else if (type_.rfind("mod.lfo", 0) == 0) {
-      preview.startNewSubPath(x, y + h);
-      preview.lineTo(x + w * 0.5f, y);
-      preview.lineTo(x + w, y + h);
-    } else {
-      preview.startNewSubPath(x, y + h * 0.6f);
-      preview.cubicTo(x + w * 0.15f, y, x + w * 0.25f, y + h, x + w * 0.4f, y + h * 0.5f);
-      preview.cubicTo(x + w * 0.55f, y, x + w * 0.65f, y + h, x + w * 0.8f, y + h * 0.4f);
-      preview.lineTo(x + w, y + h * 0.3f);
-    }
-    g.setColour(skin::theme(type_).line);
-    g.strokePath(preview, juce::PathStrokeType(1.3f));
+    juce::String name = shortModuleName(module ? juce::String(module->name) : juce::String()).toUpperCase();
+    auto text = getLocalBounds().toFloat().withTrimmedTop(60.0f).withTrimmedBottom(36.0f);
+    float size = juce::jlimit(9.0f, 22.0f, getWidth() * 0.5f);
+    juce::Font font = fonts::light(size);
+    float width = juce::GlyphArrangement::getStringWidth(font, name);
+    if (width > text.getHeight() && width > 0.0f)
+      font = fonts::light(std::max(8.0f, size * text.getHeight() / width));
+    skin::drawVerticalText(g, name, text, font, enabled ? skin::theme(type_).line.withAlpha(1.0f) : juce::Colour(colours::kDisabled));
     drawSectionBox(g, getLocalBounds().toFloat());
   }
 
