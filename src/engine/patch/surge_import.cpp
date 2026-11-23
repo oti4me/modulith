@@ -1331,38 +1331,116 @@ namespace modulith::patch {
           return std::log2(static_cast<float>(count));
         }
 
-        // An MSEG as straight lines between its points.
+        // One MSEG segment at `frac` of its way, after Surge XT's MSEGModulationHelper.cpp
+        // (GPL-3.0-or-later): straight or bent lines, S-curves, Beziers through a point,
+        // holds and bumps. Its wave, stair and random segments are read as straight lines.
+        static float segmentValue(int type, float frac, float v0, float v1, float cpv, float cpduration, bool& plain) {
+          auto bent = [cpv](float f) {
+            if (std::abs(cpv) < 1e-3f)
+              return f;
+            float k = -cpv * 15.0f;
+            return (std::exp(k * f) - 1.0f) / (std::exp(k) - 1.0f);
+          };
+          plain = false;
+          switch (type) {
+            case 9: return v0; // hold
+            case 1: // linear, bent by its control value
+              plain = std::abs(cpv) < 1e-3f;
+              return v0 + (v1 - v0) * bent(frac);
+            case 3: { // S-curve: the bend, then its mirror
+              float half = frac > 0.5f ? 1.0f - (frac - 0.5f) * 2.0f : frac * 2.0f;
+              float curved = bent(half) * 0.5f;
+              return v0 + (v1 - v0) * (frac > 0.5f ? 1.0f - curved : curved);
+            }
+            case 2: { // a quadratic Bezier through (cpduration, cpv)
+              float cpt = cpduration;
+              if (std::abs(cpt - 0.5f) < 1e-5f)
+                cpt += 1e-4f;
+              float px1 = 0.5f + 2.0f * (cpt - 0.5f), py1 = (v0 + v1) * 0.5f + 2.0f * (cpv - (v0 + v1) * 0.5f);
+              float a = 1.0f - 2.0f * px1, b = 2.0f * px1, disc = b * b + 4.0f * a * frac;
+              if (a == 0.0f || disc < 0.0f)
+                return v0 + (v1 - v0) * frac;
+              float t = clampf((-b + std::sqrt(disc)) / (2.0f * a), 0.0f, 1.0f);
+              return (1.0f - t) * (1.0f - t) * v0 + 2.0f * (1.0f - t) * t * py1 + t * t * v1;
+            }
+            case 12: { // a bump on a straight line
+              float g = std::exp(-82.5f * (frac - 0.5f) * (frac - 0.5f));
+              return v0 + (v1 - v0) * frac + (cpv - (v0 + v1) * 0.5f) * g;
+            }
+            default:
+              plain = true;
+              return v0 + (v1 - v0) * frac;
+          }
+        }
+
+        // An MSEG as a drawn shape: each segment's own curve, sampled into short lines.
         float mseg(LineGenerator& line, int scene, int index, bool& one_shot) {
           const XmlElement* stored_mseg = stored("msegs", "mseg", scene, index);
           const XmlElement* segments = stored_mseg ? stored_mseg->getChildByName("segments") : nullptr;
-          std::vector<std::pair<float, float>> points; // time, value
-          float total = 0.0f, last_value = 0.0f;
+          struct Segment {
+              float duration, v0, v1, cpv, cpduration;
+              int type;
+          };
+          std::vector<Segment> all;
+          float total = 0.0f;
+          bool unusual = false;
           if (segments) {
             for (auto* segment : segments->getChildWithTagNameIterator("segment")) {
-              if (static_cast<int>(points.size()) >= LineGenerator::kMaxPoints - 2)
-                break;
-              points.push_back({ total, static_cast<float>(segment->getDoubleAttribute("v0", 0.0)) });
-              total += std::max(0.0f, static_cast<float>(segment->getDoubleAttribute("duration", 0.0)));
-              last_value = static_cast<float>(segment->getDoubleAttribute("nv1", points.front().second));
+              Segment each;
+              each.duration = std::max(0.0f, static_cast<float>(segment->getDoubleAttribute("duration", 0.0)));
+              each.v0 = static_cast<float>(segment->getDoubleAttribute("v0", 0.0));
+              each.v1 = static_cast<float>(segment->getDoubleAttribute("nv1", each.v0));
+              each.cpv = static_cast<float>(segment->getDoubleAttribute("cpv", 0.0));
+              each.cpduration = static_cast<float>(segment->getDoubleAttribute("cpduration", 0.5));
+              each.type = segment->getIntAttribute("type", 1);
+              unusual = unusual || (each.type >= 4 && each.type <= 8) || each.type == 10 || each.type == 13;
+              total += each.duration;
+              all.push_back(each);
             }
           }
-          if (points.empty() || total <= 0.0f) {
+          // (Old patches store only where each segment starts: the next one's start ends it.)
+          for (size_t i = 0; i + 1 < all.size(); ++i)
+            if (!segments->getChildElement(static_cast<int>(i))->hasAttribute("nv1"))
+              all[i].v1 = all[i + 1].v0;
+          if (all.empty() || total <= 0.0f) {
             line.initTriangle();
             note("an MSEG modulator with no shape stored");
             return 0.0f;
           }
           // Loop mode 1 is a one-shot.
           one_shot = stored_mseg->getIntAttribute("loopMode", 2) == 1;
-          points.push_back({ total, last_value });
+          // Curved segments get up to eight short lines each, within the shape's 100 points.
+          int budget = LineGenerator::kMaxPoints - 2 - static_cast<int>(all.size()) * 2;
+          int pieces = juce::jlimit(1, 8, budget / std::max(1, static_cast<int>(all.size())) + 1);
+          std::vector<std::pair<float, float>> points; // time (0 to 1), value
+          float at = 0.0f;
+          for (const Segment& each : all) {
+            if (static_cast<int>(points.size()) >= LineGenerator::kMaxPoints - pieces - 2)
+              break;
+            bool plain = false;
+            float cpduration = each.duration > 0.0f ? clampf(each.cpduration, 0.0f, 1.0f) : 0.5f;
+            segmentValue(each.type, 0.0f, each.v0, each.v1, each.cpv, cpduration, plain);
+            int steps = plain || each.type == 9 ? 1 : pieces;
+            for (int step = 0; step < steps; ++step) {
+              float frac = static_cast<float>(step) / steps;
+              points.push_back({ (at + each.duration * frac) / total,
+                                 segmentValue(each.type, frac, each.v0, each.v1, each.cpv, cpduration, plain) });
+            }
+            at += each.duration;
+            // The end of a hold, and of every segment, at its own final value.
+            points.push_back({ at / total, each.type == 9 ? each.v0 : each.v1 });
+          }
           line.setNumPoints(static_cast<int>(points.size()));
           for (size_t i = 0; i < points.size(); ++i) {
-            line.setPoint(static_cast<int>(i), { points[i].first / total, 1.0f - (clampf(points[i].second, -1.0f, 1.0f) + 1.0f) * 0.5f });
+            line.setPoint(static_cast<int>(i), { clampf(points[i].first, 0.0f, 1.0f),
+                                                 1.0f - (clampf(points[i].second, -1.0f, 1.0f) + 1.0f) * 0.5f });
             line.setPower(static_cast<int>(i), 0.0f);
           }
           line.setName("MSEG");
           line.setSmooth(false);
           line.render();
-          note("the curves inside MSEG segments (straight lines are used)");
+          if (unusual)
+            note("an MSEG's wave, stair and random segments (straight lines are used)");
           return std::log2(total);
         }
 
