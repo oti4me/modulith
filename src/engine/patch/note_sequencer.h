@@ -41,9 +41,10 @@ namespace modulith::patch {
   };
   // The pattern shown, played once through from its root, as it is written: every step
   // played (chance is not rolled), a random direction taken forward. The arpeggiator, with
-  // no keys to go on, plays the root's chord in the scale. Chords are written as voiced, a
-  // strum at 120 beats a minute, with nothing humanised. Not for the audio thread.
-  RenderedSequence renderSequence(const Sequencer& sequencer);
+  // no keys to go on, plays the root's chord in the scale. Chords are written as voiced,
+  // strums spaced at `beats_per_second`, humanised as they would be played (from `seed`, so a
+  // seed writes the same file every time). Not for the audio thread.
+  RenderedSequence renderSequence(const Sequencer& sequencer, double beats_per_second = 2.0, unsigned seed = 1);
 
   class NoteSequencer {
     public:

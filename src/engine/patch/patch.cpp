@@ -446,21 +446,43 @@ namespace modulith::patch {
   }
 
   namespace {
+    // A chromatic chord's quality: its own, or the one its note's chord has in a major key
+    // (I IV V major, ii iii vi minor, vii diminished; the notes between, major).
+    int chromaticQuality(const SequenceChord& chord) {
+      if (chord.quality >= 0)
+        return std::clamp(chord.quality, 0, kNumChordQualities - 1);
+      static const int kInMajor[12] = { 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 2 };
+      return kInMajor[((chord.degree % 12) + 12) % 12];
+    }
+
     // A chord's notes in semitones from the root, lowest first (root position, close).
     int chordTones(const Sequencer& sequencer, const SequenceChord& chord, int* tones) {
       int colour = chord.colour >= 0 ? chord.colour : std::clamp(sequencer.colour, 0, 2);
       int size = static_cast<int>(sequenceScales()[static_cast<size_t>(std::clamp(sequencer.scale, 0, static_cast<int>(sequenceScales().size()) - 1))].semitones.size());
-      int degree = std::clamp(chord.degree, 0, 6);
       int count = 0;
       if (size == 12) {
-        // Every note is in a chromatic scale: major chords on the note chosen.
-        static const std::vector<int> kSemitones[kNumChordColours] = {
-          { 0, 4, 7 }, { 0, 4, 7, 10 }, { 0, 4, 7, 10, 14 }, { 0, 2, 7 }, { 0, 5, 7 }, { 0, 4, 7, 14 }, { 0, 4, 7, 9 }
-        };
-        for (int offset : kSemitones[std::clamp(colour, 0, kNumChordColours - 1)])
-          tones[count++] = degree + offset;
+        // Every note is in a chromatic scale: the chord is built on the note chosen, in the
+        // quality chosen (or the one it would have in a major key).
+        int root = ((chord.degree % 12) + 12) % 12;
+        int quality = chromaticQuality(chord);
+        static const int kThirds[kNumChordQualities] = { 4, 3, 3, 4 };
+        static const int kFifths[kNumChordQualities] = { 7, 7, 6, 8 };
+        static const int kSevenths[kNumChordQualities] = { 10, 10, 9, 10 }; // dominant, minor, diminished, augmented
+        int third = kThirds[quality], fifth = kFifths[quality], seventh = kSevenths[quality];
+        switch (std::clamp(colour, 0, kNumChordColours - 1)) {
+          case 1: tones[0] = 0, tones[1] = third, tones[2] = fifth, tones[3] = seventh, count = 4; break;
+          case 2: tones[0] = 0, tones[1] = third, tones[2] = fifth, tones[3] = seventh, tones[4] = 14, count = 5; break;
+          case 3: tones[0] = 0, tones[1] = 2, tones[2] = fifth, count = 3; break;
+          case 4: tones[0] = 0, tones[1] = 5, tones[2] = fifth, count = 3; break;
+          case 5: tones[0] = 0, tones[1] = third, tones[2] = fifth, tones[3] = 14, count = 4; break;
+          case 6: tones[0] = 0, tones[1] = third, tones[2] = fifth, tones[3] = 9, count = 4; break;
+          default: tones[0] = 0, tones[1] = third, tones[2] = fifth, count = 3; break;
+        }
+        for (int i = 0; i < count; ++i)
+          tones[i] += root;
         return count;
       }
+      int degree = ((chord.degree % 7) + 7) % 7;
       // Stacked from the notes of the scale: every other one, as thirds are in a seven-note scale.
       static const std::vector<int> kSteps[kNumChordColours] = {
         { 0, 2, 4 }, { 0, 2, 4, 6 }, { 0, 2, 4, 6, 8 }, { 0, 1, 4 }, { 0, 3, 4 }, { 0, 2, 4, 8 }, { 0, 2, 4, 5 }
@@ -566,8 +588,37 @@ namespace modulith::patch {
     static const std::vector<int> kMinor[7] = { { 5, 6, 3, 4 }, { 4, 6, 0 }, { 5, 6, 3 }, { 4, 0, 6 },
                                                 { 0, 5, 3 },    { 6, 2, 3, 0 }, { 0, 2, 5 } };
     const std::vector<int>& notes = sequenceScales()[static_cast<size_t>(std::clamp(sequencer.scale, 0, static_cast<int>(sequenceScales().size()) - 1))].semitones;
+    if (notes.size() == 12) {
+      // Chromatic: the major key's moves, as semitones (and, from a note between, home).
+      static const int kMajorNotes[7] = { 0, 2, 4, 5, 7, 9, 11 };
+      int note = ((degree % 12) + 12) % 12;
+      for (int place = 0; place < 7; ++place) {
+        if (kMajorNotes[place] != note)
+          continue;
+        std::vector<int> out;
+        for (int next : kMajor[place])
+          out.push_back(kMajorNotes[next]);
+        return out;
+      }
+      return { 0, 7, 5 };
+    }
     bool minor = notes.size() >= 3 && notes[2] == 3;
-    return (minor ? kMinor : kMajor)[std::clamp(degree, 0, 6)];
+    return (minor ? kMinor : kMajor)[((degree % 7) + 7) % 7];
+  }
+
+  bool sequenceChromatic(const Sequencer& sequencer) {
+    return sequenceScales()[static_cast<size_t>(std::clamp(sequencer.scale, 0, static_cast<int>(sequenceScales().size()) - 1))].semitones.size() == 12;
+  }
+
+  int sequenceChordQuality(const Sequencer& sequencer, const SequenceChord& chord) {
+    SequenceChord triad = chord;
+    triad.colour = 0;
+    int tones[8];
+    chordTones(sequencer, triad, tones);
+    int third = tones[1] - tones[0], fifth = tones[2] - tones[0];
+    if (third == 3)
+      return fifth == 6 ? 2 : 1;
+    return fifth == 8 ? 3 : 0;
   }
 
   std::string sequenceNoteName(int note) { return kNoteNames[((note % 12) + 12) % 12]; }
@@ -581,8 +632,18 @@ namespace modulith::patch {
     int tones[8];
     chordTones(sequencer, triad, tones);
     int third = tones[1] - tones[0], fifth = tones[2] - tones[0];
-    int degree = std::clamp(chord.degree, 0, 6);
-    std::string numeral = third <= 3 ? kLower[degree] : kUpper[degree];
+    std::string numeral;
+    if (sequenceChromatic(sequencer)) {
+      // Against the major scale of the root: flats for the notes between.
+      static const char* const kUpperChromatic[] = { "I", "bII", "II", "bIII", "III", "IV", "bV", "V", "bVI", "VI", "bVII", "VII" };
+      static const char* const kLowerChromatic[] = { "i", "bii", "ii", "biii", "iii", "iv", "bv", "v", "bvi", "vi", "bvii", "vii" };
+      int note = ((chord.degree % 12) + 12) % 12;
+      numeral = third <= 3 ? kLowerChromatic[note] : kUpperChromatic[note];
+    }
+    else {
+      int degree = ((chord.degree % 7) + 7) % 7;
+      numeral = third <= 3 ? kLower[degree] : kUpper[degree];
+    }
     if (third == 3 && fifth == 6)
       numeral += "\xc2\xb0"; // diminished
     else if (third == 4 && fifth == 8)
@@ -774,7 +835,7 @@ namespace modulith::patch {
         for (int step = 0; step < kSequenceSteps; ++step) {
           const SequenceChord& chord = pattern.chords[static_cast<size_t>(step)];
           if (chord.length > 0)
-            chords.push_back({ step, chord.length, chord.degree, chord.colour, chord.inversion });
+            chords.push_back({ step, chord.length, chord.degree, chord.colour, chord.inversion, chord.quality });
         }
         patterns.push_back({ { "length", pattern.length }, { "rows", pattern.row_length }, { "steps", steps }, { "chords", chords } });
       }
@@ -949,10 +1010,10 @@ namespace modulith::patch {
                 int step = chord[0].get<int>();
                 if (step < 0 || step >= kSequenceSteps)
                   continue;
-                pattern.chords[static_cast<size_t>(step)] = { std::clamp(chord[1].get<int>(), 0, kSequenceSteps),
-                                                              std::clamp(chord[2].get<int>(), 0, 6),
-                                                              std::clamp(chord[3].get<int>(), -1, kNumChordColours - 1),
-                                                              std::clamp(chord[4].get<int>(), -1, 3) };
+                pattern.chords[static_cast<size_t>(step)] = {
+                  std::clamp(chord[1].get<int>(), 0, kSequenceSteps), std::clamp(chord[2].get<int>(), 0, 11),
+                  std::clamp(chord[3].get<int>(), -1, kNumChordColours - 1), std::clamp(chord[4].get<int>(), -1, 3),
+                  chord.size() >= 6 ? std::clamp(chord[5].get<int>(), -1, kNumChordQualities - 1) : -1 };
               }
             }
           }

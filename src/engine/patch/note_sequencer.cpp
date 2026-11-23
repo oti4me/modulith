@@ -29,8 +29,21 @@ namespace modulith::patch {
     }
   } // namespace
 
-  RenderedSequence renderSequence(const Sequencer& sequencer) {
+  RenderedSequence renderSequence(const Sequencer& sequencer, double beats_per_second, unsigned seed) {
     RenderedSequence out;
+    beats_per_second = std::max(0.1, beats_per_second);
+    // Humanise, as the sequencer does it as it plays: each chord note up to 20 ms late, and
+    // up to a fifth louder or softer.
+    unsigned random = seed * 2654435761u + 1u;
+    auto roll = [&random] {
+      random = random * 1664525u + 1013904223u;
+      return static_cast<float>(random >> 8) / 16777216.0f;
+    };
+    float loose = std::clamp(sequencer.humanise, 0.0f, 1.0f);
+    auto late = [&] { return loose > 0.0f ? roll() * loose * 0.02 * beats_per_second : 0.0; };
+    auto touch = [&](float velocity) {
+      return std::clamp(velocity * (1.0f + (loose > 0.0f ? (roll() - 0.5f) * 0.4f * loose : 0.0f)), 0.01f, 1.0f);
+    };
     const SequencePattern& pattern = sequencer.current();
     int direction = sequencer.direction == 3 ? 0 : sequencer.direction;
     int length = std::clamp(pattern.length, 1, kSequenceSteps);
@@ -71,8 +84,9 @@ namespace modulith::patch {
         double gate = std::max(0.05, static_cast<double>(row(kSequenceGate).gate) * sequencer.gate);
         auto add = [&](double on, double held, int semitones) {
           int note = sequencer.root + semitones;
+          double wait = late();
           if (note >= 0 && note <= 127)
-            out.notes.push_back({ on, held, note, velocity });
+            out.notes.push_back({ on + wait, std::max(0.01, held - wait), note, touch(velocity) });
         };
         if (as_arpeggio) {
           double each = step_beats / repeat;
@@ -97,7 +111,7 @@ namespace modulith::patch {
         }
         double total = chord_length * step_beats;
         double each = total / repeat;
-        double strum = sequencer.chord_play == 1 ? std::clamp(sequencer.strum, 0.0f, 0.08f) * 2.0 : 0.0;
+        double strum = sequencer.chord_play == 1 ? std::clamp(sequencer.strum, 0.0f, 0.08f) * beats_per_second : 0.0;
         for (int hit = 0; hit < repeat; ++hit) {
           double held = std::max(0.05 * step_beats, each - (1.0 - gate) * step_beats);
           for (int i = 0; i < voicing.count; ++i)

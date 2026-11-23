@@ -3094,10 +3094,27 @@ TEST_CASE("Chords: named by their place, voiced to move smoothly", "[sequencer][
   CHECK(voiced[3].start == 0);
   CHECK(voiced[4].start == 4);
   CHECK(voiced[13].count == 0);
-  // In a chromatic scale: a major chord on the note chosen.
+  // In a chromatic scale: any of the twelve notes, in the quality its chord has in a major
+  // key unless it chooses its own.
   Sequencer chromatic = sequencer;
   chromatic.scale = static_cast<int>(sequenceScales().size()) - 1;
-  CHECK(sequenceChordName(chromatic, SequenceChord{ 4, 2, 0, -1 }) == "D");
+  REQUIRE(sequenceChromatic(chromatic));
+  CHECK(sequenceChordName(chromatic, SequenceChord{ 4, 2, 0, -1 }) == "Dm");
+  CHECK(sequenceChordName(chromatic, SequenceChord{ 4, 7, 0, -1 }) == "G");
+  CHECK(sequenceChordName(chromatic, SequenceChord{ 4, 11, 0, -1 }) == "Bdim");
+  CHECK(sequenceChordName(chromatic, SequenceChord{ 4, 3, 0, -1 }) == "Eb"); // a note between: major
+  CHECK(sequenceChordNumeral(chromatic, SequenceChord{ 4, 3, 0, -1 }) == "bIII");
+  CHECK(sequenceChordName(chromatic, SequenceChord{ 4, 2, 0, -1, 0 }) == "D"); // chosen: major
+  CHECK(sequenceChordName(chromatic, SequenceChord{ 4, 9, 0, -1, 3 }) == "Aaug");
+  CHECK(sequenceChordName(chromatic, SequenceChord{ 4, 7, 1, -1 }) == "G7");
+  CHECK(sequenceChordName(chromatic, SequenceChord{ 4, 2, 1, -1 }) == "Dm7");
+  CHECK(sequenceChordName(chromatic, SequenceChord{ 4, 11, 1, -1 }) == "Bdim7");
+  CHECK(sequenceChordQuality(chromatic, SequenceChord{ 4, 9, 0, -1 }) == 1);
+  CHECK(sequenceChordQuality(sequencer, SequenceChord{ 4, 1, 0, -1 }) == 2); // minor scale: ii is diminished
+  CHECK(sequenceChordSuggestions(chromatic, 7).front() == 0); // V -> I, as semitones
+  CHECK(sequenceChordSuggestions(chromatic, 0).front() == 5); // I -> IV
+  // A chord on the tenth note, played in a seven-note scale, takes the third note of it.
+  CHECK(sequenceChordName(sequencer, SequenceChord{ 4, 9, 0, -1 }) == sequenceChordName(sequencer, SequenceChord{ 4, 2, 0, -1 }));
 
   // Saved and loaded, chords and all.
   Patch with = initPatch(), again;
@@ -3107,7 +3124,7 @@ TEST_CASE("Chords: named by their place, voiced to move smoothly", "[sequencer][
   with.sequencer.strum = 0.03f;
   with.sequencer.humanise = 0.4f;
   with.sequencer.colour = 1;
-  with.sequencer.current().chords[4] = { 2, 3, 4, 1 };
+  with.sequencer.current().chords[4] = { 2, 3, 4, 1, 2 };
   with.sequencer.current().chords[6] = { 2, 4, -1, -1 };
   REQUIRE(fromJson(toJson(with), again));
   CHECK(again.sequencer == with.sequencer);
@@ -3265,4 +3282,43 @@ TEST_CASE("Chords: what often comes next", "[sequencer][chords]") {
       CHECK((next >= 0 && next < 7 && next != degree));
   CHECK(sequenceNoteName(70) == "Bb");
   CHECK(sequenceNoteName(-2) == "Bb");
+}
+
+TEST_CASE("Chords to MIDI: strums at the tempo, humanised as played", "[sequencer][chords]") {
+  Sequencer strummed;
+  strummed.mode = 2;
+  strummed.voicing = 0;
+  strummed.chord_play = 1;
+  strummed.strum = 0.05f; // 50 ms between a strum's notes
+  // At 120 bpm that is a tenth of a beat; at 60 bpm, a twentieth.
+  RenderedSequence fast = renderSequence(strummed, 2.0);
+  RenderedSequence slow = renderSequence(strummed, 1.0);
+  CHECK(fast.notes[1].on - fast.notes[0].on == Catch::Approx(0.1));
+  CHECK(slow.notes[1].on - slow.notes[0].on == Catch::Approx(0.05));
+  // Humanised: the notes move from where they would be, a little, the same way for a seed.
+  Sequencer loose = strummed;
+  loose.chord_play = 0;
+  loose.humanise = 1.0f;
+  RenderedSequence tight = renderSequence(strummed, 2.0);
+  Sequencer block = strummed;
+  block.chord_play = 0;
+  RenderedSequence straight = renderSequence(block, 2.0);
+  RenderedSequence moved = renderSequence(loose, 2.0, 7);
+  RenderedSequence again = renderSequence(loose, 2.0, 7);
+  RenderedSequence other = renderSequence(loose, 2.0, 8);
+  REQUIRE(moved.notes.size() == straight.notes.size());
+  bool any_late = false, any_softer = false, differs = false;
+  for (size_t i = 0; i < moved.notes.size(); ++i) {
+    double late = moved.notes[i].on - straight.notes[i].on;
+    CHECK(late >= 0.0);
+    CHECK(late <= 0.02 * 2.0 + 1e-9); // up to 20 ms
+    any_late = any_late || late > 1e-6;
+    any_softer = any_softer || std::abs(moved.notes[i].velocity - straight.notes[i].velocity) > 1e-4f;
+    CHECK(moved.notes[i].on == again.notes[i].on);
+    differs = differs || std::abs(moved.notes[i].on - other.notes[i].on) > 1e-9;
+  }
+  CHECK(any_late);
+  CHECK(any_softer);
+  CHECK(differs);
+  (void)tight;
 }

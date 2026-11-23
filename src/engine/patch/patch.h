@@ -124,12 +124,18 @@ namespace modulith::patch {
   // (0: no chord starts here). It is a place in the scale, so it follows the root and scale.
   struct SequenceChord {
       int length = 0;
-      int degree = 0; // 0 .. 6: the note of the scale it is built on
+      // The note of the scale it is built on: 0 .. 6, or in a chromatic scale 0 .. 11
+      // (semitones above the root). Kept within the scale it is played in.
+      int degree = 0;
       int colour = -1; // -1 the sequencer's; else 0 triad, 1 seventh, 2 ninth, 3 sus2, 4 sus4, 5 add9, 6 sixth
       int inversion = -1; // -1 the one nearest the chord before; else 0 root position, 1, 2, 3
+      // In a chromatic scale only (elsewhere the scale decides): -1 as that note's chord would
+      // be in a major key; else 0 major, 1 minor, 2 diminished, 3 augmented.
+      int quality = -1;
       bool operator==(const SequenceChord&) const = default;
   };
   constexpr int kNumChordColours = 7;
+  constexpr int kNumChordQualities = 4;
   // A new pattern's chords: i, VI, III, VII of the scale, four steps each.
   constexpr std::array<SequenceChord, kSequenceSteps> defaultSequenceChords() {
     std::array<SequenceChord, kSequenceSteps> chords = {};
@@ -203,6 +209,10 @@ namespace modulith::patch {
   // likeliest first: common progressions of major keys, or of minor ones when the scale's
   // third is minor.
   std::vector<int> sequenceChordSuggestions(const Sequencer& sequencer, int degree);
+  // Whether the sequencer's scale is chromatic (chords then pick any of twelve notes, and a quality).
+  bool sequenceChromatic(const Sequencer& sequencer);
+  // A chord's quality as it is played (0 major, 1 minor, 2 diminished, 3 augmented).
+  int sequenceChordQuality(const Sequencer& sequencer, const SequenceChord& chord);
   // A note's name with flats ("Eb"), as chords are named.
   std::string sequenceNoteName(int note);
   // The semitones above the root of a row (a note of the scale, running on up the octaves).

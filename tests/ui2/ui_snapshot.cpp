@@ -122,6 +122,8 @@ int main(int argc, char* argv[]) {
   // With --sequencer: in Chords mode, strummed, with the second chord's panel open.
   bool chord_mode = args.contains("--chords");
   args.removeString("--chords");
+  bool chromatic = args.contains("--chromatic");
+  args.removeString("--chromatic");
   // With --sequencer: stay on the Synth page (the lanes as strips in the modulator row).
   bool lanes_on_synth = args.contains("--synth");
   args.removeString("--synth");
@@ -369,6 +371,13 @@ int main(int argc, char* argv[]) {
         pattern.humanise = 0.1f;
         pattern.current().chords[12] = { 2, 6, -1, -1 };
         pattern.current().chords[14] = { 2, 4, 1, -1 };
+        if (chromatic) {
+          pattern.scale = static_cast<int>(modulith::patch::sequenceScales().size()) - 1;
+          pattern.current().chords[4] = { 4, 9, -1, -1 };
+          pattern.current().chords[8] = { 4, 5, -1, -1 };
+          pattern.current().chords[12] = { 2, 7, -1, -1 };
+          pattern.current().chords[14] = { 2, 3, -1, -1, 3 };
+        }
       }
       if (arp) {
         pattern.mode = 1;
