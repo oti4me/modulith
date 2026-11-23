@@ -140,6 +140,7 @@ namespace modulith::ui2 {
       std::unique_ptr<MatrixPage> matrix_;
       std::unique_ptr<AdvancedPage> advanced_;
       std::unique_ptr<SequencerPage> sequencer_;
+      std::unique_ptr<KeyStrip> keys_;
       void rebuildSoon();
       std::unique_ptr<juce::TextButton> add_chain_;
       std::unique_ptr<juce::TextButton> add_effect_;

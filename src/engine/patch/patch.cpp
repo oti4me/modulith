@@ -841,7 +841,7 @@ namespace modulith::patch {
                          { "scale", seq.scale },         { "swing", seq.swing }, { "gate", seq.gate },
                          { "arp_style", seq.arp_style }, { "arp_octaves", seq.arp_octaves }, { "pattern", seq.pattern },
                          { "chord_play", seq.chord_play }, { "strum", seq.strum }, { "humanise", seq.humanise },
-                         { "voicing", seq.voicing }, { "colour", seq.colour }, { "smooth", seq.smooth } };
+                         { "voicing", seq.voicing }, { "colour", seq.colour }, { "smooth", seq.smooth }, { "fresh", seq.fresh } };
       // Patterns that were never touched are left out.
       json patterns = json::array();
       int last = 0;
@@ -983,6 +983,7 @@ namespace modulith::patch {
         seq.humanise = std::clamp(in.value("humanise", 0.0f), 0.0f, 1.0f);
         seq.voicing = std::clamp(in.value("voicing", 1), 0, 2);
         seq.smooth = in.value("smooth", true);
+        seq.fresh = in.value("fresh", false);
         seq.colour = std::clamp(in.value("colour", 0), 0, 2);
         seq.rate = std::clamp(in.value("rate", 6), 0, 10);
         seq.direction = std::clamp(in.value("direction", 0), 0, 5);

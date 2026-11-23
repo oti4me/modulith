@@ -130,6 +130,10 @@ namespace modulith::patch {
       }
       // Whether the note sequencer is sounding a note now. Any thread.
       bool sequencerSounding(int note) const { return sequencer_.sounding(note); }
+      // The keys the arpeggiator goes by, in the order they went down; how many. Any thread.
+      int sequencerArpKeys(std::array<int, 16>& out) const { return sequencer_.arpKeys(out); }
+      // Where the arpeggio is in its order, less the pattern's step (see NoteSequencer). Any thread.
+      int sequencerArpOffset() const { return sequencer_.arpOffset(); }
       // The step of the note sequencer's pattern in play (-1: not running). Any thread.
       int sequencerStep() const { return sequencer_.playingStep(); }
       // Whether the sequencer is playing (a key held, or a latched run). Any thread.

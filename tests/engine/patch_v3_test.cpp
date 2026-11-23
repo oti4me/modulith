@@ -3695,3 +3695,49 @@ TEST_CASE("Chords: smooth voice leading, or each chord in root position", "[sequ
   REQUIRE(fromJson(toJson(patch), back));
   CHECK(back.sequencer.smooth);
 }
+
+TEST_CASE("Arpeggiator: the keys it goes by, for the editor; new each pass is saved", "[sequencer]") {
+  Sequencer arp;
+  arp.enabled = true;
+  arp.mode = 1;
+  arp.transport = false;
+  {
+    SequencerRig rig(arp);
+    std::array<int, 16> keys = {};
+    CHECK(rig.host.sequencerArpKeys(keys) == 0);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 64, 1.0f), 0);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 1);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 67, 1.0f), 2);
+    rig.run(1);
+    REQUIRE(rig.host.sequencerArpKeys(keys) == 3);
+    CHECK(keys[0] == 64); // in the order they went down
+    CHECK(keys[1] == 60);
+    CHECK(keys[2] == 67);
+    rig.run(24); // two steps on
+    CHECK(rig.host.sequencerArpOffset() >= 0);
+    rig.midi.addEvent(MidiMessage::allNotesOff(1), 0);
+    rig.run(1);
+    CHECK(rig.host.sequencerArpKeys(keys) == 0);
+  }
+  // Run by the transport with no key held: the key's chord.
+  arp.transport = true;
+  arp.root = 48;
+  arp.scale = 1; // minor
+  {
+    SequencerRig rig(arp);
+    rig.host.setTransportPlaying(true);
+    rig.host.setSongPosition(0.0);
+    rig.run(2);
+    std::array<int, 16> keys = {};
+    REQUIRE(rig.host.sequencerArpKeys(keys) == 3);
+    CHECK(keys[0] == 48);
+    CHECK(keys[1] == 51);
+    CHECK(keys[2] == 55);
+  }
+  Patch patch = initPatch();
+  patch.sequencer = arp;
+  patch.sequencer.fresh = true;
+  Patch back;
+  REQUIRE(fromJson(toJson(patch), back));
+  CHECK(back.sequencer.fresh);
+}

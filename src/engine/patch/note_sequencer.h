@@ -59,6 +59,18 @@ namespace modulith::patch {
       int playingStep() const { return playing_step_.load(std::memory_order_relaxed); }
       // Whether it is playing (a key is held, or a run is latched). Any thread.
       bool running() const { return is_running_.load(std::memory_order_relaxed); }
+      // The keys it arpeggiates now (those held or latched, or the root's chord when the
+      // transport runs it with none), in the order they went down; how many. Any thread (a
+      // read while they change may mix the old and the new).
+      int arpKeys(std::array<int, 16>& out) const {
+        int count = std::clamp(arp_key_count_.load(std::memory_order_relaxed), 0, 16);
+        for (int i = 0; i < count; ++i)
+          out[static_cast<size_t>(i)] = arp_keys_[static_cast<size_t>(i)].load(std::memory_order_relaxed);
+        return count;
+      }
+      // Where the arpeggio is in its order, less the step of the pattern it is on: the place
+      // step s plays this pass is s plus this. Any thread.
+      int arpOffset() const { return arp_offset_.load(std::memory_order_relaxed); }
       // Whether it is sounding `note` now (as of the last block). Any thread.
       bool sounding(int note) const {
         return note >= 0 && note < 128 && (sounding_[static_cast<size_t>(note >> 5)].load(std::memory_order_relaxed) >> (note & 31)) & 1u;
@@ -96,6 +108,11 @@ namespace modulith::patch {
       // Writes what is sounding where the editor reads it.
       void publishSounding();
       std::array<std::atomic<uint32_t>, 4> sounding_{};
+      std::array<std::atomic<int>, 16> arp_keys_{};
+      std::atomic<int> arp_key_count_{ 0 };
+      std::atomic<int> arp_offset_{ 0 };
+      // New each pass: the rows of the pattern in play randomised.
+      void freshRows();
       struct Key {
           int note = -1;
           float velocity = 0.0f;

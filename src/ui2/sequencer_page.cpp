@@ -471,14 +471,9 @@ namespace modulith::ui2 {
 
   // The keys from C1 to C6: those held lit, the notes the sequencer is playing lit softer,
   // and the notes of its scale marked.
-  class SequencerPage::KeyStrip : public juce::Component {
-    public:
-      static constexpr int kLow = 36, kHigh = 96;
-      explicit KeyStrip(UiContext& context) : context_(context) { setInterceptsMouseClicks(false, false); }
-      // The notes of the chord chosen (Chords mode), lit softly.
-      std::function<std::vector<int>()> chosen;
+  KeyStrip::KeyStrip(UiContext& context) : context_(context) { setInterceptsMouseClicks(false, false); }
 
-      void animate() {
+      void KeyStrip::animate() {
         if (chosen) {
           std::vector<int> now = chosen();
           if (now != chosen_) {
@@ -499,7 +494,9 @@ namespace modulith::ui2 {
         }
       }
 
-      void paint(juce::Graphics& g) override {
+      void KeyStrip::paint(juce::Graphics& g) {
+        if (backed)
+          g.fillAll(skin::kBody);
         const patch::Sequencer& seq = context_.patch().sequencer;
         // The scale's notes, as pitch classes, while the sequencer plays one.
         std::array<bool, 12> in_scale = {};
@@ -564,11 +561,6 @@ namespace modulith::ui2 {
         }
       }
 
-    private:
-      UiContext& context_;
-      std::array<juce::uint32, 8> shown_ = {};
-      std::vector<int> chosen_;
-  };
 
   // The note sequencer, laid out as the synth page is: a bar along the top (on and off, the
   // mode, where the host is, the patterns and tools), its settings in sections down the left,
@@ -594,9 +586,10 @@ namespace modulith::ui2 {
         kGenerateDie = 41, kGeneratePill = 42, kKeepRhythm = 43, kExport = 44, kArpStyleTab = 45, kOctavesTab = 51,
         kPlayTab = 55, kStrumKnob = 58, kHumaniseKnob = 59, kVoicingTab = 60, kColourTab = 63, kAdvanced = 66,
         kRowDie = 67, kRowLength = 73, kRowReset = 79, kArpStylePill = 85, kChordGenerate = 86, kSmoothToggle = 87,
-        kTriggerPill = 88, kNumControls = 89
+        kTriggerPill = 88, kStopKey = 89, kTransportToggle = 90, kFreshToggle = 91, kNumControls = 92
       };
-      enum CardKind { kPlaybackCard, kTriggerCard, kScaleCard, kGenerateCard, kExportCard, kArpeggioCard, kPerformanceCard, kVoicingCard };
+      enum CardKind { kPlaybackCard, kTriggerCard, kScaleCard, kGenerateCard, kExportCard, kArpeggioCard, kPerformanceCard, kVoicingCard,
+                      kArpKeysCard };
       struct Card {
           CardKind kind;
           juce::Rectangle<int> area;
@@ -631,8 +624,9 @@ namespace modulith::ui2 {
       bool advancedView() const { return chords() && context_.layout().sequencer_advanced; }
       // (The chords as tiles need only their numeral, name and notes.)
       static constexpr int kChordsHeight = 120;
+      static constexpr int kArpHeight = 240; // the keys as chips, then the path
       int gridHeight() const {
-        return advancedView() ? kRollRows * kRollCell : chords() ? kChordsHeight : kCell * patch::kSequenceRows;
+        return advancedView() ? kRollRows * kRollCell : chords() ? kChordsHeight : arpeggio() ? kArpHeight : kCell * patch::kSequenceRows;
       }
       int rowHeight(int row) const {
         switch (row) {
@@ -682,7 +676,7 @@ namespace modulith::ui2 {
       // The sections down the left, by mode, with their heights.
       std::vector<std::pair<CardKind, int>> cardList() const {
         if (arpeggio())
-          return { { kPlaybackCard, 156 }, { kArpeggioCard, 134 }, { kTriggerCard, 112 }, { kGenerateCard, 96 }, { kExportCard, 82 } };
+          return { { kPlaybackCard, 156 }, { kArpeggioCard, 222 }, { kArpKeysCard, 104 }, { kGenerateCard, 140 } };
         if (chords())
           return { { kPlaybackCard, 156 }, { kPerformanceCard, sequencer().chord_play == 2 ? 186 : 152 }, { kVoicingCard, 136 },
                    { kScaleCard, 182 } };
@@ -785,18 +779,30 @@ namespace modulith::ui2 {
               break;
             }
             case kGenerateCard:
+              if (arpeggio()) {
+                at[kGenerateDie] = { cx + 14, cy + 54, 240, 32 }; // "All rows"
+                at[kFreshToggle] = { cx + 14, cy + 102, 240, 18 };
+                break;
+              }
               at[kGenerateDie] = { cx + 14, cy + 30, 52, 52 };
-              if (!arpeggio()) {
+              {
                 at[kGeneratePill] = { cx + 76, cy + 32, 178, 24 };
                 at[kKeepRhythm] = { cx + 76, cy + 64, 178, 18 };
               }
               break;
             case kExportCard: at[kExport] = { cx + 14, cy + 30, 240, 40 }; break;
             case kArpeggioCard:
+              // The orders as pictures, then the octaves.
               for (int i = 0; i < 6; ++i)
-                at[static_cast<size_t>(kArpStyleTab + i)] = { cx + 14 + (i % 3) * 80, cy + 30 + (i / 3) * 28, 80, 24 };
+                at[static_cast<size_t>(kArpStyleTab + i)] = { cx + 14 + (i % 3) * 82, cy + 30 + (i / 3) * 64, 76, 58 };
               for (int i = 0; i < 4; ++i)
-                at[static_cast<size_t>(kOctavesTab + i)] = { cx + 14 + i * 60, cy + 100, 60, 24 };
+                at[static_cast<size_t>(kOctavesTab + i)] = { cx + 14 + i * 60, cy + 182, 60, 24 };
+              break;
+            case kArpKeysCard:
+              at[kKeysTab] = { cx + 14, cy + 30, 96, 24 };
+              at[static_cast<size_t>(kKeysTab + 2)] = { cx + 110, cy + 30, 96, 24 };
+              at[kStopKey] = { cx + 214, cy + 30, 40, 24 };
+              at[kTransportToggle] = { cx + 14, cy + 68, 240, 18 };
               break;
             case kPerformanceCard:
               for (int i = 0; i < 3; ++i)
@@ -1509,14 +1515,27 @@ namespace modulith::ui2 {
           case kGenerateCard: {
             drawCardTitle(g, card.area, "GENERATE");
             auto die = at[kGenerateDie].toFloat();
-            g.setColour(ink.withAlpha(hover_control_ == kGenerateDie ? 0.26f : 0.14f));
-            g.fillRoundedRectangle(die, 5.0f);
-            drawDie(g, die.withSizeKeepingCentre(24.0f, 24.0f), ink);
+            if (!arpeggio()) {
+              g.setColour(ink.withAlpha(hover_control_ == kGenerateDie ? 0.26f : 0.14f));
+              g.fillRoundedRectangle(die, 5.0f);
+              drawDie(g, die.withSizeKeepingCentre(24.0f, 24.0f), ink);
+            }
             if (arpeggio()) {
               g.setColour(colours::kDimText);
-              g.setFont(fonts::label(11.0f));
-              g.drawFittedText("Randomise every row. The notes are the keys you hold.",
-                               juce::Rectangle<int>(card.area.getX() + 76, card.area.getY() + 30, 178, 52), juce::Justification::centredLeft, 3);
+              g.setFont(fonts::label(11.5f));
+              g.drawText("Randomise the rows, keep the keys", card.area.getX() + 14, card.area.getY() + 30, 240, 16, juce::Justification::centredLeft);
+              auto all = at[kGenerateDie].toFloat();
+              g.setColour(ink.withAlpha(hover_control_ == kGenerateDie ? 0.26f : 0.14f));
+              g.fillRoundedRectangle(all, 5.0f);
+              drawDie(g, juce::Rectangle<float>(15.0f, 15.0f).withCentre({ all.getCentreX() - 34.0f, all.getCentreY() }), ink);
+              g.setColour(ink);
+              g.setFont(fonts::label(12.5f));
+              g.drawText("All rows", all.withTrimmedLeft(all.getWidth() / 2.0f - 20.0f), juce::Justification::centredLeft);
+              auto fresh = at[kFreshToggle];
+              drawSwitch(g, juce::Rectangle<float>(static_cast<float>(fresh.getX()), fresh.getY() + 1.0f, 30.0f, 16.0f), seq.fresh, ink);
+              g.setColour(hover_control_ == kFreshToggle ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
+              g.setFont(fonts::label(11.5f));
+              g.drawText("New each pass", fresh.withTrimmedLeft(38), juce::Justification::centredLeft);
               break;
             }
             drawPill(g, at[kGeneratePill], kGeneratePill, kGenerateStyles[juce::jlimit(0, 5, generate_style_)]);
@@ -1544,13 +1563,46 @@ namespace modulith::ui2 {
                        juce::Justification::centredLeft);
             break;
           }
-          case kArpeggioCard:
+          case kArpeggioCard: {
             drawCardTitle(g, card.area, "ARPEGGIO");
-            drawTabs(g, lay, kArpStyleTab, 3, { "Up", "Down", "Up & Down" }, seq.arp_style);
-            drawTabs(g, lay, kArpStyleTab + 3, 3, { "Random", "As Played", "Chord" }, seq.arp_style - 3);
-            drawCardTitle(g, card.area, "OCTAVES", 83);
+            static const char* const kStyles[] = { "Up", "Down", "Up & Down", "Random", "As Played", "Chord" };
+            for (int i = 0; i < 6; ++i) {
+              auto tile = at[static_cast<size_t>(kArpStyleTab + i)].toFloat();
+              bool on = seq.arp_style == i, over = hover_control_ == kArpStyleTab + i;
+              g.setColour(on ? ink.withAlpha(0.2f) : themed(over ? 0x20bbbbbb : 0x10bbbbbb));
+              g.fillRoundedRectangle(tile, 5.0f);
+              if (on) {
+                g.setColour(ink);
+                g.drawRoundedRectangle(tile.reduced(0.5f), 5.0f, 1.0f);
+              }
+              juce::Colour line = on ? ink : over ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText);
+              drawArpShape(g, i, juce::Rectangle<float>(40.0f, 22.0f).withCentre({ tile.getCentreX(), tile.getY() + 19.0f }), line);
+              g.setColour(line);
+              g.setFont(fonts::label(10.5f));
+              g.drawText(kStyles[i], tile.withTrimmedTop(36.0f).withHeight(16.0f), juce::Justification::centred);
+            }
+            drawCardTitle(g, card.area, "OCTAVES", 164);
             drawTabs(g, lay, kOctavesTab, 4, { "1", "2", "3", "4" }, seq.arp_octaves - 1);
             break;
+          }
+          case kArpKeysCard: {
+            drawCardTitle(g, card.area, "KEYS");
+            drawTabs(g, lay, kKeysTab, 3, { "Held", "", "Latch" }, seq.keys == 2 ? 2 : 0);
+            // Stop: ends a latched run.
+            bool running = context_.host().sequencerRunning() && seq.keys == 2;
+            auto stop = at[kStopKey].toFloat();
+            juce::Colour red = themed(0xffe0564a);
+            g.setColour(running ? red.withAlpha(hover_control_ == kStopKey ? 0.32f : 0.2f) : themed(0x10bbbbbb));
+            g.fillRoundedRectangle(stop, 4.0f);
+            g.setColour(running ? red : themed(0xff6a6c70));
+            g.fillRect(juce::Rectangle<float>(8.0f, 8.0f).withCentre(stop.getCentre()));
+            auto daw = at[kTransportToggle];
+            drawSwitch(g, juce::Rectangle<float>(static_cast<float>(daw.getX()), daw.getY() + 1.0f, 30.0f, 16.0f), seq.transport, ink);
+            g.setColour(hover_control_ == kTransportToggle ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
+            g.setFont(fonts::label(11.5f));
+            g.drawText("Plays with the DAW too", daw.withTrimmedLeft(38), juce::Justification::centredLeft);
+            break;
+          }
           case kPerformanceCard: {
             drawCardTitle(g, card.area, "PERFORMANCE");
             drawTabs(g, lay, kPlayTab, 3, { "Block", "Strum", "Arpeggio" }, seq.chord_play);
@@ -1648,11 +1700,14 @@ namespace modulith::ui2 {
           int length = row == kGrid ? pattern.length : seq.rowLength(row - 1);
           bool own = row != kGrid && pattern.row_length[static_cast<size_t>(row - 1)] > 0;
           bool tall = row == kGrid || row == kVelocity;
-          juce::String name = row == kGrid && chords() ? "PROGRESSION" : kNames[row];
+          juce::String name = row == kGrid && chords() ? "PROGRESSION" : row == kGrid && arp ? "ARPEGGIO" : kNames[row];
           juce::String note;
           if (row == kGrid) {
-            if (arp)
-              note = "the keys held";
+            if (arp) {
+              static const char* const kStyles[] = { "Up", "Down", "Up & Down", "Random", "As Played", "Chord" };
+              note = juce::String(kStyles[juce::jlimit(0, 5, seq.arp_style)]) + juce::String::fromUTF8("  \xc2\xb7  ") + juce::String(seq.arp_octaves) +
+                     (seq.arp_octaves == 1 ? " octave" : " octaves");
+            }
             else if (chords()) {
               int bars = (pattern.length + bar - 1) / bar;
               note = juce::String(bars) + (bars == 1 ? " bar" : " bars") + juce::String::fromUTF8("  \xc2\xb7  ") +
@@ -1688,8 +1743,8 @@ namespace modulith::ui2 {
             drawReset(g, at[static_cast<size_t>(kRowReset + row)].toFloat().getCentre(), 5.0f,
                       hover_control_ == kRowReset + row ? juce::Colour(colours::kBrightText) : themed(0xff8a8c90));
           }
-          if (row == kGrid && !arp && !chords())
-            continue; // the grid draws its own rows
+          if (row == kGrid && !chords())
+            continue; // the grid (and the arpeggio) draw their own
           g.setColour(colours::kDisplay);
           g.fillRoundedRectangle(area.toFloat(), 3.0f);
           // Steps past the length are left dark.
@@ -1713,17 +1768,8 @@ namespace modulith::ui2 {
         }
 
         auto grid = rowArea(kGrid);
-        if (arp) {
-          // No notes to place: the arpeggio is made of the keys.
-          g.setColour(colours::kText);
-          g.setFont(fonts::light(16.0f));
-          g.drawText("Arpeggiator", grid.withTrimmedBottom(grid.getHeight() / 2 + 2), juce::Justification::centredBottom);
-          g.setColour(colours::kDimText);
-          g.setFont(fonts::label(12.0f));
-          g.drawFittedText("Hold a chord: its notes are played one step at a time, in the order chosen under Arpeggio, over the "
-                           "octaves chosen. The rows below shape each step as they do for a pattern.",
-                           grid.withTrimmedTop(grid.getHeight() / 2 + 4).reduced(40, 0), juce::Justification::centredTop, 3);
-        }
+        if (arp)
+          paintArp(g, ink);
         else if (advancedView())
           paintChordRoll(g, ink);
         else if (chords()) {
@@ -1802,6 +1848,185 @@ namespace modulith::ui2 {
         }
       }
       static juce::String percent(float value) { return juce::String(juce::roundToInt(value * 100.0f)) + "%"; }
+
+      // An order of the arpeggio as a picture.
+      static void drawArpShape(juce::Graphics& g, int style, juce::Rectangle<float> box, juce::Colour colour) {
+        static const std::vector<std::vector<juce::Point<float>>> kShapes = {
+          { { 0.0f, 1.0f }, { 0.35f, 0.55f }, { 0.6f, 0.7f }, { 1.0f, 0.0f } }, // up
+          { { 0.0f, 0.0f }, { 0.35f, 0.45f }, { 0.6f, 0.3f }, { 1.0f, 1.0f } }, // down
+          { { 0.0f, 1.0f }, { 0.5f, 0.0f }, { 1.0f, 1.0f } }, // up and down
+          { { 0.0f, 0.5f }, { 0.2f, 0.0f }, { 0.4f, 0.9f }, { 0.6f, 0.15f }, { 0.8f, 0.75f }, { 1.0f, 0.35f } }, // random
+          { { 0.0f, 0.35f }, { 0.3f, 0.8f }, { 0.55f, 0.1f }, { 1.0f, 0.6f } }, // as played
+        };
+        g.setColour(colour);
+        if (style == 5) {
+          // Chord: the keys together.
+          for (int i = 0; i < 3; ++i) {
+            float y = box.getY() + box.getHeight() * (0.05f + 0.45f * static_cast<float>(i));
+            g.drawLine(box.getX() + box.getWidth() * 0.1f, y, box.getRight() - box.getWidth() * 0.1f, y, 1.6f);
+          }
+          return;
+        }
+        juce::Path path;
+        const auto& points = kShapes[static_cast<size_t>(juce::jlimit(0, 4, style))];
+        for (size_t i = 0; i < points.size(); ++i) {
+          juce::Point<float> at(box.getX() + points[i].x * box.getWidth(), box.getY() + points[i].y * box.getHeight());
+          if (i == 0)
+            path.startNewSubPath(at);
+          else
+            path.lineTo(at);
+        }
+        g.strokePath(path, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+      }
+
+      // The keys the arpeggio goes by, as they are now (or, with none, the key's chord to
+      // show what it would do), and whether those are only an example.
+      std::vector<int> arpKeys(bool& example) const {
+        std::array<int, 16> got = {};
+        int count = context_.host().sequencerArpKeys(got);
+        std::vector<int> keys(got.begin(), got.begin() + count);
+        example = keys.empty();
+        if (example)
+          for (int i = 0; i < 3; ++i)
+            keys.push_back(sequencer().root + patch::sequenceRowSemitones(sequencer().scale, 2 * i));
+        return keys;
+      }
+      // The arpeggio: the keys it goes by as chips, then over the steps the path it takes
+      // through them (each note at the left), the step playing lit. It follows the keys.
+      void paintArp(juce::Graphics& g, juce::Colour ink) {
+        const patch::Sequencer& seq = sequencer();
+        const patch::SequencePattern& pattern = seq.current();
+        auto grid = rowArea(kGrid);
+        bool example = false;
+        std::vector<int> keys = arpKeys(example);
+        std::vector<int> sorted = keys;
+        std::sort(sorted.begin(), sorted.end());
+        // The keys, as chips (in the order they went down, for As Played).
+        const std::vector<int>& shown = seq.arp_style == 4 ? keys : sorted;
+        int x = left();
+        juce::Colour chip_ink = example ? juce::Colour(colours::kDimText) : ink;
+        for (int note : shown) {
+          if (x + 52 > right() - 160)
+            break;
+          auto chip = juce::Rectangle<float>(static_cast<float>(x), grid.getY() + 2.0f, 52.0f, 26.0f);
+          g.setColour(chip_ink.withAlpha(example ? 0.08f : 0.18f));
+          g.fillRoundedRectangle(chip, 13.0f);
+          g.setColour(chip_ink.withAlpha(0.5f));
+          g.drawRoundedRectangle(chip.reduced(0.5f), 13.0f, 1.0f);
+          g.setColour(chip_ink);
+          g.setFont(fonts::light(13.0f));
+          g.drawText(juce::MidiMessage::getMidiNoteName(note, true, true, 3), chip, juce::Justification::centred);
+          x += 58;
+        }
+        g.setColour(colours::kDimText);
+        g.setFont(fonts::label(11.0f));
+        g.drawText(example ? "Hold a chord: its notes are played a step at a time (this shows the key's chord)"
+                   : seq.keys == 2 ? "latched: a new chord replaces it"
+                                   : "held: let go, it stops",
+                   juce::Rectangle<int>(x + 6, grid.getY() + 2, std::max(0, right() - x - 6), 26), juce::Justification::centredLeft);
+
+        // The path.
+        auto area = juce::Rectangle<float>(static_cast<float>(left()), grid.getY() + 40.0f, static_cast<float>(right() - left()),
+                                           static_cast<float>(grid.getHeight()) - 40.0f);
+        g.setColour(colours::kDisplay);
+        g.fillRoundedRectangle(area, 4.0f);
+        int count = static_cast<int>(sorted.size());
+        int octaves = juce::jlimit(1, 4, seq.arp_octaves);
+        std::vector<int> levels;
+        for (int octave = 0; octave < octaves; ++octave)
+          for (int note : sorted)
+            levels.push_back(note + 12 * octave);
+        std::sort(levels.begin(), levels.end());
+        levels.erase(std::unique(levels.begin(), levels.end()), levels.end());
+        int many = std::max(1, static_cast<int>(levels.size()) - 1);
+        auto yOf = [&](int note) {
+          auto found = std::lower_bound(levels.begin(), levels.end(), note);
+          int index = static_cast<int>(found - levels.begin());
+          return area.getBottom() - 12.0f - static_cast<float>(index) * (area.getHeight() - 24.0f) / static_cast<float>(many);
+        };
+        // Each note's line, and its name on a key at the left.
+        int every = static_cast<int>(levels.size()) > 16 ? 2 : 1;
+        for (size_t i = 0; i < levels.size(); ++i) {
+          float y = yOf(levels[i]);
+          g.setColour(themed(0xff2c2f35));
+          g.fillRect(area.getX() + 6.0f, y, area.getWidth() - 12.0f, 1.0f);
+          if (static_cast<int>(i) % every != 0)
+            continue;
+          int pitch = ((levels[i] % 12) + 12) % 12;
+          bool black = pitch == 1 || pitch == 3 || pitch == 6 || pitch == 8 || pitch == 10;
+          auto key = juce::Rectangle<float>(static_cast<float>(left()) - 40.0f, y - 7.0f, 34.0f, 14.0f);
+          g.setColour(black ? themed(0xff2a2c31) : themed(0xffd9dade));
+          g.fillRoundedRectangle(key, 2.5f);
+          g.setColour(black ? themed(0xffc8c9cc) : themed(0xff1b1c1e));
+          g.setFont(fonts::label(8.5f));
+          g.drawText(juce::MidiMessage::getMidiNoteName(levels[i], true, true, 3), key, juce::Justification::centred);
+        }
+        if (count == 0)
+          return;
+        // The note each step plays this pass (Random: an example, as it is drawn afresh).
+        auto mod = [](long long a, long long b) {
+          long long rest = a % b;
+          return rest < 0 ? rest + b : rest;
+        };
+        int playing = context_.host().sequencerStep();
+        bool running = context_.host().sequencerRunning() && !example;
+        int offset = running ? context_.host().sequencerArpOffset() : 0;
+        long long span = static_cast<long long>(count) * octaves;
+        float width = stepWidth();
+        std::vector<juce::Point<float>> line;
+        for (int step = 0; step < patch::kSequenceSteps; ++step) {
+          long long a = step + offset;
+          std::vector<int> notes;
+          if (seq.arp_style == 5) {
+            for (int note : sorted)
+              notes.push_back(note + 12 * static_cast<int>(mod(a, octaves)));
+          }
+          else {
+            long long at = 0;
+            switch (seq.arp_style) {
+              case 1: at = span - 1 - mod(a, span); break;
+              case 2: {
+                long long period = std::max<long long>(1, 2 * span - 2);
+                long long place = mod(a, period);
+                at = place < span ? place : period - place;
+                break;
+              }
+              case 3: at = static_cast<long long>((static_cast<juce::uint32>(step) * 2654435761u) >> 16) % span; break;
+              default: at = mod(a, span); break;
+            }
+            const std::vector<int>& order = seq.arp_style == 4 ? keys : sorted;
+            notes.push_back(order[static_cast<size_t>(at % count)] + 12 * static_cast<int>(at / count));
+          }
+          float cx = static_cast<float>(left()) + (static_cast<float>(step) + 0.5f) * width;
+          bool live = step < pattern.length;
+          bool now = running && step == playing;
+          for (int note : notes) {
+            float cy = yOf(note);
+            if (seq.arp_style != 5 && seq.arp_style != 3 && live)
+              line.push_back({ cx, cy });
+            float size = now ? 16.0f : 12.0f;
+            g.setColour(ink.withAlpha((live ? 0.25f : 0.1f) * (example ? 0.6f : 1.0f)));
+            g.fillEllipse(juce::Rectangle<float>(size + 6.0f, size + 6.0f).withCentre({ cx, cy }));
+            juce::Colour dot = now ? ink.interpolatedWith(juce::Colours::white, 0.75f) : ink;
+            g.setColour(dot.withAlpha((live ? 1.0f : 0.35f) * (example || seq.arp_style == 3 ? 0.6f : 1.0f)));
+            g.fillEllipse(juce::Rectangle<float>(size, size).withCentre({ cx, cy }));
+          }
+        }
+        if (line.size() > 1) {
+          juce::Path path;
+          path.startNewSubPath(line.front());
+          for (size_t i = 1; i < line.size(); ++i)
+            path.lineTo(line[i]);
+          g.setColour(ink.withAlpha(example ? 0.25f : 0.5f));
+          g.strokePath(path, juce::PathStrokeType(2.0f));
+        }
+        if (seq.arp_style == 3) {
+          g.setColour(colours::kDimText);
+          g.setFont(fonts::label(10.0f));
+          g.drawText("random: a new key each step (an example)", area.reduced(10.0f, 6.0f), juce::Justification::topRight);
+        }
+      }
+
 
       // The note grid: the notes of the scale from the root (bottom row) up, each row's note on
       // a key at its left, the notes written with their names.
@@ -1907,8 +2132,12 @@ namespace modulith::ui2 {
                               "keys are let go (until Stop).";
         if (control >= kScaleKey && control < kScaleKey + 12)
           return "Set the root to " + juce::String(patch::sequenceNoteName(control - kScaleKey));
-        if (control >= kArpStyleTab && control < kArpStyleTab + 6)
-          return "The order the held keys are played in";
+        if (control >= kArpStyleTab && control < kArpStyleTab + 6) {
+          static const char* const kTips[] = { "Up: the keys from the lowest, octave by octave", "Down: from the highest",
+                                               "Up & Down: up, then back down", "Random: any key each step",
+                                               "As Played: in the order they went down", "Chord: all the keys together, an octave up each step" };
+          return kTips[control - kArpStyleTab];
+        }
         if (control >= kOctavesTab && control < kOctavesTab + 4)
           return "How many octaves the arpeggio climbs";
         if (control >= kPlayTab && control < kPlayTab + 3)
@@ -1950,12 +2179,15 @@ namespace modulith::ui2 {
             return listening_ ? "Click to set the root and scale from what you have played since"
                               : "Play a phrase or some chords, then click again: the root and scale are set to fit";
           case kGenerateDie:
-            return arpeggio() ? "Randomise every row" : "A new pattern in the style chosen (keeping which steps play, with Keep the rhythm)";
+            return arpeggio() ? "Randomise every row (the keys are the notes)" : "A new pattern in the style chosen (keeping which steps play, with Keep the rhythm)";
           case kGeneratePill: return "The shape a new pattern takes";
           case kKeepRhythm: return "Keep the rhythm: a new pattern changes the notes only, not which steps play or how long";
           case kStrumKnob: return "How far apart a strum's notes are";
           case kHumaniseKnob: return "Humanise: how loose the timing and velocity are";
           case kArpStylePill: return "The order the chord's notes are played in";
+          case kStopKey: return "Stop the latched run";
+          case kTransportToggle: return "Plays with the DAW too: while the DAW plays it runs from the key's chord with no key held (a chord held takes over)";
+          case kFreshToggle: return "New each pass: each time round the rows are randomised afresh (those written here are kept)";
           case kChordGenerate: return "A new progression: a shape of lengths, each chord one that often follows the last";
           case kSmoothToggle: return "Smooth voice leading: chords left on Auto move as little as they can from the one before; off, each is in root position";
           case kTriggerPill: return "What runs it (the transport, or keys) and what the keys do";
@@ -2138,6 +2370,12 @@ namespace modulith::ui2 {
         }
         switch (control) {
           case kChordGenerate: randomise(kGrid); break;
+          case kStopKey:
+            context_.host().stopSequencer();
+            repaint();
+            break;
+          case kTransportToggle: change([](patch::Sequencer& seq) { seq.transport = !seq.transport; }); break;
+          case kFreshToggle: change([](patch::Sequencer& seq) { seq.fresh = !seq.fresh; }); break;
           case kSmoothToggle: change([](patch::Sequencer& seq) { seq.smooth = !seq.smooth; }); break;
           case kTriggerPill: triggerMenu(); break;
           case kPower: change([](patch::Sequencer& seq) { seq.enabled = !seq.enabled; }); break;
@@ -2477,6 +2715,16 @@ namespace modulith::ui2 {
         }
         int now = context_.host().sequencerStep();
         bool running = context_.host().sequencerRunning();
+        if (arpeggio()) {
+          bool example = false;
+          std::vector<int> keys = arpKeys(example);
+          int offset = context_.host().sequencerArpOffset();
+          if (keys != shown_arp_ || offset != shown_offset_) {
+            shown_arp_ = keys;
+            shown_offset_ = offset;
+            repaint();
+          }
+        }
         if (now != playing_ || running != running_) {
           playing_ = now;
           running_ = running;
@@ -2995,6 +3243,8 @@ namespace modulith::ui2 {
       int generate_style_ = 0;
       bool keep_rhythm_ = false;
       bool drawer_closed_ = false;
+      std::vector<int> shown_arp_;
+      int shown_offset_ = 0;
       std::unique_ptr<juce::FileChooser> chooser_;
       std::unique_ptr<juce::Component> panel_;
 
@@ -3049,6 +3299,11 @@ namespace modulith::ui2 {
       }
       // The chosen chord's notes (for the keyboard along the foot), while the drawer shows it.
       std::vector<int> chosenNotes() const {
+        if (arpeggio()) {
+          bool example = false;
+          std::vector<int> keys = arpKeys(example);
+          return example ? std::vector<int>() : keys;
+        }
         if (!drawerShown())
           return {};
         std::array<patch::ChordVoicing, patch::kSequenceSteps> voiced;
@@ -3320,7 +3575,7 @@ namespace modulith::ui2 {
       // ---- the circle of fifths ----
       // The twelve major chords round the outside, their relative minors inside. A bubble is
       // ring 0 (major) or 1 (minor) and a place round it (C at the top, a fifth a step).
-      static constexpr float kRing = 122.0f; // the circle's radius
+      static constexpr float kRing = 96.0f; // the circle's radius
       struct Bubble {
           int ring = -1, place = 0;
           bool valid() const { return ring >= 0; }
@@ -3329,7 +3584,8 @@ namespace modulith::ui2 {
       static int bubblePitch(Bubble b) { return b.ring == 0 ? (b.place * 7) % 12 : (b.place * 7 + 9) % 12; }
       static juce::Rectangle<float> bubbleArea(juce::Point<float> centre, Bubble b) {
         float angle = juce::MathConstants<float>::twoPi * static_cast<float>(b.place) / 12.0f;
-        float radius = b.ring == 0 ? 101.0f : 62.0f, size = b.ring == 0 ? 34.0f : 28.0f;
+        // Spaced so no two bubbles touch: round each ring, and between the rings.
+        float radius = b.ring == 0 ? 80.0f : 50.0f, size = b.ring == 0 ? 28.0f : 22.0f;
         return juce::Rectangle<float>(size, size).withCentre(centre.getPointOnCircumference(radius, angle));
       }
       Bubble bubbleAt(juce::Point<float> at) {
@@ -3381,13 +3637,13 @@ namespace modulith::ui2 {
         g.drawEllipse(juce::Rectangle<float>(2.0f * kRing, 2.0f * kRing).withCentre(centre), 1.0f);
         // The key, in the middle.
         g.setColour(colours::kText);
-        g.setFont(fonts::light(15.0f));
-        g.drawText(juce::String(patch::sequenceNoteName(seq.root)), juce::Rectangle<float>(80.0f, 20.0f).withCentre(centre.translated(0.0f, -8.0f)),
+        g.setFont(fonts::light(13.0f));
+        g.drawText(juce::String(patch::sequenceNoteName(seq.root)), juce::Rectangle<float>(60.0f, 18.0f).withCentre(centre.translated(0.0f, -7.0f)),
                    juce::Justification::centred);
         g.setColour(colours::kDimText);
-        g.setFont(fonts::label(9.5f));
-        g.drawText(juce::String(patch::sequenceScales()[static_cast<size_t>(seq.scale)].name).toLowerCase(),
-                   juce::Rectangle<float>(80.0f, 14.0f).withCentre(centre.translated(0.0f, 9.0f)), juce::Justification::centred);
+        g.setFont(fonts::label(8.5f));
+        g.drawFittedText(juce::String(patch::sequenceScales()[static_cast<size_t>(seq.scale)].name).toLowerCase(),
+                         juce::Rectangle<float>(52.0f, 12.0f).withCentre(centre.translated(0.0f, 7.0f)).toNearestInt(), juce::Justification::centred, 1, 0.7f);
         for (int ring = 0; ring < 2; ++ring) {
           for (int place = 0; place < 12; ++place) {
             Bubble b{ ring, place };
@@ -3405,7 +3661,7 @@ namespace modulith::ui2 {
               g.drawEllipse(area.expanded(2.0f), 1.2f);
             }
             g.setColour(chosen ? juce::Colour(0xff10181a) : in_key || chromatic ? juce::Colour(colours::kBrightText) : themed(over ? 0xffa5a8ae : 0xff6d7179));
-            g.setFont(fonts::label(ring == 0 ? 12.0f : 10.0f));
+            g.setFont(fonts::label(ring == 0 ? 11.0f : 8.5f));
             g.drawText(bubbleName(b), area.expanded(6.0f, 0.0f), juce::Justification::centred);
           }
         }
@@ -3578,9 +3834,6 @@ namespace modulith::ui2 {
     add_->setTooltip("Add a modulation lane");
     add_->onClick = [this] { context_.check(!context_.editor().addModulator("mod.steps").empty()); };
     canvas_.addAndMakeVisible(*add_);
-    keys_ = std::make_unique<KeyStrip>(context_);
-    keys_->chosen = [this] { return notes_->chosenNotes(); };
-    addAndMakeVisible(*keys_);
     refresh();
   }
 
@@ -3614,24 +3867,19 @@ namespace modulith::ui2 {
     if (notes_->getHeight() != notes_->preferredHeight(notes_->getWidth()))
       resized(); // the mode changed, and with it how tall the notes are
     repaint();
-    keys_->animate();
-    keys_->repaint();
     for (auto& lane : lanes_)
       lane->repaint();
   }
 
   void SequencerPage::animate() {
     notes_->animate();
-    keys_->animate();
     for (auto& lane : lanes_)
       lane->animate();
   }
 
   void SequencerPage::resized() {
+    // (It scrolls when it is taller.)
     auto area = getLocalBounds();
-    // The keys along the foot, then the page above them (scrolling when it is taller).
-    keys_->setBounds(area.removeFromBottom(30).reduced(2, 0));
-    area.removeFromBottom(kGap + 1);
     view_.setBounds(area);
     // Large, everything is drawn bigger: laid out at a smaller size and scaled up.
     float scale = expanded_ ? juce::jlimit(1.0f, 2.0f, context_.layout().sequencer_scale) : 1.0f;
@@ -3656,6 +3904,7 @@ namespace modulith::ui2 {
   }
 
   bool SequencerPage::closePopups() { return notes_->closePanel(); }
+  std::vector<int> SequencerPage::chosenNotes() const { return notes_->chosenNotes(); }
   void SequencerPage::openChordPanel(int start) { notes_->openPanel(start); }
 
   juce::File SequencerPage::writePatternMidi(const juce::File& folder) {

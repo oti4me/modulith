@@ -298,7 +298,31 @@ namespace modulith::patch {
     publishSounding();
   }
 
+  void NoteSequencer::freshRows() {
+    // As the editor's die does: mostly level, now and then a change.
+    for (SequenceStep& step : pattern_.current().steps) {
+      step.octave = roll() < 0.6f ? 0 : static_cast<int>(roll() * 3.0f) - 1;
+      step.velocity = 0.4f + 0.6f * roll();
+      step.gate = roll() < 0.15f ? 1.5f : 0.25f + 0.7f * roll();
+      step.repeat = roll() < 0.8f ? 1 : 2 + static_cast<int>(roll() * 2.99f);
+      step.chance = roll() < 0.6f ? 1.0f : 0.4f + 0.6f * roll();
+    }
+  }
+
   void NoteSequencer::publishSounding() {
+    // The keys the arpeggio goes by.
+    int count = 0;
+    if (num_keys_ == 0 && pattern_.mode == 1 && byTransport()) {
+      for (int i = 0; i < 3; ++i)
+        arp_keys_[static_cast<size_t>(i)].store(pattern_.root + sequenceRowSemitones(pattern_.scale, 2 * i), std::memory_order_relaxed);
+      count = 3;
+    }
+    else {
+      count = std::min(num_keys_, 16);
+      for (int i = 0; i < count; ++i)
+        arp_keys_[static_cast<size_t>(i)].store(keys_[static_cast<size_t>(i)].note, std::memory_order_relaxed);
+    }
+    arp_key_count_.store(count, std::memory_order_relaxed);
     std::array<uint32_t, 4> bits = {};
     for (const Hit& hit : hits_)
       if (hit.used && hit.sounding && hit.note >= 0 && hit.note < 128)
@@ -522,7 +546,11 @@ namespace modulith::patch {
     }
     if (arpeggio && held_count == 0)
       return;
+    // New each pass: the rows afresh as each pass begins.
+    if (arpeggio && pattern_.fresh && count > 0 && floorMod(count, pattern.length) == 0)
+      freshRows();
     long long arp = arp_count_++;
+    arp_offset_.store(static_cast<int>(arp - index), std::memory_order_relaxed);
     if (roll() >= row(kSequenceChance).chance)
       return;
 

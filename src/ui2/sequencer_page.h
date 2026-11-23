@@ -22,12 +22,14 @@
 // or a held key plays. Under them, the modulation lanes: each a step modulator (mod.steps), a
 // row of values stepped through in time with the host, with its own rate and number of
 // steps, and a handle to drag onto any control like any other modulation source. Along the
-// foot, a keyboard: the keys held, the notes being played and the scale's notes.
+// foot of the editor (every page), a KeyStrip: the keys held, the notes being played, the scale.
 
 #pragma once
 
 #include "ui_common.h"
 
+#include <array>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,6 +37,25 @@
 namespace modulith::ui2 {
   // The colour of a sequencer lane (a mod.steps modulator), by its place among them.
   juce::Colour sequencerLaneColour(const patch::Patch& patch, const std::string& id);
+
+  // The keys from C1 to C6, along the foot of every page: those held lit, the notes the
+  // sequencer is playing (or `chosen` gives) lit softer, and the notes of its scale marked.
+  class KeyStrip : public juce::Component {
+    public:
+      static constexpr int kLow = 36, kHigh = 96;
+      explicit KeyStrip(UiContext& context);
+      std::function<std::vector<int>()> chosen;
+      // Over the rest of the editor (the sequencer large): a body of its own behind the keys.
+      bool backed = false;
+      // The animation tick: repaints when what is lit changes.
+      void animate();
+      void paint(juce::Graphics& g) override;
+
+    private:
+      UiContext& context_;
+      std::array<juce::uint32, 8> shown_ = {};
+      std::vector<int> chosen_;
+  };
 
   class SequencerPage : public juce::Component {
     public:
@@ -51,6 +72,9 @@ namespace modulith::ui2 {
       bool closePopups();
       // Opens the panel of the chord starting at `start` (Chords mode).
       void openChordPanel(int start);
+      // The notes to light on the keyboard: the chord chosen (Chords mode) or the keys the
+      // arpeggiator goes by.
+      std::vector<int> chosenNotes() const;
       std::function<void()> onExpand;
 
       explicit SequencerPage(UiContext& context);
@@ -67,13 +91,11 @@ namespace modulith::ui2 {
     private:
       class Lane;
       class LanesFrame;
-      class KeyStrip;
       UiContext& context_;
       juce::Viewport view_;
       juce::Component canvas_;
       std::unique_ptr<Notes> notes_;
       std::unique_ptr<LanesFrame> frame_;
-      std::unique_ptr<KeyStrip> keys_;
       std::vector<std::unique_ptr<Lane>> lanes_;
       std::unique_ptr<juce::TextButton> add_;
       bool expanded_ = false;

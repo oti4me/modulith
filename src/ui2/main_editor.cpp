@@ -1025,6 +1025,10 @@ namespace modulith::ui2 {
     sequencer_ = std::make_unique<SequencerPage>(context);
     sequencer_->onExpand = [this] { resized(); };
     addChildComponent(*sequencer_);
+    // The keyboard along the foot of every page (what the sequencer has chosen lit on its page).
+    keys_ = std::make_unique<KeyStrip>(context);
+    keys_->chosen = [this] { return sequencer_->isVisible() ? sequencer_->chosenNotes() : std::vector<int>(); };
+    addAndMakeVisible(*keys_);
     addAndMakeVisible(*top_bar_);
     main_view_.setViewedComponent(&canvas_, false);
     main_view_.setScrollBarsShown(true, false);
@@ -1942,6 +1946,9 @@ namespace modulith::ui2 {
     modulator_height_ = juce::jlimit(160, std::max(160, bounds.getHeight() - 240), modulator_height_);
     modulator_frame_ = bounds.removeFromBottom(modulators_collapsed_ ? 24 : modulator_height_);
     strip_resizer_->setBounds(bounds.removeFromBottom(6));
+    // The keyboard, under whichever page is shown.
+    keys_->setBounds(bounds.removeFromBottom(30).reduced(2, 0));
+    bounds.removeFromBottom(kPad);
     strip_resizer_->setVisible(!modulators_collapsed_);
     modulator_view_.setVisible(!modulators_collapsed_);
     voice_bar_->setVisible(!modulators_collapsed_);
@@ -1979,10 +1986,14 @@ namespace modulith::ui2 {
     sequencer_->setVisible(page == 2);
     if (page != 2)
       sequencer_->setExpanded(false); // large only while it is the page shown
+    keys_->backed = sequencer_->expanded();
     if (sequencer_->expanded()) {
-      // Large: over everything under the top bar.
-      sequencer_->setBounds(getLocalBounds().withTop(kTopBarHeight));
+      // Large: over everything under the top bar, the keyboard along its foot.
+      auto large = getLocalBounds().withTop(kTopBarHeight);
+      keys_->setBounds(large.removeFromBottom(30)); // touching the page: nothing behind shows between
+      sequencer_->setBounds(large);
       sequencer_->toFront(false);
+      keys_->toFront(false);
     }
     else
       sequencer_->setBounds(bounds);
@@ -2148,6 +2159,7 @@ namespace modulith::ui2 {
       panel->animate();
     for (auto& cell : macro_cells_)
       cell->animate();
+    keys_->animate();
     top_bar_->animate();
     if (++meter_ticks_ >= 10) {
       meter_ticks_ = 0;
@@ -2174,6 +2186,7 @@ namespace modulith::ui2 {
     refreshModulationPower();
     matrix_->refresh();
     sequencer_->refresh();
+    keys_->repaint(); // the scale's notes, as they are now
     advanced_->refresh();
     if (browser_ && browser_->isVisible())
       browser_->refreshInfo();

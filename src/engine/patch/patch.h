@@ -186,6 +186,8 @@ namespace modulith::patch {
       // Chords left to choose their inversion move as little as they can from the one before
       // (smooth voice leading); off, each is played in root position.
       bool smooth = true;
+      // The arpeggiator: each pass plays the rows randomised afresh (those written are kept).
+      bool fresh = false;
       int pattern = 0; // which of the patterns plays (and is edited)
       std::array<SequencePattern, kSequencePatterns> patterns;
 
