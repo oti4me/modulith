@@ -586,7 +586,8 @@ namespace modulith::ui2 {
         kGenerateDie = 41, kGeneratePill = 42, kKeepRhythm = 43, kExport = 44, kArpStyleTab = 45, kOctavesTab = 51,
         kPlayTab = 55, kStrumKnob = 58, kHumaniseKnob = 59, kVoicingTab = 60, kColourTab = 63, kAdvanced = 66,
         kRowDie = 67, kRowLength = 73, kRowReset = 79, kArpStylePill = 85, kChordGenerate = 86, kSmoothToggle = 87,
-        kTriggerPill = 88, kStopKey = 89, kTransportToggle = 90, kFreshToggle = 91, kNumControls = 92
+        kTriggerPill = 88, kStopKey = 89, kTransportToggle = 90, kFreshToggle = 91, kSnapToggle = 92,
+        kNumControls = 93
       };
       enum CardKind { kPlaybackCard, kTriggerCard, kScaleCard, kGenerateCard, kExportCard, kArpeggioCard, kPerformanceCard, kVoicingCard,
                       kArpKeysCard };
@@ -620,13 +621,14 @@ namespace modulith::ui2 {
       // ---- where things are ----
       // Advanced (Chords mode): each chord's notes on a piano roll, three octaves from an
       // octave under the root.
-      static constexpr int kRollRows = 36, kRollCell = 9, kRollLowest = -12;
+      static constexpr int kRollRows = 36, kRollCell = 12, kRollLowest = -12;
+      static constexpr int kRollTiles = 40; // the chords' tiles over the roll
       bool advancedView() const { return chords() && context_.layout().sequencer_advanced; }
       // (The chords as tiles need only their numeral, name and notes.)
       static constexpr int kChordsHeight = 120;
       static constexpr int kArpHeight = 240; // the keys as chips, then the path
       int gridHeight() const {
-        return advancedView() ? kRollRows * kRollCell : chords() ? kChordsHeight : arpeggio() ? kArpHeight : kCell * patch::kSequenceRows;
+        return advancedView() ? kRollTiles + kRollRows * kRollCell : chords() ? kChordsHeight : arpeggio() ? kArpHeight : kCell * patch::kSequenceRows;
       }
       int rowHeight(int row) const {
         switch (row) {
@@ -832,7 +834,10 @@ namespace modulith::ui2 {
           // (Left of a floating drawer, which covers the rows' right end.)
           int end = drawerShown() && !drawerDocked() ? std::min(right(), width - kDrawer - kGap - 14) : right();
           at[kAdvanced] = { end - 106, out.main.getY() + 5, 106, 20 };
-          at[kChordGenerate] = { end - 106 - 112, out.main.getY() + 4, 100, 22 };
+          if (advancedView())
+            at[kSnapToggle] = { end - 106 - 160, out.main.getY() + 5, 150, 20 }; // in Generate's place
+          else
+            at[kChordGenerate] = { end - 106 - 112, out.main.getY() + 4, 100, 22 };
         }
         for (int row = 0; row < kNumRows; ++row) {
           if (row == kGrid && arpeggio())
@@ -944,7 +949,39 @@ namespace modulith::ui2 {
       // The piano roll's row for a y, in semitones from the root; and a row's top.
       int rollNoteAt(float y) const {
         auto grid = rowArea(kGrid);
-        return kRollLowest + juce::jlimit(0, kRollRows - 1, static_cast<int>((grid.getBottom() - y) / kRollCell));
+        return kRollLowest + juce::jlimit(0, kRollRows - 1, static_cast<int>((static_cast<float>(grid.getBottom()) - y) / kRollCell));
+      }
+      // The chords' tiles over the roll; whether a point is on them.
+      bool onRollTiles(juce::Point<float> at) const {
+        auto grid = rowArea(kGrid);
+        return advancedView() && at.y >= grid.getY() && at.y < grid.getY() + kRollTiles - 4;
+      }
+      // Snap to the scale: the note of the scale nearest `note` (semitones from the root).
+      int snapped(int note) const {
+        const patch::Sequencer& seq = sequencer();
+        if (!context_.layout().sequencer_snap || patch::sequenceChromatic(seq))
+          return note;
+        const std::vector<int>& notes = patch::sequenceScales()[static_cast<size_t>(seq.scale)].semitones;
+        int best = note, distance = 99;
+        for (int octave = -3; octave <= 3; ++octave)
+          for (int semitone : notes) {
+            int candidate = semitone + 12 * octave;
+            if (std::abs(candidate - note) < distance) {
+              distance = std::abs(candidate - note);
+              best = candidate;
+            }
+          }
+        return juce::jlimit(kRollLowest, kRollLowest + kRollRows - 1, best);
+      }
+      bool inScale(int note) const {
+        const patch::Sequencer& seq = sequencer();
+        if (patch::sequenceChromatic(seq))
+          return true;
+        int pitch = ((note % 12) + 12) % 12;
+        for (int semitone : patch::sequenceScales()[static_cast<size_t>(seq.scale)].semitones)
+          if (semitone % 12 == pitch)
+            return true;
+        return false;
       }
       float rollY(int note) const { return static_cast<float>(rowArea(kGrid).getBottom() - (note - kRollLowest + 1) * kRollCell); }
       float stepWidth() const { return static_cast<float>(right() - left()) / patch::kSequenceSteps; }
@@ -1242,63 +1279,121 @@ namespace modulith::ui2 {
         std::array<patch::ChordVoicing, patch::kSequenceSteps> voiced;
         patch::sequenceChordVoicings(seq, voiced);
         auto grid = rowArea(kGrid).toFloat();
+        auto roll = grid.withTrimmedTop(static_cast<float>(kRollTiles));
         float width = stepWidth();
-        // The keys: black keys' rows darker, each C marked, the root's row lit; names at the left.
+        // Notes named as the chords are (with flats), and their octave.
+        auto rollName = [](int midi) { return juce::String(patch::sequenceNoteName(midi)) + juce::String(midi / 12 - 2); };
+        auto black = [](int pitch) { return pitch == 1 || pitch == 3 || pitch == 6 || pitch == 8 || pitch == 10; };
+        // The rows: the scale's lighter (notes off it can be placed, but stand out), black keys
+        // darker, a line under each C; a key at the left of each with its name.
         for (int note = kRollLowest; note < kRollLowest + kRollRows; ++note) {
-          int pitch = ((seq.root + note) % 12 + 12) % 12;
-          bool black = pitch == 1 || pitch == 3 || pitch == 6 || pitch == 8 || pitch == 10;
+          int midi = seq.root + note;
+          int pitch = ((midi % 12) + 12) % 12;
           float y = rollY(note);
-          if (black) {
-            g.setColour(themed(0x22000000));
-            g.fillRect(grid.getX(), y, grid.getWidth(), static_cast<float>(kRollCell));
-          }
-          if (note % 12 == 0) {
-            g.setColour(ink.withAlpha(0.07f));
-            g.fillRect(grid.getX(), y, grid.getWidth(), static_cast<float>(kRollCell));
-          }
+          juce::Colour row = colours::kDisplay;
+          if (!inScale(note))
+            row = row.darker(0.35f);
+          if (black(pitch))
+            row = row.darker(0.12f);
+          g.setColour(row);
+          g.fillRect(roll.getX(), y, roll.getWidth(), kRollCell - 1.0f);
           if (pitch == 0) {
             g.setColour(themed(0xff3d4046));
-            g.fillRect(grid.getX(), y + kRollCell - 1.0f, grid.getWidth(), 1.0f);
+            g.fillRect(roll.getX(), y + kRollCell - 1.0f, roll.getWidth(), 1.0f);
           }
           bool pointed = hover_row_ == kGrid && hover_roll_note_ == note;
-          if (!black || pointed) {
-            g.setColour(pointed ? juce::Colour(colours::kBrightText) : note % 12 == 0 ? ink : themed(0xff6a6c70));
-            g.setFont(fonts::label(pointed ? 9.0f : 8.0f));
-            g.drawText(juce::String(patch::sequenceNoteName(seq.root + note)) + (pitch == 0 ? juce::String((seq.root + note) / 12 - 2) : juce::String()),
-                       juce::Rectangle<float>(left() - 38.0f, y - 1.0f, 32.0f, kRollCell + 2.0f), juce::Justification::centredRight);
+          auto key = juce::Rectangle<float>(left() - 44.0f, y, 38.0f, kRollCell - 1.0f);
+          g.setColour(black(pitch) ? themed(0xff2a2c31) : themed(0xffd9dade));
+          g.fillRoundedRectangle(key, 2.0f);
+          if (pointed) {
+            g.setColour(ink);
+            g.drawRoundedRectangle(key.reduced(0.5f), 2.0f, 1.0f);
+          }
+          if (!black(pitch) || pointed) {
+            g.setColour(black(pitch) ? themed(0xffc8c9cc) : themed(0xff1b1c1e));
+            g.setFont(fonts::label(8.5f));
+            g.drawText(juce::String(patch::sequenceNoteName(midi)) + (pitch == 0 ? juce::String(midi / 12 - 2) : juce::String()), key,
+                       juce::Justification::centred);
           }
         }
-        // Each chord: its steps, its name at the top, its notes as bars across them.
+        for (int i = 1; i < patch::kSequenceSteps; ++i) {
+          g.setColour(themed(i % stepsPerBar(context_, seq.rate) == 0 ? 0xff3d4046 : 0xff2a2c31));
+          g.fillRect(left() + i * width, roll.getY(), 1.0f, roll.getHeight());
+        }
+        // Each chord: its tile over the roll (the chosen one lighter; edited when its notes
+        // were placed by hand), and its notes as bars across its steps, each named.
+        juce::String key_name = juce::String(patch::sequenceNoteName(seq.root)) + " " +
+                                juce::String(patch::sequenceScales()[static_cast<size_t>(seq.scale)].name).toLowerCase();
         for (const ChordSpan& span : chordSpans()) {
           const patch::SequenceChord& chord = chords[static_cast<size_t>(span.start)];
-          auto column = juce::Rectangle<float>(left() + span.start * width + 2.0f, grid.getY(), (span.end - span.start) * width - 4.0f, grid.getHeight());
-          bool hovered = hover_chord_ == span.start;
-          g.setColour(ink.withAlpha(hovered ? 0.09f : 0.05f));
-          g.fillRoundedRectangle(column, 4.0f);
-          g.setColour(ink.withAlpha(0.3f));
-          g.drawRoundedRectangle(column.reduced(0.5f), 4.0f, 1.0f);
-          g.setColour(colours::kBrightText.withAlpha(span.start < seq.current().length ? 0.9f : 0.4f));
-          g.setFont(fonts::light(13.0f));
-          g.drawFittedText(juce::String::fromUTF8(patch::sequenceChordNumeral(seq, chord).c_str()) + "  " + juce::String(patch::sequenceChordName(seq, chord)) +
-                               (chord.note_count > 0 ? "  *" : ""),
-                           column.reduced(6.0f, 3.0f).removeFromTop(16.0f).toNearestInt(), juce::Justification::topLeft, 1, 0.6f);
+          bool chosen = selected_chord_ == span.start;
+          bool live = span.start < seq.current().length;
+          float alpha = live ? 1.0f : 0.45f;
+          auto tile = juce::Rectangle<float>(left() + span.start * width + 2.0f, grid.getY(), (span.end - span.start) * width - 4.0f, 34.0f);
+          g.setColour(ink.withMultipliedBrightness(chosen ? 0.68f : hover_chord_ == span.start ? 0.58f : 0.5f).withMultipliedAlpha(alpha));
+          g.fillRoundedRectangle(tile, 5.0f);
+          auto words = tile.reduced(10.0f, 0.0f);
+          juce::String numeral = juce::String::fromUTF8(patch::sequenceChordNumeral(seq, chord).c_str());
+          g.setColour(colours::kBrightText.withAlpha(alpha));
+          g.setFont(fonts::light(14.0f));
+          float numeral_width = juce::GlyphArrangement::getStringWidth(fonts::light(14.0f), numeral);
+          g.drawText(numeral, words, juce::Justification::centredLeft);
+          g.setColour(ink.interpolatedWith(juce::Colours::white, 0.7f).withAlpha(alpha));
+          g.setFont(fonts::light(12.0f));
+          g.drawFittedText(juce::String(patch::sequenceChordName(seq, chord)) + (chord.note_count > 0 ? juce::String::fromUTF8("  \xe2\x80\xa2 edited") : juce::String()),
+                           words.withTrimmedLeft(numeral_width + 10.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
+          auto column = juce::Rectangle<float>(tile.getX(), roll.getY(), tile.getWidth(), roll.getHeight());
+          if (hover_chord_ == span.start) {
+            g.setColour(ink.withAlpha(0.05f));
+            g.fillRect(column);
+          }
           const patch::ChordVoicing& voicing = voiced[static_cast<size_t>(span.start)];
           for (int i = 0; i < voicing.count; ++i) {
             int note = voicing.notes[static_cast<size_t>(i)];
-            bool moving = mode_ == kNoteMove && drag_chord_ == span.start && note == drag_note_from_;
-            if (moving)
-              note = drag_note_to_;
+            bool moving = mode_ == kNoteMove && drag_chord_ == span.start && note == drag_note_from_ && moved_note_;
+            juce::Colour amber = themed(0xffe6a030);
+            if (moving) {
+              // Where it was, outlined; where it is going, amber, with a tag saying so.
+              if (note >= kRollLowest && note < kRollLowest + kRollRows) {
+                g.setColour(amber.withAlpha(0.6f));
+                g.drawRoundedRectangle(juce::Rectangle<float>(column.getX() + 1.0f, rollY(note) + 1.0f, column.getWidth() - 2.0f, kRollCell - 3.0f), 3.0f, 1.0f);
+              }
+              int to = drag_note_to_;
+              auto bar = juce::Rectangle<float>(column.getX() + 1.0f, rollY(to) + 1.0f, column.getWidth() - 2.0f, kRollCell - 3.0f);
+              g.setColour(amber);
+              g.fillRoundedRectangle(bar, 3.0f);
+              g.setColour(juce::Colours::black.withAlpha(0.75f));
+              g.setFont(fonts::label(8.5f));
+              g.drawText(rollName(seq.root + to), bar.withTrimmedLeft(5.0f), juce::Justification::centredLeft);
+              juce::String tag = rollName(seq.root + note) + juce::String::fromUTF8(" \xe2\x86\x92 ") +
+                                 rollName(seq.root + to) + juce::String::fromUTF8("  \xc2\xb7  ") +
+                                 (inScale(to) ? "in " : "not in ") + key_name;
+              float tag_width = juce::GlyphArrangement::getStringWidth(fonts::label(10.5f), tag) + 16.0f;
+              auto box = juce::Rectangle<float>(tag_width, 18.0f).withCentre({ bar.getCentreX(), bar.getY() - 12.0f });
+              box.setX(juce::jlimit(roll.getX(), roll.getRight() - tag_width, box.getX()));
+              g.setColour(themed(0xff0c0d0f).withAlpha(0.95f));
+              g.fillRoundedRectangle(box, 4.0f);
+              g.setColour(amber);
+              g.setFont(fonts::label(10.5f));
+              g.drawText(tag, box, juce::Justification::centred);
+              continue;
+            }
             if (note < kRollLowest || note >= kRollLowest + kRollRows)
               continue;
-            auto bar = juce::Rectangle<float>(column.getX() + 3.0f, rollY(note) + 1.0f, column.getWidth() - 6.0f, kRollCell - 2.0f);
-            g.setColour(moving ? themed(0xffe6a030) : ink.withAlpha(chord.note_count > 0 ? 1.0f : 0.85f));
-            g.fillRoundedRectangle(bar, 2.0f);
+            auto bar = juce::Rectangle<float>(column.getX() + 1.0f, rollY(note) + 1.0f, column.getWidth() - 2.0f, kRollCell - 3.0f);
+            g.setColour((chosen ? ink.interpolatedWith(juce::Colours::white, 0.75f) : ink).withMultipliedAlpha(alpha));
+            g.fillRoundedRectangle(bar, 3.0f);
+            if (bar.getWidth() > 26.0f) {
+              g.setColour(juce::Colours::black.withAlpha(0.7f));
+              g.setFont(fonts::label(8.5f));
+              g.drawText(rollName(seq.root + note), bar.withTrimmedLeft(5.0f), juce::Justification::centredLeft);
+            }
           }
           // Under the mouse: the row in this chord, with the note it is.
           if (hover_chord_ == span.start && hover_roll_note_ != std::numeric_limits<int>::min() && mode_ != kNoteMove) {
-            auto cell = juce::Rectangle<float>(column.getX() + 3.0f, rollY(hover_roll_note_) + 1.0f, column.getWidth() - 6.0f, kRollCell - 2.0f);
+            auto cell = juce::Rectangle<float>(column.getX() + 1.0f, rollY(hover_roll_note_) + 1.0f, column.getWidth() - 2.0f, kRollCell - 3.0f);
             g.setColour(colours::kBrightText.withAlpha(0.5f));
-            g.drawRoundedRectangle(cell, 2.0f, 1.0f);
+            g.drawRoundedRectangle(cell, 3.0f, 1.0f);
           }
         }
         if (chordSpans().empty()) {
@@ -1734,7 +1829,8 @@ namespace modulith::ui2 {
         for (int i = 0; i < patch::kSequenceSteps; ++i) {
           float x = left() + i * width;
           // (The Advanced switch sits over the last bars' numbers in Chords mode.)
-          bool covered = !at[kChordGenerate].isEmpty() && x + 5.0f > at[kChordGenerate].getX() - 8.0f;
+          auto header = at[kChordGenerate].isEmpty() ? at[kSnapToggle] : at[kChordGenerate];
+          bool covered = !header.isEmpty() && x + 5.0f > header.getX() - 8.0f;
           if (i % bar == 0 && covered) {
             g.setColour(themed(0xff44464b));
             g.fillRect(x, ruler + 9.0f, 1.0f, 5.0f);
@@ -1770,14 +1866,25 @@ namespace modulith::ui2 {
           g.setFont(fonts::label(11.5f));
           g.drawText("Advanced", box.withTrimmedRight(40), juce::Justification::centredRight);
           drawSwitch(g, juce::Rectangle<float>(box.getRight() - 32.0f, box.getCentreY() - 8.0f, 30.0f, 16.0f), on, accent());
+          if (!at[kSnapToggle].isEmpty()) {
+            // Snap to the scale: a dragged note lands on the scale's notes.
+            auto snap = at[kSnapToggle];
+            bool snapping = context_.layout().sequencer_snap;
+            g.setColour(hover_control_ == kSnapToggle ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
+            g.setFont(fonts::label(11.5f));
+            g.drawText("Snap to the scale", snap.withTrimmedRight(40), juce::Justification::centredRight);
+            drawSwitch(g, juce::Rectangle<float>(snap.getRight() - 32.0f, snap.getCentreY() - 8.0f, 30.0f, 16.0f), snapping, accent());
+          }
           // Generate: a progression, each chord one that often follows the last.
           auto make = at[kChordGenerate].toFloat();
-          g.setColour(ink.withAlpha(hover_control_ == kChordGenerate ? 0.26f : 0.14f));
-          g.fillRoundedRectangle(make, 4.0f);
-          drawDie(g, juce::Rectangle<float>(13.0f, 13.0f).withCentre({ make.getX() + 16.0f, make.getCentreY() }), ink);
-          g.setColour(ink);
-          g.setFont(fonts::label(11.5f));
-          g.drawText("Generate", make.withTrimmedLeft(30.0f), juce::Justification::centredLeft);
+          if (!make.isEmpty()) {
+            g.setColour(ink.withAlpha(hover_control_ == kChordGenerate ? 0.26f : 0.14f));
+            g.fillRoundedRectangle(make, 4.0f);
+            drawDie(g, juce::Rectangle<float>(13.0f, 13.0f).withCentre({ make.getX() + 16.0f, make.getCentreY() }), ink);
+            g.setColour(ink);
+            g.setFont(fonts::label(11.5f));
+            g.drawText("Generate", make.withTrimmedLeft(30.0f), juce::Justification::centredLeft);
+          }
         }
 
         static const char* const kNames[] = { "NOTE", "OCTAVE", "VELOCITY", "GATE", "REPEAT", "CHANCE" };
@@ -2272,6 +2379,7 @@ namespace modulith::ui2 {
           case kStrumKnob: return "How far apart a strum's notes are";
           case kHumaniseKnob: return "Humanise: how loose the timing and velocity are";
           case kArpStylePill: return "The order the chord's notes are played in";
+          case kSnapToggle: return "Snap to the scale: a dragged note lands only on notes of the scale; off, on any semitone";
           case kStopKey: return "Stop the latched run";
           case kTransportToggle: return "Plays with the DAW too: while the DAW plays it runs from the key's chord with no key held (a chord held takes over)";
           case kFreshToggle: return "New each pass: each time round the rows are randomised afresh (those written here are kept)";
@@ -2306,7 +2414,7 @@ namespace modulith::ui2 {
           if (advancedView() || !onChordEdge(event.position, over_edge))
             over_edge = -1;
           over_chord = chordAt(event.position.x);
-          if (advancedView())
+          if (advancedView() && !onRollTiles(event.position))
             over_roll = rollNoteAt(event.position.y);
         }
         if (over_chord != hover_chord_ || over_edge != hover_edge_ || over_roll != hover_roll_note_ || control != hover_control_ ||
@@ -2457,6 +2565,10 @@ namespace modulith::ui2 {
         }
         switch (control) {
           case kChordGenerate: randomise(kGrid); break;
+          case kSnapToggle:
+            context_.layout().sequencer_snap = !context_.layout().sequencer_snap;
+            repaint();
+            break;
           case kStopKey:
             context_.host().stopSequencer();
             repaint();
@@ -2554,10 +2666,21 @@ namespace modulith::ui2 {
         }
         if (advancedView() && rowArea(kGrid).contains(at)) {
           int hit = chordAt(event.position.x);
+          if (onRollTiles(event.position)) {
+            // A tile: that chord chosen (its notes lit).
+            if (hit >= 0) {
+              selected_chord_ = hit;
+              repaint();
+            }
+            else
+              addChord(stepAt(event.position.x), false);
+            return;
+          }
           if (hit < 0) {
             addChord(stepAt(event.position.x), false);
             return;
           }
+          selected_chord_ = hit;
           int note = rollNoteAt(event.position.y);
           std::vector<int> notes = chordNotes(hit);
           if (std::find(notes.begin(), notes.end(), note) != notes.end()) {
@@ -2647,7 +2770,7 @@ namespace modulith::ui2 {
         if (mode_ == kMidiDragged)
           return;
         if (mode_ == kNoteMove) {
-          int note = rollNoteAt(event.position.y);
+          int note = snapped(rollNoteAt(event.position.y));
           if (note != drag_note_to_) {
             drag_note_to_ = note;
             moved_note_ = true;

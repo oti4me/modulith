@@ -249,10 +249,11 @@ namespace modulith::ui2 {
   }
 
   // Stacked, so the strip can be narrow: the knob, the handle under it, the name at the foot.
-  // (The same room, 6 pixels, on every side of the handle: the cell's edges, the knob, the name.)
-  static constexpr int kHandlePad = 6, kNameRow = 13;
+  // The handle: its move icon with the same room, 6 pixels, on every side (not stretched
+  // across the cell), centred over the name.
+  static constexpr int kHandlePad = 6, kNameRow = 13, kMoveIcon = 12, kHandle = kMoveIcon + 2 * kHandlePad;
   juce::Rectangle<int> MacroCell::handleCell() const {
-    return { kHandlePad, getHeight() - 5 - kNameRow - kHandlePad - 18, getWidth() - 2 * kHandlePad, 18 };
+    return { (getWidth() - kHandle) / 2, getHeight() - 5 - kNameRow - 4 - kHandle, kHandle, kHandle };
   }
 
   void MacroCell::refresh() {
@@ -263,19 +264,19 @@ namespace modulith::ui2 {
 
   void MacroCell::resized() {
     if (knob_)
-      knob_->setBounds(3, 3, getWidth() - 6, std::max(10, handleCell().getY() - kHandlePad - 3));
+      knob_->setBounds(3, 3, getWidth() - 6, std::max(10, handleCell().getY() - 4));
   }
 
   void MacroCell::paint(juce::Graphics& g) {
     int total = count();
     auto cell = handleCell().toFloat();
     g.setColour(total > 0 ? kConnectedCell : kIdleCell);
-    g.fillRect(cell);
+    g.fillRoundedRectangle(cell, 3.0f);
     juce::Colour ink = total > 0 ? kConnectedInk : kIdleInk;
     g.setColour(ink);
 
     // Move icon: a cross with arrow heads.
-    auto icon = cell.withSizeKeepingCentre(12.0f, 12.0f);
+    auto icon = cell.withSizeKeepingCentre(static_cast<float>(kMoveIcon), static_cast<float>(kMoveIcon));
     juce::Path move;
     float cx = icon.getCentreX(), cy = icon.getCentreY(), r = 6.0f, a = 2.0f;
     move.startNewSubPath(cx, cy - r);
