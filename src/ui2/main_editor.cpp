@@ -1069,11 +1069,12 @@ namespace modulith::ui2 {
       resized();
       repaint();
     };
-    modulator_toggle_ = std::make_unique<IconButton>(IconButton::Kind::kCollapse);
+    // The same panel icon the macros and the voice bar minimise with.
+    modulator_toggle_ = std::make_unique<IconButton>(IconButton::Kind::kPanel);
     modulator_toggle_->setTooltip("Minimise the modulation section");
     modulator_toggle_->onClick = fold;
     addAndMakeVisible(*modulator_toggle_);
-    modulator_expand_ = std::make_unique<IconButton>(IconButton::Kind::kExpand);
+    modulator_expand_ = std::make_unique<IconButton>(IconButton::Kind::kPanel);
     modulator_expand_->setTooltip("Show the modulation section");
     modulator_expand_->onClick = fold;
     addChildComponent(*modulator_expand_);
@@ -1923,16 +1924,15 @@ namespace modulith::ui2 {
       // A thin bar: on/off, "MODULATION" (painted), and the button to bring it back.
       modulation_strip_ = {};
       modulation_power_.setBounds(modulator_frame_.withWidth(30).withSizeKeepingCentre(12, 12));
-      modulator_expand_->setBounds(modulator_frame_.withLeft(modulator_frame_.getRight() - 30).withSizeKeepingCentre(14, 14));
+      modulator_expand_->setBounds(modulator_frame_.withLeft(modulator_frame_.getRight() - 30).withSizeKeepingCentre(12, 12));
     }
     else {
-      auto strip = modulator_frame_.reduced(kPad);
-      // The section's strip, as wide as a collapsed modulator's: on/off at the top, the
-      // title up its length (painted), minimise at the foot.
-      modulation_strip_ = strip.removeFromLeft(CollapsedModulator::kWidth - 6);
-      modulation_power_.setBounds(modulation_strip_.getCentreX() - 7, modulation_strip_.getY() + 10, 14, 14);
-      modulator_toggle_->setBounds(modulation_strip_.getCentreX() - 7, modulation_strip_.getBottom() - 26, 14, 14);
-      strip.removeFromLeft(kPad);
+      // The section's header: the left end of its frame, joined to the border. On/off at the
+      // top, the title up its length (painted), minimise at the foot.
+      modulation_strip_ = modulator_frame_.withWidth(32);
+      modulation_power_.setBounds(modulation_strip_.getCentreX() - 7, modulation_strip_.getY() + 12, 14, 14);
+      modulator_toggle_->setBounds(modulation_strip_.getCentreX() - 6, modulation_strip_.getBottom() - 26, 12, 12);
+      auto strip = modulator_frame_.withTrimmedLeft(modulation_strip_.getWidth()).reduced(kPad);
       int bar = voice_bar_->collapsed() ? VoiceBar::kCollapsedWidth : VoiceBar::kWidth;
       voice_bar_->setBounds(strip.removeFromRight(bar));
       strip.removeFromRight(kPad);
@@ -2024,17 +2024,22 @@ namespace modulith::ui2 {
     }
     else if (!modulation_strip_.isEmpty()) {
       // The title reads up the strip, as on a generator's or an effect's.
+      // Part of the frame: a lighter end with a line down its right edge, no box of its own.
       auto strip = modulation_strip_.toFloat();
-      g.setColour(themed(0x08bbbbbb));
-      g.fillRect(strip);
-      auto text = strip.withTrimmedTop(34.0f).withTrimmedBottom(36.0f);
+      juce::Path end;
+      end.addRoundedRectangle(strip.getX() + 1.5f, strip.getY() + 1.5f, strip.getWidth() - 1.5f, strip.getHeight() - 3.0f, 3.5f,
+                              3.5f, true, false, true, false);
+      g.setColour(themed(0x0ebbbbbb));
+      g.fillPath(end);
+      g.setColour(themed(0xff161614));
+      g.fillRect(strip.getRight() - 1.0f, strip.getY() + 1.0f, 1.0f, strip.getHeight() - 2.0f);
+      auto text = strip.withTrimmedTop(36.0f).withTrimmedBottom(38.0f);
       juce::String name = "MODULATION";
       juce::Font font = fonts::light(juce::jlimit(9.0f, 22.0f, strip.getWidth() * 0.5f));
       float width = juce::GlyphArrangement::getStringWidth(font, name);
       if (width > text.getHeight() && width > 0.0f)
         font = fonts::light(std::max(8.0f, font.getHeight() * text.getHeight() / width));
       skin::drawVerticalText(g, name, text, font, title);
-      drawSectionBox(g, strip);
     }
   }
 
