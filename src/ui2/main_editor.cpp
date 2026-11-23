@@ -1023,6 +1023,7 @@ namespace modulith::ui2 {
     advanced_ = std::make_unique<AdvancedPage>(context);
     addChildComponent(*advanced_);
     sequencer_ = std::make_unique<SequencerPage>(context);
+    sequencer_->onExpand = [this] { resized(); };
     addChildComponent(*sequencer_);
     addAndMakeVisible(*top_bar_);
     main_view_.setViewedComponent(&canvas_, false);
@@ -1960,7 +1961,15 @@ namespace modulith::ui2 {
     matrix_->setVisible(page == 1);
     matrix_->setBounds(bounds);
     sequencer_->setVisible(page == 2);
-    sequencer_->setBounds(bounds);
+    if (page != 2)
+      sequencer_->setExpanded(false); // large only while it is the page shown
+    if (sequencer_->expanded()) {
+      // Large: over everything under the top bar.
+      sequencer_->setBounds(getLocalBounds().withTop(kTopBarHeight));
+      sequencer_->toFront(false);
+    }
+    else
+      sequencer_->setBounds(bounds);
     advanced_->setVisible(page == 3);
     advanced_->setBounds(bounds);
     main_view_.setVisible(!matrix);

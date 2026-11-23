@@ -114,6 +114,9 @@ int main(int argc, char* argv[]) {
   // The modulator section as its thin bar.
   bool fold_modulators = args.contains("--foldmodulators");
   args.removeString("--foldmodulators");
+  // With --sequencer: the page opened large.
+  bool sequencer_large = args.contains("--large");
+  args.removeString("--large");
   bool filter_block = args.contains("--filterblock");
   args.removeString("--filterblock");
   bool unison = args.contains("--unison");
@@ -530,6 +533,11 @@ int main(int argc, char* argv[]) {
       };
       if (juce::Component* anchor = first(main))
         modulith::ui2::showRoutingMenu(context, *anchor, source, true, modulith::ui2::sourceMenuItems(context, source));
+    }
+    if (sequencer_large) {
+      for (juce::Component* child : main.getChildren())
+        if (auto* page = dynamic_cast<modulith::ui2::SequencerPage*>(child))
+          page->setExpanded(true);
     }
     if (control_menu) {
       modulith::patch::Patch now = editor.patch();

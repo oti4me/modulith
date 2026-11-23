@@ -106,6 +106,11 @@ namespace modulith::ui2 {
           g.fillRect(juce::Rectangle<float>(area.getX() + playing_ * width, static_cast<float>(area.getY()), width,
                                             static_cast<float>(area.getHeight())));
         }
+        if (hover_step_ >= 0 && hover_step_ < count) {
+          g.setColour(colour.withAlpha(0.12f));
+          g.fillRect(juce::Rectangle<float>(area.getX() + hover_step_ * width, static_cast<float>(area.getY()), width,
+                                            static_cast<float>(area.getHeight())));
+        }
         for (int i = 0; i < count; ++i) {
           float x = area.getX() + i * width;
           if (i > 0) {
@@ -159,9 +164,19 @@ namespace modulith::ui2 {
 
       void mouseMove(const juce::MouseEvent& event) override {
         int now = boxAt(event.getPosition());
-        if (now != hover_) {
+        // The step under the mouse lights up, and says what it holds.
+        int step = -1;
+        if (grid().contains(event.getPosition()))
+          step = juce::jlimit(0, steps() - 1, static_cast<int>((event.position.x - grid().getX()) / (static_cast<float>(grid().getWidth()) / steps())));
+        if (now != hover_ || step != hover_step_) {
           hover_ = now;
+          hover_step_ = step;
           repaint();
+        }
+        if (step >= 0) {
+          float v = value("step_" + std::to_string(step + 1));
+          setTooltip("Step " + juce::String(step + 1) + ": " + juce::String(juce::roundToInt((bipolar() ? v * 2.0f - 1.0f : v) * 100.0f)) + "%");
+          return;
         }
         static const char* kTips[] = { "Randomise this lane", "How long each step lasts", "How many steps it plays",
                                        "Bipolar: the steps swing both ways around the middle",
@@ -171,6 +186,7 @@ namespace modulith::ui2 {
       }
       void mouseExit(const juce::MouseEvent&) override {
         hover_ = -1;
+        hover_step_ = -1;
         repaint();
       }
 
@@ -301,6 +317,7 @@ namespace modulith::ui2 {
       std::string id_;
       int index_ = 0;
       int hover_ = -1;
+      int hover_step_ = -1;
       int playing_ = -1;
       Mode mode_ = kNothing;
       float drag_start_ = 0.0f;
@@ -334,6 +351,10 @@ namespace modulith::ui2 {
       static constexpr int kHeight = kBar + kNumbers + kCell * patch::kSequenceRows + 6 + 24 + 6 + 44 + 6 + 24 + 6 + 24 + 6 + 34 + 12;
 
       explicit Notes(UiContext& context) : context_(context) { }
+      // The button at the right of the settings: the page large, over the whole editor.
+      std::function<void()> onExpand;
+      bool expanded = false;
+      juce::Rectangle<int> expandArea() const { return { getWidth() - 40, 10, 24, 24 }; }
 
       const patch::Sequencer& pattern() const { return context_.patch().sequencer; }
       juce::Colour colour() const { return pattern().enabled ? themed(0xff5aa9e6) : juce::Colour(colours::kDisabled); }
@@ -388,6 +409,33 @@ namespace modulith::ui2 {
           g.drawText(kLabels[i], box.withY(box.getBottom() + 3).withHeight(12).expanded(10, 0), juce::Justification::centred);
         }
 
+        // Expand: corners pulling apart (or together, to go back).
+        {
+          auto box = expandArea().toFloat();
+          g.setColour(themed(hover_expand_ ? 0x24bbbbbb : 0x10bbbbbb));
+          g.fillRoundedRectangle(box, 3.0f);
+          g.setColour(hover_expand_ ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
+          auto inner = box.reduced(6.5f);
+          float arm = 4.0f;
+          juce::Path corners;
+          for (int corner = 0; corner < 4; ++corner) {
+            float x = corner % 2 == 0 ? inner.getX() : inner.getRight(), y = corner < 2 ? inner.getY() : inner.getBottom();
+            float dx = corner % 2 == 0 ? arm : -arm, dy = corner < 2 ? arm : -arm;
+            if (expanded) {
+              // Pointing in: the corner sits inside.
+              corners.startNewSubPath(x + dx, y);
+              corners.lineTo(x + dx, y + dy);
+              corners.lineTo(x, y + dy);
+            }
+            else {
+              corners.startNewSubPath(x + dx, y);
+              corners.lineTo(x, y);
+              corners.lineTo(x, y + dy);
+            }
+          }
+          g.strokePath(corners, juce::PathStrokeType(1.4f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
+        }
+
         float width = stepWidth();
         int playing = context_.host().sequencerStep();
         // Step numbers.
@@ -428,6 +476,12 @@ namespace modulith::ui2 {
             g.setColour(themed(i % 4 == 0 ? 0xff3d4046 : 0xff33363b));
             g.fillRect(kLeft + i * width, static_cast<float>(area.getY()), 1.0f, static_cast<float>(area.getHeight()));
           }
+          // Under the mouse: the step's cell in this row lights up.
+          if (hover_row_ == row && hover_step_ >= 0 && row != kGrid) {
+            g.setColour(ink.withAlpha(0.16f));
+            g.fillRect(juce::Rectangle<float>(kLeft + hover_step_ * width, static_cast<float>(area.getY()), width,
+                                              static_cast<float>(area.getHeight())));
+          }
           // The die.
           auto cube = die(row).toFloat().withSizeKeepingCentre(15.0f, 15.0f);
           g.setColour(themed(0xff8a8c90));
@@ -449,10 +503,30 @@ namespace modulith::ui2 {
             g.setColour(themed(0xff2f3237));
             g.fillRect(static_cast<float>(grid.getX()), y + kCell, static_cast<float>(grid.getWidth()), 1.0f);
           }
-          g.setColour(themed(0xff6a6c70));
-          g.setFont(fonts::label(9.0f));
+          bool pointed = hover_row_ == kGrid && hover_note_ == note;
+          g.setColour(pointed ? juce::Colour(colours::kBrightText) : themed(0xff6a6c70));
+          g.setFont(fonts::label(pointed ? 10.0f : 9.0f));
           g.drawText(juce::MidiMessage::getMidiNoteName(seq.root + patch::sequenceRowSemitones(seq.scale, note), true, false, 3),
                      juce::Rectangle<float>(kLeft - 34.0f, y, 28.0f, static_cast<float>(kCell)), juce::Justification::centredRight);
+        }
+        if (hover_row_ == kGrid && hover_step_ >= 0 && hover_note_ >= 0) {
+          // Under the mouse: its row and its step faintly, the cell itself outlined, with the
+          // note it would play written in it (when the cell is empty).
+          float y = static_cast<float>(grid.getBottom() - (hover_note_ + 1) * kCell);
+          g.setColour(ink.withAlpha(0.07f));
+          g.fillRect(static_cast<float>(grid.getX()), y, static_cast<float>(grid.getWidth()), static_cast<float>(kCell));
+          g.fillRect(kLeft + hover_step_ * width, static_cast<float>(grid.getY()), width, static_cast<float>(grid.getHeight()));
+          auto cell = juce::Rectangle<float>(kLeft + hover_step_ * width + 1.0f, y + 1.0f, width - 1.0f, kCell - 1.0f);
+          g.setColour(ink.withAlpha(0.22f));
+          g.fillRoundedRectangle(cell, 2.0f);
+          g.setColour(ink.withAlpha(0.9f));
+          g.drawRoundedRectangle(cell.reduced(0.5f), 2.0f, 1.0f);
+          if (!(seq.steps[static_cast<size_t>(hover_step_)].notes & (1u << hover_note_))) {
+            g.setColour(colours::kBrightText);
+            g.setFont(fonts::label(9.5f));
+            g.drawText(juce::MidiMessage::getMidiNoteName(seq.root + patch::sequenceRowSemitones(seq.scale, hover_note_), true, true, 3),
+                       cell, juce::Justification::centred);
+          }
         }
         for (int i = 0; i < patch::kSequenceSteps; ++i) {
           const patch::SequenceStep& step = seq.steps[static_cast<size_t>(i)];
@@ -520,6 +594,41 @@ namespace modulith::ui2 {
                                              "The root the rows are named by (and played from when Keys is Fixed)", "The scale the rows follow",
                                              "Swing: how late every second step is", "Gate: scales every step's length" };
         juce::String tip;
+        // What is under the mouse lights up, and says what it is.
+        int row = -1, step = -1, note = -1;
+        for (int i = 0; i < kNumRows; ++i) {
+          if (!rowArea(i).contains(event.getPosition()))
+            continue;
+          row = i;
+          step = stepAt(event.position.x);
+          note = i == kGrid ? noteAt(event.position.y) : -1;
+        }
+        bool over_expand = expandArea().contains(event.getPosition());
+        if (row != hover_row_ || step != hover_step_ || note != hover_note_ || over_expand != hover_expand_) {
+          hover_row_ = row;
+          hover_step_ = step;
+          hover_note_ = note;
+          hover_expand_ = over_expand;
+          repaint();
+        }
+        if (over_expand)
+          tip = expanded ? "Back to the page" : "Open the sequencer large, over the whole window";
+        if (row >= 0) {
+          const patch::Sequencer& seq = pattern();
+          const patch::SequenceStep& at = seq.steps[static_cast<size_t>(step)];
+          juce::String where = "Step " + juce::String(step + 1) + ": ";
+          switch (row) {
+            case kGrid:
+              tip = where + juce::MidiMessage::getMidiNoteName(seq.root + patch::sequenceRowSemitones(seq.scale, note), true, true, 3) +
+                  ((at.notes & (1u << note)) ? "  (click to remove)" : "  (click to add)");
+              break;
+            case kOctave: tip = where + "octave " + (at.octave > 0 ? "+" : "") + juce::String(at.octave) + "  (drag up or down)"; break;
+            case kVelocity: tip = where + "velocity " + juce::String(juce::roundToInt(at.velocity * 100.0f)) + "%"; break;
+            case kGate: tip = where + "gate " + juce::String(juce::roundToInt(at.gate * 100.0f)) + "% of a step" + (at.gate > 1.0f ? ", tied" : ""); break;
+            case kRepeat: tip = where + juce::String(at.repeat) + (at.repeat == 1 ? " hit" : " hits") + "  (click for more)"; break;
+            default: tip = where + "chance " + juce::String(juce::roundToInt(at.chance * 100.0f)) + "%"; break;
+          }
+        }
         if (power().expanded(4).contains(event.getPosition()))
           tip = "Sequencer on / off: while on, a held key plays the pattern";
         for (int i = 0; i < 8; ++i)
@@ -536,6 +645,11 @@ namespace modulith::ui2 {
         if (event.mods.isPopupMenu())
           return;
         auto at = event.getPosition();
+        if (expandArea().contains(at)) {
+          if (onExpand)
+            onExpand();
+          return;
+        }
         if (power().expanded(5).contains(at)) {
           change([](patch::Sequencer& seq) { seq.enabled = !seq.enabled; });
           return;
@@ -597,6 +711,12 @@ namespace modulith::ui2 {
         if (mode_ >= 0)
           context_.editor().endGesture();
         mode_ = -1;
+      }
+
+      void mouseExit(const juce::MouseEvent&) override {
+        hover_row_ = hover_step_ = hover_note_ = -1;
+        hover_expand_ = false;
+        repaint();
       }
 
       void animate() {
@@ -731,6 +851,8 @@ namespace modulith::ui2 {
       bool drawing_ = true;
       float drag_start_ = 0.0f;
       int playing_ = -1;
+      int hover_row_ = -1, hover_step_ = -1, hover_note_ = -1;
+      bool hover_expand_ = false;
   };
 
   SequencerPage::SequencerPage(UiContext& context) : context_(context) {
@@ -739,6 +861,7 @@ namespace modulith::ui2 {
     view_.setScrollBarThickness(6);
     addAndMakeVisible(view_);
     notes_ = std::make_unique<Notes>(context_);
+    notes_->onExpand = [this] { setExpanded(!expanded_); };
     canvas_.addAndMakeVisible(*notes_);
     heading_ = std::make_unique<Heading>();
     canvas_.addAndMakeVisible(*heading_);
@@ -788,20 +911,41 @@ namespace modulith::ui2 {
   void SequencerPage::resized() {
     auto inner = getLocalBounds().reduced(16, 14);
     view_.setBounds(inner);
-    int width = std::max(1, inner.getWidth() - 8);
-    notes_->setBounds(0, 0, width, Notes::kHeight);
+    // Large, everything is drawn bigger: laid out at a smaller size and scaled up.
+    float scale = expanded_ ? kExpandedScale : 1.0f;
+    int width = std::max(1, juce::roundToInt((inner.getWidth() - 8) / scale));
+    juce::AffineTransform larger = juce::AffineTransform::scale(scale);
+    auto place = [&](juce::Component& part, int x, int y, int w, int h) {
+      part.setTransform(larger);
+      part.setBounds(x, y, w, h);
+    };
+    place(*notes_, 0, 0, width, Notes::kHeight);
     int y = Notes::kHeight + 8;
-    heading_->setBounds(0, y, width, 22);
+    place(*heading_, 0, y, width, 22);
     y += 30;
     for (auto& lane : lanes_) {
-      lane->setBounds(0, y, width, kLaneHeight);
+      place(*lane, 0, y, width, kLaneHeight);
       y += kLaneHeight + kLaneGap;
     }
-    add_->setBounds(kLeft, y + 2, 74, 22);
-    canvas_.setSize(width, y + 30);
+    place(*add_, kLeft, y + 2, 74, 22);
+    canvas_.setSize(juce::roundToInt(width * scale), juce::roundToInt((y + 30) * scale));
+  }
+
+  void SequencerPage::setExpanded(bool expanded) {
+    if (expanded == expanded_)
+      return;
+    expanded_ = expanded;
+    notes_->expanded = expanded;
+    setOpaque(expanded);
+    if (onExpand)
+      onExpand(); // the editor gives it the whole window, or its place back
+    resized();
+    repaint();
   }
 
   void SequencerPage::paint(juce::Graphics& g) {
+    if (expanded_)
+      g.fillAll(skin::kBody); // over the rest of the editor
     drawSectionBox(g, getLocalBounds().toFloat().reduced(4.0f));
   }
 } // namespace modulith::ui2

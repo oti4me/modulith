@@ -32,6 +32,13 @@ namespace modulith::ui2 {
   class SequencerPage : public juce::Component {
     public:
       static constexpr int kMaxLanes = 8;
+      static constexpr float kExpandedScale = 1.4f;
+
+      // Large: the page takes the whole editor and everything on it is drawn bigger. The
+      // page's own button toggles it; `onExpand` tells the editor to place it.
+      void setExpanded(bool expanded);
+      bool expanded() const { return expanded_; }
+      std::function<void()> onExpand;
 
       explicit SequencerPage(UiContext& context);
       ~SequencerPage() override;
@@ -53,6 +60,7 @@ namespace modulith::ui2 {
       std::unique_ptr<Heading> heading_;
       std::vector<std::unique_ptr<Lane>> lanes_;
       std::unique_ptr<juce::TextButton> add_;
+      bool expanded_ = false;
       std::string signature_; // the lanes shown, to rebuild only when they change
   };
 } // namespace modulith::ui2
