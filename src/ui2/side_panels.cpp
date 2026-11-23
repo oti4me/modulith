@@ -293,32 +293,40 @@ namespace modulith::ui2 {
     move.lineTo(cx + r - a, cy + a);
     g.strokePath(move, juce::PathStrokeType(1.2f));
 
-    // The name, short ("M1" for "Macro 1"), with how many controls it drives in brackets in
-    // its colour ("M1 (3)"), after the small ring that was the count.
+    // The name, short ("M1" for "Macro 1"), and beside it how many controls the macro drives:
+    // a small ring with the number in it, or (where the ring will not fit) the number in
+    // brackets in its colour, "M1 (3)".
     juce::String name = context_.patch().macros[index_].name;
     juce::String shown = name.trim().equalsIgnoreCase("Macro " + juce::String(index_ + 1)) ? "M" + juce::String(index_ + 1) : name;
-    juce::String bracket = total > 0 ? " (" + juce::String(total) + ")" : juce::String();
     juce::Font font = fonts::label(11.0f);
-    float ring_size = 7.0f, gap = 4.0f;
-    float name_width = juce::GlyphArrangement::getStringWidth(font, shown), bracket_width = juce::GlyphArrangement::getStringWidth(font, bracket);
-    auto row = juce::Rectangle<float>(3.0f, getHeight() - 19.0f, getWidth() - 6.0f, 15.0f);
-    float whole = ring_size + gap + name_width + bracket_width;
+    auto row = juce::Rectangle<float>(3.0f, getHeight() - 20.0f, getWidth() - 6.0f, 17.0f);
+    float name_width = juce::GlyphArrangement::getStringWidth(font, shown);
+    constexpr float kRing = 15.0f, kGap = 4.0f;
+    bool ring = name_width + kGap + kRing <= row.getWidth();
+    juce::String bracket = !ring && total > 0 ? " (" + juce::String(total) + ")" : juce::String();
+    float bracket_width = juce::GlyphArrangement::getStringWidth(font, bracket);
+    float whole = name_width + (ring ? kGap + kRing : bracket_width);
     float x = row.getX() + std::max(0.0f, (row.getWidth() - whole) / 2.0f);
-    juce::Path arc;
-    float radius = ring_size / 2.0f;
-    arc.addCentredArc(x + radius, row.getCentreY(), radius, radius, 0.0f, -2.356f, 2.356f, true);
-    g.setColour(ink);
-    g.strokePath(arc, juce::PathStrokeType(1.2f));
-    x += ring_size + gap;
-    float room = row.getRight() - x;
+    float room = row.getRight() - x - (ring ? kGap + kRing : bracket_width);
     g.setFont(font);
     g.setColour(skin::kBodyText);
-    g.drawFittedText(shown, juce::Rectangle<float>(x, row.getY(), std::min(name_width + 1.0f, room - bracket_width), row.getHeight()).toNearestInt(),
+    g.drawFittedText(shown, juce::Rectangle<float>(x, row.getY(), std::max(8.0f, std::min(name_width + 1.0f, room)), row.getHeight()).toNearestInt(),
                      juce::Justification::centredLeft, 1, 0.7f);
-    if (total > 0) {
+    float after = x + std::min(name_width, room);
+    if (ring) {
+      auto circle = juce::Rectangle<float>(kRing, kRing).withCentre({ after + kGap + kRing / 2.0f, row.getCentreY() });
+      juce::Path arc;
+      arc.addCentredArc(circle.getCentreX(), circle.getCentreY(), kRing / 2.0f - 1.0f, kRing / 2.0f - 1.0f, 0.0f, -2.356f, 2.356f, true);
+      g.setColour(ink);
+      g.strokePath(arc, juce::PathStrokeType(1.2f));
+      if (total > 0) {
+        g.setFont(fonts::label(9.0f));
+        g.drawText(juce::String(total), circle, juce::Justification::centred);
+      }
+    }
+    else if (total > 0) {
       g.setColour(kConnectedInk);
-      g.drawText(bracket, juce::Rectangle<float>(x + std::min(name_width, room - bracket_width), row.getY(), bracket_width + 2.0f, row.getHeight()),
-                 juce::Justification::centredLeft);
+      g.drawText(bracket, juce::Rectangle<float>(after, row.getY(), bracket_width + 2.0f, row.getHeight()), juce::Justification::centredLeft);
     }
   }
 
