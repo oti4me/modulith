@@ -19,6 +19,7 @@
 #include "side_panels.h"
 
 #include "vital_import.h"
+#include "surge_import.h"
 
 namespace modulith::ui2 {
   namespace {
@@ -341,9 +342,14 @@ namespace modulith::ui2 {
       if (onClose)
         onClose();
     };
-    import_.setTooltip("Convert presets you have for the upstream synth (.vital files) into Modulith patches, "
-                       "in the library's Imported folder. Your original files are not changed.");
-    import_.onClick = [this] { importVital(); };
+    import_.setTooltip("Convert presets you have for another synth into Modulith patches, in the library's "
+                       "Imported folder. Your original files are not changed.");
+    import_.onClick = [this] {
+      juce::PopupMenu menu;
+      menu.addItem("Presets Of The Upstream Synth (.vital)...", [this] { importFolder(false); });
+      menu.addItem("Surge XT Patches (.fxp)...", [this] { importFolder(true); });
+      menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&import_));
+    };
     for (auto* button : { &init_, &rescan_, &new_folder_, &reveal_, &import_, &save_, &save_as_ }) {
       styleQuiet(*button);
       addAndMakeVisible(*button);
@@ -389,21 +395,24 @@ namespace modulith::ui2 {
       importer_.join();
   }
 
-  void PresetBrowser::importVital() {
+  void PresetBrowser::importFolder(bool surge) {
     if (importing_)
       return;
-    juce::File start = patch::defaultVitalFolder();
-    chooser_ = std::make_unique<juce::FileChooser>("Choose a folder of .vital presets to convert",
+    juce::File start = surge ? patch::defaultSurgeFolder() : patch::defaultVitalFolder();
+    chooser_ = std::make_unique<juce::FileChooser>(surge ? "Choose a folder of Surge XT patches (.fxp) to convert"
+                                                         : "Choose a folder of .vital presets to convert",
                                                    start.isDirectory() ? start : juce::File());
     juce::Component::SafePointer<PresetBrowser> safe(this);
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                          [safe](const juce::FileChooser& chooser) {
+                          [safe, surge](const juce::FileChooser& chooser) {
                             juce::File folder = chooser.getResult();
                             if (safe == nullptr || !folder.isDirectory())
                               return;
                             juce::File imported = safe->context_.library().root().getChildFile("Imported");
+                            if (surge)
+                              imported = imported.getChildFile("Surge XT");
                             if (imported.findChildFiles(juce::File::findFiles, true, "*.modulith").isEmpty()) {
-                              safe->startImport(folder, false);
+                              safe->startImport(folder, false, surge);
                               return;
                             }
                             auto options =
@@ -417,24 +426,27 @@ namespace modulith::ui2 {
                                     .withButton("Replace All", 2)
                                     .withButton("Cancel", 0)
                                     .withAssociatedComponent(safe.getComponent());
-                            juce::AlertWindow::showAsync(options, [safe, folder](int result) {
+                            juce::AlertWindow::showAsync(options, [safe, folder, surge](int result) {
                               if (safe != nullptr && result > 0)
-                                safe->startImport(folder, result == 2);
+                                safe->startImport(folder, result == 2, surge);
                             });
                           });
   }
 
-  void PresetBrowser::startImport(const juce::File& source, bool replace_all) {
+  void PresetBrowser::startImport(const juce::File& source, bool replace_all, bool surge) {
     if (importing_.exchange(true))
       return;
     if (importer_.joinable())
       importer_.join();
     juce::File destination = context_.library().root().getChildFile("Imported");
+    // Surge XT's patches keep to their own folder, with its factory and author folders inside.
+    if (surge)
+      destination = destination.getChildFile("Surge XT");
     import_.setEnabled(false);
     count_.setText("Converting presets...", juce::dontSendNotification);
     juce::Component::SafePointer<PresetBrowser> safe(this);
     std::shared_ptr<std::atomic<bool>> alive = alive_;
-    importer_ = std::thread([safe, alive, source, destination, replace_all] {
+    importer_ = std::thread([safe, alive, source, destination, replace_all, surge] {
       auto progress = [safe, alive](int done, int total) {
         if (!alive->load())
           return false;
@@ -448,10 +460,11 @@ namespace modulith::ui2 {
         return true;
       };
       auto summary = std::make_shared<patch::VitalImportSummary>(
-          patch::importVitalFolder(source, destination, progress, replace_all));
+          surge ? patch::importSurgeFolder(source, destination, progress, replace_all)
+                : patch::importVitalFolder(source, destination, progress, replace_all));
       if (!alive->load())
         return;
-      juce::MessageManager::callAsync([safe, summary] {
+      juce::MessageManager::callAsync([safe, summary, surge] {
         if (safe == nullptr)
           return;
         safe->importing_ = false;
@@ -463,7 +476,7 @@ namespace modulith::ui2 {
           message += ", " + std::to_string(summary->failures.size()) + " failed (first: " + summary->failures[0] + ")";
         if (safe->context_.report)
           safe->context_.report(message);
-        safe->folder_ = "Imported";
+        safe->folder_ = surge ? "Imported/Surge XT" : "Imported";
         safe->refresh();
       });
     });

@@ -17,6 +17,9 @@
 // Engine v2 patch model (E4): format 3 JSON, validation, building into the engine, the
 // edit commands with undo, and live edits while notes play.
 
+#include <catch2/catch_approx.hpp>
+#include "surge_import.h"
+#include "synth_parameters.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -2020,4 +2023,198 @@ TEST_CASE("patch v3: every Airwindows effect runs, with its own controls, and th
   REQUIRE(fromJson(toJson(host.editor().patch()), loaded));
   REQUIRE(loaded.findModule(id));
   CHECK(loaded.findModule(id)->params.at("algorithm") == 3.0f);
+}
+
+// Not run by default: converts and plays whatever Surge XT library is installed on this
+// machine and prints what failed, how loud the results are and what was dropped.
+//   modulith_engine_tests "zz surge survey"
+TEST_CASE("zz surge survey", "[.dump]") {
+  juce::File root = modulith::patch::defaultSurgeFolder();
+  juce::Array<juce::File> files = root.findChildFiles(juce::File::findFiles, true, "*.fxp");
+  files.sort();
+  std::map<std::string, int> failures, notes;
+  int ok = 0, silent = 0, loud = 0, bad = 0, rendered = 0;
+  std::vector<float> peaks;
+  int index = 0;
+  for (const juce::File& file : files) {
+    ++index;
+    juce::MemoryBlock bytes;
+    file.loadFileAsData(bytes);
+    Patch patch;
+    std::vector<std::string> list;
+    std::string error;
+    if (!importSurgePatch(bytes.getData(), bytes.getSize(), patch, &list, &error)) {
+      failures[error.substr(0, 70)]++;
+      if (failures[error.substr(0, 70)] == 1) std::printf("FAIL %s: %s\n", file.getFileName().toRawUTF8(), error.c_str());
+      continue;
+    }
+    ++ok;
+    for (const std::string& n : list) notes[n]++;
+    Patch again;
+    if (!fromJson(toJson(patch), again)) { failures["does not load back"]++; continue; }
+    if (index % 12 != 0) continue;
+    EngineHost host(0);
+    patch.voice.oversampling = 1;
+    if (!host.editor().load(patch)) { failures["editor refuses: " + host.editor().lastError().substr(0, 50)]++; continue; }
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::noteOn(1, 60, 0.8f), 0);
+    midi.addEvent(MidiMessage::noteOn(1, 67, 0.8f), 0);
+    float peak = 0.0f; bool finite_all = true;
+    for (int b = 0; b < 170; ++b) {
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      for (int i = 0; i < 256; ++i) { float v = buffer.getSample(0, i); if (!std::isfinite(v)) finite_all = false; peak = std::max(peak, std::abs(v)); }
+    }
+    ++rendered;
+    if (!finite_all) { ++bad; std::printf("NONFINITE %s\n", file.getFullPathName().toRawUTF8()); }
+    else if (peak < 0.003f) { ++silent; if (silent <= 12) std::printf("SILENT %s\n", file.getRelativePathFrom(root).toRawUTF8()); }
+    else if (peak > 2.0f) { ++loud; if (loud <= 8) std::printf("LOUD %.1f %s\n", peak, file.getRelativePathFrom(root).toRawUTF8()); }
+    peaks.push_back(peak);
+  }
+  std::sort(peaks.begin(), peaks.end());
+  std::printf("files %d converted %d rendered %d silent %d loud %d nonfinite %d\n", files.size(), ok, rendered, silent, loud, bad);
+  if (!peaks.empty()) std::printf("peak p10 %.3f median %.3f p90 %.3f max %.3f\n", peaks[peaks.size()/10], peaks[peaks.size()/2], peaks[peaks.size()*9/10], peaks.back());
+  for (auto& [k, v] : failures) std::printf("failure x%d: %s\n", v, k.c_str());
+  std::vector<std::pair<int, std::string>> sorted;
+  for (auto& [k, v] : notes) sorted.push_back({ v, k });
+  std::sort(sorted.rbegin(), sorted.rend());
+  for (auto& [v, k] : sorted) std::printf("note x%d: %s\n", v, k.c_str());
+}
+
+TEST_CASE("patch v3: a Surge XT patch converts to a generator with filters, envelopes, modulation and effects", "[patch3]") {
+  // A patch written here in Surge XT's format (none of its own patches is used): a saw
+  // through a 24 dB low-pass opened by the filter envelope, with the mod wheel bringing in
+  // vibrato from LFO 1, a second scene left out (single mode), a delay and an Airwindows
+  // effect on the scene, and one effect type we have nothing for.
+  std::string xml = R"(<?xml version="1.0" encoding="UTF-8"?><patch revision="20">
+<meta name="Test Lead" category="Leads" comment="made for the test" author="Tester" license="CC0"/>
+<parameters>
+<volume type="2" value="0"/><scenemode type="0" value="0"/><scene_active type="0" value="0"/><polylimit type="0" value="12"/>
+<fx1_type type="0" value="1"/><fx1_p0 type="2" value="-2"/><fx1_p1 type="2" value="-1"/><fx1_p2 type="2" value="0.4"/><fx1_p10 type="2" value="0.3"/>
+<fx2_type type="0" value="14"/><fx2_p0 type="0" value="49"/><fx2_p1 type="2" value="0.25"/><fx2_p5 type="2" value="0.6"/>
+<fx7_type type="0" value="4"/>
+<a_octave type="0" value="0"/><a_pitch type="2" value="0"/><a_portamento type="2" value="-8"/><a_polymode type="0" value="0"/>
+<a_osc1_type type="0" value="0"/><a_osc1_octave type="0" value="-1"/>
+<a_osc1_pitch type="2" value="0"><modrouting source="17" depth="0.5"/></a_osc1_pitch>
+<a_osc1_param0 type="2" value="0"/><a_osc1_param1 type="2" value="0.5"/><a_osc1_param5 type="2" value="0.2"/><a_osc1_param6 type="0" value="3"/>
+<a_osc2_type type="0" value="1"/><a_osc3_type type="0" value="0"/>
+<a_level_o1 type="2" value="1"/><a_mute_o1 type="0" value="0"/><a_mute_o2 type="0" value="1"/><a_mute_o3 type="0" value="1"/>
+<a_mute_ring12 type="0" value="1"/><a_mute_ring23 type="0" value="1"/><a_mute_noise type="0" value="1"/>
+<a_volume type="2" value="0.89"/><a_pan type="2" value="0"/><a_vca_level type="2" value="0"/><a_fb_config type="0" value="0"/>
+<a_ws_type type="0" value="0"/>
+<a_filter1_type type="0" value="2"/><a_filter1_subtype type="0" value="0"/><a_filter1_cutoff type="2" value="-9"/>
+<a_filter1_resonance type="2" value="0.3"/><a_filter1_envmod type="2" value="24"/><a_filter1_keytrack type="2" value="0.5"/>
+<a_filter2_type type="0" value="0"/>
+<a_env1_attack type="2" value="-8"/><a_env1_decay type="2" value="-1"/><a_env1_sustain type="2" value="0.7"/><a_env1_release type="2" value="-2"/>
+<a_env2_attack type="2" value="-6"/><a_env2_decay type="2" value="0"/><a_env2_sustain type="2" value="0.2"/><a_env2_release type="2" value="-2"/>
+<a_lfo0_shape type="0" value="0"/><a_lfo0_rate type="2" value="2.5"/><a_lfo0_unipolar type="0" value="0"/>
+<a_lfo0_magnitude type="2" value="0"><modrouting source="6" depth="1"/></a_lfo0_magnitude>
+</parameters>
+<customcontroller><entry i="0" bipolar="0" v="0.25" label="Brightness"/></customcontroller>
+</patch>)";
+
+  Patch patch;
+  std::vector<std::string> notes;
+  std::string error;
+  REQUIRE(importSurgePatch(xml.data(), xml.size(), patch, &notes, &error));
+  CHECK(patch.name == "Test Lead");
+  CHECK(patch.author == "Tester");
+  CHECK(patch.comments.find("Licence: CC0") != std::string::npos);
+
+  // One generator: an Analog saw an octave down with three voices, then the low-pass.
+  REQUIRE(patch.chains.size() == 1);
+  const Chain& chain = patch.chains[0];
+  REQUIRE(chain.sources.size() == 1);
+  CHECK(chain.sources[0].type == "gen.analog");
+  CHECK(chain.sources[0].params.at("transpose") == -12.0f);
+  CHECK(chain.sources[0].params.at("unison_voices") == 3.0f);
+  REQUIRE(chain.inserts.size() == 1);
+  CHECK(chain.inserts[0].type == "filter.analog");
+  CHECK(chain.inserts[0].params.at("cutoff") == 60.0f); // 9 semitones under 440 Hz
+  CHECK(chain.inserts[0].params.at("style") == 1.0f); // 24 dB
+
+  // The amp envelope is the generator's own, on, with Surge's times (2^-1 s decay).
+  CHECK(chain.envelope.enabled);
+  CHECK(chain.envelope.params.at("decay") == Catch::Approx(std::pow(0.5f, 0.25f)));
+  CHECK(chain.envelope.params.at("sustain") == Catch::Approx(0.7f));
+
+  // Effects: the scene's delay and Airwindows effect on its lane; the rotary speaker is noted.
+  REQUIRE(patch.lanes.size() == 1);
+  REQUIRE(patch.lanes[0].effects.size() == 2);
+  CHECK(patch.lanes[0].effects[0].type == "fx.delay");
+  CHECK(patch.lanes[0].effects[1].type == "fx.airwindows");
+  CHECK(patch.lanes[0].effects[1].params.at("algorithm") == 49.0f);
+  CHECK(patch.lanes[0].effects[1].params.at("control_1") == Catch::Approx(0.25f));
+  CHECK(chain.lanes == std::vector<std::string>{ patch.lanes[0].id });
+  CHECK(std::any_of(notes.begin(), notes.end(), [](const std::string& n) { return n.find("Rotary Speaker") != std::string::npos; }));
+
+  // Modulators: the filter envelope and the LFO. Routings: the envelope opens the cutoff by
+  // 24 of its 128 semitones; the LFO moves the tuning at a depth of zero; the mod wheel
+  // moves that routing's amount.
+  auto modulator = [&](const std::string& type) -> const Module* {
+    for (const Module& m : patch.modulators)
+      if (m.type == type)
+        return &m;
+    return nullptr;
+  };
+  const Module* filter_env = modulator("mod.envelope");
+  const Module* lfo = modulator("mod.lfo");
+  REQUIRE(filter_env);
+  REQUIRE(lfo);
+  CHECK(lfo->params.at("frequency") == Catch::Approx(2.5f));
+  const Routing* opens = nullptr;
+  const Routing* vibrato = nullptr;
+  const Routing* wheel = nullptr;
+  for (const Routing& routing : patch.routings) {
+    if (routing.source == filter_env->id)
+      opens = &routing;
+    if (routing.source == lfo->id)
+      vibrato = &routing;
+    if (routing.source == "voice.mod_wheel")
+      wheel = &routing;
+  }
+  REQUIRE(opens);
+  CHECK(opens->target == chain.inserts[0].id + ".cutoff");
+  CHECK(opens->amount == Catch::Approx(24.0f / 128.0f));
+  REQUIRE(vibrato);
+  CHECK(vibrato->target == chain.sources[0].id + ".tune");
+  CHECK(vibrato->amount == Catch::Approx(0.0f).margin(1e-6));
+  REQUIRE(wheel);
+  CHECK(wheel->target == vibrato->id + ".amount");
+  // Half a semitone each way at full wheel: 0.5 of tune's range of 2, twice for a bipolar LFO,
+  // then half because an amount's own range is 2.
+  CHECK(wheel->amount == Catch::Approx(0.25f));
+
+  CHECK(patch.macros[0].name == "Brightness");
+  CHECK(patch.voice.polyphony == 12);
+
+  // It loads, saves and plays.
+  Patch again;
+  REQUIRE(fromJson(toJson(patch), again));
+  EngineHost host(0);
+  patch.voice.oversampling = 1;
+  REQUIRE(host.editor().load(patch));
+  host.prepare(kSampleRate);
+  host.idle();
+  AudioBuffer<float> buffer(2, 256);
+  MidiBuffer midi;
+  midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+  std::vector<float> out;
+  for (int b = 0; b < 60; ++b) {
+    buffer.clear();
+    host.processBlock(buffer, midi);
+    midi.clear();
+    for (int i = 0; i < 256; ++i)
+      out.push_back(buffer.getSample(0, i));
+  }
+  CHECK(finite(out));
+  CHECK(rms(out) > 0.005f);
+
+  // Not a patch at all.
+  std::string junk = "hello";
+  CHECK(!importSurgePatch(junk.data(), junk.size(), patch, nullptr, &error));
 }

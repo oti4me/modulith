@@ -54,8 +54,10 @@ namespace modulith::ui2 {
       void writeInfo();
       void newFolder();
       // Converts a folder of .vital presets into the library's "Imported" folder (background).
-      void importVital();
-      void startImport(const juce::File& source, bool replace_all);
+      // Converts a folder of another synth's presets into the library: the upstream
+      // synth's (.vital) or, with `surge`, Surge XT's (.fxp).
+      void importFolder(bool surge);
+      void startImport(const juce::File& source, bool replace_all, bool surge);
       std::string selectedFolder() const;
       // Favourites: preset paths relative to the library, kept in a file beside the presets.
       std::string favouriteKey(const juce::File& file) const;
@@ -81,7 +83,7 @@ namespace modulith::ui2 {
       juce::TextButton rescan_{ "Rescan" };
       juce::TextButton new_folder_{ "New Folder" };
       juce::TextButton reveal_{ "Show Folder" };
-      juce::TextButton import_{ "Import .vital..." };
+      juce::TextButton import_{ "Import..." };
       juce::TextButton close_{ "Close" };
       juce::Label count_;
       std::unique_ptr<FolderModel> folder_model_;
