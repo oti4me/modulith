@@ -448,15 +448,17 @@ namespace modulith::ui2 {
     if (loaded)
       return;
     loaded = true;
+    // Until one is chosen, the editor opens in Graphite.
+    std::string name = "Graphite";
     try {
       json data = json::parse(preferenceFile().loadFileAsString().toStdString());
-      std::string name = data.value("theme", std::string());
-      for (const Theme& theme : availableThemes(themes_folder)) {
-        if (theme.name == name && name != builtInThemes()[0].name)
-          setActiveTheme(theme);
-      }
+      name = data.value("theme", name);
     }
     catch (const json::exception&) {
+    }
+    for (const Theme& theme : availableThemes(themes_folder)) {
+      if (theme.name == name && name != builtInThemes()[0].name)
+        setActiveTheme(theme);
     }
   }
 
