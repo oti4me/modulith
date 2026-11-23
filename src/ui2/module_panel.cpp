@@ -869,7 +869,8 @@ namespace modulith::ui2 {
       const patch::Module* module = context_.patch().findModule(module_id_);
       // The drawer's strip says "AMP"; its full name ("Generator 1 Amp") is for target lists.
       juce::String name = role_ == PanelRole::kAmp ? juce::String("Amp") : module ? juce::String(module->name) : juce::String();
-      face_->paint(g, name, !module || module->enabled, meter_text_);
+      // The CPU reading is kept off the strip: it is on the module's menu and the on/off dot's tip.
+      face_->paint(g, name, !module || module->enabled, {});
       return;
     }
     auto bounds = getLocalBounds().toFloat().reduced(1.0f);
@@ -970,7 +971,8 @@ namespace modulith::ui2 {
     meter_.setText(text, juce::dontSendNotification);
     if (face_ && text != meter_text_) {
       meter_text_ = text;
-      repaint();
+      juce::String tip = role_ == PanelRole::kModulator ? "On / off: while off it modulates nothing" : "On / off";
+      power_.setTooltip(text.isEmpty() ? tip : tip + "  (CPU " + text + ")");
     }
   }
 
@@ -1066,6 +1068,10 @@ namespace modulith::ui2 {
   void ModulePanel::showModuleMenu() {
     juce::PopupMenu menu;
     const patch::Module* current = context_.patch().findModule(module_id_);
+    if (meter_text_.isNotEmpty()) {
+      menu.addItem(999, "CPU " + meter_text_, false);
+      menu.addSeparator();
+    }
     menu.addItem(7, "Rename...");
     menu.addItem(8, "All Parameters...");
     if (current && role_ == PanelRole::kModulator)
