@@ -2400,3 +2400,70 @@ TEST_CASE("patch v3: the Filter Block runs every filter type, layout and shaper,
     CHECK(*std::max_element(out.begin(), out.end()) < 20.0f);
   }
 }
+
+TEST_CASE("Filter response: measured from each model's own filter", "[filter]") {
+  using namespace modulith;
+  using graph::FilterModel;
+  constexpr int kPoints = 96;
+  auto db = [](float gain) { return 20.0f * std::log10(std::max(gain, 1e-5f)); };
+  auto at = [&](const std::vector<float>& gains, float frequency) {
+    float t = std::log(frequency / 20.0f) / std::log(1000.0f);
+    return db(gains[static_cast<size_t>(std::lround(t * (kPoints - 1)))]);
+  };
+  auto measure = [&](FilterModel model, graph::FilterSettings settings) {
+    std::vector<float> gains(kPoints);
+    graph::filterResponse(model, settings, gains.data(), kPoints);
+    for (float gain : gains)
+      REQUIRE(std::isfinite(gain));
+    return gains;
+  };
+  graph::FilterSettings settings;
+  settings.cutoff = 72.0f; // about 523 Hz
+  settings.resonance = 0.3f;
+
+  // Low-pass: flat below the cutoff, falling above it, and the 24dB style falling faster.
+  for (FilterModel model : { FilterModel::kAnalog, FilterModel::kDirty, FilterModel::kLadder, FilterModel::kDigital }) {
+    settings.style = 0.0f;
+    std::vector<float> two_pole = measure(model, settings);
+    INFO("model " << static_cast<int>(model) << ": 60 Hz " << at(two_pole, 60.0f) << " dB, 5 kHz " << at(two_pole, 5000.0f));
+    CHECK(std::abs(at(two_pole, 60.0f)) < 6.0f);
+    CHECK(at(two_pole, 5000.0f) < -24.0f);
+    settings.style = 1.0f;
+    std::vector<float> four_pole = measure(model, settings);
+    CHECK(at(four_pole, 5000.0f) < at(two_pole, 5000.0f) - 10.0f);
+  }
+  // High-pass end of the blend: the other way round.
+  settings.style = 0.0f;
+  settings.blend = 2.0f;
+  std::vector<float> high = measure(FilterModel::kDigital, settings);
+  CHECK(at(high, 60.0f) < -24.0f);
+  CHECK(std::abs(at(high, 8000.0f)) < 6.0f);
+  settings.blend = 0.0f;
+
+  // The comb is a row of peaks: many more turns than a low-pass.
+  auto turns = [](const std::vector<float>& gains) {
+    int count = 0;
+    for (size_t i = 2; i < gains.size(); ++i)
+      count += (gains[i] - gains[i - 1]) * (gains[i - 1] - gains[i - 2]) < 0.0f ? 1 : 0;
+    return count;
+  };
+  settings.resonance = 0.7f;
+  settings.style = 1.0f;
+  CHECK(turns(measure(FilterModel::kComb, settings)) > 6);
+  // Formant and phaser answer with something that is neither silent nor flat.
+  for (FilterModel model : { FilterModel::kFormant, FilterModel::kPhaser, FilterModel::kDiode }) {
+    settings.style = 0.0f;
+    std::vector<float> gains = measure(model, settings);
+    auto range = std::minmax_element(gains.begin(), gains.end());
+    INFO("model " << static_cast<int>(model) << ": " << db(*range.first) << " to " << db(*range.second) << " dB");
+    CHECK(*range.second > 0.05f);
+    CHECK(db(*range.second) - db(*range.first) > 3.0f);
+  }
+  // Every model has its styles, and its type ids find it.
+  graph::FilterModel found = FilterModel::kAnalog;
+  CHECK(graph::filterModelOf("fx.filter.comb", &found));
+  CHECK(found == FilterModel::kComb);
+  CHECK(graph::filterStyles(FilterModel::kComb).size() == 6);
+  CHECK(graph::filterStyles(FilterModel::kPhaser).size() == 2);
+  CHECK_FALSE(graph::filterModelOf("fx.chorus", nullptr));
+}

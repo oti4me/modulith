@@ -85,7 +85,9 @@ namespace modulith::patch {
       bool setState(const std::string& module_id, const json& state);
       // Changes a module's type in place (a filter's model), keeping its id, name, wiring and
       // the values the new type shares.
-      bool setModuleType(const std::string& module_id, const std::string& type);
+      // `params` are set with the type, as one step (a filter's model and style together).
+      bool setModuleType(const std::string& module_id, const std::string& type,
+                         const std::map<std::string, float>& params = {});
       // Chooses an Airwindows effect for an "fx.airwindows" module: its number, and its
       // controls at that effect's own starting values, as one edit.
       bool setAirwindows(const std::string& module_id, int algorithm);

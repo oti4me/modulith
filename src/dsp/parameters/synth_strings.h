@@ -91,7 +91,13 @@ namespace strings {
     "24dB",
     "Notch Blend",
     "Notch Spread",
-    "B/P/N"
+    "B/P/N",
+    // The style parameter runs to 9 (other models have more styles): names for every index.
+    "Style 6",
+    "Style 7",
+    "Style 8",
+    "Style 9",
+    "Style 10"
   };
 
   const std::string kDiodeStyleNames[] = {

@@ -62,6 +62,7 @@ namespace modulith::ui2 {
     kReverb,
     kEq,
     kFilterModel,
+    kFilterStyle,
     kTempo,
     kKeyDots, // the octave of pitch-snap keys under PITCH
     kUnison, // a line per unison voice, spread by the detune (over the detune power bar)
@@ -470,7 +471,6 @@ namespace modulith::ui2 {
         {
           FaceSpec filter = { {}, Face::Chrome::kEffectStrip, 1071, 270, 58,
                               {
-                                { "style", Style::kSelector, 70, 152, 290, 56 },
                                 { "cutoff", Style::kKnob, 770, 2, 98, 130, "Cutoff" },
                                 { "resonance", Style::kKnob, 868, 2, 98, 130, "Reso" },
                                 { "blend", Style::kKnob, 966, 2, 98, 130, "Blend" },
@@ -478,7 +478,8 @@ namespace modulith::ui2 {
                                 { "mix", Style::kKnob, 868, 135, 98, 132, "Mix" },
                                 { "keytrack", Style::kKnob, 966, 135, 98, 132, "Key Trk" },
                               },
-                              { { Part::kFilterModel, 70, 22, 290, 56 }, { Part::kFilter, 372, 10, 388, 250 } },
+                              { { Part::kFilterModel, 70, 22, 290, 56 }, { Part::kFilterStyle, 70, 152, 290, 56 },
+                                { Part::kFilter, 372, 10, 388, 250 } },
                               { { "MODEL", 155, 92, 120, 30 }, { "STYLE", 155, 222, 120, 30 } },
                               {} };
           for (const char* prefix : { "filter.", "fx.filter." })
@@ -1439,6 +1440,24 @@ namespace modulith::ui2 {
     };
 
     // Approximate response of the filter (12 dB state variable; blend morphs low, band, high).
+    // A filter's model and its style within the model.
+    struct FilterChoice {
+        graph::FilterModel model = graph::FilterModel::kAnalog;
+        int style = 0;
+        int styles = 1;
+    };
+    FilterChoice filterChoice(UiContext& context, const std::string& module_id) {
+      FilterChoice choice;
+      const patch::Module* module = context.patch().findModule(module_id);
+      if (module)
+        graph::filterModelOf(module->type, &choice.model);
+      choice.styles = static_cast<int>(graph::filterStyles(choice.model).size());
+      choice.style = juce::jlimit(0, choice.styles - 1, juce::roundToInt(paramOf(context, module_id, "style", 0.0f)));
+      return choice;
+    }
+
+    // The response of the filter as it is set: measured from the model's own filter, so each
+    // model and style draws its own shape and moves with every control.
     class FilterPart : public PartBase {
       public:
         using PartBase::PartBase;
@@ -1448,23 +1467,34 @@ namespace modulith::ui2 {
           auto bounds = getLocalBounds().toFloat();
           fillDisplay(g, bounds, 0);
           auto plot = bounds;
-          float cutoff = utils::midiNoteToFrequency(param("cutoff", 60.0f));
-          float resonance = juce::jlimit(0.0f, 1.0f, param("resonance", 0.5f));
-          float blend = juce::jlimit(0.0f, 2.0f, param("blend", 0.0f));
-          float q = 0.6f + resonance * resonance * 14.0f;
+          FilterChoice choice = filterChoice(context_, module_id_);
+          graph::FilterSettings settings;
+          settings.cutoff = param("cutoff", 60.0f);
+          settings.resonance = param("resonance", 0.5f);
+          settings.drive = param("drive", 0.0f);
+          settings.blend = param("blend", 0.0f);
+          settings.style = static_cast<float>(choice.style);
+          settings.blend_transpose = param("blend_transpose", 42.0f);
+          settings.formant_x = param("formant_x", 0.5f);
+          settings.formant_y = param("formant_y", 0.5f);
+          settings.formant_transpose = param("formant_transpose", 0.0f);
+          settings.formant_resonance = param("formant_resonance", 0.85f);
+          settings.formant_spread = param("formant_spread", 0.0f);
+          int points = juce::jlimit(48, 220, juce::roundToInt(plot.getWidth() / 2.0f));
+          std::array<float, 12> key = { static_cast<float>(choice.model), settings.cutoff, settings.resonance, settings.drive,
+                                        settings.blend, settings.style, settings.blend_transpose, settings.formant_x,
+                                        settings.formant_y, settings.formant_transpose, settings.formant_resonance,
+                                        settings.formant_spread };
+          if (key != key_ || static_cast<int>(gains_.size()) != points + 1) {
+            key_ = key;
+            gains_.assign(static_cast<size_t>(points + 1), 1.0f);
+            graph::filterResponse(choice.model, settings, gains_.data(), points + 1);
+          }
           juce::Path curve;
-          int points = std::max(64, juce::roundToInt(plot.getWidth() / 2.0f));
           for (int i = 0; i <= points; ++i) {
             float t = static_cast<float>(i) / points;
-            float frequency = 20.0f * std::pow(1000.0f, t);
-            float w = frequency / cutoff;
-            std::complex<float> denominator(1.0f - w * w, w / q);
-            float lp = 1.0f / std::abs(denominator);
-            float bp = (w / q) / std::abs(denominator);
-            float hp = (w * w) / std::abs(denominator);
-            float gain = blend < 1.0f ? lp * (1.0f - blend) + bp * blend : bp * (2.0f - blend) + hp * (blend - 1.0f);
             // Unity sits 60% of the way down; the slope runs off the bottom edge.
-            float db = juce::jlimit(-44.0f, 50.0f, 20.0f * std::log10(std::max(gain, 1e-4f)));
+            float db = juce::jlimit(-44.0f, 50.0f, 20.0f * std::log10(std::max(gains_[static_cast<size_t>(i)], 1e-4f)));
             float y = plot.getY() + plot.getHeight() * (1.0f - (db + 36.0f) / 90.0f);
             float x = plot.getX() + plot.getWidth() * t;
             if (i == 0)
@@ -1477,23 +1507,44 @@ namespace modulith::ui2 {
           clip.addRoundedRectangle(bounds, 7.0f);
           g.reduceClipRegion(clip);
           fillCurve(g, curve, plot, colour_, bounds.getBottom() + 40.0f);
+          if (choice.model == graph::FilterModel::kFormant) {
+            // The formant filter is a pad: a dot where the vowel sits.
+            float size = juce::jlimit(6.0f, 10.0f, bounds.getHeight() * 0.05f);
+            juce::Point<float> at(bounds.getX() + settings.formant_x * bounds.getWidth(),
+                                  bounds.getBottom() - settings.formant_y * bounds.getHeight());
+            g.setColour(colour_.withAlpha(1.0f));
+            g.drawEllipse(juce::Rectangle<float>(size, size).withCentre(at), 1.4f);
+          }
         }
 
-        // Drag: x sets the cutoff, y the resonance.
-        void mouseDown(const juce::MouseEvent&) override { context_.editor().beginGesture(); }
+        // Drag: x sets the cutoff, y the resonance. On the formant filter, x and y move the vowel.
+        void mouseDown(const juce::MouseEvent& event) override {
+          context_.editor().beginGesture();
+          mouseDrag(event);
+        }
         void mouseDrag(const juce::MouseEvent& event) override {
+          float x = juce::jlimit(0.0f, 1.0f, event.position.x / std::max(1, getWidth()));
+          float y = juce::jlimit(0.0f, 1.0f, 1.0f - event.position.y / std::max(1, getHeight()));
+          if (filterChoice(context_, module_id_).model == graph::FilterModel::kFormant) {
+            context_.editor().setParam(module_id_, "formant_x", x);
+            context_.editor().setParam(module_id_, "formant_y", y);
+            repaint();
+            return;
+          }
           const graph::ParamSpec* cutoff = specOf(context_, module_id_, "cutoff");
           const graph::ParamSpec* resonance = specOf(context_, module_id_, "resonance");
           if (!cutoff || !resonance)
             return;
-          float x = juce::jlimit(0.0f, 1.0f, event.position.x / std::max(1, getWidth()));
-          float y = juce::jlimit(0.0f, 1.0f, 1.0f - event.position.y / std::max(1, getHeight()));
           float note = utils::frequencyToMidiNote(20.0f * std::pow(1000.0f, x));
           context_.editor().setParam(module_id_, "cutoff", juce::jlimit(cutoff->min, cutoff->max, note));
           context_.editor().setParam(module_id_, "resonance", resonance->min + y * (resonance->max - resonance->min));
           repaint();
         }
         void mouseUp(const juce::MouseEvent&) override { context_.editor().endGesture(); }
+
+      private:
+        std::array<float, 12> key_ = {};
+        std::vector<float> gains_;
     };
 
     // The envelope's shape, with draggable points: attack, decay/sustain and release.
@@ -1897,38 +1948,44 @@ namespace modulith::ui2 {
         FaceHost host_;
     };
 
+    // The filter's model, or (as `style`) its style within the model: arrows step, a click on
+    // the name opens the list of both.
     class FilterModelPart : public PartBase {
       public:
-        FilterModelPart(UiContext& context, std::string id, juce::Colour colour, FaceHost host, bool header) :
-            PartBase(context, std::move(id), colour), host_(std::move(host)), header_(header) { }
+        FilterModelPart(UiContext& context, std::string id, juce::Colour colour, FaceHost host, bool style) :
+            PartBase(context, std::move(id), colour), host_(std::move(host)), style_(style) { }
         void paint(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           const patch::Module* module = context_.patch().findModule(module_id_);
-          juce::String model = module ? typeLabel(module->type).upToFirstOccurrenceOf(" ", false, false) : juce::String();
-          juce::String text = model;
-          if (header_) {
-            if (const graph::ParamSpec* style = specOf(context_, module_id_, "style"))
-              text << " : " << formatValue(*style, param("style"));
-          }
+          FilterChoice choice = filterChoice(context_, module_id_);
+          juce::String text = style_ ? juce::String(graph::filterStyles(choice.model)[static_cast<size_t>(choice.style)])
+              : module ? typeLabel(module->type).upToFirstOccurrenceOf(" ", false, false) : juce::String();
           skin::drawChevron(g, bounds.removeFromLeft(bounds.getHeight()), false, colours::kText);
           skin::drawChevron(g, bounds.removeFromRight(bounds.getHeight()), true, colours::kText);
           g.setColour(colours::kText);
-          g.setFont(header_ ? fonts::light(juce::jlimit(12.0f, 22.0f, bounds.getHeight() * 0.6f))
-                            : fonts::light(juce::jlimit(11.0f, 22.0f, bounds.getHeight() * 0.5f)));
+          g.setFont(fonts::light(juce::jlimit(11.0f, 22.0f, bounds.getHeight() * 0.5f)));
           g.drawFittedText(text, bounds.toNearestInt(), juce::Justification::centred, 1, 0.7f);
         }
         void mouseDown(const juce::MouseEvent& event) override {
           int zone = headerZone(getLocalBounds().toFloat(), event.position.x);
-          if (zone != 0 && host_.stepFilterModel)
+          if (zone == 0) {
+            if (host_.showFilterModels)
+              host_.showFilterModels();
+          }
+          else if (style_) {
+            FilterChoice choice = filterChoice(context_, module_id_);
+            int next = (choice.style + zone + choice.styles) % choice.styles;
+            context_.check(context_.editor().setParam(module_id_, "style", static_cast<float>(next)));
+            repaint();
+          }
+          else if (host_.stepFilterModel)
             host_.stepFilterModel(zone);
-          else if (host_.showFilterModels)
-            host_.showFilterModels();
         }
 
       private:
         FaceHost host_;
-        bool header_;
+        bool style_;
     };
 
     // Pitch snapping: which notes of the octave the transpose may land on, as a bit per note
@@ -3332,8 +3389,10 @@ namespace modulith::ui2 {
         case Part::kShapeName: component = std::make_unique<ShapeNamePart>(context, module.id, colour_, host_); break;
         case Part::kRandom: component = std::make_unique<RandomPart>(context, module.id, colour_); break;
         case Part::kFilterModel:
-          component = std::make_unique<FilterModelPart>(context, module.id, colour_, host_,
-                                                        spec.chrome == Chrome::kFilterHeader);
+          component = std::make_unique<FilterModelPart>(context, module.id, colour_, host_, false);
+          break;
+        case Part::kFilterStyle:
+          component = std::make_unique<FilterModelPart>(context, module.id, colour_, host_, true);
           break;
         case Part::kAnalogWave: component = std::make_unique<AnalogWavePart>(context, module.id, colour_); break;
         case Part::kNoise: component = std::make_unique<NoisePart>(context, module.id, colour_); break;

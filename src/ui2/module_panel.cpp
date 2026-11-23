@@ -1021,32 +1021,129 @@ namespace modulith::ui2 {
 
   namespace {
     const char* const kFilterModels[] = { "analog", "dirty", "ladder", "digital", "diode", "formant", "comb", "phaser" };
+    constexpr int kNumFilterModels = 8;
+
+    std::string filterPrefix(const std::string& type) {
+      return type.rfind("fx.filter.", 0) == 0 ? "fx.filter." : "filter.";
+    }
+    // Sets a filter module's model and style as one step.
+    void setFilter(UiContext& context, const std::string& module_id, int model, int style) {
+      const patch::Module* module = context.patch().findModule(module_id);
+      if (!module)
+        return;
+      model = juce::jlimit(0, kNumFilterModels - 1, model);
+      int styles = static_cast<int>(graph::filterStyles(static_cast<graph::FilterModel>(model)).size());
+      style = juce::jlimit(0, styles - 1, style);
+      context.check(context.editor().setModuleType(module_id, filterPrefix(module->type) + kFilterModels[model],
+                                                   { { "style", static_cast<float>(style) } }));
+    }
+
+    // The filter list: models at the left, the styles of the model under the mouse (or the
+    // one chosen) at the right. A click on a model takes it; a click on a style takes both.
+    class FilterList : public juce::Component {
+      public:
+        static constexpr int kRow = 26;
+        static constexpr int kModelsWidth = 130;
+        static constexpr int kStylesWidth = 190;
+
+        FilterList(UiContext& context, std::string module_id) : context_(context), module_id_(std::move(module_id)) {
+          setSize(kModelsWidth + kStylesWidth, kNumFilterModels * kRow + 12);
+          shown_ = current().first;
+        }
+
+        // The module's model and style now.
+        std::pair<int, int> current() const {
+          const patch::Module* module = context_.patch().findModule(module_id_);
+          graph::FilterModel model = graph::FilterModel::kAnalog;
+          if (!module || !graph::filterModelOf(module->type, &model))
+            return { 0, 0 };
+          auto style = module->params.find("style");
+          int styles = static_cast<int>(graph::filterStyles(model).size());
+          int index = style == module->params.end() ? 0 : juce::roundToInt(style->second);
+          return { static_cast<int>(model), juce::jlimit(0, styles - 1, index) };
+        }
+
+        void paint(juce::Graphics& g) override {
+          auto [model, style] = current();
+          g.setColour(colours::kOutline);
+          g.fillRect(kModelsWidth, 4, 1, getHeight() - 8);
+          g.setFont(fonts::label(14.0f));
+          auto row = [&](int x, int width, int index, const juce::String& text, bool chosen, bool hover) {
+            juce::Rectangle<int> area(x, 6 + index * kRow, width, kRow);
+            if (chosen) {
+              g.setColour(juce::Colour(colours::kAccent).withAlpha(0.75f));
+              g.fillRect(area);
+            }
+            else if (hover) {
+              g.setColour(themed(0x14bbbbbb));
+              g.fillRect(area);
+            }
+            g.setColour(chosen ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
+            g.drawText(text, area.withTrimmedLeft(10), juce::Justification::centredLeft);
+          };
+          const patch::Module* module = context_.patch().findModule(module_id_);
+          std::string prefix = module ? filterPrefix(module->type) : std::string("filter.");
+          for (int i = 0; i < kNumFilterModels; ++i) {
+            juce::String name = typeLabel(prefix + kFilterModels[i]).upToFirstOccurrenceOf(" ", false, false);
+            row(0, kModelsWidth, i, name, i == model, i == shown_);
+          }
+          const auto& styles = graph::filterStyles(static_cast<graph::FilterModel>(shown_));
+          for (int i = 0; i < static_cast<int>(styles.size()); ++i)
+            row(kModelsWidth + 1, kStylesWidth - 1, i, styles[static_cast<size_t>(i)], shown_ == model && i == style,
+                i == hover_style_);
+        }
+
+        void mouseMove(const juce::MouseEvent& event) override {
+          int index = (event.y - 6) / kRow;
+          int style = -1;
+          if (event.y >= 6 && event.x < kModelsWidth && index < kNumFilterModels)
+            shown_ = index;
+          else if (event.y >= 6 && event.x > kModelsWidth)
+            style = index;
+          hover_style_ = style;
+          repaint();
+        }
+        void mouseExit(const juce::MouseEvent&) override {
+          hover_style_ = -1;
+          repaint();
+        }
+        void mouseUp(const juce::MouseEvent& event) override {
+          int index = (event.y - 6) / kRow;
+          if (event.y < 6 || index < 0)
+            return;
+          if (event.x < kModelsWidth) {
+            if (index < kNumFilterModels) {
+              shown_ = index;
+              setFilter(context_, module_id_, index, current().second);
+              repaint();
+            }
+            return;
+          }
+          int styles = static_cast<int>(graph::filterStyles(static_cast<graph::FilterModel>(shown_)).size());
+          if (index >= styles)
+            return;
+          setFilter(context_, module_id_, shown_, index);
+          if (auto* box = findParentComponentOfClass<juce::CallOutBox>())
+            box->dismiss();
+        }
+
+      private:
+        UiContext& context_;
+        std::string module_id_;
+        int shown_ = 0; // the model whose styles are listed
+        int hover_style_ = -1;
+    };
   } // namespace
 
   void ModulePanel::stepFilterModel(int direction) {
-    std::string prefix = type_.rfind("fx.filter.", 0) == 0 ? "fx.filter." : "filter.";
-    std::string model = type_.substr(prefix.size());
-    int index = 0;
-    for (int i = 0; i < 8; ++i) {
-      if (model == kFilterModels[i])
-        index = i;
-    }
-    index = (index + direction + 8) % 8;
-    context_.check(context_.editor().setModuleType(module_id_, prefix + kFilterModels[index]));
+    FilterList now(context_, module_id_);
+    auto [model, style] = now.current();
+    setFilter(context_, module_id_, (model + direction + kNumFilterModels) % kNumFilterModels, style);
   }
 
   void ModulePanel::showFilterModels() {
-    std::string prefix = type_.rfind("fx.filter.", 0) == 0 ? "fx.filter." : "filter.";
-    juce::PopupMenu menu;
-    for (int i = 0; i < 8; ++i) {
-      std::string type = prefix + kFilterModels[i];
-      menu.addItem(i + 1, typeLabel(type), true, type == type_);
-    }
-    juce::Component::SafePointer<ModulePanel> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe, prefix](int result) {
-      if (safe && result > 0)
-        safe->context_.check(safe->context_.editor().setModuleType(safe->module_id_, prefix + kFilterModels[result - 1]));
-    });
+    if (context_.callOut)
+      context_.callOut(std::make_unique<FilterList>(context_, module_id_), *this);
   }
 
   void ModulePanel::showAllParameters() {

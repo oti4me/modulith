@@ -547,7 +547,8 @@ namespace modulith::patch {
     return commit(std::move(next));
   }
 
-  bool PatchEditor::setModuleType(const std::string& module_id, const std::string& type) {
+  bool PatchEditor::setModuleType(const std::string& module_id, const std::string& type,
+                                  const std::map<std::string, float>& params) {
     Patch next = patch_;
     Module* module = next.findModule(module_id);
     if (!module)
@@ -555,12 +556,15 @@ namespace modulith::patch {
     const graph::NodeType* node_type = graph::findNodeType(type);
     if (!node_type)
       return fail("unknown type " + type);
-    if (module->type == type)
+    if (module->type == type && params.empty())
       return true;
     std::map<std::string, float> kept;
     for (const graph::ParamSpec& spec : node_type->params) {
+      auto set = params.find(spec.name);
       auto found = module->params.find(spec.name);
-      if (found != module->params.end())
+      if (set != params.end())
+        kept[spec.name] = std::clamp(set->second, spec.min, spec.max);
+      else if (found != module->params.end())
         kept[spec.name] = std::clamp(found->second, spec.min, spec.max);
     }
     module->type = type;

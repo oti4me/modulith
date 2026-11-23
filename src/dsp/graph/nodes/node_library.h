@@ -114,6 +114,28 @@ namespace modulith::graph {
     kNumModels
   };
   const NodeType& filterType(FilterModel model, Polyphony polyphony);
+  // The model of a filter type id ("filter.comb", "fx.filter.comb"); false when it is not one.
+  bool filterModelOf(std::string_view type, FilterModel* model);
+  // The styles a model has, in the order of its style parameter.
+  const std::vector<std::string>& filterStyles(FilterModel model);
+  // A filter's settings, in its parameters' own units.
+  struct FilterSettings {
+      float cutoff = 60.0f; // MIDI note
+      float resonance = 0.5f;
+      float drive = 0.0f;
+      float blend = 0.0f;
+      float style = 0.0f;
+      float blend_transpose = 0.0f;
+      float formant_x = 0.5f;
+      float formant_y = 0.5f;
+      float formant_transpose = 0.0f;
+      float formant_resonance = 0.85f;
+      float formant_spread = 0.0f;
+  };
+  // The gain at `count` frequencies spaced evenly in pitch from 20 Hz to 20 kHz, measured
+  // from the model's own filter code with a quiet impulse (so every model and style draws
+  // as it sounds). For the editor: it allocates, and is not for the audio thread.
+  void filterResponse(FilterModel model, const FilterSettings& settings, float* gains, int count);
   enum FilterInput {
     kFilterAudio,
     kFilterPitch

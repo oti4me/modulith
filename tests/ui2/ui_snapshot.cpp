@@ -90,6 +90,15 @@ int main(int argc, char* argv[]) {
     extras_from = args[extras_flag + 1].getIntValue();
     args.removeRange(extras_flag, 2);
   }
+  // "--filter <model> <style>": the first generator's filter insert as that model and style.
+  std::string filter_model;
+  int filter_style = 0;
+  int filter_flag = args.indexOf("--filter");
+  if (filter_flag >= 0 && filter_flag + 2 < args.size()) {
+    filter_model = args[filter_flag + 1].toStdString();
+    filter_style = args[filter_flag + 2].getIntValue();
+    args.removeRange(filter_flag, 3);
+  }
   bool filter_block = args.contains("--filterblock");
   args.removeString("--filterblock");
   bool unison = args.contains("--unison");
@@ -275,6 +284,12 @@ int main(int argc, char* argv[]) {
     const auto& extras = modulith::graph::extraEffects();
     for (int i = extras_from; i < extras_from + 4 && i < static_cast<int>(extras.size()); ++i)
       editor.addEffect(lane, std::string(extras[static_cast<size_t>(i)].type->id));
+  }
+  if (!filter_model.empty() && !editor.patch().chains.empty()) {
+    modulith::patch::Patch before = editor.patch();
+    for (const modulith::patch::Module& insert : before.chains[0].inserts)
+      if (insert.type.rfind("filter.", 0) == 0)
+        editor.setModuleType(insert.id, "filter." + filter_model, { { "style", static_cast<float>(filter_style) } });
   }
   if (filter_block && !editor.patch().chains.empty()) {
     // A Filter Block in place of the first generator's inserts.
