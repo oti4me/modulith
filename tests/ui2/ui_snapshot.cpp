@@ -111,6 +111,9 @@ int main(int argc, char* argv[]) {
   // The sequencer page, with three lanes of different lengths; one modulates the level.
   bool sequencer = args.contains("--sequencer");
   args.removeString("--sequencer");
+  // "--tall": a taller window, so a page that scrolls is seen whole.
+  bool tall = args.contains("--tall");
+  args.removeString("--tall");
   // The modulator section as its thin bar.
   bool fold_modulators = args.contains("--foldmodulators");
   args.removeString("--foldmodulators");
@@ -457,7 +460,8 @@ int main(int argc, char* argv[]) {
     context.layout().page = 1;
   }
   modulith::ui2::MainEditor main(context);
-  main.setSize(modulith::ui2::MainEditor::kDefaultWidth, gallery || generators2 || generators3 ? 2300 : modulith::ui2::MainEditor::kDefaultHeight);
+  main.setSize(modulith::ui2::MainEditor::kDefaultWidth,
+               gallery || generators2 || generators3 ? 2300 : tall ? 1500 : modulith::ui2::MainEditor::kDefaultHeight);
   if (browser_root != juce::File()) {
     // A small library to look at, unless the folder already has one.
     if (browser_root.findChildFiles(juce::File::findFiles, true, "*.modulith").isEmpty()) {

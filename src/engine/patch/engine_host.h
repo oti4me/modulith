@@ -115,9 +115,21 @@ namespace modulith::patch {
       int meterNumerator() const { return meter_.load(std::memory_order_relaxed) / 100; }
       int meterDenominator() const { return meter_.load(std::memory_order_relaxed) % 100; }
       // While the host transport plays: the song position, in seconds, of this block's start.
-      void setSongPosition(double seconds) { engine_.setSongPosition(seconds); }
+      void setSongPosition(double seconds) {
+        engine_.setSongPosition(seconds);
+        song_seconds_.store(seconds, std::memory_order_relaxed);
+      }
       // Whether the host transport is running (the sequencer locks to the song while it is).
       void setTransportPlaying(bool playing) { transport_playing_.store(playing, std::memory_order_relaxed); }
+      // What the host last said of its transport, for the editor. Any thread.
+      bool transportPlaying() const { return transport_playing_.load(std::memory_order_relaxed); }
+      double songPosition() const { return song_seconds_.load(std::memory_order_relaxed); }
+      // Whether a key is down on the MIDI coming in (sequencer on or off). Any thread.
+      bool keyHeld(int note) const {
+        return note >= 0 && note < 128 && (held_keys_[static_cast<size_t>(note >> 5)].load(std::memory_order_relaxed) >> (note & 31)) & 1u;
+      }
+      // Whether the note sequencer is sounding a note now. Any thread.
+      bool sequencerSounding(int note) const { return sequencer_.sounding(note); }
       // The step of the note sequencer's pattern in play (-1: not running). Any thread.
       int sequencerStep() const { return sequencer_.playingStep(); }
       // Whether the sequencer is playing (a key held, or a latched run). Any thread.
@@ -139,6 +151,8 @@ namespace modulith::patch {
 
     private:
       bool input_held_ = false; // audio thread: the engine's input buffer holds a block
+      std::atomic<double> song_seconds_{ 0.0 };
+      std::array<std::atomic<uint32_t>, 4> held_keys_{}; // a bit per note, written by the audio thread
       // Where a host parameter writes: an immutable snapshot, swapped atomically.
       struct Binding {
           std::shared_ptr<graph::Node> node;

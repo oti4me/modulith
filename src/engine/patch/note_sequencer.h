@@ -59,6 +59,10 @@ namespace modulith::patch {
       int playingStep() const { return playing_step_.load(std::memory_order_relaxed); }
       // Whether it is playing (a key is held, or a run is latched). Any thread.
       bool running() const { return is_running_.load(std::memory_order_relaxed); }
+      // Whether it is sounding `note` now (as of the last block). Any thread.
+      bool sounding(int note) const {
+        return note >= 0 && note < 128 && (sounding_[static_cast<size_t>(note >> 5)].load(std::memory_order_relaxed) >> (note & 31)) & 1u;
+      }
 
       // ---- Audio thread ----
       // Takes the newest pattern; returns whether the sequencer is on (keys then go to it).
@@ -89,6 +93,9 @@ namespace modulith::patch {
       static int patternStep(int direction, int length, long long count);
 
     private:
+      // Writes what is sounding where the editor reads it.
+      void publishSounding();
+      std::array<std::atomic<uint32_t>, 4> sounding_{};
       struct Key {
           int note = -1;
           float velocity = 0.0f;

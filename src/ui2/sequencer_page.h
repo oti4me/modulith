@@ -14,11 +14,15 @@
  * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// The sequencer page. On top, the note sequencer: a pattern of notes (in a scale, with
-// octave, velocity, gate, repeat and chance for each step) that a held key plays. Under it,
-// the modulation lanes: each a step modulator (mod.steps), a row of values stepped through
-// in time with the host, with its own rate and number of steps, and a handle to drag onto
-// any control like any other modulation source.
+// The sequencer page, laid out as the synth page is, in sections. Along the top: on and off,
+// the mode (Sequencer, Arpeggiator, Chords), where the host is, the patterns and tools. Down
+// the left: the note sequencer's settings (playback, trigger and keys, the scale, generate,
+// export; the arpeggio's or the chords' own). At the right, its rows: a pattern of notes (in
+// a scale, with velocity, octave, gate, repeat and chance for each step) that the transport
+// or a held key plays. Under them, the modulation lanes: each a step modulator (mod.steps), a
+// row of values stepped through in time with the host, with its own rate and number of
+// steps, and a handle to drag onto any control like any other modulation source. Along the
+// foot, a keyboard: the keys held, the notes being played and the scale's notes.
 
 #pragma once
 
@@ -62,12 +66,14 @@ namespace modulith::ui2 {
 
     private:
       class Lane;
-      class Heading;
+      class LanesFrame;
+      class KeyStrip;
       UiContext& context_;
       juce::Viewport view_;
       juce::Component canvas_;
       std::unique_ptr<Notes> notes_;
-      std::unique_ptr<Heading> heading_;
+      std::unique_ptr<LanesFrame> frame_;
+      std::unique_ptr<KeyStrip> keys_;
       std::vector<std::unique_ptr<Lane>> lanes_;
       std::unique_ptr<juce::TextButton> add_;
       bool expanded_ = false;

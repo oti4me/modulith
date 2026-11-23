@@ -28,10 +28,109 @@
 
 namespace modulith::ui2 {
   namespace {
-    constexpr int kLaneHeight = 70;
-    constexpr int kLaneGap = 10;
-    constexpr int kLeft = 138; // the handle and the name
-    constexpr int kRight = 262; // randomise, rate, steps, bipolar, smooth, remove
+    constexpr int kGap = 3; // between sections, as on the synth page
+    constexpr int kSide = 268; // the settings, in sections down the left
+    constexpr int kTopBar = 48; // on and off, the mode, where the host is, the patterns and tools
+    constexpr int kLabels = 200; // a row's name and tools (and the note grid's keys), before its steps
+    constexpr int kRight = 44; // after the steps (a lane's randomise and remove)
+    constexpr int kLaneHeight = 30;
+    constexpr int kLanesHead = 36; // the lanes' title and + Lane
+
+    // The sequencer's colour: the theme's own accent (the generators'), blue in the default theme.
+    juce::Colour accent() {
+      juce::Colour generator = themedAccent(0xffd07f14, "generator");
+      return generator == juce::Colour(0xffd07f14) ? juce::Colour(0xff5aa9e6) : generator;
+    }
+
+    // A die (randomise).
+    void drawDie(juce::Graphics& g, juce::Rectangle<float> cube, juce::Colour colour) {
+      g.setColour(colour);
+      g.drawRoundedRectangle(cube, cube.getWidth() * 0.2f, 1.2f);
+      float spot = std::max(2.2f, cube.getWidth() * 0.16f);
+      for (auto at : { juce::Point<float>(0.28f, 0.28f), juce::Point<float>(0.5f, 0.5f), juce::Point<float>(0.72f, 0.72f) })
+        g.fillEllipse(juce::Rectangle<float>(spot, spot).withCentre(cube.getRelativePoint(at.x, at.y)));
+    }
+    // An arrow going round, back to where it started (reset).
+    void drawReset(juce::Graphics& g, juce::Point<float> c, float radius, juce::Colour colour) {
+      g.setColour(colour);
+      juce::Path arc;
+      arc.addCentredArc(c.x, c.y, radius, radius, 0.0f, -2.2f, 2.6f, true);
+      g.strokePath(arc, juce::PathStrokeType(1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+      auto tip = c.getPointOnCircumference(radius, -2.2f);
+      float s = radius / 5.5f;
+      juce::Path head;
+      head.addTriangle(tip.x - 3.2f * s, tip.y - 0.8f * s, tip.x + 1.6f * s, tip.y - 3.6f * s, tip.x + 1.2f * s, tip.y + 2.2f * s);
+      g.fillPath(head);
+    }
+    // A page with a note on it (a MIDI file).
+    void drawMidiPage(juce::Graphics& g, juce::Rectangle<float> icon, juce::Colour colour) {
+      juce::Path page;
+      page.startNewSubPath(icon.getX(), icon.getY());
+      page.lineTo(icon.getRight() - 3.0f, icon.getY());
+      page.lineTo(icon.getRight(), icon.getY() + 3.0f);
+      page.lineTo(icon.getRight(), icon.getBottom());
+      page.lineTo(icon.getX(), icon.getBottom());
+      page.closeSubPath();
+      g.setColour(colour);
+      g.strokePath(page, juce::PathStrokeType(1.1f));
+      g.fillEllipse(icon.getX() + 2.0f, icon.getBottom() - 5.0f, 3.0f, 2.6f);
+      g.fillRect(icon.getX() + 4.4f, icon.getY() + 4.0f, 1.0f, 5.5f);
+    }
+    // A knob as the synth page draws them (see LookAndFeel::drawRotarySlider): a shadow, the
+    // unlit ring, the value arc, the body with its rim, and the hand.
+    void drawKnobAt(juce::Graphics& g, juce::Point<float> centre, float arc_radius, float position, juce::Colour colour, bool bipolar = false) {
+      constexpr float kStart = -2.35619f, kEnd = 2.35619f;
+      float u = arc_radius / 20.0f;
+      float body_radius = arc_radius - 3.0f * u;
+      {
+        juce::Point<float> focus(centre.x, centre.y + 4.0f * u);
+        float outer = 22.5f * u;
+        juce::ColourGradient shadow(skin::kShadow, focus.x, focus.y, skin::kShadow.withAlpha(0.0f), focus.x, focus.y + outer, true);
+        shadow.addColour(15.5f / 22.5f, skin::kShadow);
+        shadow.addColour(18.5f / 22.5f, skin::kShadow.withAlpha(0.42f));
+        shadow.addColour(20.5f / 22.5f, skin::kShadow.withAlpha(0.14f));
+        g.setGradientFill(shadow);
+        g.fillEllipse(juce::Rectangle<float>(outer * 2.0f, outer * 2.0f).withCentre(focus));
+      }
+      float thickness = std::max(1.3f, 1.4f * u);
+      juce::Path track;
+      track.addCentredArc(centre.x, centre.y, arc_radius, arc_radius, 0.0f, kStart, kEnd, true);
+      g.setColour(themed(0xff39332e));
+      g.strokePath(track, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+      float angle = kStart + juce::jlimit(0.0f, 1.0f, position) * (kEnd - kStart);
+      float origin = bipolar ? 0.0f : kStart;
+      if (std::abs(angle - origin) > 0.02f) {
+        juce::Path value;
+        value.addCentredArc(centre.x, centre.y, arc_radius, arc_radius, 0.0f, std::min(origin, angle), std::max(origin, angle), true);
+        g.setColour(colour);
+        g.strokePath(value, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+      }
+      auto body = juce::Rectangle<float>(body_radius * 2.0f, body_radius * 2.0f).withCentre(centre);
+      g.setColour(skin::kBody);
+      g.fillEllipse(body);
+      g.setColour(themed(0xff39332e));
+      g.drawEllipse(body.reduced(0.5f), std::max(1.0f, 0.5f * u));
+      g.setColour(themed(0xffbbbbbb));
+      g.drawLine(juce::Line<float>(centre.getPointOnCircumference(body_radius * 0.2f, angle), centre.getPointOnCircumference(body_radius, angle)),
+                 std::max(1.6f, 1.0f * u));
+    }
+    // A small down arrow (a list opens).
+    void drawDropArrow(juce::Graphics& g, juce::Point<float> c, juce::Colour colour) {
+      juce::Path arrow;
+      arrow.startNewSubPath(c.x - 3.5f, c.y - 1.5f);
+      arrow.lineTo(c.x, c.y + 2.0f);
+      arrow.lineTo(c.x + 3.5f, c.y - 1.5f);
+      g.setColour(colour);
+      g.strokePath(arrow, juce::PathStrokeType(1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+    // An on/off switch: a rounded track and its thumb.
+    void drawSwitch(juce::Graphics& g, juce::Rectangle<float> track, bool on, juce::Colour colour) {
+      g.setColour(on ? colour.withAlpha(0.55f) : themed(0xff3a3d44));
+      g.fillRoundedRectangle(track, track.getHeight() / 2.0f);
+      float size = track.getHeight() - 4.0f;
+      g.setColour(on ? juce::Colour(colours::kBrightText) : themed(0xff9a9da3));
+      g.fillEllipse(on ? track.getRight() - 2.0f - size : track.getX() + 2.0f, track.getY() + 2.0f, size, size);
+    }
 
     // A lane's colour, by its place.
     juce::Colour laneColour(int index) {
@@ -69,7 +168,8 @@ namespace modulith::ui2 {
     return laneColour(index);
   }
 
-  // One lane: the handle and name, the steps, and its settings at the right.
+  // One lane, a line: the handle and name, its rate, steps, bipolar and smooth, then its steps
+  // (lined up with the note sequencer's), and randomise and remove at the right.
   class SequencerPage::Lane : public juce::Component, public juce::SettableTooltipClient {
     public:
       Lane(UiContext& context, std::string id, int index) : context_(context), id_(std::move(id)), index_(index) { }
@@ -88,17 +188,23 @@ namespace modulith::ui2 {
       bool bipolar() const { return value("bipolar") >= 0.5f; }
 
       // ---- where things are ----
-      juce::Rectangle<int> handleArea() const { return { 14, getHeight() / 2 - 12, 24, 24 }; }
-      juce::Rectangle<int> grid() const { return getLocalBounds().withTrimmedLeft(kLeft).withTrimmedRight(kRight); }
+      juce::Rectangle<int> handleArea() const { return { 8, getHeight() / 2 - 11, 22, 22 }; }
+      juce::Rectangle<int> grid() const { return { kLabels, 4, std::max(1, getWidth() - kLabels - kRight), getHeight() - 8 }; }
       juce::Rectangle<int> box(int which) const {
         // 0 randomise, 1 rate, 2 steps, 3 bipolar, 4 smooth, 5 remove
-        static constexpr int kX[] = { 14, 46, 112, 160, 190, 236 };
-        static constexpr int kW[] = { 20, 58, 40, 22, 38, 20 };
-        return { getWidth() - kRight + kX[which], 8, kW[which], 24 };
+        int y = getHeight() / 2 - 10;
+        switch (which) {
+          case 0: return { getWidth() - kRight + 6, y, 18, 20 };
+          case 1: return { 76, y, 34, 20 };
+          case 2: return { 112, y, 34, 20 };
+          case 3: return { 148, y, 14, 20 };
+          case 4: return { 164, y, 34, 20 };
+          default: return { getWidth() - kRight + 24, y, 16, 20 };
+        }
       }
       int boxAt(juce::Point<int> at) const {
         for (int i = 0; i < 6; ++i)
-          if (box(i).expanded(2, 3).contains(at))
+          if (box(i).contains(at))
             return i;
         return -1;
       }
@@ -112,16 +218,16 @@ namespace modulith::ui2 {
         bool connected = false;
         for (const patch::Routing& routing : context_.patch().routings)
           connected = connected || routing.source == id_;
-        drawModulationPie(g, handleArea().toFloat().withSizeKeepingCentre(16.0f, 16.0f), connected);
+        drawModulationPie(g, handleArea().toFloat().withSizeKeepingCentre(14.0f, 14.0f), connected);
         g.setColour(colour);
-        g.setFont(fonts::label(12.0f));
-        g.drawFittedText(juce::String(module->name).toUpperCase(), juce::Rectangle<int>(46, 0, kLeft - 52, getHeight()),
-                         juce::Justification::centredLeft, 1, 0.8f);
+        g.setFont(fonts::label(11.5f));
+        g.drawFittedText(juce::String(module->name).toUpperCase(), juce::Rectangle<int>(34, 0, 40, getHeight()),
+                         juce::Justification::centredLeft, 1, 0.7f);
 
         // The steps.
         auto area = grid();
         g.setColour(colours::kDisplay);
-        g.fillRoundedRectangle(area.toFloat(), 4.0f);
+        g.fillRoundedRectangle(area.toFloat(), 3.0f);
         int count = steps();
         float width = static_cast<float>(area.getWidth()) / count;
         bool two_way = bipolar();
@@ -140,47 +246,42 @@ namespace modulith::ui2 {
           float x = area.getX() + i * width;
           if (i > 0) {
             g.setColour(themed(i % bar == 0 ? 0xff3d4046 : 0xff33363b));
-            g.fillRect(x, static_cast<float>(area.getY()), 1.0f, static_cast<float>(area.getHeight()));
+            g.fillRect(x, static_cast<float>(area.getY()) + 3.0f, 1.0f, static_cast<float>(area.getHeight()) - 6.0f);
           }
           float v = juce::jlimit(0.0f, 1.0f, value("step_" + std::to_string(i + 1)));
-          auto bar = juce::Rectangle<float>(x + std::min(4.0f, width * 0.12f), 0.0f, width - 2.0f * std::min(4.0f, width * 0.12f), 0.0f);
-          float top = area.getY() + 3.0f, bottom = area.getBottom() - 3.0f, middle = area.getCentreY();
+          float inset = std::min(3.0f, width * 0.1f);
+          auto stripe = juce::Rectangle<float>(x + inset, 0.0f, width - 2.0f * inset, 0.0f);
+          float top = area.getY() + 2.0f, bottom = area.getBottom() - 2.0f, middle = area.getCentreY();
           float y = bottom - v * (bottom - top);
           if (two_way)
-            bar = bar.withY(std::min(y, middle)).withHeight(std::max(2.0f, std::abs(y - middle)));
+            stripe = stripe.withY(std::min(y, middle)).withHeight(std::max(2.0f, std::abs(y - middle)));
           else
-            bar = bar.withY(y).withHeight(std::max(2.0f, bottom - y));
+            stripe = stripe.withY(y).withHeight(std::max(2.0f, bottom - y));
           g.setColour(colour.withAlpha(i == playing_ ? 1.0f : 0.8f));
-          g.fillRoundedRectangle(bar, 2.0f);
+          g.fillRoundedRectangle(stripe, 2.0f);
         }
         if (two_way) {
           g.setColour(themed(0xff55585e));
           g.fillRect(area.getX(), area.getCentreY(), area.getWidth(), 1);
         }
 
-        // Settings.
-        auto field = [&](int which, const juce::String& text, const char* label, bool lit = false) {
+        // Its settings, as values (each says what it is under the mouse).
+        auto field = [&](int which, const juce::String& text, bool lit) {
           auto bounds = box(which);
-          g.setColour(lit ? colour.withAlpha(0.22f) : themed(0x10bbbbbb));
-          g.fillRoundedRectangle(bounds.toFloat(), 3.0f);
+          if (hover_ == which) {
+            g.setColour(themed(0x18bbbbbb));
+            g.fillRoundedRectangle(bounds.toFloat(), 3.0f);
+          }
           g.setColour(lit ? colour : juce::Colour(colours::kText));
-          g.setFont(fonts::light(13.0f));
-          g.drawFittedText(text, bounds, juce::Justification::centred, 1, 0.75f);
-          g.setColour(themed(0xff838486));
-          g.setFont(fonts::label(9.5f));
-          g.drawText(label, bounds.withY(bounds.getBottom() + 3).withHeight(12).expanded(14, 0), juce::Justification::centred);
+          g.setFont(fonts::light(12.0f));
+          g.drawFittedText(text, bounds, juce::Justification::centred, 1, 0.7f);
         };
         const graph::ParamSpec* rate = stepsSpec("rate");
-        field(1, rate ? formatValue(*rate, value("rate")) : juce::String(), "RATE");
-        field(2, juce::String(count), "STEPS");
-        field(3, juce::String::fromUTF8("\xc2\xb1"), "", two_way);
-        field(4, juce::String(juce::roundToInt(value("smooth") * 100.0f)) + "%", "SMOOTH");
-        // Randomise: a die. Remove: an x, red under the mouse.
-        auto die = box(0).toFloat().withSizeKeepingCentre(15.0f, 15.0f);
-        g.setColour(hover_ == 0 ? juce::Colour(colours::kBrightText) : themed(0xff8a8c90));
-        g.drawRoundedRectangle(die, 3.0f, 1.2f);
-        for (auto spot : { juce::Point<float>(0.28f, 0.28f), juce::Point<float>(0.5f, 0.5f), juce::Point<float>(0.72f, 0.72f) })
-          g.fillEllipse(juce::Rectangle<float>(2.4f, 2.4f).withCentre(die.getRelativePoint(spot.x, spot.y)));
+        field(1, rate ? formatValue(*rate, value("rate")) : juce::String(), false);
+        field(2, juce::String(count) + " st", false);
+        field(3, juce::String::fromUTF8("\xc2\xb1"), two_way);
+        field(4, juce::String(juce::roundToInt(value("smooth") * 100.0f)) + "%", value("smooth") > 0.005f);
+        drawDie(g, box(0).toFloat().withSizeKeepingCentre(13.0f, 13.0f), hover_ == 0 ? juce::Colour(colours::kBrightText) : themed(0xff8a8c90));
         auto cross = box(5).toFloat().withSizeKeepingCentre(8.0f, 8.0f);
         g.setColour(hover_ == 5 ? themed(0xffe0564a) : themed(0xff6a6c70));
         g.drawLine({ cross.getTopLeft(), cross.getBottomRight() }, 1.4f);
@@ -203,9 +304,9 @@ namespace modulith::ui2 {
           setTooltip("Step " + juce::String(step + 1) + ": " + juce::String(juce::roundToInt((bipolar() ? v * 2.0f - 1.0f : v) * 100.0f)) + "%");
           return;
         }
-        static const char* kTips[] = { "Randomise this lane", "How long each step lasts", "How many steps it plays",
+        static const char* kTips[] = { "Randomise this lane", "Rate: how long each step lasts", "Steps: how many it plays",
                                        "Bipolar: the steps swing both ways around the middle",
-                                       "Smooth: how much of each step glides in from the one before", "Remove this lane" };
+                                       "Smooth: how much of each step glides in from the one before (drag up or down)", "Remove this lane" };
         setTooltip(now >= 0 ? kTips[now]
                             : handleArea().contains(event.getPosition()) ? "Drag onto a control to modulate it" : "");
       }
@@ -230,7 +331,7 @@ namespace modulith::ui2 {
           return;
         }
         auto at = event.getPosition();
-        if (handleArea().expanded(4).contains(at)) {
+        if (handleArea().expanded(2).contains(at)) {
           mode_ = kHandle;
           return;
         }
@@ -279,7 +380,7 @@ namespace modulith::ui2 {
         mode_ = kNothing;
       }
 
-      // The step in play; returns whether it moved.
+      // The step in play.
       void animate() {
         float step = -1.0f;
         int now = context_.liveOutput(id_, 1, step) && context_.playing() ? juce::roundToInt(step) : -1;
@@ -297,7 +398,7 @@ namespace modulith::ui2 {
         auto area = grid().toFloat();
         int count = steps();
         int step = juce::jlimit(0, count - 1, static_cast<int>((at.x - area.getX()) / (area.getWidth() / count)));
-        float v = juce::jlimit(0.0f, 1.0f, (area.getBottom() - 3.0f - at.y) / std::max(1.0f, area.getHeight() - 6.0f));
+        float v = juce::jlimit(0.0f, 1.0f, (area.getBottom() - 2.0f - at.y) / std::max(1.0f, area.getHeight() - 4.0f));
         context_.editor().setParam(id_, "step_" + std::to_string(step + 1), v);
         repaint();
       }
@@ -348,47 +449,164 @@ namespace modulith::ui2 {
       float drag_start_ = 0.0f;
   };
 
-  // The heading over the lanes.
-  class SequencerPage::Heading : public juce::Component {
+  // The section the lanes sit in: its title, and what to do with them.
+  class SequencerPage::LanesFrame : public juce::Component {
     public:
+      LanesFrame() { setInterceptsMouseClicks(false, false); }
       bool empty = true;
       void paint(juce::Graphics& g) override {
-        auto area = getLocalBounds().withTrimmedLeft(14);
+        drawSectionBox(g, getLocalBounds().toFloat());
         g.setColour(colours::kText);
-        g.setFont(fonts::label(12.0f));
-        g.drawText("MODULATION LANES", area.removeFromLeft(150), juce::Justification::centredLeft);
+        g.setFont(fonts::label(10.5f));
+        g.drawText("MODULATION LANES", juce::Rectangle<int>(14, 0, 160, kLanesHead), juce::Justification::centredLeft);
         g.setColour(colours::kDimText);
-        g.setFont(fonts::label(11.5f));
-        g.drawText(empty ? "Rows of steps in time with the host. Add one, then drag its handle onto any control."
-                         : "Each is a modulation source: drag its handle onto any control, or from its strip on the Synth page.",
-                   area, juce::Justification::centredLeft);
+        g.setFont(fonts::label(11.0f));
+        g.drawText("drag a handle onto any control", juce::Rectangle<int>(180, 0, std::max(0, getWidth() - 180 - 100), kLanesHead),
+                   juce::Justification::centredRight);
+        if (empty)
+          g.drawText("Rows of steps in time with the host, each a modulation source. Add one with + Lane.",
+                     juce::Rectangle<int>(14, kLanesHead, getWidth() - 28, kLaneHeight), juce::Justification::centredLeft);
       }
   };
 
-  // The note sequencer: its settings along the top, the notes of each step on a grid of the
-  // scale (or, as an arpeggiator, the keys held), and a row each for octave, velocity, gate,
-  // repeat and chance.
+  // The keys from C1 to C6: those held lit, the notes the sequencer is playing lit softer,
+  // and the notes of its scale marked.
+  class SequencerPage::KeyStrip : public juce::Component {
+    public:
+      static constexpr int kLow = 36, kHigh = 96;
+      explicit KeyStrip(UiContext& context) : context_(context) { setInterceptsMouseClicks(false, false); }
+
+      void animate() {
+        std::array<juce::uint32, 8> now = {};
+        for (int note = kLow; note <= kHigh; ++note) {
+          if (context_.host().keyHeld(note))
+            now[static_cast<size_t>(note >> 5)] |= 1u << (note & 31);
+          if (context_.host().sequencerSounding(note))
+            now[static_cast<size_t>(4 + (note >> 5))] |= 1u << (note & 31);
+        }
+        if (now != shown_) {
+          shown_ = now;
+          repaint();
+        }
+      }
+
+      void paint(juce::Graphics& g) override {
+        const patch::Sequencer& seq = context_.patch().sequencer;
+        // The scale's notes, as pitch classes, while the sequencer plays one.
+        std::array<bool, 12> in_scale = {};
+        bool marked = seq.enabled && seq.mode != 1;
+        if (marked)
+          for (int semitone : patch::sequenceScales()[static_cast<size_t>(juce::jlimit(0, static_cast<int>(patch::sequenceScales().size()) - 1, seq.scale))].semitones)
+            in_scale[static_cast<size_t>(((seq.root + semitone) % 12 + 12) % 12)] = true;
+        auto held = [&](int note) { return (shown_[static_cast<size_t>(note >> 5)] >> (note & 31)) & 1u; };
+        auto sounding = [&](int note) { return (shown_[static_cast<size_t>(4 + (note >> 5))] >> (note & 31)) & 1u; };
+        auto black = [](int note) {
+          int pitch = note % 12;
+          return pitch == 1 || pitch == 3 || pitch == 6 || pitch == 8 || pitch == 10;
+        };
+        auto area = getLocalBounds().toFloat();
+        int whites = 0;
+        for (int note = kLow; note <= kHigh; ++note)
+          whites += black(note) ? 0 : 1;
+        float key = area.getWidth() / static_cast<float>(whites);
+        juce::Colour lit = accent();
+        g.setColour(themed(0xff0c0d0f));
+        g.fillRoundedRectangle(area, 3.0f);
+        std::array<float, 128> left = {};
+        int index = 0;
+        for (int note = kLow; note <= kHigh; ++note) {
+          if (black(note))
+            continue;
+          float x = area.getX() + index * key;
+          left[static_cast<size_t>(note)] = x;
+          auto body = juce::Rectangle<float>(x + 0.75f, area.getY(), key - 1.5f, area.getHeight() - 1.0f);
+          juce::Colour fill = themed(0xffd9dade);
+          if (held(note))
+            fill = lit;
+          else if (sounding(note))
+            fill = fill.interpolatedWith(lit, 0.6f);
+          g.setColour(fill);
+          g.fillRoundedRectangle(body, 2.0f);
+          if (in_scale[static_cast<size_t>(note % 12)] && !held(note) && !sounding(note)) {
+            g.setColour(lit);
+            g.fillEllipse(juce::Rectangle<float>(5.0f, 5.0f).withCentre({ body.getCentreX(), body.getBottom() - 6.0f }));
+          }
+          index++;
+        }
+        for (int note = kLow; note <= kHigh; ++note) {
+          if (!black(note))
+            continue;
+          float x = left[static_cast<size_t>(note - 1)] + key * 0.69f;
+          auto body = juce::Rectangle<float>(x, area.getY(), key * 0.62f, area.getHeight() * 0.6f);
+          juce::Colour fill = themed(0xff1b1c20);
+          if (held(note))
+            fill = lit;
+          else if (sounding(note))
+            fill = fill.interpolatedWith(lit, 0.7f);
+          g.setColour(fill);
+          g.fillRoundedRectangle(body, 1.5f);
+          if (in_scale[static_cast<size_t>(note % 12)] && !held(note) && !sounding(note)) {
+            g.setColour(lit);
+            g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({ body.getCentreX(), body.getBottom() - 5.0f }));
+          }
+        }
+      }
+
+    private:
+      UiContext& context_;
+      std::array<juce::uint32, 8> shown_ = {};
+  };
+
+  // The note sequencer, laid out as the synth page is: a bar along the top (on and off, the
+  // mode, where the host is, the patterns and tools), its settings in sections down the left,
+  // and a section at the right of rows: the notes of each step on a grid of the scale (or the
+  // chords, or the keys held), then velocity, octave, gate, repeat and chance.
   class SequencerPage::Notes : public juce::Component, public juce::SettableTooltipClient {
     public:
-      static constexpr int kBar = 104; // the settings at full width: two lines (they wrap onto more)
-      static constexpr int kNumbers = 16;
-      static constexpr int kCell = 13; // a row of the note grid
+      static constexpr int kCell = 17; // a row of the note grid
+      static constexpr int kRuler = 30; // the bar numbers over the steps
       enum Row { kGrid, kOctave, kVelocity, kGate, kRepeat, kChance, kNumRows };
-      // The settings, in two lines.
-      enum Setting { kMode, kRate, kSteps, kDirection, kKeys, kRoot, kScale, kSwing, kGateScale, kArpStyle, kArpOctaves,
-                     kPlay, kStrum, kHumanise, kVoicing, kColour, kTrigger, kNumSettings };
-      static constexpr int kHeight = kBar + kNumbers + kCell * patch::kSequenceRows + 6 + 24 + 6 + 44 + 6 + 24 + 6 + 24 + 6 + 34 + 12;
+      // The rows from the top down.
+      static constexpr int kOrder[kNumRows] = { kGrid, kVelocity, kOctave, kGate, kRepeat, kChance };
+      // The settings chosen from a list, by where the list opens.
+      enum Setting { kRate, kSteps, kDirection, kRoot, kScale, kArpStyle, kGenerateStyle };
+      // Everything that is clicked (a tab, a key or a row's tool takes one each, from its first).
+      enum Control {
+        kNone = -1,
+        kPower = 0, kModeTab = 1, kPlayStop = 4, kPatternTab = 5, kResetTool = 9, kDieTool = 10, kMidiTool = 11, kExpandTool = 12,
+        kRateKnob = 13, kSwingKnob = 14, kGateKnob = 15, kDirectionPill = 16, kStepsDown = 17, kStepsValue = 18, kStepsUp = 19,
+        kTriggerTab = 20, kKeysTab = 22, kRootPill = 25, kScalePill = 26, kScaleDie = 27, kScaleKey = 28, kDetect = 40,
+        kGenerateDie = 41, kGeneratePill = 42, kKeepRhythm = 43, kExport = 44, kArpStyleTab = 45, kOctavesTab = 51,
+        kPlayTab = 55, kStrumKnob = 58, kHumaniseKnob = 59, kVoicingTab = 60, kColourTab = 63, kAdvanced = 66,
+        kRowDie = 67, kRowLength = 73, kRowReset = 79, kArpStylePill = 85, kNumControls = 86
+      };
+      enum CardKind { kPlaybackCard, kTriggerCard, kScaleCard, kGenerateCard, kExportCard, kArpeggioCard, kPerformanceCard, kVoicingCard };
+      struct Card {
+          CardKind kind;
+          juce::Rectangle<int> area;
+      };
+      struct Layout {
+          juce::Rectangle<int> top, main;
+          std::vector<Card> cards;
+          std::array<juce::Rectangle<int>, kNumControls> at = {};
+          // The transport readout (each empty where there is no room) and the patterns' label.
+          juce::Rectangle<int> position, meter, bpm, from_daw, pattern_label;
+      };
+      static constexpr const char* kGenerateStyles[] = { "Random", "Rising", "Falling", "Arch", "Pedal", "Leaps" };
 
       explicit Notes(UiContext& context) : context_(context) { }
-      // The button at the right of the settings: the page large, over the whole editor. A
-      // right-click on it chooses how large.
+      // The expand tool: the page large, over the whole editor. A right-click on it chooses
+      // how large.
       std::function<void()> onExpand;
       std::function<void(juce::Rectangle<int> under)> onSizeMenu;
+      // The page lays it out again when its height changes.
+      std::function<void()> onLayout;
       bool expanded = false;
 
       const patch::Sequencer& sequencer() const { return context_.patch().sequencer; }
       bool arpeggio() const { return sequencer().mode == 1; }
-      juce::Colour colour() const { return sequencer().enabled ? themed(0xff5aa9e6) : juce::Colour(colours::kDisabled); }
+      bool chords() const { return sequencer().mode == 2; }
+      juce::Colour colour() const { return sequencer().enabled ? accent() : juce::Colour(colours::kDisabled); }
 
       // ---- where things are ----
       // Advanced (Chords mode): each chord's notes on a piano roll, three octaves from an
@@ -396,140 +614,249 @@ namespace modulith::ui2 {
       static constexpr int kRollRows = 36, kRollCell = 9, kRollLowest = -12;
       bool advancedView() const { return chords() && context_.layout().sequencer_advanced; }
       int gridHeight() const { return advancedView() ? kRollRows * kRollCell : kCell * patch::kSequenceRows; }
-      // As tall as it needs to be (taller with the piano roll).
-      int preferredHeight(int width) const { return kHeight - kBar - kCell * patch::kSequenceRows + toolbar(width).height + gridHeight(); }
-      // The page lays it out again when its height changes.
-      std::function<void()> onLayout;
-      juce::Rectangle<int> rowArea(int row) const {
-        const int heights[] = { gridHeight(), 24, 44, 24, 24, 34 };
-        int y = barHeight() + kNumbers;
-        for (int i = 0; i < row; ++i)
-          y += heights[i] + 6;
-        return { kLeft, y, getWidth() - kLeft - kRight, heights[row] };
+      int rowHeight(int row) const {
+        switch (row) {
+          case kGrid: return gridHeight();
+          case kVelocity: return 56;
+          case kChance: return 36;
+          default: return 26;
+        }
       }
+      // Where the steps start and end, and the rows' names.
+      int left() const { return kSide + kGap + kLabels; }
+      int right() const { return std::max(left() + patch::kSequenceSteps, getWidth() - kRight); }
+      int labelX() const { return kSide + kGap + 14; }
+      juce::Rectangle<int> rowArea(int row) const {
+        int y = kTopBar + kGap + kRuler;
+        for (int r : kOrder) {
+          if (r == row)
+            return { left(), y, right() - left(), rowHeight(r) };
+          y += rowHeight(r) + (r == kGrid ? 12 : 8);
+        }
+        return {};
+      }
+      int mainBottom() const { return rowArea(kChance).getBottom() + 14; }
+      // The sections down the left, by mode, with their heights.
+      std::vector<std::pair<CardKind, int>> cardList() const {
+        if (arpeggio())
+          return { { kPlaybackCard, 156 }, { kArpeggioCard, 134 }, { kTriggerCard, 112 }, { kGenerateCard, 96 }, { kExportCard, 82 } };
+        if (chords())
+          return { { kPlaybackCard, 156 }, { kPerformanceCard, sequencer().chord_play == 2 ? 186 : 152 }, { kVoicingCard, 112 },
+                   { kScaleCard, 150 }, { kTriggerCard, 112 }, { kExportCard, 82 } };
+        return { { kPlaybackCard, 156 }, { kTriggerCard, 112 }, { kScaleCard, 150 }, { kGenerateCard, 96 }, { kExportCard, 82 } };
+      }
+      int columnBottom() const {
+        int y = kTopBar + kGap;
+        for (const auto& card : cardList())
+          y += card.second + kGap;
+        return y - kGap;
+      }
+      // As tall as the taller of the settings and the rows (taller with the piano roll).
+      int preferredHeight(int) const { return std::max(mainBottom(), columnBottom()); }
+
+      Layout layout() const {
+        Layout out;
+        auto& at = out.at;
+        int width = getWidth();
+        out.top = { 0, 0, width, kTopBar };
+        at[kPower] = { 14, 16, 16, 16 };
+        static constexpr int kModeWidths[] = { 92, 104, 70 };
+        int x = 40;
+        for (int i = 0; i < 3; ++i) {
+          at[static_cast<size_t>(kModeTab + i)] = { x, 12, kModeWidths[i], 24 };
+          x += kModeWidths[i];
+        }
+        int tools = width - 12;
+        for (int which : { kExpandTool, kMidiTool, kDieTool, kResetTool }) {
+          tools -= 24;
+          at[static_cast<size_t>(which)] = { tools, 12, 24, 24 };
+          tools -= 6;
+        }
+        int patterns = tools - 12 - 4 * 28;
+        for (int i = 0; i < patch::kSequencePatterns; ++i)
+          at[static_cast<size_t>(kPatternTab + i)] = { patterns + i * 28, 12, 28, 24 };
+        out.pattern_label = { patterns - 62, 12, 56, 24 };
+        // Where the host is, centred in the room between (as much of it as fits).
+        int from = x + 16, room = out.pattern_label.getX() - 16 - from;
+        bool pill = room >= 380, meter = room >= 296;
+        int need = pill ? 380 : meter ? 296 : 142;
+        if (room >= 142) {
+          int cx = from + (room - need) / 2;
+          at[kPlayStop] = { cx, 11, 26, 26 };
+          out.position = { cx + 36, 10, 104, 28 };
+          if (meter) {
+            out.meter = { cx + 162, 10, 40, 28 };
+            out.bpm = { cx + 210, 10, 86, 28 };
+          }
+          if (pill)
+            out.from_daw = { cx + 306, 14, 74, 20 };
+        }
+
+        // The settings.
+        auto knob = [](int cx, int cy) { return juce::Rectangle<int>(cx - 28, cy - 22, 56, 74); };
+        int y = kTopBar + kGap;
+        for (const auto& [kind, height] : cardList()) {
+          juce::Rectangle<int> card(0, y, kSide, height);
+          out.cards.push_back({ kind, card });
+          int cx = card.getX(), cy = card.getY();
+          switch (kind) {
+            case kPlaybackCard:
+              at[kRateKnob] = knob(cx + 54, cy + 56);
+              at[kSwingKnob] = knob(cx + 134, cy + 56);
+              at[kGateKnob] = knob(cx + 214, cy + 56);
+              at[kDirectionPill] = { cx + 14, cy + 118, 150, 24 };
+              at[kStepsDown] = { cx + 172, cy + 118, 24, 24 };
+              at[kStepsValue] = { cx + 196, cy + 118, 34, 24 };
+              at[kStepsUp] = { cx + 230, cy + 118, 24, 24 };
+              break;
+            case kTriggerCard:
+              for (int i = 0; i < 2; ++i)
+                at[static_cast<size_t>(kTriggerTab + i)] = { cx + 14 + i * 120, cy + 30, 120, 24 };
+              if (arpeggio()) {
+                at[kKeysTab] = { cx + 14, cy + 78, 120, 24 };
+                at[static_cast<size_t>(kKeysTab + 2)] = { cx + 134, cy + 78, 120, 24 };
+              }
+              else
+                for (int i = 0; i < 3; ++i)
+                  at[static_cast<size_t>(kKeysTab + i)] = { cx + 14 + i * 80, cy + 78, 80, 24 };
+              break;
+            case kScaleCard: {
+              at[kScaleDie] = { cx + kSide - 36, cy + 6, 22, 22 };
+              at[kRootPill] = { cx + 14, cy + 32, 66, 24 };
+              at[kScalePill] = { cx + 86, cy + 32, 168, 24 };
+              static constexpr int kWhites[] = { 0, 2, 4, 5, 7, 9, 11 };
+              float key = 240.0f / 7.0f;
+              for (int i = 0; i < 7; ++i) {
+                int x0 = cx + 14 + juce::roundToInt(i * key), x1 = cx + 14 + juce::roundToInt((i + 1) * key);
+                at[static_cast<size_t>(kScaleKey + kWhites[i])] = { x0, cy + 64, x1 - x0, 44 };
+              }
+              static constexpr int kBlacks[] = { 1, 3, 6, 8, 10 }, kAfter[] = { 0, 1, 3, 4, 5 };
+              for (int i = 0; i < 5; ++i)
+                at[static_cast<size_t>(kScaleKey + kBlacks[i])] = { cx + 14 + juce::roundToInt((kAfter[i] + 1) * key - key * 0.3f), cy + 64,
+                                                                    juce::roundToInt(key * 0.6f), 26 };
+              at[kDetect] = { cx + 14, cy + 116, 240, 22 };
+              break;
+            }
+            case kGenerateCard:
+              at[kGenerateDie] = { cx + 14, cy + 30, 52, 52 };
+              if (!arpeggio()) {
+                at[kGeneratePill] = { cx + 76, cy + 32, 178, 24 };
+                at[kKeepRhythm] = { cx + 76, cy + 64, 178, 18 };
+              }
+              break;
+            case kExportCard: at[kExport] = { cx + 14, cy + 30, 240, 40 }; break;
+            case kArpeggioCard:
+              for (int i = 0; i < 6; ++i)
+                at[static_cast<size_t>(kArpStyleTab + i)] = { cx + 14 + (i % 3) * 80, cy + 30 + (i / 3) * 28, 80, 24 };
+              for (int i = 0; i < 4; ++i)
+                at[static_cast<size_t>(kOctavesTab + i)] = { cx + 14 + i * 60, cy + 100, 60, 24 };
+              break;
+            case kPerformanceCard:
+              for (int i = 0; i < 3; ++i)
+                at[static_cast<size_t>(kPlayTab + i)] = { cx + 14 + i * 80, cy + 30, 80, 24 };
+              at[kStrumKnob] = knob(cx + 74, cy + 90);
+              at[kHumaniseKnob] = knob(cx + 194, cy + 90);
+              if (sequencer().chord_play == 2) {
+                at[kArpStylePill] = { cx + 14, cy + 152, 150, 24 };
+                for (int i = 0; i < 4; ++i)
+                  at[static_cast<size_t>(kOctavesTab + i)] = { cx + 172 + i * 21, cy + 152, 21, 24 };
+              }
+              break;
+            case kVoicingCard:
+              for (int i = 0; i < 3; ++i) {
+                at[static_cast<size_t>(kVoicingTab + i)] = { cx + 14 + i * 80, cy + 30, 80, 24 };
+                at[static_cast<size_t>(kColourTab + i)] = { cx + 14 + i * 80, cy + 78, 80, 24 };
+              }
+              break;
+          }
+          y += height + kGap;
+        }
+
+        // The rows, each with its tools by its name.
+        out.main = { kSide + kGap, kTopBar + kGap, std::max(0, width - kSide - kGap), mainBottom() - kTopBar - kGap };
+        if (chords())
+          at[kAdvanced] = { right() - 106, out.main.getY() + 5, 106, 20 };
+        for (int row = 0; row < kNumRows; ++row) {
+          if (row == kGrid && arpeggio())
+            continue;
+          auto area = rowArea(row);
+          bool tall = row == kGrid || row == kVelocity;
+          int tx = tall ? labelX() : labelX() + 78;
+          int ty = tall ? area.getY() + (row == kGrid ? 40 : 34) : area.getCentreY() - 10;
+          at[static_cast<size_t>(kRowDie + row)] = { tx, ty, 20, 20 };
+          at[static_cast<size_t>(kRowLength + row)] = { tx + 24, ty + 1, 30, 18 };
+          at[static_cast<size_t>(kRowReset + row)] = { tx + 58, ty, 20, 20 };
+        }
+        return out;
+      }
+      // What is under a point (the scale's black keys over its white ones).
+      int controlAt(juce::Point<int> point, const Layout& lay) const {
+        for (int pitch : { 1, 3, 6, 8, 10 })
+          if (lay.at[static_cast<size_t>(kScaleKey + pitch)].contains(point))
+            return kScaleKey + pitch;
+        for (int i = 0; i < kNumControls; ++i)
+          if (lay.at[static_cast<size_t>(i)].contains(point))
+            return i;
+        return kNone;
+      }
+      // Under the rows, at the right, the page places the lanes.
+      bool hitTest(int x, int y) override {
+        if (x >= kSide + kGap && y >= mainBottom())
+          return panel_ && panel_->isVisible() && panel_->getBounds().contains(x, y);
+        return true;
+      }
+      juce::Rectangle<int> setting(int which) const {
+        Layout lay = layout();
+        switch (which) {
+          case kRate: return lay.at[kRateKnob];
+          case kSteps: return lay.at[kStepsValue].isEmpty() ? lay.at[static_cast<size_t>(kRowLength + kGrid)] : lay.at[kStepsValue];
+          case kDirection: return lay.at[kDirectionPill];
+          case kRoot: return lay.at[kRootPill];
+          case kScale: return lay.at[kScalePill];
+          case kArpStyle: return lay.at[kArpStylePill];
+          default: return lay.at[kGeneratePill];
+        }
+      }
+      juce::Rectangle<int> resetButton() const { return layout().at[kResetTool]; }
+      juce::Rectangle<int> patternButton(int index) const { return layout().at[static_cast<size_t>(kPatternTab + index)]; }
       // The piano roll's row for a y, in semitones from the root; and a row's top.
       int rollNoteAt(float y) const {
         auto grid = rowArea(kGrid);
         return kRollLowest + juce::jlimit(0, kRollRows - 1, static_cast<int>((grid.getBottom() - y) / kRollCell));
       }
       float rollY(int note) const { return static_cast<float>(rowArea(kGrid).getBottom() - (note - kRollLowest + 1) * kRollCell); }
-      juce::Rectangle<int> advancedButton() const { return toolbar(getWidth()).advanced; }
-      float stepWidth() const { return static_cast<float>(getWidth() - kLeft - kRight) / patch::kSequenceSteps; }
+      float stepWidth() const { return static_cast<float>(right() - left()) / patch::kSequenceSteps; }
       int stepAt(float x) const {
-        return juce::jlimit(0, patch::kSequenceSteps - 1, static_cast<int>((x - kLeft) / stepWidth()));
+        return juce::jlimit(0, patch::kSequenceSteps - 1, static_cast<int>((x - left()) / stepWidth()));
       }
-      juce::Rectangle<int> die(int row) const { return juce::Rectangle<int>(20, 20).withCentre({ getWidth() - kRight + 24, rowArea(row).getCentreY() }); }
-      bool chords() const { return sequencer().mode == 2; }
-      // The first line of settings is the same in every mode; the second holds the mode's own.
-      std::vector<int> secondLine() const {
-        const patch::Sequencer& seq = sequencer();
-        if (seq.mode == 1)
-          return { kArpStyle, kArpOctaves };
-        if (seq.mode == 2) {
-          std::vector<int> line = { kPlay, kStrum, kHumanise, kVoicing, kColour };
-          if (seq.chord_play == 2) {
-            line.push_back(kArpStyle);
-            line.push_back(kArpOctaves);
-          }
-          return line;
-        }
-        return {};
-      }
-      static int secondWidth(int which) {
-        switch (which) {
-          case kArpStyle: return 104;
-          case kArpOctaves: return 56;
-          case kPlay: return 88;
-          case kStrum:
-          case kHumanise: return 60;
-          case kVoicing: return 100;
-          default: return 80;
-        }
-      }
-      // Where the settings sit at a width: the common ones from the top left (as far as the
-      // buttons at the top right allow), then a new line for the patterns and the mode's own.
-      // Each wraps onto another line where there is no room (a narrow window, the large view).
-      struct Toolbar {
-          std::array<juce::Rectangle<int>, kNumSettings> settings = {};
-          std::array<juce::Rectangle<int>, patch::kSequencePatterns> patterns = {};
-          juce::Rectangle<int> pattern_label, detect, advanced, stop;
-          int height = 0;
-      };
-      Toolbar toolbar(int width) const {
-        static constexpr int kFirst[] = { kMode, kRate, kSteps, kDirection, kKeys, kRoot, kScale, kSwing, kGateScale, kTrigger };
-        static constexpr int kFirstWidths[] = { 104, 60, 48, 112, 98, 52, 136, 50, 50, 92 };
-        constexpr int kLeftEdge = 46, kGap = 8, kRowHeight = 46, kTop = 10;
-        Toolbar out;
-        int x = kLeftEdge, y = kTop;
-        // The first line stops short of the buttons at the top right; later lines run on.
-        auto limit = [&] { return y == kTop ? width - 190 : width - 16; };
-        auto place = [&](int w) {
-          if (x + w > limit() && x > kLeftEdge) {
-            x = kLeftEdge;
-            y += kRowHeight;
-          }
-          juce::Rectangle<int> box(x, y, w, 24);
-          x += w + kGap;
-          return box;
-        };
-        for (int i = 0; i < 10; ++i)
-          out.settings[static_cast<size_t>(kFirst[i])] = place(kFirstWidths[i]);
-        x = kLeftEdge;
-        y += kRowHeight;
-        auto block = place(208); // "PATTERN" and its four buttons
-        out.pattern_label = block.withWidth(60);
-        for (int i = 0; i < patch::kSequencePatterns; ++i)
-          out.patterns[static_cast<size_t>(i)] = { block.getX() + 64 + i * 30, block.getY(), 26, 24 };
-        for (int which : secondLine())
-          out.settings[static_cast<size_t>(which)] = place(secondWidth(which));
-        if (chords()) {
-          out.detect = place(104);
-          out.advanced = place(92);
-        }
-        if (stopShown())
-          out.stop = place(58);
-        out.height = y + kRowHeight + 2;
-        return out;
-      }
-      int barHeight() const { return toolbar(getWidth()).height; }
-      juce::Rectangle<int> setting(int which) const {
-        if (!settingShown(which))
-          return {};
-        return toolbar(getWidth()).settings[static_cast<size_t>(which)];
-      }
-      bool settingShown(int which) const {
-        if (which <= kGateScale || which == kTrigger)
-          return true;
-        for (int item : secondLine())
-          if (item == which)
-            return true;
-        return false;
-      }
-      // Chords: listens to what is played and sets the root and scale.
-      juce::Rectangle<int> detectButton() const { return toolbar(getWidth()).detect; }
-      juce::Rectangle<int> power() const { return { 14, 14, 16, 16 }; }
-      juce::Rectangle<int> expandArea() const { return { getWidth() - 40, 10, 24, 24 }; }
-      juce::Rectangle<int> dieAll() const { return { getWidth() - 72, 10, 24, 24 }; }
-      // Dragged onto a track in the host: the pattern as a MIDI clip.
-      juce::Rectangle<int> midiHandle() const { return { getWidth() - 146, 10, 66, 24 }; }
-      // Under the buttons at the top right: the host's tempo and time signature.
-      juce::Rectangle<int> dawArea() const { return { getWidth() - 178, 37, 162, 14 }; }
-      juce::String dawText() const {
+      // The host's tempo and time signature, as the sequencer follows them now.
+      juce::String bpmText() const {
         double bpm = context_.host().bpm();
-        return juce::String(bpm, std::abs(bpm - std::round(bpm)) < 0.005 ? 0 : 2) + " BPM  " + juce::String(context_.host().meterNumerator()) + "/" +
-            juce::String(context_.host().meterDenominator()) + "  FROM THE DAW";
+        return juce::String(bpm, std::abs(bpm - std::round(bpm)) < 0.005 ? 0 : 2);
       }
-      // Back to the defaults: the pattern shown, its chords, or everything.
-      juce::Rectangle<int> resetButton() const { return { getWidth() - 178, 10, 24, 24 }; }
-      juce::Rectangle<int> patternButton(int index) const { return toolbar(getWidth()).patterns[static_cast<size_t>(index)]; }
-      juce::Rectangle<int> stopButton() const { return toolbar(getWidth()).stop; }
-      bool stopShown() const { return sequencer().keys == 2; }
+      juce::String meterText() const {
+        return juce::String(context_.host().meterNumerator()) + "/" + juce::String(context_.host().meterDenominator());
+      }
+      // Where the host is (bar, beat, sixteenth) while it plays; else where the sequencer is.
+      juce::String positionText() const {
+        double bar = std::max(0.25, static_cast<double>(context_.host().engine().beatsPerBar()));
+        double beats = 0.0;
+        if (context_.host().transportPlaying())
+          beats = std::max(0.0, context_.host().songPosition() * context_.host().bpm() / 60.0);
+        else if (context_.host().sequencerStep() >= 0)
+          beats = context_.host().sequencerStep() * graph::sequenceRateBeats(static_cast<float>(sequencer().rate), static_cast<float>(bar));
+        int bars = static_cast<int>(std::floor(beats / bar));
+        double within = beats - bars * bar;
+        int beat = static_cast<int>(std::floor(within));
+        int sixteenth = static_cast<int>(std::floor((within - beat) * 4.0));
+        return juce::String(bars + 1) + " . " + juce::String(beat + 1) + " . " + juce::String(sixteenth + 1);
+      }
       // The right edge of a note on the grid: where its length is dragged from.
       juce::Rectangle<float> noteBox(int step, int note) const {
         const patch::Sequencer& seq = sequencer();
         auto grid = rowArea(kGrid);
         float width = stepWidth();
-        float x = kLeft + step * width;
+        float x = left() + step * width;
         float length = juce::jlimit(0.05f, 2.0f, seq.current().steps[static_cast<size_t>(step)].gate * seq.gate);
         return { x + 2.0f, grid.getBottom() - (note + 1) * kCell + 2.0f,
                  std::min(std::max(6.0f, width * length - 3.0f), grid.getRight() - x - 2.0f), kCell - 3.0f };
@@ -540,7 +867,6 @@ namespace modulith::ui2 {
         auto box = noteBox(step, note);
         return at.x >= box.getRight() - 6.0f && at.x <= box.getRight() + 3.0f;
       }
-
       // ---- Chords mode: the chords along the grid ----
       struct ChordSpan {
           int start = 0, end = 0; // steps, the end not included
@@ -571,7 +897,7 @@ namespace modulith::ui2 {
       juce::Rectangle<float> chordBox(const ChordSpan& span) const {
         auto grid = rowArea(kGrid).toFloat();
         float width = stepWidth();
-        return { kLeft + span.start * width + 3.0f, grid.getY() + 4.0f, (span.end - span.start) * width - 6.0f, grid.getHeight() - 8.0f };
+        return { left() + span.start * width + 3.0f, grid.getY() + 4.0f, (span.end - span.start) * width - 6.0f, grid.getHeight() - 8.0f };
       }
       // The chord under x (its first step), or -1.
       int chordAt(float x) const {
@@ -604,8 +930,8 @@ namespace modulith::ui2 {
         float width = stepWidth();
         int root = seq.root;
         // An empty step under the mouse: a chord can be added there.
-        if (hover_row_ == kGrid && hover_step_ >= 0 && chordAt(kLeft + (hover_step_ + 0.5f) * width) < 0) {
-          auto cell = juce::Rectangle<float>(kLeft + hover_step_ * width + 3.0f, grid.getY() + 4.0f, width - 6.0f, grid.getHeight() - 8.0f);
+        if (hover_row_ == kGrid && hover_step_ >= 0 && chordAt(left() + (hover_step_ + 0.5f) * width) < 0) {
+          auto cell = juce::Rectangle<float>(left() + hover_step_ * width + 3.0f, grid.getY() + 4.0f, width - 6.0f, grid.getHeight() - 8.0f);
           g.setColour(ink.withAlpha(0.08f));
           g.fillRoundedRectangle(cell, 5.0f);
           g.setColour(ink.withAlpha(0.7f));
@@ -732,13 +1058,13 @@ namespace modulith::ui2 {
             g.setColour(pointed ? juce::Colour(colours::kBrightText) : note % 12 == 0 ? ink : themed(0xff6a6c70));
             g.setFont(fonts::label(pointed ? 9.0f : 8.0f));
             g.drawText(juce::String(patch::sequenceNoteName(seq.root + note)) + (pitch == 0 ? juce::String((seq.root + note) / 12 - 2) : juce::String()),
-                       juce::Rectangle<float>(kLeft - 38.0f, y - 1.0f, 32.0f, kRollCell + 2.0f), juce::Justification::centredRight);
+                       juce::Rectangle<float>(left() - 38.0f, y - 1.0f, 32.0f, kRollCell + 2.0f), juce::Justification::centredRight);
           }
         }
         // Each chord: its steps, its name at the top, its notes as bars across them.
         for (const ChordSpan& span : chordSpans()) {
           const patch::SequenceChord& chord = chords[static_cast<size_t>(span.start)];
-          auto column = juce::Rectangle<float>(kLeft + span.start * width + 2.0f, grid.getY(), (span.end - span.start) * width - 4.0f, grid.getHeight());
+          auto column = juce::Rectangle<float>(left() + span.start * width + 2.0f, grid.getY(), (span.end - span.start) * width - 4.0f, grid.getHeight());
           bool hovered = hover_chord_ == span.start;
           g.setColour(ink.withAlpha(hovered ? 0.09f : 0.05f));
           g.fillRoundedRectangle(column, 4.0f);
@@ -775,236 +1101,451 @@ namespace modulith::ui2 {
         }
       }
 
+      // ---- drawing ----
+      // Tabs: the words, the chosen one in the accent with a bar under it, a hairline under all.
+      void drawTabs(juce::Graphics& g, const Layout& lay, int first, int count, const juce::StringArray& names, int chosen,
+                    bool enabled = true) const {
+        juce::Rectangle<int> span;
+        for (int i = 0; i < count; ++i)
+          span = span.isEmpty() ? lay.at[static_cast<size_t>(first + i)] : span.getUnion(lay.at[static_cast<size_t>(first + i)]);
+        if (span.isEmpty())
+          return;
+        g.setColour(themed(0xff35373b));
+        g.fillRect(span.getX(), span.getBottom() - 1, span.getWidth(), 1);
+        juce::Colour lit = enabled ? accent() : juce::Colour(colours::kDisabled);
+        for (int i = 0; i < count; ++i) {
+          auto box = lay.at[static_cast<size_t>(first + i)];
+          if (box.isEmpty())
+            continue;
+          bool on = i == chosen;
+          g.setColour(!enabled ? juce::Colour(colours::kDisabled)
+                      : on ? lit
+                      : hover_control_ == first + i ? juce::Colour(colours::kBrightText)
+                                                     : juce::Colour(colours::kText));
+          g.setFont(fonts::label(12.0f));
+          g.drawFittedText(names[i], box.withTrimmedBottom(2), juce::Justification::centred, 1, 0.7f);
+          if (on) {
+            g.setColour(lit);
+            g.fillRect(box.getX() + 4, box.getBottom() - 2, box.getWidth() - 8, 2);
+          }
+        }
+      }
+      // A value that opens a list.
+      void drawPill(juce::Graphics& g, juce::Rectangle<int> box, int control, const juce::String& text, bool enabled = true) const {
+        if (box.isEmpty())
+          return;
+        g.setColour(themed(hover_control_ == control ? 0x20bbbbbb : 0x10bbbbbb));
+        g.fillRoundedRectangle(box.toFloat(), 3.0f);
+        g.setColour(enabled ? juce::Colour(colours::kText) : juce::Colour(colours::kDisabled));
+        g.setFont(fonts::light(13.0f));
+        g.drawFittedText(text, box.withTrimmedLeft(10).withTrimmedRight(22), juce::Justification::centredLeft, 1, 0.75f);
+        drawDropArrow(g, { box.getRight() - 12.0f, box.getCentreY() + 0.0f }, colours::kDimText);
+      }
+      // A knob with its value and name under it.
+      void drawKnob(juce::Graphics& g, juce::Rectangle<int> box, int control, float position, const juce::String& value,
+                    const char* name, bool enabled = true) const {
+        if (box.isEmpty())
+          return;
+        juce::Colour ink = enabled && sequencer().enabled ? accent() : juce::Colour(colours::kDisabled);
+        if (hover_control_ == control || mode_ == 100 + control)
+          ink = ink.brighter(0.15f);
+        drawKnobAt(g, { box.getCentreX() + 0.0f, box.getY() + 22.0f }, 19.0f, position, ink);
+        g.setColour(enabled ? juce::Colour(colours::kText) : juce::Colour(colours::kDisabled));
+        g.setFont(fonts::light(12.5f));
+        g.drawFittedText(value, box.withY(box.getY() + 45).withHeight(14), juce::Justification::centred, 1, 0.7f);
+        g.setColour(colours::kDimText);
+        g.setFont(fonts::label(9.5f));
+        g.drawText(name, box.withY(box.getY() + 60).withHeight(12), juce::Justification::centred);
+      }
+      void drawTool(juce::Graphics& g, juce::Rectangle<int> box, int control) const {
+        if (box.isEmpty())
+          return;
+        bool over = hover_control_ == control;
+        auto area = box.toFloat();
+        g.setColour(themed(over ? 0x24bbbbbb : 0x10bbbbbb));
+        g.fillRoundedRectangle(area, 3.0f);
+        juce::Colour ink = over ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText);
+        switch (control) {
+          case kResetTool: drawReset(g, area.getCentre(), 5.5f, ink); break;
+          case kDieTool: drawDie(g, area.withSizeKeepingCentre(14.0f, 14.0f), ink); break;
+          case kMidiTool: drawMidiPage(g, juce::Rectangle<float>(10.0f, 13.0f).withCentre(area.getCentre()), accent()); break;
+          default: {
+            g.setColour(ink);
+            auto inner = area.reduced(6.5f);
+            float arm = 4.0f;
+            juce::Path corners;
+            for (int corner = 0; corner < 4; ++corner) {
+              float x = corner % 2 == 0 ? inner.getX() : inner.getRight(), y = corner < 2 ? inner.getY() : inner.getBottom();
+              float dx = corner % 2 == 0 ? arm : -arm, dy = corner < 2 ? arm : -arm;
+              // Corners pulling apart (or, large, together: to go back).
+              corners.startNewSubPath(x + dx, y);
+              corners.lineTo(expanded ? x + dx : x, expanded ? y + dy : y);
+              corners.lineTo(x, y + dy);
+            }
+            g.strokePath(corners, juce::PathStrokeType(1.4f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
+            break;
+          }
+        }
+      }
+      void drawCardTitle(juce::Graphics& g, juce::Rectangle<int> card, const juce::String& title, int dy = 9) const {
+        g.setColour(colours::kText);
+        g.setFont(fonts::label(10.5f));
+        g.drawText(title, card.getX() + 14, card.getY() + dy, card.getWidth() - 28, 14, juce::Justification::centredLeft);
+      }
+
       void paint(juce::Graphics& g) override {
+        Layout lay = layout();
+        drawSectionBox(g, lay.top.toFloat());
+        for (const Card& card : lay.cards)
+          drawSectionBox(g, card.area.toFloat());
+        drawSectionBox(g, lay.main.toFloat());
+        paintTop(g, lay);
+        for (const Card& card : lay.cards)
+          paintCard(g, lay, card);
+        paintRows(g, lay);
+      }
+
+      void paintTop(juce::Graphics& g, const Layout& lay) {
+        const patch::Sequencer& seq = sequencer();
+        const auto& at = lay.at;
+        skin::drawPowerDot(g, at[kPower].toFloat(), seq.enabled, accent());
+        drawTabs(g, lay, kModeTab, 3, { "Sequencer", "Arpeggiator", "Chords" }, seq.mode);
+
+        // Where the host is: playing (or a latched run, which a click stops), the position,
+        // the time signature and tempo it is following.
+        if (!at[kPlayStop].isEmpty()) {
+          bool running = context_.host().sequencerRunning();
+          bool latched = running && seq.keys == 2;
+          bool over = hover_control_ == kPlayStop;
+          juce::Colour green = themed(0xff4cc38a), red = themed(0xffe0564a);
+          auto box = at[kPlayStop].toFloat();
+          g.setColour(latched ? red.withAlpha(over ? 0.32f : 0.2f) : running ? green.withAlpha(0.18f) : themed(0x10bbbbbb));
+          g.fillRoundedRectangle(box, 4.0f);
+          if (latched) {
+            g.setColour(red);
+            g.fillRect(juce::Rectangle<float>(8.0f, 8.0f).withCentre(box.getCentre()));
+          }
+          else {
+            juce::Path play;
+            auto c = box.getCentre();
+            play.addTriangle(c.x - 3.5f, c.y - 5.0f, c.x - 3.5f, c.y + 5.0f, c.x + 5.0f, c.y);
+            g.setColour(running ? green : juce::Colour(colours::kDimText));
+            g.fillPath(play);
+          }
+          bool moving = running || context_.host().transportPlaying();
+          g.setColour(moving ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kDimText));
+          g.setFont(fonts::light(19.0f));
+          g.drawText(positionText(), lay.position, juce::Justification::centredLeft);
+          if (!lay.meter.isEmpty()) {
+            g.setColour(themed(0xff3a3c40));
+            g.fillRect(lay.meter.getX() - 11, 15, 1, 18);
+            g.setColour(colours::kText);
+            g.setFont(fonts::light(15.0f));
+            g.drawText(meterText(), lay.meter, juce::Justification::centredLeft);
+            juce::String bpm = bpmText();
+            int width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::light(15.0f), bpm)) + 1;
+            g.drawText(bpm, lay.bpm.withWidth(width), juce::Justification::centredLeft);
+            g.setColour(colours::kDimText);
+            g.setFont(fonts::label(9.5f));
+            g.drawText("BPM", lay.bpm.withTrimmedLeft(width + 6), juce::Justification::centredLeft);
+          }
+          if (!lay.from_daw.isEmpty()) {
+            g.setColour(green.withAlpha(0.12f));
+            g.fillRoundedRectangle(lay.from_daw.toFloat(), 10.0f);
+            g.setColour(green);
+            g.setFont(fonts::label(9.5f));
+            g.drawText("FROM DAW", lay.from_daw, juce::Justification::centred);
+          }
+        }
+
+        // The patterns (a pattern never written is dim), and the tools.
+        g.setColour(colours::kDimText);
+        g.setFont(fonts::label(9.5f));
+        g.drawText("PATTERN", lay.pattern_label, juce::Justification::centredRight);
+        drawTabs(g, lay, kPatternTab, patch::kSequencePatterns, { "A", "B", "C", "D" }, seq.pattern);
+        for (int i = 0; i < patch::kSequencePatterns; ++i) {
+          bool written = !(seq.patterns[static_cast<size_t>(i)] == patch::SequencePattern());
+          if (i != seq.pattern && !written) {
+            // Dimmed over what drawTabs wrote.
+            auto box = at[static_cast<size_t>(kPatternTab + i)].withTrimmedBottom(2);
+            g.setColour(themed(0xff6a6c70));
+            g.setFont(fonts::label(12.0f));
+            g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>('A' + i)), box, juce::Justification::centred);
+          }
+        }
+        for (int tool : { kResetTool, kDieTool, kMidiTool, kExpandTool })
+          drawTool(g, at[static_cast<size_t>(tool)], tool);
+      }
+
+      void paintCard(juce::Graphics& g, const Layout& lay, const Card& card) {
+        const patch::Sequencer& seq = sequencer();
+        const auto& at = lay.at;
+        juce::Colour ink = colour();
+        switch (card.kind) {
+          case kPlaybackCard: {
+            drawCardTitle(g, card.area, "PLAYBACK");
+            const graph::ParamSpec* rate = stepsSpec("rate");
+            float rates = rate ? std::max(1.0f, rate->max) : 1.0f;
+            drawKnob(g, at[kRateKnob], kRateKnob, static_cast<float>(seq.rate) / rates,
+                     rate ? formatValue(*rate, static_cast<float>(seq.rate)) : juce::String(), "RATE");
+            drawKnob(g, at[kSwingKnob], kSwingKnob, seq.swing, percent(seq.swing), "SWING");
+            drawKnob(g, at[kGateKnob], kGateKnob, (seq.gate - 0.1f) / 1.9f, percent(seq.gate), "GATE");
+            static const char* const kDirections[] = { "Forward", "Backward", "Pendulum", "Free Random", "Random Walk", "Scatter Random" };
+            drawPill(g, at[kDirectionPill], kDirectionPill, kDirections[juce::jlimit(0, 5, seq.direction)]);
+            // Steps: one fewer, how many (a list), one more.
+            auto stepper = at[kStepsDown].getUnion(at[kStepsUp]);
+            g.setColour(themed(0x10bbbbbb));
+            g.fillRoundedRectangle(stepper.toFloat(), 3.0f);
+            for (int which : { kStepsDown, kStepsValue, kStepsUp })
+              if (hover_control_ == which) {
+                g.setColour(themed(0x14bbbbbb));
+                g.fillRoundedRectangle(at[static_cast<size_t>(which)].toFloat(), 3.0f);
+              }
+            g.setColour(colours::kDimText);
+            g.setFont(fonts::light(15.0f));
+            g.drawText(juce::String::fromUTF8("\xe2\x88\x92"), at[kStepsDown], juce::Justification::centred);
+            g.drawText("+", at[kStepsUp], juce::Justification::centred);
+            g.setColour(colours::kText);
+            g.setFont(fonts::light(13.0f));
+            g.drawText(juce::String(seq.current().length), at[kStepsValue], juce::Justification::centred);
+            break;
+          }
+          case kTriggerCard:
+            drawCardTitle(g, card.area, "TRIGGER");
+            drawTabs(g, lay, kTriggerTab, 2, { "Transport", "Keys" }, seq.transport ? 0 : 1);
+            drawCardTitle(g, card.area, "KEYS", 57);
+            if (arpeggio())
+              drawTabs(g, lay, kKeysTab, 3, { "Held", "", "Latch" }, seq.keys == 2 ? 2 : 0);
+            else
+              drawTabs(g, lay, kKeysTab, 3, { "Transpose", "Fixed", "Latch" }, seq.keys);
+            break;
+          case kScaleCard: {
+            drawCardTitle(g, card.area, chords() ? "KEY" : "SCALE");
+            drawDie(g, at[kScaleDie].toFloat().withSizeKeepingCentre(13.0f, 13.0f),
+                    hover_control_ == kScaleDie ? juce::Colour(colours::kBrightText) : themed(0xff8a8c90));
+            drawPill(g, at[kRootPill], kRootPill, juce::MidiMessage::getMidiNoteName(seq.root, true, true, 3));
+            drawPill(g, at[kScalePill], kScalePill, patch::sequenceScales()[static_cast<size_t>(seq.scale)].name);
+            // The scale on a keyboard: the root lit, its notes marked (a click sets the root).
+            std::array<bool, 12> in_scale = {};
+            for (int semitone : patch::sequenceScales()[static_cast<size_t>(seq.scale)].semitones)
+              in_scale[static_cast<size_t>(((seq.root + semitone) % 12 + 12) % 12)] = true;
+            int root = ((seq.root % 12) + 12) % 12;
+            auto key = [&](int pitch, bool black) {
+              auto box = at[static_cast<size_t>(kScaleKey + pitch)].toFloat();
+              juce::Colour fill = black ? themed(0xff1b1c20) : themed(0xffd9dade);
+              if (pitch == root)
+                fill = ink;
+              else if (hover_control_ == kScaleKey + pitch)
+                fill = fill.interpolatedWith(ink, 0.3f);
+              g.setColour(fill);
+              g.fillRoundedRectangle(black ? box : box.reduced(0.75f, 0.0f), 2.0f);
+              if (in_scale[static_cast<size_t>(pitch)] && pitch != root) {
+                g.setColour(ink);
+                float dot = black ? 4.5f : 5.5f;
+                g.fillEllipse(juce::Rectangle<float>(dot, dot).withCentre({ box.getCentreX(), box.getBottom() - (black ? 6.0f : 7.0f) }));
+              }
+            };
+            for (int pitch : { 0, 2, 4, 5, 7, 9, 11 })
+              key(pitch, false);
+            for (int pitch : { 1, 3, 6, 8, 10 })
+              key(pitch, true);
+            auto detect = at[kDetect].toFloat();
+            if (listening_) {
+              g.setColour(ink.withAlpha(hover_control_ == kDetect ? 0.3f : 0.2f));
+              g.fillRoundedRectangle(detect, 3.0f);
+            }
+            g.setColour(listening_ ? ink : themed(hover_control_ == kDetect ? 0xff55585e : 0xff3a3c40));
+            g.drawRoundedRectangle(detect.reduced(0.5f), 3.0f, 1.0f);
+            g.setColour(listening_ ? ink : juce::Colour(colours::kText));
+            g.setFont(fonts::label(11.0f));
+            g.drawText(listening_ ? "Listening: click to set the key" : "Detect key from what you play", at[kDetect], juce::Justification::centred);
+            break;
+          }
+          case kGenerateCard: {
+            drawCardTitle(g, card.area, "GENERATE");
+            auto die = at[kGenerateDie].toFloat();
+            g.setColour(ink.withAlpha(hover_control_ == kGenerateDie ? 0.26f : 0.14f));
+            g.fillRoundedRectangle(die, 5.0f);
+            drawDie(g, die.withSizeKeepingCentre(24.0f, 24.0f), ink);
+            if (arpeggio()) {
+              g.setColour(colours::kDimText);
+              g.setFont(fonts::label(11.0f));
+              g.drawFittedText("Randomise every row. The notes are the keys you hold.",
+                               juce::Rectangle<int>(card.area.getX() + 76, card.area.getY() + 30, 178, 52), juce::Justification::centredLeft, 3);
+              break;
+            }
+            drawPill(g, at[kGeneratePill], kGeneratePill, kGenerateStyles[juce::jlimit(0, 5, generate_style_)]);
+            auto keep = at[kKeepRhythm];
+            drawSwitch(g, juce::Rectangle<float>(static_cast<float>(keep.getX()), keep.getY() + 1.0f, 30.0f, 16.0f), keep_rhythm_, ink);
+            g.setColour(hover_control_ == kKeepRhythm ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
+            g.setFont(fonts::label(11.5f));
+            g.drawText("Keep the rhythm", keep.withTrimmedLeft(38), juce::Justification::centredLeft);
+            break;
+          }
+          case kExportCard: {
+            drawCardTitle(g, card.area, "EXPORT");
+            auto box = at[kExport].toFloat();
+            g.setColour(accent().withAlpha(hover_control_ == kExport ? 0.16f : 0.08f));
+            g.fillRoundedRectangle(box, 4.0f);
+            g.setColour(accent().withAlpha(0.45f));
+            g.drawRoundedRectangle(box.reduced(0.5f), 4.0f, 1.0f);
+            drawMidiPage(g, juce::Rectangle<float>(12.0f, 15.0f).withCentre({ box.getX() + 20.0f, box.getCentreY() }), accent());
+            g.setColour(colours::kBrightText);
+            g.setFont(fonts::light(13.0f));
+            g.drawText("Drag to your DAW", at[kExport].withTrimmedLeft(40).withTrimmedTop(4).withHeight(18), juce::Justification::centredLeft);
+            g.setColour(colours::kDimText);
+            g.setFont(fonts::label(10.0f));
+            g.drawText(juce::String::fromUTF8("one pass as MIDI  \xc2\xb7  click to save"), at[kExport].withTrimmedLeft(40).withTrimmedTop(22).withHeight(14),
+                       juce::Justification::centredLeft);
+            break;
+          }
+          case kArpeggioCard:
+            drawCardTitle(g, card.area, "ARPEGGIO");
+            drawTabs(g, lay, kArpStyleTab, 3, { "Up", "Down", "Up & Down" }, seq.arp_style);
+            drawTabs(g, lay, kArpStyleTab + 3, 3, { "Random", "As Played", "Chord" }, seq.arp_style - 3);
+            drawCardTitle(g, card.area, "OCTAVES", 83);
+            drawTabs(g, lay, kOctavesTab, 4, { "1", "2", "3", "4" }, seq.arp_octaves - 1);
+            break;
+          case kPerformanceCard: {
+            drawCardTitle(g, card.area, "PERFORMANCE");
+            drawTabs(g, lay, kPlayTab, 3, { "Block", "Strum", "Arpeggio" }, seq.chord_play);
+            drawKnob(g, at[kStrumKnob], kStrumKnob, seq.strum / 0.08f, juce::String(juce::roundToInt(seq.strum * 1000.0f)) + " ms", "STRUM",
+                     seq.chord_play == 1);
+            drawKnob(g, at[kHumaniseKnob], kHumaniseKnob, seq.humanise, percent(seq.humanise), "HUMANISE");
+            if (seq.chord_play == 2) {
+              static const char* const kStyles[] = { "Up", "Down", "Up & Down", "Random", "As Played", "Chord" };
+              drawPill(g, at[kArpStylePill], kArpStylePill, kStyles[juce::jlimit(0, 5, seq.arp_style)]);
+              drawTabs(g, lay, kOctavesTab, 4, { "1", "2", "3", "4" }, seq.arp_octaves - 1);
+            }
+            break;
+          }
+          case kVoicingCard:
+            drawCardTitle(g, card.area, "VOICING");
+            drawTabs(g, lay, kVoicingTab, 3, { "Close", "Root Below", "Wide" }, seq.voicing);
+            drawCardTitle(g, card.area, "COLOUR", 57);
+            drawTabs(g, lay, kColourTab, 3, { "Triads", "Sevenths", "Ninths" }, seq.colour);
+            break;
+        }
+      }
+
+      void paintRows(juce::Graphics& g, const Layout& lay) {
         const patch::Sequencer& seq = sequencer();
         const patch::SequencePattern& pattern = seq.current();
+        const auto& at = lay.at;
         bool arp = arpeggio();
         juce::Colour ink = colour();
-        juce::Colour blue = themed(0xff5aa9e6);
-        skin::drawPowerDot(g, power().toFloat(), seq.enabled, blue);
-
-        static const char* const kModes[] = { "Sequencer", "Arpeggiator", "Chords" };
-        static const char* const kPlays[] = { "Block", "Strum", "Arpeggio" };
-        static const char* const kVoicings[] = { "Close", "Root Below", "Wide" };
-        static const char* const kColours[] = { "Triads", "Sevenths", "Ninths" };
-        static const char* const kDirections[] = { "Forward", "Backward", "Pendulum", "Free Random", "Random Walk", "Scatter Random" };
-        static const char* const kKeys[] = { "Transpose", "Fixed", "Latch" };
-        static const char* const kArpKeys[] = { "Held", "Held", "Latch" };
-        static const char* const kStyles[] = { "Up", "Down", "Up & Down", "Random", "As Played", "Chord" };
-        const graph::ParamSpec* rate = stepsSpec("rate");
-        juce::String values[] = { kModes[juce::jlimit(0, 2, seq.mode)],
-                                  rate ? formatValue(*rate, static_cast<float>(seq.rate)) : juce::String(),
-                                  juce::String(pattern.length),
-                                  kDirections[juce::jlimit(0, 5, seq.direction)],
-                                  (arp ? kArpKeys : kKeys)[juce::jlimit(0, 2, seq.keys)],
-                                  juce::MidiMessage::getMidiNoteName(seq.root, true, true, 3),
-                                  patch::sequenceScales()[static_cast<size_t>(seq.scale)].name,
-                                  juce::String(juce::roundToInt(seq.swing * 100.0f)) + "%",
-                                  juce::String(juce::roundToInt(seq.gate * 100.0f)) + "%",
-                                  kStyles[juce::jlimit(0, 5, seq.arp_style)],
-                                  juce::String(seq.arp_octaves),
-                                  kPlays[juce::jlimit(0, 2, seq.chord_play)],
-                                  juce::String(juce::roundToInt(seq.strum * 1000.0f)) + " ms",
-                                  juce::String(juce::roundToInt(seq.humanise * 100.0f)) + "%",
-                                  kVoicings[juce::jlimit(0, 2, seq.voicing)],
-                                  kColours[juce::jlimit(0, 2, seq.colour)],
-                                  seq.transport ? "Transport" : "Keys" };
-        static const char* const kLabels[] = { "MODE", "RATE", "STEPS", "DIRECTION", "KEYS", "ROOT", "SCALE", "SWING", "GATE", "STYLE",
-                                               "OCTAVES", "PLAY", "STRUM", "HUMANISE", "VOICING", "COLOUR", "TRIGGER" };
-        for (int i = 0; i < kNumSettings; ++i) {
-          if (!settingShown(i))
-            continue;
-          auto box = setting(i);
-          // The root and the scale are the step pattern's: an arpeggio plays the keys as they are.
-          bool unused = (arp && (i == kRoot || i == kScale)) || (i == kStrum && seq.chord_play != 1);
-          g.setColour(themed(hover_setting_ == i ? 0x20bbbbbb : 0x10bbbbbb));
-          g.fillRoundedRectangle(box.toFloat(), 3.0f);
-          g.setColour(unused ? juce::Colour(colours::kDisabled) : juce::Colour(colours::kText));
-          g.setFont(fonts::light(13.0f));
-          g.drawFittedText(values[i], box, juce::Justification::centred, 1, 0.75f);
-          g.setColour(themed(0xff838486));
-          g.setFont(fonts::label(9.5f));
-          g.drawText(kLabels[i], box.withY(box.getBottom() + 3).withHeight(12).expanded(10, 0), juce::Justification::centred);
-        }
-        // The patterns.
-        g.setColour(themed(0xff838486));
-        g.setFont(fonts::label(9.5f));
-        g.drawText("PATTERN", toolbar(getWidth()).pattern_label, juce::Justification::centredLeft);
-        for (int i = 0; i < patch::kSequencePatterns; ++i) {
-          auto box = patternButton(i);
-          bool on = i == seq.pattern;
-          bool written = !(seq.patterns[static_cast<size_t>(i)] == patch::SequencePattern());
-          g.setColour(on ? blue.withAlpha(0.24f) : themed(hover_pattern_ == i ? 0x20bbbbbb : 0x10bbbbbb));
-          g.fillRoundedRectangle(box.toFloat(), 4.0f);
-          g.setColour(on ? blue : written ? juce::Colour(colours::kText) : themed(0xff6a6c70));
-          g.setFont(fonts::light(13.0f));
-          g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>('A' + i)), box, juce::Justification::centred);
-        }
-        if (chords()) {
-          auto box = detectButton();
-          g.setColour(listening_ ? blue.withAlpha(hover_detect_ ? 0.34f : 0.24f) : themed(hover_detect_ ? 0x20bbbbbb : 0x10bbbbbb));
-          g.fillRoundedRectangle(box.toFloat(), 4.0f);
-          g.setColour(listening_ ? blue : juce::Colour(colours::kText));
-          g.setFont(fonts::light(13.0f));
-          g.drawFittedText(listening_ ? "Set Key" : "Detect Key", box, juce::Justification::centred, 1, 0.8f);
-          if (listening_) {
-            g.setColour(blue);
-            g.setFont(fonts::label(9.5f));
-            g.drawText("LISTENING", box.withY(box.getBottom() + 3).withHeight(12).expanded(10, 0), juce::Justification::centred);
-          }
-        }
-        if (chords()) {
-          auto box = advancedButton();
-          bool on = context_.layout().sequencer_advanced;
-          g.setColour(on ? blue.withAlpha(hover_advanced_ ? 0.34f : 0.24f) : themed(hover_advanced_ ? 0x20bbbbbb : 0x10bbbbbb));
-          g.fillRoundedRectangle(box.toFloat(), 4.0f);
-          g.setColour(on ? blue : juce::Colour(colours::kText));
-          g.setFont(fonts::light(13.0f));
-          g.drawFittedText("Advanced", box, juce::Justification::centred, 1, 0.8f);
-        }
-        if (stopShown()) {
-          auto box = stopButton();
-          bool running = context_.host().sequencerRunning();
-          g.setColour(running ? themed(0xffe0564a).withAlpha(hover_stop_ ? 0.34f : 0.22f) : themed(0x10bbbbbb));
-          g.fillRoundedRectangle(box.toFloat(), 4.0f);
-          g.setColour(running ? themed(0xffe0564a) : themed(0xff6a6c70));
-          g.fillRect(juce::Rectangle<float>(8.0f, 8.0f).withCentre({ box.getX() + 13.0f, static_cast<float>(box.getCentreY()) }));
-          g.setFont(fonts::light(13.0f));
-          g.drawText("Stop", box.withTrimmedLeft(22), juce::Justification::centredLeft);
-        }
-        // The MIDI handle: a page with a note on it, in a dashed box (it is dragged out).
-        {
-          auto box = midiHandle().toFloat();
-          g.setColour(blue.withAlpha(hover_midi_ ? 0.26f : 0.14f));
-          g.fillRoundedRectangle(box, 3.0f);
-          const float dashes[] = { 3.0f, 2.5f };
-          juce::Path outline, dashed;
-          outline.addRoundedRectangle(box.reduced(0.5f), 3.0f);
-          juce::PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
-          g.setColour(blue.withAlpha(0.7f));
-          g.fillPath(dashed);
-          auto icon = juce::Rectangle<float>(10.0f, 13.0f).withCentre({ box.getX() + 13.0f, box.getCentreY() });
-          juce::Path page;
-          page.startNewSubPath(icon.getX(), icon.getY());
-          page.lineTo(icon.getRight() - 3.0f, icon.getY());
-          page.lineTo(icon.getRight(), icon.getY() + 3.0f);
-          page.lineTo(icon.getRight(), icon.getBottom());
-          page.lineTo(icon.getX(), icon.getBottom());
-          page.closeSubPath();
-          g.setColour(blue);
-          g.strokePath(page, juce::PathStrokeType(1.1f));
-          g.fillEllipse(icon.getX() + 2.0f, icon.getBottom() - 5.0f, 3.0f, 2.6f);
-          g.fillRect(icon.getX() + 4.4f, icon.getY() + 4.0f, 1.0f, 5.5f);
-          g.setFont(fonts::label(11.0f));
-          g.drawText("MIDI", box.withTrimmedLeft(22.0f), juce::Justification::centredLeft);
-        }
-        // The host's tempo and time signature, as the sequencer is following them now.
-        g.setColour(colours::kDimText);
-        g.setFont(fonts::label(10.0f));
-        g.drawText(dawText(), dawArea(), juce::Justification::centredRight);
-        // Reset: an arrow going round, back to where it started.
-        {
-          auto box = resetButton().toFloat();
-          g.setColour(themed(hover_reset_ ? 0x24bbbbbb : 0x10bbbbbb));
-          g.fillRoundedRectangle(box, 3.0f);
-          g.setColour(hover_reset_ ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
-          auto c = box.getCentre();
-          float radius = 5.5f;
-          juce::Path arc;
-          arc.addCentredArc(c.x, c.y, radius, radius, 0.0f, -2.2f, 2.6f, true);
-          g.strokePath(arc, juce::PathStrokeType(1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-          auto tip = c.getPointOnCircumference(radius, -2.2f);
-          juce::Path head;
-          head.addTriangle(tip.x - 3.2f, tip.y - 0.8f, tip.x + 1.6f, tip.y - 3.6f, tip.x + 1.2f, tip.y + 2.2f);
-          g.fillPath(head);
-        }
-        // Randomise everything: a die. Expand: corners pulling apart (or together, to go back).
-        {
-          auto box = dieAll().toFloat();
-          g.setColour(themed(hover_all_ ? 0x24bbbbbb : 0x10bbbbbb));
-          g.fillRoundedRectangle(box, 3.0f);
-          drawDie(g, box.withSizeKeepingCentre(15.0f, 15.0f), hover_all_ ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
-        }
-        {
-          auto box = expandArea().toFloat();
-          g.setColour(themed(hover_expand_ ? 0x24bbbbbb : 0x10bbbbbb));
-          g.fillRoundedRectangle(box, 3.0f);
-          g.setColour(hover_expand_ ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
-          auto inner = box.reduced(6.5f);
-          float arm = 4.0f;
-          juce::Path corners;
-          for (int corner = 0; corner < 4; ++corner) {
-            float x = corner % 2 == 0 ? inner.getX() : inner.getRight(), y = corner < 2 ? inner.getY() : inner.getBottom();
-            float dx = corner % 2 == 0 ? arm : -arm, dy = corner < 2 ? arm : -arm;
-            if (expanded) {
-              corners.startNewSubPath(x + dx, y);
-              corners.lineTo(x + dx, y + dy);
-              corners.lineTo(x, y + dy);
-            }
-            else {
-              corners.startNewSubPath(x + dx, y);
-              corners.lineTo(x, y);
-              corners.lineTo(x, y + dy);
-            }
-          }
-          g.strokePath(corners, juce::PathStrokeType(1.4f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
-        }
-
         float width = stepWidth();
         int playing = context_.host().sequencerStep();
-        // Step numbers.
-        g.setFont(fonts::label(9.5f));
+        int bar = stepsPerBar(context_, seq.rate);
+
+        // The bars over the steps, and where the sequencer is.
+        int ruler = lay.main.getY() + 9;
         for (int i = 0; i < patch::kSequenceSteps; ++i) {
-          g.setColour(i == playing ? ink : themed(i < pattern.length ? 0xff7c7e82 : 0xff4a4d53));
-          g.drawText(juce::String(i + 1), juce::Rectangle<float>(kLeft + i * width, static_cast<float>(barHeight()), width, kNumbers - 2.0f),
-                     juce::Justification::centred);
+          float x = left() + i * width;
+          // (The Advanced switch sits over the last bars' numbers in Chords mode.)
+          bool covered = !at[kAdvanced].isEmpty() && x + 5.0f > at[kAdvanced].getX() - 8.0f;
+          if (i % bar == 0 && covered) {
+            g.setColour(themed(0xff44464b));
+            g.fillRect(x, ruler + 9.0f, 1.0f, 5.0f);
+          }
+          else if (i % bar == 0) {
+            g.setColour(themed(0xff44464b));
+            g.fillRect(x, static_cast<float>(ruler), 1.0f, 14.0f);
+            g.setColour(i < pattern.length ? juce::Colour(colours::kText) : themed(0xff55585e));
+            g.setFont(fonts::label(10.5f));
+            g.drawText(juce::String(i / bar + 1), juce::Rectangle<float>(x + 5.0f, ruler - 1.0f, 30.0f, 13.0f), juce::Justification::centredLeft);
+          }
+          else {
+            g.setColour(themed(0xff35373b));
+            g.fillRect(x, ruler + 9.0f, 1.0f, 5.0f);
+          }
         }
+        auto first = rowArea(kGrid), last = rowArea(kChance);
+        if (playing >= 0 && !arp) {
+          float x = left() + playing * width;
+          g.setColour(ink.withAlpha(0.06f));
+          g.fillRect(x, static_cast<float>(first.getY()), width, static_cast<float>(last.getBottom() - first.getY()));
+          juce::Path marker;
+          float c = x + width * 0.5f;
+          marker.addTriangle(c - 5.0f, ruler + 15.0f, c + 5.0f, ruler + 15.0f, c, ruler + 20.0f);
+          g.setColour(ink);
+          g.fillPath(marker);
+        }
+        if (chords()) {
+          // Advanced: each chord's notes by hand, on a piano roll.
+          auto box = at[kAdvanced];
+          bool on = context_.layout().sequencer_advanced;
+          g.setColour(on ? ink : hover_control_ == kAdvanced ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
+          g.setFont(fonts::label(11.5f));
+          g.drawText("Advanced", box.withTrimmedRight(40), juce::Justification::centredRight);
+          drawSwitch(g, juce::Rectangle<float>(box.getRight() - 32.0f, box.getCentreY() - 8.0f, 30.0f, 16.0f), on, accent());
+        }
+
         static const char* const kNames[] = { "NOTE", "OCTAVE", "VELOCITY", "GATE", "REPEAT", "CHANCE" };
         for (int row = 0; row < kNumRows; ++row) {
           auto area = rowArea(row);
           // How many steps the row goes round in: the pattern's, or its own.
           int length = row == kGrid ? pattern.length : seq.rowLength(row - 1);
           bool own = row != kGrid && pattern.row_length[static_cast<size_t>(row - 1)] > 0;
-          juce::String note = row == kGrid ? juce::String(arp ? "THE KEYS HELD" : "IN THE SCALE")
-              : own ? juce::String(length) + (length == 1 ? " STEP" : " STEPS")
-              : row == kGate ? juce::String("LENGTH, TIE") : juce::String();
-          g.setColour(colours::kText);
-          g.setFont(fonts::label(11.0f));
-          g.drawText(row == kGrid && chords() ? "CHORDS" : kNames[row], juce::Rectangle<int>(14, area.getCentreY() - (note.isNotEmpty() ? 13 : 7), 80, 14),
-                     juce::Justification::centredLeft);
-          if (note.isNotEmpty()) {
-            g.setColour(own ? ink : themed(0xff6a6c70));
-            g.setFont(fonts::label(9.5f));
-            g.drawText(note, juce::Rectangle<int>(14, area.getCentreY() + 1, 96, 12), juce::Justification::centredLeft);
+          bool tall = row == kGrid || row == kVelocity;
+          juce::String name = row == kGrid && chords() ? "CHORDS" : kNames[row];
+          juce::String note;
+          if (row == kGrid) {
+            if (arp)
+              note = "the keys held";
+            else if (chords())
+              note = juce::String(static_cast<int>(chordSpans().size())) + " chords";
+            else
+              note = juce::String(patch::sequenceNoteName(seq.root)) + " " +
+                     juce::String(patch::sequenceScales()[static_cast<size_t>(seq.scale)].name).toLowerCase() + juce::String::fromUTF8("  \xc2\xb7  ") +
+                     juce::String(patch::kSequenceRows) + " notes";
           }
+          else if (row == kVelocity && own)
+            note = juce::String(length) + (length == 1 ? " step" : " steps");
+          g.setColour(colours::kText);
+          g.setFont(fonts::label(10.5f));
+          g.drawText(name, juce::Rectangle<int>(labelX(), tall ? area.getY() + 2 : area.getCentreY() - 7, 80, 14), juce::Justification::centredLeft);
+          if (note.isNotEmpty()) {
+            g.setColour(own ? ink : juce::Colour(colours::kDimText));
+            g.setFont(fonts::label(10.0f));
+            g.drawFittedText(note, juce::Rectangle<int>(labelX(), area.getY() + 18, kLabels - 60, 13), juce::Justification::centredLeft, 1, 0.8f);
+          }
+          // Its tools: randomise, its length (lit when it is its own), back to the defaults.
+          auto die = at[static_cast<size_t>(kRowDie + row)];
+          if (!die.isEmpty()) {
+            drawDie(g, die.toFloat().withSizeKeepingCentre(13.0f, 13.0f),
+                    hover_control_ == kRowDie + row ? juce::Colour(colours::kBrightText) : themed(0xff8a8c90));
+            auto chip = at[static_cast<size_t>(kRowLength + row)];
+            g.setColour(own ? ink.withAlpha(0.18f) : themed(hover_control_ == kRowLength + row ? 0x24bbbbbb : 0x10bbbbbb));
+            g.fillRoundedRectangle(chip.toFloat(), 3.0f);
+            g.setColour(own ? ink : juce::Colour(colours::kText));
+            g.setFont(fonts::label(10.5f));
+            g.drawText(juce::String(length), chip, juce::Justification::centred);
+            drawReset(g, at[static_cast<size_t>(kRowReset + row)].toFloat().getCentre(), 5.0f,
+                      hover_control_ == kRowReset + row ? juce::Colour(colours::kBrightText) : themed(0xff8a8c90));
+          }
+          if (row == kGrid && !arp && !chords())
+            continue; // the grid draws its own rows
           g.setColour(colours::kDisplay);
-          g.fillRoundedRectangle(area.toFloat(), 4.0f);
+          g.fillRoundedRectangle(area.toFloat(), 3.0f);
           // Steps past the length are left dark.
           if (length < patch::kSequenceSteps) {
             g.setColour(themed(0x66191a1c));
-            g.fillRect(juce::Rectangle<float>(kLeft + length * width, static_cast<float>(area.getY()),
+            g.fillRect(juce::Rectangle<float>(left() + length * width, static_cast<float>(area.getY()),
                                               (patch::kSequenceSteps - length) * width, static_cast<float>(area.getHeight())));
           }
-          if (playing >= 0 && !(arp && row == kGrid)) {
-            g.setColour(ink.withAlpha(0.1f));
-            g.fillRect(juce::Rectangle<float>(kLeft + playing * width, static_cast<float>(area.getY()), width,
-                                              static_cast<float>(area.getHeight())));
-          }
-          if (!(arp && row == kGrid)) {
-            int bar = stepsPerBar(context_, seq.rate);
+          if (!(arp && row == kGrid) && !(chords() && row == kGrid)) {
             for (int i = 1; i < patch::kSequenceSteps; ++i) {
               g.setColour(themed(i % bar == 0 ? 0xff3d4046 : 0xff33363b));
-              g.fillRect(kLeft + i * width, static_cast<float>(area.getY()), 1.0f, static_cast<float>(area.getHeight()));
+              g.fillRect(left() + i * width, area.getY() + 4.0f, 1.0f, area.getHeight() - 8.0f);
             }
           }
           // Under the mouse: the step's cell in this row lights up.
           if (hover_row_ == row && hover_step_ >= 0 && row != kGrid) {
             g.setColour(ink.withAlpha(0.16f));
-            g.fillRect(juce::Rectangle<float>(kLeft + hover_step_ * width, static_cast<float>(area.getY()), width,
+            g.fillRect(juce::Rectangle<float>(left() + hover_step_ * width, static_cast<float>(area.getY()), width,
                                               static_cast<float>(area.getHeight())));
           }
-          if (!(arp && row == kGrid))
-            drawDie(g, die(row).toFloat().withSizeKeepingCentre(15.0f, 15.0f), themed(0xff8a8c90));
         }
 
         auto grid = rowArea(kGrid);
@@ -1015,7 +1556,7 @@ namespace modulith::ui2 {
           g.drawText("Arpeggiator", grid.withTrimmedBottom(grid.getHeight() / 2 + 2), juce::Justification::centredBottom);
           g.setColour(colours::kDimText);
           g.setFont(fonts::label(12.0f));
-          g.drawFittedText("Hold a chord: its notes are played one step at a time, in the order chosen under Style, over the "
+          g.drawFittedText("Hold a chord: its notes are played one step at a time, in the order chosen under Arpeggio, over the "
                            "octaves chosen. The rows below shape each step as they do for a pattern.",
                            grid.withTrimmedTop(grid.getHeight() / 2 + 4).reduced(40, 0), juce::Justification::centredTop, 3);
         }
@@ -1023,91 +1564,157 @@ namespace modulith::ui2 {
           paintChordRoll(g, ink);
         else if (chords())
           paintChords(g, ink);
-        else {
-          // The grid: the notes of the scale from the root (bottom row) up.
-          int scale_size = static_cast<int>(patch::sequenceScales()[static_cast<size_t>(seq.scale)].semitones.size());
-          for (int note = 0; note < patch::kSequenceRows; ++note) {
-            float y = static_cast<float>(grid.getBottom() - (note + 1) * kCell);
-            if (note % scale_size == 0) {
-              g.setColour(themed(0x0abbbbbb)); // the root, in each octave
-              g.fillRect(static_cast<float>(grid.getX()), y, static_cast<float>(grid.getWidth()), static_cast<float>(kCell));
-            }
-            if (note > 0) {
-              g.setColour(themed(0xff2f3237));
-              g.fillRect(static_cast<float>(grid.getX()), y + kCell, static_cast<float>(grid.getWidth()), 1.0f);
-            }
-            bool pointed = hover_row_ == kGrid && hover_note_ == note;
-            g.setColour(pointed ? juce::Colour(colours::kBrightText) : themed(0xff6a6c70));
-            g.setFont(fonts::label(pointed ? 10.0f : 9.0f));
-            g.drawText(juce::MidiMessage::getMidiNoteName(seq.root + patch::sequenceRowSemitones(seq.scale, note), true, false, 3),
-                       juce::Rectangle<float>(kLeft - 34.0f, y, 28.0f, static_cast<float>(kCell)), juce::Justification::centredRight);
-          }
-          if (hover_row_ == kGrid && hover_step_ >= 0 && hover_note_ >= 0) {
-            // Under the mouse: its row and its step faintly, the cell itself outlined, with the
-            // note it would play written in it (when the cell is empty).
-            float y = static_cast<float>(grid.getBottom() - (hover_note_ + 1) * kCell);
-            g.setColour(ink.withAlpha(0.07f));
-            g.fillRect(static_cast<float>(grid.getX()), y, static_cast<float>(grid.getWidth()), static_cast<float>(kCell));
-            g.fillRect(kLeft + hover_step_ * width, static_cast<float>(grid.getY()), width, static_cast<float>(grid.getHeight()));
-            auto cell = juce::Rectangle<float>(kLeft + hover_step_ * width + 1.0f, y + 1.0f, width - 1.0f, kCell - 1.0f);
-            g.setColour(ink.withAlpha(0.22f));
-            g.fillRoundedRectangle(cell, 2.0f);
-            g.setColour(ink.withAlpha(0.9f));
-            g.drawRoundedRectangle(cell.reduced(0.5f), 2.0f, 1.0f);
-            if (!(pattern.steps[static_cast<size_t>(hover_step_)].notes & (1u << hover_note_))) {
-              g.setColour(colours::kBrightText);
-              g.setFont(fonts::label(9.5f));
-              g.drawText(juce::MidiMessage::getMidiNoteName(seq.root + patch::sequenceRowSemitones(seq.scale, hover_note_), true, true, 3),
-                         cell, juce::Justification::centred);
-            }
-          }
-          for (int i = 0; i < patch::kSequenceSteps; ++i) {
-            const patch::SequenceStep& step = pattern.steps[static_cast<size_t>(i)];
-            for (int note = 0; note < patch::kSequenceRows; ++note) {
-              if (!(step.notes & (1u << note)))
-                continue;
-              g.setColour(i < pattern.length ? ink : ink.withAlpha(0.35f));
-              g.fillRoundedRectangle(noteBox(i, note), 2.0f);
-            }
-          }
-        }
+        else
+          paintGrid(g, ink, bar);
 
         // The rows: every step has a value, played when the row comes round to it.
         for (int i = 0; i < patch::kSequenceSteps; ++i) {
           const patch::SequenceStep& step = pattern.steps[static_cast<size_t>(i)];
-          float x = kLeft + i * width;
+          float x = left() + i * width;
           auto fill = [&](int row) { return i < seq.rowLength(row - 1) ? ink : ink.withAlpha(0.3f); };
           auto grey = [&](int row) { return themed(i < seq.rowLength(row - 1) ? 0xff4a4d53 : 0xff37393e); };
           // A rest in the pattern plays nothing, whatever the rows say: shown fainter.
           float present = arp || (chords() ? chordAt(x + width * 0.5f) >= 0 : step.notes != 0) ? 1.0f : 0.45f;
-          auto octave = rowArea(kOctave);
-          g.setColour((step.octave != 0 ? juce::Colour(colours::kText) : themed(0xff6a6c70)).withMultipliedAlpha(i < seq.rowLength(0) ? present : 0.4f));
-          g.setFont(fonts::label(11.0f));
-          g.drawText((step.octave > 0 ? "+" : "") + juce::String(step.octave),
-                     juce::Rectangle<float>(x, static_cast<float>(octave.getY()), width, static_cast<float>(octave.getHeight())),
-                     juce::Justification::centred);
-          auto bar = [&](int row, float value, bool lit) {
-            auto area = rowArea(row).toFloat();
-            float tall = std::max(2.0f, value * (area.getHeight() - 4.0f));
-            g.setColour((lit ? fill(row).withMultipliedAlpha(0.78f) : grey(row)).withMultipliedAlpha(present));
-            g.fillRoundedRectangle(x + width * 0.14f, area.getBottom() - 2.0f - tall, width * 0.72f, tall, 2.0f);
-          };
-          bar(kVelocity, step.velocity, true);
-          bar(kChance, step.chance, step.chance < 0.995f);
+          // Velocity: a stem and a head.
+          {
+            auto area = rowArea(kVelocity).toFloat();
+            float top = area.getBottom() - 6.0f - step.velocity * (area.getHeight() - 14.0f);
+            float cx = x + width * 0.5f;
+            juce::Colour lollipop = fill(kVelocity).withMultipliedAlpha(present);
+            g.setColour(lollipop.withMultipliedAlpha(0.55f));
+            g.fillRect(cx - 1.0f, top, 2.0f, area.getBottom() - 3.0f - top);
+            g.setColour(lollipop.withMultipliedAlpha(0.18f));
+            g.fillEllipse(juce::Rectangle<float>(15.0f, 15.0f).withCentre({ cx, top }));
+            g.setColour(lollipop);
+            g.fillEllipse(juce::Rectangle<float>(9.0f, 9.0f).withCentre({ cx, top }));
+          }
+          // Octave: a chip with the shift; nothing (a dot) at 0.
+          {
+            auto area = rowArea(kOctave).toFloat();
+            auto cell = juce::Rectangle<float>(x, area.getY(), width, area.getHeight());
+            float alpha = i < seq.rowLength(kOctave - 1) ? present : 0.4f;
+            if (step.octave != 0) {
+              g.setColour(ink.withAlpha(0.2f * alpha));
+              g.fillRoundedRectangle(cell.reduced(std::min(10.0f, width * 0.18f), 4.0f), 8.0f);
+              g.setColour(ink.withMultipliedAlpha(alpha));
+              g.setFont(fonts::label(10.5f));
+              g.drawText((step.octave > 0 ? "+" : "") + juce::String(step.octave), cell, juce::Justification::centred);
+            }
+            else {
+              g.setColour(themed(0xff55585e).withMultipliedAlpha(alpha));
+              g.fillEllipse(juce::Rectangle<float>(2.5f, 2.5f).withCentre(cell.getCentre()));
+            }
+          }
           // Gate: its length along the step, and on into the next when it ties.
           auto gate = rowArea(kGate).toFloat();
-          g.setColour(fill(kGate).withMultipliedAlpha(0.78f * present));
-          g.fillRoundedRectangle(x + 4.0f, gate.getCentreY() - 4.0f, std::max(4.0f, (width - 8.0f) * std::min(1.0f, step.gate)), 8.0f, 2.0f);
+          g.setColour(fill(kGate).withMultipliedAlpha(0.85f * present));
+          g.fillRoundedRectangle(x + 4.0f, gate.getCentreY() - 4.0f, std::max(4.0f, (width - 8.0f) * std::min(1.0f, step.gate)), 8.0f, 4.0f);
           if (step.gate > 1.0f && i + 1 < patch::kSequenceSteps) {
             g.setColour(fill(kGate).withMultipliedAlpha(0.42f * present));
-            g.fillRoundedRectangle(x + width - 4.0f, gate.getCentreY() - 4.0f, (width - 4.0f) * (step.gate - 1.0f), 8.0f, 2.0f);
+            g.fillRoundedRectangle(x + width - 4.0f, gate.getCentreY() - 4.0f, (width - 4.0f) * (step.gate - 1.0f), 8.0f, 4.0f);
           }
           // Repeat: a mark for each hit.
           auto repeat = rowArea(kRepeat).toFloat();
           float each = (width - 12.0f) / step.repeat;
           for (int hit = 0; hit < step.repeat; ++hit) {
-            g.setColour((step.repeat > 1 ? fill(kRepeat).withMultipliedAlpha(0.8f) : grey(kRepeat)).withMultipliedAlpha(present));
-            g.fillRoundedRectangle(x + 6.0f + hit * each, repeat.getCentreY() - 3.0f, each - 2.0f, 6.0f, 1.0f);
+            g.setColour((step.repeat > 1 ? fill(kRepeat).withMultipliedAlpha(0.85f) : grey(kRepeat)).withMultipliedAlpha(present));
+            g.fillRoundedRectangle(x + 6.0f + hit * each, repeat.getCentreY() - 4.0f, each - 2.0f, 8.0f, 3.0f);
+          }
+          // Chance: a bar, with its figure when it is less than certain.
+          {
+            auto area = rowArea(kChance).toFloat();
+            bool less = step.chance < 0.995f;
+            float tall = std::max(2.0f, step.chance * (area.getHeight() - 15.0f));
+            g.setColour((less ? fill(kChance).withMultipliedAlpha(0.85f) : grey(kChance)).withMultipliedAlpha(present));
+            g.fillRoundedRectangle(x + width * 0.2f, area.getBottom() - 3.0f - tall, width * 0.6f, tall, 3.0f);
+            if (less) {
+              g.setColour(fill(kChance).withMultipliedAlpha(present));
+              g.setFont(fonts::label(9.0f));
+              g.drawText(percent(step.chance), juce::Rectangle<float>(x, area.getY() + 1.0f, width, 11.0f), juce::Justification::centred);
+            }
+          }
+        }
+      }
+      static juce::String percent(float value) { return juce::String(juce::roundToInt(value * 100.0f)) + "%"; }
+
+      // The note grid: the notes of the scale from the root (bottom row) up, each row's note on
+      // a key at its left, the notes written with their names.
+      void paintGrid(juce::Graphics& g, juce::Colour ink, int bar) {
+        const patch::Sequencer& seq = sequencer();
+        const patch::SequencePattern& pattern = seq.current();
+        auto grid = rowArea(kGrid);
+        float width = stepWidth();
+        int scale_size = static_cast<int>(patch::sequenceScales()[static_cast<size_t>(seq.scale)].semitones.size());
+        for (int note = 0; note < patch::kSequenceRows; ++note) {
+          float y = static_cast<float>(grid.getBottom() - (note + 1) * kCell);
+          int midi = seq.root + patch::sequenceRowSemitones(seq.scale, note);
+          int pitch = ((midi % 12) + 12) % 12;
+          bool black = pitch == 1 || pitch == 3 || pitch == 6 || pitch == 8 || pitch == 10;
+          g.setColour(colours::kDisplay);
+          g.fillRect(static_cast<float>(grid.getX()), y, static_cast<float>(grid.getWidth()), kCell - 1.0f);
+          if (note % scale_size == 0) {
+            g.setColour(themed(0x0cbbbbbb)); // the root, in each octave
+            g.fillRect(static_cast<float>(grid.getX()), y, static_cast<float>(grid.getWidth()), kCell - 1.0f);
+          }
+          else if (black) {
+            g.setColour(themed(0x18000000));
+            g.fillRect(static_cast<float>(grid.getX()), y, static_cast<float>(grid.getWidth()), kCell - 1.0f);
+          }
+          bool pointed = hover_row_ == kGrid && hover_note_ == note;
+          auto chip = juce::Rectangle<float>(left() - 40.0f, y, 34.0f, kCell - 1.0f);
+          g.setColour(black ? themed(0xff2a2c31) : themed(0xffd9dade));
+          g.fillRoundedRectangle(chip, 2.5f);
+          if (pointed) {
+            g.setColour(ink);
+            g.drawRoundedRectangle(chip.reduced(0.5f), 2.5f, 1.0f);
+          }
+          g.setColour(black ? themed(0xffc8c9cc) : themed(0xff1b1c1e));
+          g.setFont(fonts::label(9.0f));
+          g.drawText(juce::MidiMessage::getMidiNoteName(midi, true, pitch == 0, 3), chip, juce::Justification::centred);
+        }
+        // The steps past the length, and the bar lines.
+        if (pattern.length < patch::kSequenceSteps) {
+          g.setColour(themed(0x66191a1c));
+          g.fillRect(juce::Rectangle<float>(left() + pattern.length * width, static_cast<float>(grid.getY()),
+                                            (patch::kSequenceSteps - pattern.length) * width, static_cast<float>(grid.getHeight())));
+        }
+        for (int i = 1; i < patch::kSequenceSteps; ++i) {
+          g.setColour(themed(i % bar == 0 ? 0xff3d4046 : 0xff2c2e33));
+          g.fillRect(left() + i * width, static_cast<float>(grid.getY()), 1.0f, static_cast<float>(grid.getHeight()));
+        }
+        if (hover_row_ == kGrid && hover_step_ >= 0 && hover_note_ >= 0) {
+          // Under the mouse: its row and its step faintly, the cell itself outlined, with the
+          // note it would play written in it (when the cell is empty).
+          float y = static_cast<float>(grid.getBottom() - (hover_note_ + 1) * kCell);
+          g.setColour(ink.withAlpha(0.07f));
+          g.fillRect(static_cast<float>(grid.getX()), y, static_cast<float>(grid.getWidth()), static_cast<float>(kCell));
+          g.fillRect(left() + hover_step_ * width, static_cast<float>(grid.getY()), width, static_cast<float>(grid.getHeight()));
+          auto cell = juce::Rectangle<float>(left() + hover_step_ * width + 1.0f, y + 1.0f, width - 1.0f, kCell - 2.0f);
+          g.setColour(ink.withAlpha(0.22f));
+          g.fillRoundedRectangle(cell, 3.0f);
+          g.setColour(ink.withAlpha(0.9f));
+          g.drawRoundedRectangle(cell.reduced(0.5f), 3.0f, 1.0f);
+          if (!(pattern.steps[static_cast<size_t>(hover_step_)].notes & (1u << hover_note_))) {
+            g.setColour(colours::kBrightText);
+            g.setFont(fonts::label(9.5f));
+            g.drawText(juce::MidiMessage::getMidiNoteName(seq.root + patch::sequenceRowSemitones(seq.scale, hover_note_), true, true, 3),
+                       cell, juce::Justification::centred);
+          }
+        }
+        for (int i = 0; i < patch::kSequenceSteps; ++i) {
+          const patch::SequenceStep& step = pattern.steps[static_cast<size_t>(i)];
+          for (int note = 0; note < patch::kSequenceRows; ++note) {
+            if (!(step.notes & (1u << note)))
+              continue;
+            auto box = noteBox(i, note);
+            g.setColour(i < pattern.length ? ink : ink.withAlpha(0.35f));
+            g.fillRoundedRectangle(box, 3.0f);
+            if (box.getWidth() > 24.0f) {
+              g.setColour(juce::Colours::black.withAlpha(i < pattern.length ? 0.7f : 0.4f));
+              g.setFont(fonts::label(9.0f));
+              g.drawText(juce::MidiMessage::getMidiNoteName(seq.root + patch::sequenceRowSemitones(seq.scale, note), true, true, 3),
+                         box.withTrimmedLeft(4.0f), juce::Justification::centredLeft);
+            }
           }
         }
       }
@@ -1121,29 +1728,80 @@ namespace modulith::ui2 {
         repaint();
       }
 
+      juce::String controlTip(int control) const {
+        if (control >= kModeTab && control < kModeTab + 3)
+          return "Sequencer: the pattern of notes. Arpeggiator: the keys you hold, a step at a time. Chords: a progression of chords.";
+        if (control >= kPatternTab && control < kPatternTab + patch::kSequencePatterns)
+          return "Pattern " + juce::String::charToString(static_cast<juce::juce_wchar>('A' + control - kPatternTab)) + " (right-click to copy or clear)";
+        if (control >= kTriggerTab && control < kTriggerTab + 2)
+          return "Transport: it plays whenever the DAW plays, from the root (a key held transposes it). Keys: only a key held runs it.";
+        if (control >= kKeysTab && control < kKeysTab + 3)
+          return arpeggio() ? "Held: the keys down are played. Latch: they keep playing after they are let go (until Stop)."
+                            : "Transpose: the key held is the root. Fixed: any key plays it as written. Latch: it keeps playing after the "
+                              "keys are let go (until Stop).";
+        if (control >= kScaleKey && control < kScaleKey + 12)
+          return "Set the root to " + juce::String(patch::sequenceNoteName(control - kScaleKey));
+        if (control >= kArpStyleTab && control < kArpStyleTab + 6)
+          return "The order the held keys are played in";
+        if (control >= kOctavesTab && control < kOctavesTab + 4)
+          return "How many octaves the arpeggio climbs";
+        if (control >= kPlayTab && control < kPlayTab + 3)
+          return "Block: each chord at once. Strum: its notes one after another, low to high. Arpeggio: a note a step at a time.";
+        if (control >= kVoicingTab && control < kVoicingTab + 3)
+          return "Close: the chord's notes only. Root Below: its root under it. Wide: spread out.";
+        if (control >= kColourTab && control < kColourTab + 3)
+          return "Triads, sevenths or ninths, for every chord that does not choose its own";
+        if (control >= kRowDie && control < kRowDie + kNumRows)
+          return "Randomise this row";
+        if (control >= kRowLength && control < kRowLength + kNumRows)
+          return control == kRowLength + kGrid ? "How many steps the pattern has" : "The row's own length: it goes round on its own against the notes";
+        if (control >= kRowReset && control < kRowReset + kNumRows)
+          return "This row back to the defaults";
+        switch (control) {
+          case kPower: return "Sequencer on / off: while on, the keys play it, not the notes themselves";
+          case kPlayStop:
+            return context_.host().sequencerRunning() && sequencer().keys == 2 ? "Stop the latched run"
+                                                                               : "Lit while it plays: from the DAW's transport, or a key held";
+          case kResetTool: return "Back to the defaults: this pattern, its chords, or the whole sequencer";
+          case kDieTool: return "Randomise every row of this pattern";
+          case kMidiTool:
+          case kExport: return "Drag onto a track to drop this pattern as MIDI. Click to save it as a file.";
+          case kExpandTool:
+            return expanded ? "Back to the page (right-click for the size)" : "Open the sequencer large, over the whole window (right-click for the size)";
+          case kRateKnob: return "Rate: how long each step lasts (drag, or click for the list)";
+          case kSwingKnob: return "Swing: how late every second step is";
+          case kGateKnob: return "Gate: scales every step's length";
+          case kDirectionPill:
+            return "The order the steps are played in. Free Random: any step. Random Walk: a step on or back. Scatter Random: every step once a "
+                   "pass, shuffled.";
+          case kStepsDown: return "One step fewer";
+          case kStepsUp: return "One step more";
+          case kStepsValue: return "How many steps the pattern has";
+          case kRootPill: return "The root the rows are named by (and played from when Keys is Fixed)";
+          case kScalePill: return "The scale the rows follow";
+          case kScaleDie: return "A key at random: a root and a scale";
+          case kDetect:
+            return listening_ ? "Click to set the root and scale from what you have played since"
+                              : "Play a phrase or some chords, then click again: the root and scale are set to fit";
+          case kGenerateDie:
+            return arpeggio() ? "Randomise every row" : "A new pattern in the style chosen (keeping which steps play, with Keep the rhythm)";
+          case kGeneratePill: return "The shape a new pattern takes";
+          case kKeepRhythm: return "Keep the rhythm: a new pattern changes the notes only, not which steps play or how long";
+          case kStrumKnob: return "How far apart a strum's notes are";
+          case kHumaniseKnob: return "Humanise: how loose the timing and velocity are";
+          case kArpStylePill: return "The order the chord's notes are played in";
+          case kAdvanced:
+            return context_.layout().sequencer_advanced ? "Back to the chords as blocks"
+                                                        : "Each chord's notes on a piano roll: move, add or take out notes by hand";
+          default: return {};
+        }
+      }
+
       void mouseMove(const juce::MouseEvent& event) override {
-        static const char* const kTips[] = {
-          "Sequencer: the pattern of notes below. Arpeggiator: the keys you hold, a step at a time. Chords: a progression of chords.",
-          "How long each step lasts",
-          "How many steps the pattern has",
-          "The order the steps are played in. Free Random: any step. Random Walk: a step on or back. Scatter Random: every step once a pass, shuffled.",
-          "Transpose: the key held is the root. Fixed: any key plays it as written. Latch: it keeps playing after the keys are "
-          "let go (Stop ends it).",
-          "The root the rows are named by (and played from when Keys is Fixed)",
-          "The scale the rows follow",
-          "Swing: how late every second step is",
-          "Gate: scales every step's length",
-          "The order the held keys are played in",
-          "How many octaves the arpeggio climbs",
-          "Block: each chord at once. Strum: its notes one after another, low to high. Arpeggio: a note a step at a time.",
-          "How far apart a strum's notes are (drag up or down)",
-          "Humanise: how loose the timing and velocity are (drag up or down)",
-          "Close: the chord's notes only. Root Below: its root under it. Wide: spread out.",
-          "Triads, sevenths or ninths, for every chord that does not choose its own",
-          "Keys: a key held runs it. Transport: it also plays whenever the DAW plays, from the root (a key held transposes it).",
-        };
         juce::String tip;
         auto at = event.getPosition();
+        Layout lay = layout();
+        int control = controlAt(at, lay);
         // What is under the mouse lights up, and says what it is.
         int row = -1, step = -1, note = -1;
         bool arp = arpeggio();
@@ -1163,68 +1821,22 @@ namespace modulith::ui2 {
           if (advancedView())
             over_roll = rollNoteAt(event.position.y);
         }
-        bool over_detect = chords() && detectButton().contains(at);
-        bool over_advanced = chords() && advancedButton().contains(at);
-        if (over_chord != hover_chord_ || over_edge != hover_edge_ || over_detect != hover_detect_ || over_roll != hover_roll_note_ ||
-            over_advanced != hover_advanced_) {
+        if (over_chord != hover_chord_ || over_edge != hover_edge_ || over_roll != hover_roll_note_ || control != hover_control_ ||
+            row != hover_row_ || step != hover_step_ || note != hover_note_) {
           hover_chord_ = over_chord;
           hover_edge_ = over_edge;
-          hover_detect_ = over_detect;
           hover_roll_note_ = over_roll;
-          hover_advanced_ = over_advanced;
-          repaint();
-        }
-        int over_setting = -1, over_pattern = -1;
-        for (int i = 0; i < kNumSettings; ++i)
-          if (settingShown(i) && setting(i).contains(at))
-            over_setting = i;
-        for (int i = 0; i < patch::kSequencePatterns; ++i)
-          if (patternButton(i).contains(at))
-            over_pattern = i;
-        bool over_expand = expandArea().contains(at), over_all = dieAll().contains(at);
-        bool over_midi = midiHandle().contains(at);
-        bool over_reset = resetButton().contains(at);
-        if (over_reset != hover_reset_) {
-          hover_reset_ = over_reset;
-          repaint();
-        }
-        bool over_stop = stopShown() && stopButton().contains(at);
-        if (row != hover_row_ || step != hover_step_ || note != hover_note_ || over_expand != hover_expand_ ||
-            over_all != hover_all_ || over_stop != hover_stop_ || over_midi != hover_midi_ || over_setting != hover_setting_ || over_pattern != hover_pattern_) {
+          hover_control_ = control;
           hover_row_ = row;
           hover_step_ = step;
           hover_note_ = note;
-          hover_expand_ = over_expand;
-          hover_all_ = over_all;
-          hover_midi_ = over_midi;
-          hover_stop_ = over_stop;
-          hover_setting_ = over_setting;
-          hover_pattern_ = over_pattern;
           repaint();
         }
         // The end of a note is dragged for its length.
         bool edge = (row == kGrid && !chords() && onNoteEdge(event.position, step, note)) || over_edge >= 0;
         setMouseCursor(edge ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
-        if (over_expand)
-          tip = expanded ? "Back to the page (right-click for the size)" : "Open the sequencer large, over the whole window (right-click for the size)";
-        if (over_all)
-          tip = "Randomise every row of this pattern";
-        if (over_midi)
-          tip = "Drag onto a track to drop this pattern as MIDI. Click to save it as a file.";
-        if (over_reset)
-          tip = "Back to the defaults: this pattern, its chords, or the whole sequencer";
-        if (over_stop)
-          tip = "Stop the latched run";
-        if (over_advanced)
-          tip = context_.layout().sequencer_advanced ? "Back to the chords as blocks"
-                                                     : "Each chord's notes on a piano roll: move, add or take out notes by hand";
-        if (over_detect)
-          tip = listening_ ? "Click to set the root and scale from what you have played since"
-                           : "Play a phrase or some chords, then click again: the root and scale are set to fit";
-        if (over_pattern >= 0)
-          tip = "Pattern " + juce::String::charToString(static_cast<juce::juce_wchar>('A' + over_pattern)) + " (right-click to copy or clear)";
-        if (over_setting >= 0)
-          tip = kTips[over_setting];
+        if (control != kNone)
+          tip = controlTip(control);
         if (row >= 0) {
           const patch::Sequencer& seq = sequencer();
           const patch::SequenceStep& value = seq.current().steps[static_cast<size_t>(step)];
@@ -1274,19 +1886,153 @@ namespace modulith::ui2 {
           if (row != kGrid)
             tip << "  -  right-click for the row's own length";
         }
-        for (int i = 0; i < kNumRows; ++i)
-          if (!(arp && i == kGrid) && die(i).contains(at))
-            tip = "Randomise this row";
-        if (power().expanded(4).contains(at))
-          tip = "Sequencer on / off: while on, the keys play it, not the notes themselves";
         setTooltip(tip);
       }
 
       void mouseExit(const juce::MouseEvent&) override {
-        hover_row_ = hover_step_ = hover_note_ = hover_setting_ = hover_pattern_ = hover_chord_ = hover_edge_ = -1;
-        hover_expand_ = hover_all_ = hover_stop_ = hover_midi_ = hover_detect_ = hover_reset_ = hover_advanced_ = false;
+        hover_row_ = hover_step_ = hover_note_ = hover_chord_ = hover_edge_ = hover_control_ = -1;
         hover_roll_note_ = std::numeric_limits<int>::min();
         repaint();
+      }
+
+      // A press on one of the controls.
+      void press(int control) {
+        auto between = [control](int first, int count) { return control >= first && control < first + count; };
+        if (between(kModeTab, 3)) {
+          int mode = control - kModeTab;
+          closePanel();
+          change([mode](patch::Sequencer& seq) { seq.mode = mode; });
+          if (onLayout)
+            onLayout();
+          return;
+        }
+        if (between(kPatternTab, patch::kSequencePatterns)) {
+          int index = control - kPatternTab;
+          change([index](patch::Sequencer& seq) { seq.pattern = index; });
+          return;
+        }
+        if (between(kTriggerTab, 2)) {
+          bool transport = control == kTriggerTab;
+          change([transport](patch::Sequencer& seq) { seq.transport = transport; });
+          return;
+        }
+        if (between(kKeysTab, 3)) {
+          int keys = control - kKeysTab;
+          change([keys](patch::Sequencer& seq) { seq.keys = keys; });
+          return;
+        }
+        if (between(kScaleKey, 12)) {
+          int pitch = control - kScaleKey;
+          change([pitch](patch::Sequencer& seq) { seq.root = juce::jlimit(0, 127, (seq.root / 12) * 12 + pitch); });
+          return;
+        }
+        if (between(kArpStyleTab, 6)) {
+          int style = control - kArpStyleTab;
+          change([style](patch::Sequencer& seq) { seq.arp_style = style; });
+          return;
+        }
+        if (between(kOctavesTab, 4)) {
+          int octaves = control - kOctavesTab + 1;
+          change([octaves](patch::Sequencer& seq) { seq.arp_octaves = octaves; });
+          return;
+        }
+        if (between(kPlayTab, 3)) {
+          int play = control - kPlayTab;
+          change([play](patch::Sequencer& seq) { seq.chord_play = play; });
+          if (onLayout)
+            onLayout(); // the arpeggio's own settings come and go
+          return;
+        }
+        if (between(kVoicingTab, 3)) {
+          int voicing = control - kVoicingTab;
+          change([voicing](patch::Sequencer& seq) { seq.voicing = voicing; });
+          return;
+        }
+        if (between(kColourTab, 3)) {
+          int which = control - kColourTab;
+          change([which](patch::Sequencer& seq) { seq.colour = which; });
+          return;
+        }
+        if (between(kRowDie, kNumRows)) {
+          randomise(control - kRowDie);
+          return;
+        }
+        if (between(kRowLength, kNumRows)) {
+          if (control == kRowLength + kGrid)
+            chooseSetting(kSteps);
+          else
+            rowLengthMenu(control - kRowLength);
+          return;
+        }
+        if (between(kRowReset, kNumRows)) {
+          resetRow(control - kRowReset);
+          return;
+        }
+        switch (control) {
+          case kPower: change([](patch::Sequencer& seq) { seq.enabled = !seq.enabled; }); break;
+          case kPlayStop:
+            if (context_.host().sequencerRunning() && sequencer().keys == 2) {
+              context_.host().stopSequencer();
+              repaint();
+            }
+            break;
+          case kResetTool: resetMenu(); break;
+          case kDieTool: randomise(-1); break;
+          case kMidiTool:
+          case kExport: mode_ = kMidiDrag; break; // dragged out as a file, or clicked to save one
+          case kExpandTool:
+            if (onExpand)
+              onExpand();
+            break;
+          case kRateKnob:
+          case kSwingKnob:
+          case kGateKnob:
+          case kStrumKnob:
+          case kHumaniseKnob: {
+            // These are dragged (the rate a click also opens as a list).
+            const patch::Sequencer& seq = sequencer();
+            mode_ = 100 + control;
+            drag_start_ = control == kRateKnob ? static_cast<float>(seq.rate)
+                        : control == kSwingKnob ? seq.swing
+                        : control == kGateKnob ? seq.gate
+                        : control == kStrumKnob ? seq.strum
+                                                : seq.humanise;
+            context_.editor().beginGesture();
+            break;
+          }
+          case kDirectionPill: chooseSetting(kDirection); break;
+          case kStepsValue: chooseSetting(kSteps); break;
+          case kStepsDown:
+          case kStepsUp: {
+            int by = control == kStepsUp ? 1 : -1;
+            change([by](patch::Sequencer& seq) { seq.current().length = juce::jlimit(1, patch::kSequenceSteps, seq.current().length + by); });
+            break;
+          }
+          case kRootPill: chooseSetting(kRoot); break;
+          case kScalePill: chooseSetting(kScale); break;
+          case kScaleDie: randomKey(); break;
+          case kDetect: detectKey(); break;
+          case kGenerateDie:
+            if (arpeggio())
+              randomise(-1);
+            else
+              generate();
+            break;
+          case kGeneratePill: chooseSetting(kGenerateStyle); break;
+          case kKeepRhythm:
+            keep_rhythm_ = !keep_rhythm_;
+            repaint();
+            break;
+          case kArpStylePill: chooseSetting(kArpStyle); break;
+          case kAdvanced:
+            context_.layout().sequencer_advanced = !context_.layout().sequencer_advanced;
+            closePanel();
+            if (onLayout)
+              onLayout();
+            repaint();
+            break;
+          default: break;
+        }
       }
 
       void mouseDown(const juce::MouseEvent& event) override {
@@ -1297,6 +2043,8 @@ namespace modulith::ui2 {
           panel_->setVisible(false);
           repaint();
         }
+        Layout lay = layout();
+        int control = controlAt(at, lay);
         if (event.mods.isPopupMenu()) {
           if (chords() && rowArea(kGrid).contains(at)) {
             int hit = chordAt(event.position.x);
@@ -1304,48 +2052,19 @@ namespace modulith::ui2 {
               chordMenu(hit);
             return;
           }
-          if (expandArea().contains(at) && onSizeMenu)
-            onSizeMenu(localAreaToGlobal(expandArea()));
-          for (int i = 0; i < patch::kSequencePatterns; ++i)
-            if (patternButton(i).contains(at))
-              patternMenu(i);
-          for (int row = kOctave; row < kNumRows; ++row)
-            if (rowArea(row).contains(at) || juce::Rectangle<int>(0, rowArea(row).getY(), kLeft, rowArea(row).getHeight()).contains(at))
+          if (control == kExpandTool && onSizeMenu)
+            onSizeMenu(localAreaToGlobal(lay.at[kExpandTool]));
+          if (control >= kPatternTab && control < kPatternTab + patch::kSequencePatterns)
+            patternMenu(control - kPatternTab);
+          for (int row = kOctave; row < kNumRows; ++row) {
+            auto area = rowArea(row);
+            if (area.contains(at) || juce::Rectangle<int>(kSide + kGap, area.getY(), kLabels, area.getHeight()).contains(at))
               rowLengthMenu(row);
+          }
           return;
         }
-        if (expandArea().contains(at)) {
-          if (onExpand)
-            onExpand();
-          return;
-        }
-        if (midiHandle().contains(at)) {
-          mode_ = kMidiDrag; // dragged out as a file, or clicked to save one
-          return;
-        }
-        if (resetButton().contains(at)) {
-          resetMenu();
-          return;
-        }
-        if (dieAll().contains(at)) {
-          randomise(-1);
-          return;
-        }
-        if (stopShown() && stopButton().contains(at)) {
-          context_.host().stopSequencer();
-          repaint();
-          return;
-        }
-        if (chords() && detectButton().contains(at)) {
-          detectKey();
-          return;
-        }
-        if (chords() && advancedButton().contains(at)) {
-          context_.layout().sequencer_advanced = !context_.layout().sequencer_advanced;
-          closePanel();
-          if (onLayout)
-            onLayout();
-          repaint();
+        if (control != kNone) {
+          press(control);
           return;
         }
         if (advancedView() && rowArea(kGrid).contains(at)) {
@@ -1387,38 +2106,9 @@ namespace modulith::ui2 {
             addChord(stepAt(event.position.x));
           return;
         }
-        if (power().expanded(5).contains(at)) {
-          change([](patch::Sequencer& seq) { seq.enabled = !seq.enabled; });
-          return;
-        }
-        for (int i = 0; i < patch::kSequencePatterns; ++i) {
-          if (patternButton(i).contains(at)) {
-            change([i](patch::Sequencer& seq) { seq.pattern = i; });
-            return;
-          }
-        }
-        for (int i = 0; i < kNumSettings; ++i) {
-          if (!settingShown(i) || !setting(i).contains(at))
-            continue;
-          if (i == kSwing || i == kGateScale || i == kStrum || i == kHumanise) {
-            mode_ = 100 + i; // these are dragged
-            const patch::Sequencer& seq = sequencer();
-            drag_start_ = i == kSwing ? seq.swing : i == kGateScale ? seq.gate : i == kStrum ? seq.strum : seq.humanise;
-            context_.editor().beginGesture();
-          }
-          else
-            chooseSetting(i);
-          return;
-        }
         bool arp = arpeggio();
         for (int row = 0; row < kNumRows; ++row) {
-          if (arp && row == kGrid)
-            continue;
-          if (die(row).expanded(2).contains(at)) {
-            randomise(row);
-            return;
-          }
-          if (!rowArea(row).contains(at))
+          if ((arp && row == kGrid) || !rowArea(row).contains(at))
             continue;
           mode_ = row;
           drag_step_ = stepAt(event.position.x);
@@ -1487,21 +2177,30 @@ namespace modulith::ui2 {
         }
         if (mode_ == kChordEdge) {
           int start = drag_chord_;
-          int end = juce::roundToInt((event.position.x - kLeft) / stepWidth());
+          int end = juce::roundToInt((event.position.x - left()) / stepWidth());
           int length = juce::jlimit(1, nextChordStart(start) - start, end - start);
           change([start, length](patch::Sequencer& seq) { seq.current().chords[static_cast<size_t>(start)].length = length; });
           return;
         }
         if (mode_ >= 100 && mode_ < 200) {
           int which = mode_ - 100;
+          if (which == kRateKnob) {
+            // A step of the list every 12 pixels.
+            const graph::ParamSpec* rate = stepsSpec("rate");
+            int most = rate ? juce::roundToInt(rate->max) : 0;
+            int value = juce::jlimit(0, most, juce::roundToInt(drag_start_ - event.getDistanceFromDragStartY() / 12.0f));
+            if (value != sequencer().rate)
+              change([value](patch::Sequencer& seq) { seq.rate = value; });
+            return;
+          }
           // 160 pixels for the whole range.
-          float range = which == kGateScale ? 1.9f : which == kStrum ? 0.08f : 1.0f;
+          float range = which == kGateKnob ? 1.9f : which == kStrumKnob ? 0.08f : 1.0f;
           float value = drag_start_ - event.getDistanceFromDragStartY() / 160.0f * range;
           change([value, which](patch::Sequencer& seq) {
             switch (which) {
-              case kSwing: seq.swing = juce::jlimit(0.0f, 1.0f, value); break;
-              case kGateScale: seq.gate = juce::jlimit(0.1f, 2.0f, value); break;
-              case kStrum: seq.strum = juce::jlimit(0.0f, 0.08f, value); break;
+              case kSwingKnob: seq.swing = juce::jlimit(0.0f, 1.0f, value); break;
+              case kGateKnob: seq.gate = juce::jlimit(0.1f, 2.0f, value); break;
+              case kStrumKnob: seq.strum = juce::jlimit(0.0f, 0.08f, value); break;
               default: seq.humanise = juce::jlimit(0.0f, 1.0f, value); break;
             }
           });
@@ -1509,7 +2208,7 @@ namespace modulith::ui2 {
         else if (mode_ >= 0)
           apply(event);
       }
-      void mouseUp(const juce::MouseEvent&) override {
+      void mouseUp(const juce::MouseEvent& event) override {
         if (mode_ == kNoteMove) {
           mode_ = -1;
           std::vector<int> notes = chordNotes(drag_chord_);
@@ -1542,11 +2241,16 @@ namespace modulith::ui2 {
             moveChord(from, to);
           return;
         }
-        if (mode_ == kMidiDrag)
-          saveMidi(); // a click, not a drag
-        else if (mode_ >= 0 && mode_ != kMidiDragged)
-          context_.editor().endGesture();
+        int was = mode_;
         mode_ = -1;
+        if (was == kMidiDrag)
+          saveMidi(); // a click, not a drag
+        else if (was >= 0 && was != kMidiDragged)
+          context_.editor().endGesture();
+        // The rate, clicked rather than dragged: its list.
+        if (was == 100 + kRateKnob && !event.mouseWasDraggedSinceMouseDown())
+          chooseSetting(kRate);
+        repaint();
       }
 
       // One pass of the pattern shown, as a MIDI file in `folder` (or at `target`); the file, or none.
@@ -1595,12 +2299,14 @@ namespace modulith::ui2 {
       }
 
       void animate() {
-        // The tempo or time signature changed in the host: shown at once.
-        juce::String daw = dawText();
-        if (daw != shown_daw_) {
-          shown_daw_ = daw;
-          repaint(dawArea().expanded(2));
-          repaint(rowArea(kGrid).getUnion(rowArea(kChance))); // bar lines follow the meter
+        // The host moved on, or changed its tempo or time signature: shown at once.
+        juce::String readout = positionText() + "|" + bpmText() + "|" + meterText();
+        if (readout != shown_readout_) {
+          bool meter_changed = shown_readout_.fromFirstOccurrenceOf("|", false, false) != readout.fromFirstOccurrenceOf("|", false, false);
+          shown_readout_ = readout;
+          repaint(0, 0, getWidth(), kTopBar);
+          if (meter_changed)
+            repaint(); // bar lines follow the meter
         }
         int now = context_.host().sequencerStep();
         bool running = context_.host().sequencerRunning();
@@ -1821,12 +2527,6 @@ namespace modulith::ui2 {
                                   safe->context_.report("Could not write " + file.getFullPathName().toStdString());
                               });
       }
-      static void drawDie(juce::Graphics& g, juce::Rectangle<float> cube, juce::Colour colour) {
-        g.setColour(colour);
-        g.drawRoundedRectangle(cube, 3.0f, 1.2f);
-        for (auto spot : { juce::Point<float>(0.28f, 0.28f), juce::Point<float>(0.5f, 0.5f), juce::Point<float>(0.72f, 0.72f) })
-          g.fillEllipse(juce::Rectangle<float>(2.4f, 2.4f).withCentre(cube.getRelativePoint(spot.x, spot.y)));
-      }
       int noteAt(float y) const {
         auto grid = rowArea(kGrid);
         return juce::jlimit(0, patch::kSequenceRows - 1, static_cast<int>((grid.getBottom() - y) / kCell));
@@ -1837,7 +2537,7 @@ namespace modulith::ui2 {
         auto area = rowArea(row).toFloat();
         int step = row == kGate || row == kOctave ? drag_step_ : stepAt(event.position.x);
         float up = juce::jlimit(0.0f, 1.0f, (area.getBottom() - 2.0f - event.position.y) / std::max(1.0f, area.getHeight() - 4.0f));
-        float along = (event.position.x - (kLeft + step * stepWidth())) / stepWidth();
+        float along = (event.position.x - (left() + step * stepWidth())) / stepWidth();
         // From a note's end on the grid, the length seen includes the pattern's gate.
         if (row == kGate && from_edge_)
           along /= std::max(0.1f, sequencer().gate);
@@ -1885,6 +2585,91 @@ namespace modulith::ui2 {
           }
         });
       }
+      // A row of the pattern shown back to the defaults (the grid: its notes, or its chords).
+      void resetRow(int row) {
+        change([row](patch::Sequencer& seq) {
+          patch::SequencePattern& pattern = seq.current();
+          const patch::SequencePattern fresh;
+          if (row == kGrid) {
+            if (seq.mode == 2)
+              pattern.chords = patch::defaultSequenceChords();
+            else
+              for (size_t i = 0; i < pattern.steps.size(); ++i)
+                pattern.steps[i].notes = fresh.steps[i].notes;
+            return;
+          }
+          pattern.row_length[static_cast<size_t>(row - 1)] = 0;
+          for (size_t i = 0; i < pattern.steps.size(); ++i) {
+            patch::SequenceStep& step = pattern.steps[i];
+            const patch::SequenceStep& was = fresh.steps[i];
+            switch (row) {
+              case kOctave: step.octave = was.octave; break;
+              case kVelocity: step.velocity = was.velocity; break;
+              case kGate: step.gate = was.gate; break;
+              case kRepeat: step.repeat = was.repeat; break;
+              default: step.chance = was.chance; break;
+            }
+          }
+        });
+      }
+      // A key at random: a root in the octave the root is in, and a scale.
+      void randomKey() {
+        std::mt19937 engine(std::random_device{}());
+        const auto& scales = patch::sequenceScales();
+        std::vector<int> choices;
+        for (int i = 0; i < static_cast<int>(scales.size()); ++i)
+          if (juce::String(scales[static_cast<size_t>(i)].name) != "Chromatic")
+            choices.push_back(i);
+        if (choices.empty())
+          return;
+        int pitch = static_cast<int>(engine() % 12u);
+        int scale = choices[static_cast<size_t>(engine() % choices.size())];
+        change([pitch, scale](patch::Sequencer& seq) {
+          seq.root = juce::jlimit(0, 127, (seq.root / 12) * 12 + pitch);
+          int old = seq.scale;
+          seq.scale = scale;
+          keepChords(seq, old);
+        });
+      }
+      // A new pattern in the style chosen: a shape for its notes over the steps, rests here and
+      // there, and lengths and accents; with Keep the rhythm only the notes change.
+      void generate() {
+        std::mt19937 engine(std::random_device{}());
+        std::uniform_real_distribution<float> next(0.0f, 1.0f);
+        int style = generate_style_;
+        bool keep = keep_rhythm_;
+        change([&](patch::Sequencer& seq) {
+          patch::SequencePattern& pattern = seq.current();
+          int length = std::max(1, pattern.length);
+          int scale_size = static_cast<int>(patch::sequenceScales()[static_cast<size_t>(seq.scale)].semitones.size());
+          float top = static_cast<float>(std::min(patch::kSequenceRows - 1, scale_size + scale_size / 2)); // an octave and a half
+          for (int i = 0; i < patch::kSequenceSteps; ++i) {
+            patch::SequenceStep& step = pattern.steps[static_cast<size_t>(i)];
+            bool sounds = keep ? step.notes != 0 : next(engine) >= (i % 4 == 0 ? 0.05f : 0.25f);
+            float along = length > 1 ? static_cast<float>(i % length) / static_cast<float>(length - 1) : 0.0f;
+            float jitter = (next(engine) - 0.5f) * 2.0f;
+            float place = 0.0f;
+            switch (style) {
+              case 1: place = along * top + jitter; break; // rising
+              case 2: place = (1.0f - along) * top + jitter; break; // falling
+              case 3: place = std::sin(along * juce::MathConstants<float>::pi) * top + jitter; break; // arch
+              case 4: { // pedal: mostly the root, now and then the fifth or the octave
+                float pick = next(engine);
+                place = pick < 0.6f ? 0.0f : pick < 0.8f ? std::round(static_cast<float>(scale_size) * 4.0f / 7.0f) : static_cast<float>(scale_size);
+                break;
+              }
+              case 5: place = i % 2 == 0 ? next(engine) * 2.0f : top - next(engine) * 3.0f; break; // leaps
+              default: place = next(engine) * top; break;
+            }
+            int row = juce::jlimit(0, patch::kSequenceRows - 1, juce::roundToInt(place));
+            step.notes = sounds ? 1u << row : 0u;
+            if (!keep) {
+              step.gate = next(engine) < 0.15f ? 1.5f : 0.3f + 0.6f * next(engine);
+              step.velocity = (i % 4 == 0 ? 0.85f : 0.55f) + 0.15f * next(engine);
+            }
+          }
+        });
+      }
       void show(juce::PopupMenu& menu, juce::Rectangle<int> under, std::function<void(int)> chosen) {
         juce::Component::SafePointer<Notes> safe(this);
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(under)),
@@ -1904,11 +2689,6 @@ namespace modulith::ui2 {
           }
         };
         switch (which) {
-          case kMode: names({ "Sequencer", "Arpeggiator", "Chords" }, seq.mode); break;
-          case kPlay: names({ "Block", "Strum", "Arpeggio" }, seq.chord_play); break;
-          case kVoicing: names({ "Close", "Root Below", "Wide" }, seq.voicing); break;
-          case kColour: names({ "Triads", "Sevenths", "Ninths" }, seq.colour); break;
-          case kTrigger: names({ "Keys", "Transport" }, seq.transport ? 1 : 0); break;
           case kRate: {
             const graph::ParamSpec* rate = stepsSpec("rate");
             for (int i = 0; rate && i <= juce::roundToInt(rate->max); ++i)
@@ -1920,14 +2700,6 @@ namespace modulith::ui2 {
               menu.addItem(i, juce::String(i), true, i == seq.current().length);
             break;
           case kDirection: names({ "Forward", "Backward", "Pendulum", "Free Random", "Random Walk", "Scatter Random" }, seq.direction); break;
-          case kKeys:
-            if (arpeggio()) {
-              menu.addItem(1, "Held", true, seq.keys != 2);
-              menu.addItem(3, "Latch", true, seq.keys == 2);
-            }
-            else
-              names({ "Transpose", "Fixed", "Latch" }, seq.keys);
-            break;
           case kRoot:
             // An octave to a list, C1 to B5.
             for (int octave = 1; octave <= 5; ++octave) {
@@ -1949,18 +2721,21 @@ namespace modulith::ui2 {
           }
           case kArpStyle: names({ "Up", "Down", "Up & Down", "Random", "As Played", "Chord" }, seq.arp_style); break;
           default:
-            for (int i = 1; i <= 4; ++i)
-              menu.addItem(i, juce::String(i), true, i == seq.arp_octaves);
+            for (int i = 0; i < 6; ++i)
+              menu.addItem(i + 1, kGenerateStyles[i], true, i == generate_style_);
             break;
         }
         show(menu, setting(which), [this, which](int result) {
+          if (which == kGenerateStyle) {
+            generate_style_ = result - 1;
+            repaint();
+            return;
+          }
           change([which, result](patch::Sequencer& seq) {
             switch (which) {
-              case kMode: seq.mode = result - 1; break;
               case kRate: seq.rate = result - 1; break;
               case kSteps: seq.current().length = result; break;
               case kDirection: seq.direction = result - 1; break;
-              case kKeys: seq.keys = result - 1; break;
               case kRoot: seq.root = result - 1; break;
               case kScale: {
                 int old = seq.scale;
@@ -1968,12 +2743,7 @@ namespace modulith::ui2 {
                 keepChords(seq, old);
                 break;
               }
-              case kArpStyle: seq.arp_style = result - 1; break;
-              case kPlay: seq.chord_play = result - 1; break;
-              case kVoicing: seq.voicing = result - 1; break;
-              case kColour: seq.colour = result - 1; break;
-              case kTrigger: seq.transport = result == 2; break;
-              default: seq.arp_octaves = result; break;
+              default: seq.arp_style = result - 1; break;
             }
           });
         });
@@ -1986,7 +2756,7 @@ namespace modulith::ui2 {
         menu.addItem(100, "Follow the pattern", true, own == 0);
         for (int i = 1; i <= patch::kSequenceSteps; ++i)
           menu.addItem(i, juce::String(i) + (i == 1 ? " step" : " steps"), true, own == i);
-        show(menu, rowArea(row).withWidth(120).withX(14), [this, row](int result) {
+        show(menu, rowArea(row).withWidth(120).withX(labelX()), [this, row](int result) {
           change([row, result](patch::Sequencer& seq) { seq.current().row_length[static_cast<size_t>(row - 1)] = result == 100 ? 0 : result; });
         });
       }
@@ -2016,25 +2786,25 @@ namespace modulith::ui2 {
       }
 
       UiContext& context_;
-      int mode_ = -1; // the row being dragged in (or 100 + a setting)
+      int mode_ = -1; // the row being dragged in (or 100 + a knob)
       int drag_step_ = 0;
       bool drawing_ = true;
       bool from_edge_ = false;
       float drag_start_ = 0.0f;
       int playing_ = -1;
       bool running_ = false;
-      int hover_row_ = -1, hover_step_ = -1, hover_note_ = -1, hover_setting_ = -1, hover_pattern_ = -1;
-      bool hover_expand_ = false, hover_all_ = false, hover_stop_ = false, hover_midi_ = false, hover_detect_ = false;
+      int hover_row_ = -1, hover_step_ = -1, hover_note_ = -1, hover_control_ = -1;
       int hover_chord_ = -1, hover_edge_ = -1;
-      bool hover_reset_ = false, hover_advanced_ = false;
       int hover_roll_note_ = std::numeric_limits<int>::min();
-      juce::String shown_daw_;
+      juce::String shown_readout_;
       int drag_note_from_ = 0, drag_note_to_ = 0;
       bool moved_note_ = false;
       int drag_chord_ = -1;
       int move_target_ = -1; // where a chord being dragged would land
       int selected_chord_ = -1;
       bool listening_ = false;
+      int generate_style_ = 0;
+      bool keep_rhythm_ = false;
       std::unique_ptr<juce::FileChooser> chooser_;
       std::unique_ptr<juce::Component> panel_;
 
@@ -2190,7 +2960,7 @@ namespace modulith::ui2 {
         g.fillRoundedRectangle(panel, 9.0f);
         g.setColour(themed(0xff3a3c40));
         g.drawRoundedRectangle(panel, 9.0f, 1.0f);
-        juce::Colour blue = themed(0xff5aa9e6);
+        juce::Colour blue = accent();
         int end = start_ + 1;
         for (const auto& span : notes_.chordSpans())
           if (span.start == start_)
@@ -2308,7 +3078,7 @@ namespace modulith::ui2 {
     static_cast<ChordPanel*>(panel_.get())->setChord(start);
     auto box = chordBox({ start, start + 1 });
     auto grid = rowArea(kGrid);
-    int x = juce::jlimit(kLeft, std::max(kLeft, getWidth() - ChordPanel::kWidth - 8), static_cast<int>(box.getX()));
+    int x = juce::jlimit(0, std::max(0, getWidth() - ChordPanel::kWidth - 8), static_cast<int>(box.getX()));
     panel_->setTopLeftPosition(x, std::min(grid.getBottom() - 34, getHeight() - panel_->getHeight() - 4));
     panel_->setVisible(true);
     panel_->toFront(false);
@@ -2341,12 +3111,14 @@ namespace modulith::ui2 {
       });
     };
     canvas_.addAndMakeVisible(*notes_);
-    heading_ = std::make_unique<Heading>();
-    canvas_.addAndMakeVisible(*heading_);
+    frame_ = std::make_unique<LanesFrame>();
+    canvas_.addAndMakeVisible(*frame_);
     add_ = std::make_unique<juce::TextButton>("+ Lane");
     add_->setTooltip("Add a modulation lane");
     add_->onClick = [this] { context_.check(!context_.editor().addModulator("mod.steps").empty()); };
     canvas_.addAndMakeVisible(*add_);
+    keys_ = std::make_unique<KeyStrip>(context_);
+    addAndMakeVisible(*keys_);
     refresh();
   }
 
@@ -2369,32 +3141,38 @@ namespace modulith::ui2 {
         canvas_.addAndMakeVisible(*lane);
         lanes_.push_back(std::move(lane));
       }
+      add_->toFront(false);
       resized();
     }
     add_->setEnabled(static_cast<int>(lanes_.size()) < kMaxLanes);
-    heading_->empty = lanes_.empty();
-    heading_->repaint();
+    frame_->empty = lanes_.empty();
+    frame_->repaint();
     notes_->repaint();
     notes_->syncPanel();
     if (notes_->getHeight() != notes_->preferredHeight(notes_->getWidth()))
       resized(); // the mode changed, and with it how tall the notes are
     repaint();
+    keys_->repaint();
     for (auto& lane : lanes_)
       lane->repaint();
   }
 
   void SequencerPage::animate() {
     notes_->animate();
+    keys_->animate();
     for (auto& lane : lanes_)
       lane->animate();
   }
 
   void SequencerPage::resized() {
-    auto inner = getLocalBounds().reduced(16, 14);
-    view_.setBounds(inner);
+    auto area = getLocalBounds();
+    // The keys along the foot, then the page above them (scrolling when it is taller).
+    keys_->setBounds(area.removeFromBottom(30).reduced(2, 0));
+    area.removeFromBottom(kGap + 1);
+    view_.setBounds(area);
     // Large, everything is drawn bigger: laid out at a smaller size and scaled up.
     float scale = expanded_ ? juce::jlimit(1.0f, 2.0f, context_.layout().sequencer_scale) : 1.0f;
-    int width = std::max(1, juce::roundToInt((inner.getWidth() - 8) / scale));
+    int width = std::max(kSide + kGap + kLabels + 160, juce::roundToInt((area.getWidth() - 8) / scale));
     juce::AffineTransform larger = juce::AffineTransform::scale(scale);
     auto place = [&](juce::Component& part, int x, int y, int w, int h) {
       part.setTransform(larger);
@@ -2402,15 +3180,15 @@ namespace modulith::ui2 {
     };
     int notes_height = notes_->preferredHeight(width);
     place(*notes_, 0, 0, width, notes_height);
-    int y = notes_height + 8;
-    place(*heading_, 0, y, width, 22);
-    y += 30;
-    for (auto& lane : lanes_) {
-      place(*lane, 0, y, width, kLaneHeight);
-      y += kLaneHeight + kLaneGap;
-    }
-    place(*add_, kLeft, y + 2, 74, 22);
-    canvas_.setSize(juce::roundToInt(width * scale), juce::roundToInt((y + 30) * scale));
+    // The lanes, in a section of their own under the rows.
+    int x = kSide + kGap, y = notes_->mainBottom() + kGap, w = width - x;
+    int lanes_height = kLanesHead + std::max(1, static_cast<int>(lanes_.size())) * kLaneHeight + 8;
+    place(*frame_, x, y, w, lanes_height);
+    for (size_t i = 0; i < lanes_.size(); ++i)
+      place(*lanes_[i], x, y + kLanesHead + static_cast<int>(i) * kLaneHeight, w, kLaneHeight);
+    place(*add_, x + w - 86, y + 7, 72, 22);
+    int bottom = std::max(notes_height, y + lanes_height);
+    canvas_.setSize(juce::roundToInt(width * scale), juce::roundToInt(bottom * scale));
   }
 
   bool SequencerPage::closePopups() { return notes_->closePanel(); }
@@ -2435,6 +3213,5 @@ namespace modulith::ui2 {
   void SequencerPage::paint(juce::Graphics& g) {
     if (expanded_)
       g.fillAll(skin::kBody); // over the rest of the editor
-    drawSectionBox(g, getLocalBounds().toFloat().reduced(4.0f));
   }
 } // namespace modulith::ui2

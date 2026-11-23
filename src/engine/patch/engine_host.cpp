@@ -277,6 +277,19 @@ namespace modulith::patch {
         }
         if (status == 0x90 && message.data[2] > 0)
           heard_[static_cast<size_t>((message.data[1] & 0x7f) % 12)].fetch_add(1, std::memory_order_relaxed);
+        // The keys down, for the editor's keyboard.
+        if (status == 0x90 || status == 0x80) {
+          int note = message.data[1] & 0x7f;
+          uint32_t bit = 1u << (note & 31);
+          if (status == 0x90 && message.data[2] > 0)
+            held_keys_[static_cast<size_t>(note >> 5)].fetch_or(bit, std::memory_order_relaxed);
+          else
+            held_keys_[static_cast<size_t>(note >> 5)].fetch_and(~bit, std::memory_order_relaxed);
+        }
+        else if (status == 0xb0 && ((message.data[1] & 0x7f) == 120 || (message.data[1] & 0x7f) == 123)) {
+          for (auto& word : held_keys_)
+            word.store(0, std::memory_order_relaxed);
+        }
         if (sequencing && status == 0x90 && message.data[2] > 0)
           sequencer_.keyDown(message.data[1] & 0x7f, (message.data[2] & 0x7f) / 127.0f, channel, offset);
         else if (sequencing && (status == 0x80 || status == 0x90)) {

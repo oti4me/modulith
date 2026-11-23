@@ -3609,3 +3609,51 @@ TEST_CASE("Sequencer follows the host's time signature", "[sequencer]") {
   CHECK(renderSequence(bars, 2.0, 1, 3.0).beats == Catch::Approx(12.0));
   CHECK(renderSequence(bars, 2.0, 1, 4.0).beats == Catch::Approx(16.0));
 }
+
+TEST_CASE("The editor's keyboard: keys held, and the notes the sequencer sounds", "[sequencer]") {
+  // Sequencer off: a key down is held until it is let go (or all notes off).
+  Sequencer off;
+  {
+    SequencerRig rig(off);
+    CHECK_FALSE(rig.host.keyHeld(60));
+    rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 64, 1.0f), 10);
+    rig.run(1);
+    CHECK(rig.host.keyHeld(60));
+    CHECK(rig.host.keyHeld(64));
+    CHECK_FALSE(rig.host.keyHeld(62));
+    CHECK_FALSE(rig.host.sequencerSounding(60)); // the sequencer is off: it sounds nothing
+    rig.midi.addEvent(MidiMessage::noteOff(1, 60), 0);
+    rig.run(1);
+    CHECK_FALSE(rig.host.keyHeld(60));
+    CHECK(rig.host.keyHeld(64));
+    rig.midi.addEvent(MidiMessage::allNotesOff(1), 0);
+    rig.run(1);
+    CHECK_FALSE(rig.host.keyHeld(64));
+    CHECK_FALSE(rig.host.keyHeld(-1));
+    CHECK_FALSE(rig.host.keyHeld(128));
+  }
+  // Sequencer on: the key held is the key, and what the pattern plays is what it sounds.
+  Sequencer on;
+  on.enabled = true;
+  on.transport = false;
+  {
+    SequencerRig rig(on);
+    rig.midi.addEvent(MidiMessage::noteOn(1, 62, 1.0f), 0);
+    rig.run(1);
+    CHECK(rig.host.keyHeld(62));
+    CHECK(rig.host.sequencerSounding(62)); // the first step, the root, transposed to the key
+    rig.midi.addEvent(MidiMessage::noteOff(1, 62), 0);
+    rig.run(24);
+    CHECK_FALSE(rig.host.keyHeld(62));
+    CHECK_FALSE(rig.host.sequencerSounding(62)); // let go, it ends
+  }
+  // The song position the host gave, for the readout.
+  {
+    SequencerRig rig(off);
+    rig.host.setTransportPlaying(true);
+    rig.host.setSongPosition(1.5);
+    CHECK(rig.host.transportPlaying());
+    CHECK(rig.host.songPosition() == Catch::Approx(1.5));
+  }
+}

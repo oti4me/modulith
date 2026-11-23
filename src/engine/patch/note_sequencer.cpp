@@ -295,6 +295,16 @@ namespace modulith::patch {
         voices_.noteOff(hit.note, 0.5f, sample, hit.channel);
       hit.used = false;
     }
+    publishSounding();
+  }
+
+  void NoteSequencer::publishSounding() {
+    std::array<uint32_t, 4> bits = {};
+    for (const Hit& hit : hits_)
+      if (hit.used && hit.sounding && hit.note >= 0 && hit.note < 128)
+        bits[static_cast<size_t>(hit.note >> 5)] |= 1u << (hit.note & 31);
+    for (size_t i = 0; i < bits.size(); ++i)
+      sounding_[i].store(bits[i], std::memory_order_relaxed);
   }
 
   // No more steps; what is sounding plays out its length.
@@ -641,5 +651,6 @@ namespace modulith::patch {
       voices_.noteOn(hit.note, hit.velocity, sample, hit.channel);
       hit.sounding = true;
     }
+    publishSounding();
   }
 } // namespace modulith::patch
