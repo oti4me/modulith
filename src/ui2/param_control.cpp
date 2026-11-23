@@ -541,7 +541,13 @@ namespace modulith::ui2 {
             width = std::max(width, juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::light(16.0f), item.first)) + 44);
           setSize(width, 10);
           fit();
-          juce::Desktop::getInstance().addGlobalMouseListener(&outside_);
+          // After the press that opened it has finished: that press is outside the menu too,
+          // and would close it at once.
+          juce::Component::SafePointer<ControlMenu> safe(this);
+          juce::MessageManager::callAsync([safe] {
+            if (safe)
+              juce::Desktop::getInstance().addGlobalMouseListener(&safe->outside_);
+          });
           editor_.setFont(fonts::label(12.0f));
           editor_.setJustification(juce::Justification::centredLeft);
           editor_.setInputRestrictions(8, "-.0123456789");

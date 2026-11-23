@@ -708,7 +708,9 @@ namespace modulith::ui2 {
       onExpand();
   }
 
-  void CollapsedModulator::mouseDrag(const juce::MouseEvent&) {
+  void CollapsedModulator::mouseDrag(const juce::MouseEvent& event) {
+    if (event.mods.isPopupMenu())
+      return; // a right-click opens the menu; it does not start a drag
     if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this)) {
       if (!container->isDragAndDropActive())
         container->startDragging(dragSource(id_), this);

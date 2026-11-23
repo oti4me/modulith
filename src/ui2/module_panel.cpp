@@ -308,7 +308,9 @@ namespace modulith::ui2 {
         auto bounds = getLocalBounds().toFloat();
         drawModulationPie(g, bounds.withSizeKeepingCentre(16.0f, 16.0f), true);
       }
-      void mouseDrag(const juce::MouseEvent&) override {
+      void mouseDrag(const juce::MouseEvent& event) override {
+        if (event.mods.isPopupMenu())
+          return; // a right-click opens the menu; it does not start a drag
         if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this))
           if (!container->isDragAndDropActive())
             container->startDragging(dragSource(source_), this);
