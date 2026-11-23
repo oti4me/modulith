@@ -53,6 +53,8 @@ namespace modulith::ui2 {
       bool keyPressed(const juce::KeyPress& key) override;
       // Right-click on a section's empty space offers what can be added there.
       void mouseDown(const juce::MouseEvent& event) override;
+      // A double-click on the modulation section's strip minimises it; on its bar, brings it back.
+      void mouseDoubleClick(const juce::MouseEvent& event) override;
       void showBrowser(bool show);
       // Opens the wavetable editor for an oscillator ("" closes it).
       void showWavetableEditor(const std::string& oscillator_id);

@@ -1341,6 +1341,18 @@ namespace modulith::ui2 {
     return false;
   }
 
+  void MainEditor::mouseDoubleClick(const juce::MouseEvent& event) {
+    if (event.mods.isPopupMenu() || event.eventComponent != this)
+      return;
+    juce::Point<int> at = event.getPosition();
+    bool on_header = modulators_collapsed_ ? modulator_frame_.contains(at) : modulation_strip_.contains(at);
+    if (!on_header)
+      return;
+    modulators_collapsed_ = !modulators_collapsed_;
+    resized();
+    repaint();
+  }
+
   void MainEditor::mouseDown(const juce::MouseEvent& event) {
     if (!event.mods.isPopupMenu() || !isEmptySpace(event.eventComponent))
       return;
