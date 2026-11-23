@@ -311,9 +311,7 @@ namespace modulith::ui2 {
       void mouseDrag(const juce::MouseEvent& event) override {
         if (event.mods.isPopupMenu())
           return; // a right-click opens the menu; it does not start a drag
-        if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this))
-          if (!container->isDragAndDropActive())
-            container->startDragging(dragSource(source_), this);
+        startModulationDrag(*this, source_);
       }
       // The handle sits on the side bar: a double-click or right-click there acts as on the bar.
       void mouseDown(const juce::MouseEvent& event) override {

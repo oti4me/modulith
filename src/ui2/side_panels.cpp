@@ -91,6 +91,21 @@ namespace modulith::ui2 {
     }
   }
 
+  void startModulationDrag(juce::Component& from, const std::string& id) {
+    auto* container = juce::DragAndDropContainer::findParentDragContainerFor(&from);
+    if (!container || container->isDragAndDropActive())
+      return;
+    constexpr int kSize = 22;
+    juce::Image image(juce::Image::ARGB, kSize * 2, kSize * 2, true);
+    {
+      juce::Graphics g(image);
+      g.addTransform(juce::AffineTransform::scale(2.0f));
+      drawModulationPie(g, juce::Rectangle<float>(kSize, kSize).reduced(3.0f), true);
+    }
+    juce::Point<int> offset(-kSize / 2, -kSize / 2);
+    container->startDragging(dragSource(id), &from, juce::ScaledImage(image, 2.0), false, &offset);
+  }
+
   void IconButton::paintButton(juce::Graphics& g, bool highlighted, bool) {
     auto bounds = getLocalBounds().toFloat();
     float size = std::min(bounds.getWidth(), bounds.getHeight());
@@ -308,10 +323,7 @@ namespace modulith::ui2 {
   void MacroCell::mouseDrag(const juce::MouseEvent& event) {
     if (!handleCell().contains(event.getMouseDownPosition()))
       return;
-    if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this)) {
-      if (!container->isDragAndDropActive())
-        container->startDragging(dragSource(id_), this);
-    }
+    startModulationDrag(*this, id_);
   }
 
   void MacroCell::mouseDoubleClick(const juce::MouseEvent& event) {
@@ -711,9 +723,6 @@ namespace modulith::ui2 {
   void CollapsedModulator::mouseDrag(const juce::MouseEvent& event) {
     if (event.mods.isPopupMenu())
       return; // a right-click opens the menu; it does not start a drag
-    if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this)) {
-      if (!container->isDragAndDropActive())
-        container->startDragging(dragSource(id_), this);
-    }
+    startModulationDrag(*this, id_);
   }
 } // namespace modulith::ui2

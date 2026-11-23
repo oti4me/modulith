@@ -229,9 +229,7 @@ namespace modulith::ui2 {
           repaint();
         }
         else if (mode_ == kHandle) {
-          if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this))
-            if (!container->isDragAndDropActive())
-              container->startDragging(dragSource(id_), this);
+          startModulationDrag(*this, id_);
         }
       }
       void mouseUp(const juce::MouseEvent&) override {
