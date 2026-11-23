@@ -46,7 +46,8 @@ namespace modulith::ui2 {
       std::function<int()> sampleSlot;
       std::function<void(int)> setSampleSlot;
       std::function<void(int)> stepFilterModel; // -1 / +1 through the filter models
-      std::function<void()> showFilterModels;
+      // A menu under `anchor`: the models, or (`styles`) the current model's styles.
+      std::function<void(juce::Component& anchor, bool styles)> showFilterModels;
   };
 
   class Face {

@@ -1989,7 +1989,7 @@ namespace modulith::ui2 {
           int zone = headerZone(getLocalBounds().toFloat(), event.position.x);
           if (zone == 0) {
             if (host_.showFilterModels)
-              host_.showFilterModels();
+              host_.showFilterModels(*this, style_);
           }
           else if (style_) {
             FilterChoice choice = filterChoice(context_, module_id_);

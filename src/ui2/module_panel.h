@@ -105,7 +105,7 @@ namespace modulith::ui2 {
       void setFm(int slot, juce::ComboBox& box);
       void stepBasicShape(int direction);
       void stepFilterModel(int direction);
-      void showFilterModels();
+      void showFilterModels(juce::Component& anchor, bool styles);
       void showAllParameters();
 
       UiContext& context_;
