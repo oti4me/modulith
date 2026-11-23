@@ -2467,3 +2467,32 @@ TEST_CASE("Filter response: measured from each model's own filter", "[filter]") 
   CHECK(graph::filterStyles(FilterModel::kPhaser).size() == 2);
   CHECK_FALSE(graph::filterModelOf("fx.chorus", nullptr));
 }
+
+TEST_CASE("A new generator is wired to the first envelope, as the init patch's is", "[patch]") {
+  using namespace modulith;
+  graph::GraphEngine engine;
+  patch::PatchBuilder builder(engine);
+  patch::PatchEditor editor(builder);
+  REQUIRE(editor.reset());
+  std::string envelope = editor.patch().modulators[0].id;
+  std::string added = editor.addChain("gen.wavetable");
+  REQUIRE_FALSE(added.empty());
+  const patch::Chain* chain = editor.patch().findChain(added);
+  REQUIRE(chain);
+  CHECK(chain->output.params.at("gain") == 0.0f);
+  int routed = 0;
+  for (const patch::Routing& routing : editor.patch().routings)
+    if (routing.source == envelope && routing.target == added + ".gain" && routing.amount == 0.5f)
+      routed++;
+  CHECK(routed == 1);
+  // Removing the generator takes its routing with it.
+  REQUIRE(editor.removeChain(added));
+  for (const patch::Routing& routing : editor.patch().routings)
+    CHECK(routing.target != added + ".gain");
+  // With no envelope in the patch, the level stays up so the generator is heard.
+  REQUIRE(editor.removeModule(envelope));
+  std::string bare = editor.addChain("gen.wavetable");
+  const patch::Chain* open = editor.patch().findChain(bare);
+  REQUIRE(open);
+  CHECK(open->output.params.count("gain") == 0);
+}

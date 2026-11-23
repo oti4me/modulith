@@ -201,6 +201,20 @@ namespace modulith::patch {
     chain.envelope = makeAmp(chain.id, chain.name);
     chain.lanes = { next.lanes.empty() ? std::string(kMasterId) : next.lanes.front().id };
     std::string id = chain.id;
+    // Wired as the first generator of a new patch is: the level at zero, opened by the
+    // patch's first envelope. With no envelope to take it from, the level stays up.
+    for (const Module& modulator : next.modulators) {
+      if (modulator.type != "mod.envelope")
+        continue;
+      chain.output.params["gain"] = 0.0f;
+      Routing amp;
+      amp.id = next.newId("r");
+      amp.source = modulator.id;
+      amp.target = id + ".gain";
+      amp.amount = 0.5f;
+      next.routings.push_back(amp);
+      break;
+    }
     next.chains.push_back(std::move(chain));
     return commit(std::move(next)) ? id : "";
   }
