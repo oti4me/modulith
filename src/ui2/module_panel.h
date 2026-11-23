@@ -49,6 +49,8 @@ namespace modulith::ui2 {
       // Width at a height (faces keep their proportions).
       int preferredWidth(int height) const;
       bool hasFace() const { return face_ != nullptr; }
+      // Inserts: the side strip as wide as the generator's sources' strips.
+      void setStripWidth(float pixels);
       // Modulators: asks the editor to collapse this panel to its name strip. Sources: to
       // collapse their generator to its caption. Also on the menu, and a double-click on
       // the panel's side bar.

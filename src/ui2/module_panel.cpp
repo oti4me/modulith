@@ -728,6 +728,14 @@ namespace modulith::ui2 {
 
   ModulePanel::~ModulePanel() = default;
 
+  void ModulePanel::setStripWidth(float pixels) {
+    if (!face_ || face_->chrome() != Face::Chrome::kEffectStrip)
+      return;
+    face_->setStripPixels(pixels);
+    resized();
+    repaint();
+  }
+
 
   juce::Colour ModulePanel::roleColour() const {
     switch (role_) {

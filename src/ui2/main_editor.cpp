@@ -438,6 +438,11 @@ namespace modulith::ui2 {
           canvas_.addAndMakeVisible(*panel);
           panels_.push_back(std::move(panel));
         }
+        // The inserts' side strips, as wide as the sources' above them.
+        void setStripWidth(float pixels) {
+          for (auto& panel : panels_)
+            panel->setStripWidth(pixels);
+        }
         void resized() override {
           auto bounds = getLocalBounds();
           add_.setBounds(bounds.removeFromRight(kAddWidth).withSizeKeepingCentre(16, 16));
@@ -1294,6 +1299,7 @@ namespace modulith::ui2 {
   }
 
   void MainEditor::rebuild() {
+    insert_strips_.clear();
     columns_.clear();
     header_owned_.clear();
     header_faders_.clear();
@@ -1553,6 +1559,7 @@ namespace modulith::ui2 {
           generators->trackPanel(panel.get());
           row->add(std::move(panel));
         }
+        insert_strips_.push_back([raw = row.get()](float pixels) { raw->setStripWidth(pixels); });
         generators->addFixed(std::move(row), InsertRow::kHeight);
       }
     }
@@ -1744,6 +1751,10 @@ namespace modulith::ui2 {
     if (columns_.size() < 2)
       return;
     int generator_width = main_view_.getMaximumVisibleWidth();
+    // A source's strip is 65 of its face's 1434 units; a source is the column less the
+    // generator plate's inset each side.
+    for (const auto& set_strip : insert_strips_)
+      set_strip(65.0f / 1434.0f * (generator_width - 8));
     int height = columns_[0]->layout(generator_width);
     columns_[0]->setBounds(0, 0, generator_width, height);
     canvas_.setSize(generator_width, height);

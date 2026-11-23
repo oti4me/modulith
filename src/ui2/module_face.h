@@ -67,6 +67,9 @@ namespace modulith::ui2 {
       Chrome chrome() const;
       // Height for a width (or width for a height) at the face's proportions.
       int heightForWidth(int width) const;
+      // Gives the side strip a width in pixels (a generator's inserts take its sources' strip
+      // width, whatever their own scale). 0 goes back to the face's own.
+      void setStripPixels(float pixels) { strip_pixels_ = pixels; }
       int widthForHeight(int height) const;
 
       // Places the controls, displays, power dot and modulation handle.
@@ -101,6 +104,8 @@ namespace modulith::ui2 {
       float source_level_ = 0.0f;
       float source_smooth_ = 0.0f;
       float scale_x_ = 1.0f;
+      float strip_pixels_ = 0.0f; // the side strip's width when it is set from outside (0: by the face's scale)
+      float stripWidth() const;
       float scale_y_ = 1.0f;
   };
 } // namespace modulith::ui2

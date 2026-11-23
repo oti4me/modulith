@@ -103,6 +103,8 @@ namespace modulith::ui2 {
       std::set<std::string>& collapsed_ = context_.layout().collapsed_modulators;
       // Generators whose insert row is hidden.
       std::set<std::string>& inserts_folded_ = context_.layout().folded_inserts;
+      // Sets each insert row's side-strip width (to the sources' strip width).
+      std::vector<std::function<void(float)>> insert_strips_;
       // Generators reduced to their caption: sources and inserts hidden.
       std::set<std::string>& generators_collapsed_ = context_.layout().collapsed_generators;
       // Generators showing their amp envelope drawer, under the caption.

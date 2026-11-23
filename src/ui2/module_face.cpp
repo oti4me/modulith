@@ -3398,11 +3398,24 @@ namespace modulith::ui2 {
 
   // Face units to pixels, inside the padded content area.
   juce::Rectangle<float> Face::scaled(float x, float y, float w, float h) const {
+    // With a strip width given in pixels, the strip takes that and the rest of the face is
+    // fitted into what is left.
+    if (strip_pixels_ > 0.0f && spec_.strip > 0.0f && spec_.width > spec_.strip) {
+      float rest = (bounds_.getWidth() - strip_pixels_) / (spec_.width - spec_.strip);
+      auto place = [&](float at) {
+        return at < spec_.strip ? at * strip_pixels_ / spec_.strip : strip_pixels_ + (at - spec_.strip) * rest;
+      };
+      float left = place(x);
+      return { bounds_.getX() + left, bounds_.getY() + kFacePadding + y * scale_y_, place(x + w) - left, h * scale_y_ };
+    }
     return { bounds_.getX() + x * scale_x_, bounds_.getY() + kFacePadding + y * scale_y_, w * scale_x_, h * scale_y_ };
+  }
+  float Face::stripWidth() const {
+    return strip_pixels_ > 0.0f ? strip_pixels_ : spec_.strip * scale_x_;
   }
   // The side strip runs the module's whole height, padding included.
   juce::Rectangle<float> Face::stripArea() const {
-    return { static_cast<float>(bounds_.getX()), static_cast<float>(bounds_.getY()), spec_.strip * scale_x_,
+    return { static_cast<float>(bounds_.getX()), static_cast<float>(bounds_.getY()), stripWidth(),
              static_cast<float>(bounds_.getHeight()) };
   }
 
@@ -3462,7 +3475,7 @@ namespace modulith::ui2 {
     switch (spec_.chrome) {
       case Chrome::kSourceStrip:
       case Chrome::kEffectStrip:
-      case Chrome::kModulatorStrip: return local.x < spec_.strip * scale_x_;
+      case Chrome::kModulatorStrip: return local.x < stripWidth();
       case Chrome::kFilterHeader: return local.y < spec_.strip * scale_y_ && local.x < 280 * scale_x_;
       default: return false;
     }
