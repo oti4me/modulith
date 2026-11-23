@@ -64,6 +64,23 @@ namespace modulith::patch {
                   kSrcSceneLfo1 = 23, kSrcTimbre = 29, kSrcReleaseVelocity = 30, kSrcRandomBi = 31,
                   kSrcRandomUni = 32;
 
+    // Text from a patch as valid UTF-8. Old patches hold names in other encodings (a "µ" as
+    // one Latin-1 byte), which a JSON writer refuses: such bytes are read as Latin-1.
+    std::string cleanText(const std::string& text) {
+      if (juce::CharPointer_UTF8::isValidString(text.data(), static_cast<int>(text.size())))
+        return text;
+      std::string result;
+      for (unsigned char c : text) {
+        if (c < 0x80)
+          result += static_cast<char>(c);
+        else {
+          result += static_cast<char>(0xc0 | (c >> 6));
+          result += static_cast<char>(0x80 | (c & 0x3f));
+        }
+      }
+      return result;
+    }
+
     float clampf(float value, float low, float high) {
       return std::min(high, std::max(low, value));
     }
@@ -124,7 +141,7 @@ namespace modulith::patch {
             xml_at = static_cast<size_t>(start - bytes);
             xml_size = size - xml_at;
           }
-          root_ = juce::parseXML(String::fromUTF8(bytes + xml_at, static_cast<int>(xml_size)));
+          root_ = juce::parseXML(String::fromUTF8(cleanText(std::string(bytes + xml_at, xml_size)).c_str()));
           if (!root_ || !root_->hasTagName("patch") || !(params_ = root_->getChildByName("parameters"))) {
             if (error)
               *error = "the patch's contents could not be read";
@@ -1362,7 +1379,16 @@ namespace modulith::patch {
               list += (list.empty() ? "" : "; ") + each;
             add("Not carried over: " + list + ".");
           }
-          patch_.comments = text;
+          patch_.comments = cleanText(text);
+          patch_.name = cleanText(patch_.name);
+          patch_.author = cleanText(patch_.author);
+          for (Module& macro : patch_.macros)
+            macro.name = cleanText(macro.name);
+          // Tables are named after the patch.
+          for (Chain& chain : patch_.chains)
+            for (Module& module : chain.sources)
+              if (module.state.is_object() && module.state.count("name") > 0 && module.state["name"].is_string())
+                module.state["name"] = cleanText(module.state["name"].get<std::string>());
           if (notes_out_)
             notes_out_->assign(notes_.begin(), notes_.end());
         }
@@ -1454,15 +1480,21 @@ namespace modulith::patch {
       if (!file.loadFileAsData(bytes))
         error = "could not read the file";
       else if (importSurgePatch(bytes.getData(), bytes.getSize(), patch, nullptr, &error)) {
-        patch.name = file.getFileNameWithoutExtension().toStdString();
-        target.getParentDirectory().createDirectory();
-        json data_out = toJson(patch);
-        data_out["imported"] = { { "from", "surge-xt" }, { "version", kSurgeImporterVersion } };
-        if (target.replaceWithText(data_out.dump(2) + "\n")) {
-          summary.converted++;
-          continue;
+        // Nothing a single patch holds may stop the rest (or the host): anything thrown
+        // while writing it out is that patch's failure.
+        try {
+          patch.name = cleanText(file.getFileNameWithoutExtension().toStdString());
+          target.getParentDirectory().createDirectory();
+          json data_out = toJson(patch);
+          data_out["imported"] = { { "from", "surge-xt" }, { "version", kSurgeImporterVersion } };
+          if (target.replaceWithText(data_out.dump(2) + "\n")) {
+            summary.converted++;
+            continue;
+          }
+          error = "could not write " + target.getFullPathName().toStdString();
+        } catch (const std::exception& e) {
+          error = e.what();
         }
-        error = "could not write " + target.getFullPathName().toStdString();
       }
       summary.failures.push_back(relative.toStdString() + ": " + error);
     }

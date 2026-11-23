@@ -2051,6 +2051,7 @@ TEST_CASE("zz surge survey", "[.dump]") {
     ++ok;
     for (const std::string& n : list) notes[n]++;
     Patch again;
+    try { (void)toJson(patch).dump(2); } catch (const std::exception& e) { failures[std::string("cannot be written: ") + e.what()]++; continue; }
     if (!fromJson(toJson(patch), again)) { failures["does not load back"]++; continue; }
     if (index % 12 != 0) continue;
     EngineHost host(0);
@@ -2214,7 +2215,31 @@ TEST_CASE("patch v3: a Surge XT patch converts to a generator with filters, enve
   CHECK(finite(out));
   CHECK(rms(out) > 0.005f);
 
+  // Old patches hold text in other encodings: a name with a Latin-1 byte still converts,
+  // and the result can be written out (a JSON writer throws on bytes that are not UTF-8).
+  std::string odd = xml;
+  odd.replace(odd.find("Test Lead"), 9, "\xb5" "computer");
+  odd.replace(odd.find("Brightness"), 10, "Caf\xe9");
+  Patch from_odd;
+  REQUIRE(importSurgePatch(odd.data(), odd.size(), from_odd, nullptr, &error));
+  CHECK(from_odd.name == "\xc2\xb5" "computer");
+  CHECK_NOTHROW(toJson(from_odd).dump(2));
+
   // Not a patch at all.
   std::string junk = "hello";
   CHECK(!importSurgePatch(junk.data(), junk.size(), patch, nullptr, &error));
+}
+
+// Not run by default: the folder import itself, on the installed Surge XT library, into
+// the folder named by MODULITH_SURGE_OUT.
+TEST_CASE("zz surge folder import", "[.dump]") {
+  const char* out = std::getenv("MODULITH_SURGE_OUT");
+  REQUIRE(out != nullptr);
+  VitalImportSummary summary = importSurgeFolder(defaultSurgeFolder(), juce::File(out));
+  std::printf("converted %d skipped %d failed %d\n", summary.converted, summary.skipped, static_cast<int>(summary.failures.size()));
+  for (const std::string& failure : summary.failures)
+    std::printf("  %s\n", failure.c_str());
+  // And again: everything is up to date.
+  VitalImportSummary again = importSurgeFolder(defaultSurgeFolder(), juce::File(out));
+  std::printf("second run: converted %d skipped %d\n", again.converted, again.skipped);
 }
