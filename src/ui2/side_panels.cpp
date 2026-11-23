@@ -683,11 +683,16 @@ namespace modulith::ui2 {
     if (!event.mods.isPopupMenu())
       return;
     juce::PopupMenu menu;
+    const patch::Module* module = context_.patch().findModule(id_);
+    bool enabled = !module || module->enabled;
     menu.addItem(1, "Expand");
+    menu.addItem(2, enabled ? "Disable" : "Enable");
     juce::Component::SafePointer<CollapsedModulator> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe](int result) {
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe, enabled](int result) {
       if (safe && result == 1 && safe->onExpand)
         safe->onExpand();
+      else if (safe && result == 2)
+        safe->context_.check(safe->context_.editor().setEnabled(safe->id_, !enabled));
     });
   }
 

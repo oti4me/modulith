@@ -3272,6 +3272,8 @@ namespace modulith::ui2 {
         case Chrome::kSourceStrip:
         case Chrome::kEffectStrip: power->setBounds(scaled(strip * 0.2f, 14, strip * 0.6f, strip * 0.6f).toNearestInt()); break;
         case Chrome::kFilterHeader: power->setBounds(scaled(10, 8, 40, 40).toNearestInt()); break;
+        // Beside the drag handle.
+        case Chrome::kModulatorStrip: power->setBounds(scaled(82, 86, 36, 36).toNearestInt()); break;
         default: power->setBounds({}); break;
       }
     }

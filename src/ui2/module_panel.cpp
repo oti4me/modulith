@@ -705,7 +705,12 @@ namespace modulith::ui2 {
         waveform_->setVisible(false);
       power_.colour = skin::theme(module.type).power;
       bool dot = face_->chrome() == Face::Chrome::kSourceStrip || face_->chrome() == Face::Chrome::kEffectStrip ||
-          face_->chrome() == Face::Chrome::kFilterHeader;
+          face_->chrome() == Face::Chrome::kFilterHeader || face_->chrome() == Face::Chrome::kModulatorStrip;
+      if (face_->chrome() == Face::Chrome::kModulatorStrip) {
+        // Modulators draw their curve in the section colour; the dot takes it too.
+        power_.colour = skin::theme(module.type).line;
+        power_.setTooltip("On / off: while off it modulates nothing");
+      }
       power_.setVisible(can_toggle && dot);
       if (handle_)
         handle_->setVisible(face_->chrome() == Face::Chrome::kModulatorStrip || role == PanelRole::kMacro);
