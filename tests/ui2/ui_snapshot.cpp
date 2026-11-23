@@ -99,6 +99,9 @@ int main(int argc, char* argv[]) {
     filter_style = args[filter_flag + 2].getIntValue();
     args.removeRange(filter_flag, 3);
   }
+  // The first oscillator's level modulated four ways, with its menu open.
+  bool control_menu = args.contains("--controlmenu");
+  args.removeString("--controlmenu");
   bool filter_block = args.contains("--filterblock");
   args.removeString("--filterblock");
   bool unison = args.contains("--unison");
@@ -452,6 +455,35 @@ int main(int argc, char* argv[]) {
     wavetable.select(0, 1 + WavetableComponentFactory::getModifierType(3) - WavetableComponentFactory::kBeginModifierTypes);
     image = wavetable.createComponentSnapshot(wavetable.getLocalBounds(), true, 1.0f);
   } else {
+    if (control_menu) {
+      modulith::patch::Patch now = editor.patch();
+      std::string target = now.chains[0].sources[0].id + ".level";
+      int count = 0;
+      for (const modulith::patch::Module& modulator : now.modulators) {
+        std::string id = editor.addRouting(modulator.id, target, count == 1 ? -0.25f : 0.5f + 0.25f * count);
+        if (const modulith::patch::Routing* made = editor.patch().findRouting(id)) {
+          modulith::patch::Routing changed = *made;
+          changed.bipolar = count == 2;
+          changed.bypass = count == 0;
+          editor.setRouting(changed);
+        }
+        count++;
+      }
+      std::function<bool(juce::Component&)> open = [&](juce::Component& parent) {
+        for (juce::Component* child : parent.getChildren()) {
+          auto* control = dynamic_cast<modulith::ui2::ParamControl*>(child);
+          if (control && control->moduleId() + "." + control->paramName() == target) {
+            control->openMenu();
+            return true;
+          }
+          if (open(*child))
+            return true;
+        }
+        return false;
+      };
+      if (!open(main))
+        std::cerr << "control menu: no control for " << target << "\n";
+    }
     image = main.createComponentSnapshot(main.getLocalBounds(), true, 1.0f);
   }
 

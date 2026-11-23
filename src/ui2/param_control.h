@@ -53,6 +53,9 @@ namespace modulith::ui2 {
     public:
       static constexpr int kWidth = 64;
       static constexpr int kHeight = 74;
+      // The right-click menu (also for the snapshot tool).
+      void openMenu() { showMenu(); }
+      std::string paramName() const { return std::string(spec_.name); }
 
       // How the control looks (module faces pick one per parameter).
       enum class Style {
@@ -131,7 +134,6 @@ namespace modulith::ui2 {
       juce::Colour colour_;
       void setValue(float value);
       void showMenu();
-      void editAmount(const std::string& routing_id);
 
       UiContext& context_;
       std::string module_id_;

@@ -519,60 +519,348 @@ namespace modulith::ui2 {
       showMenu();
   }
 
+  namespace {
+    // The menu of a control that is being modulated, drawn like the editor's other menus:
+    // a row for each modulation (a knob for its amount, then bipolar, bypass and remove),
+    // and the control's usual items underneath. It stays open while amounts are set.
+    class ControlMenu : public juce::Component {
+      public:
+        using Item = std::pair<juce::String, std::function<void()>>;
+        static constexpr int kRow = 42;
+        static constexpr int kItem = 27;
+        static constexpr int kPad = 8;
+        static constexpr int kWidth = 330;
+        static constexpr int kButton = 22;
+
+        ControlMenu(UiContext& context, std::string target, std::vector<Item> items, juce::Component* owner) :
+            context_(context), target_(std::move(target)), items_(std::move(items)), owner_(owner) {
+          int width = kWidth;
+          for (const Item& item : items_)
+            width = std::max(width, juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::light(16.0f), item.first)) + 44);
+          setSize(width, 10);
+          fit();
+          juce::Desktop::getInstance().addGlobalMouseListener(this);
+          editor_.setFont(fonts::label(12.0f));
+          editor_.setJustification(juce::Justification::centredLeft);
+          editor_.setInputRestrictions(8, "-.0123456789");
+          editor_.onReturnKey = [this] { commitText(); };
+          editor_.onEscapeKey = [this] { editor_.setVisible(false); };
+          editor_.onFocusLost = [this] { commitText(); };
+          addChildComponent(editor_);
+        }
+        ~ControlMenu() override { juce::Desktop::getInstance().removeGlobalMouseListener(this); }
+
+        // The routings into the control, in the patch's order.
+        std::vector<patch::Routing> routings() const {
+          std::vector<patch::Routing> list;
+          for (const patch::Routing& routing : context_.patch().routings)
+            if (routing.target == target_)
+              list.push_back(routing);
+          return list;
+        }
+        void fit() {
+          int rows = static_cast<int>(routings().size());
+          int height = kPad + rows * kRow + (rows > 0 ? 9 : 0) + static_cast<int>(items_.size()) * kItem + kPad;
+          setSize(getWidth(), height);
+        }
+        int itemsTop() const {
+          int rows = static_cast<int>(routings().size());
+          return kPad + rows * kRow + (rows > 0 ? 9 : 0);
+        }
+        juce::Rectangle<int> rowArea(int row) const { return { 0, kPad + row * kRow, getWidth(), kRow }; }
+        // 0 bipolar, 1 bypass, 2 remove.
+        juce::Rectangle<int> buttonArea(int row, int button) const {
+          return juce::Rectangle<int>(getWidth() - 14 - (3 - button) * (kButton + 6) + 6, 0, kButton, kButton)
+              .withCentre({ getWidth() - 14 - (3 - button) * (kButton + 6) + 6 + kButton / 2, rowArea(row).getCentreY() });
+        }
+        juce::Rectangle<int> knobArea(int row) const {
+          return juce::Rectangle<int>(34, 34).withCentre({ 14 + 17, rowArea(row).getCentreY() });
+        }
+        juce::Rectangle<int> amountArea(int row) const { return { 58, rowArea(row).getCentreY() + 1, 70, 16 }; }
+
+        void paint(juce::Graphics& g) override {
+          auto panel = getLocalBounds().toFloat().reduced(0.5f);
+          g.setColour(themed(0xfa25272c).withAlpha(1.0f));
+          g.fillRoundedRectangle(panel, 9.0f);
+          g.setColour(themed(0xff3a3c40));
+          g.drawRoundedRectangle(panel, 9.0f, 1.0f);
+
+          std::vector<patch::Routing> list = routings();
+          for (int row = 0; row < static_cast<int>(list.size()); ++row) {
+            const patch::Routing& routing = list[static_cast<size_t>(row)];
+            auto area = rowArea(row);
+            if (hover_row_ == row || drag_row_ == row) {
+              g.setColour(themed(0x18bbbbbb));
+              g.fillRoundedRectangle(area.reduced(4, 1).toFloat(), 5.0f);
+            }
+            const patch::Module* source = context_.patch().findModule(routing.source);
+            juce::Colour colour = source ? skin::theme(source->type).line.withAlpha(1.0f) : juce::Colour(colours::kModulation);
+            juce::Colour off = themed(0xff6a6c70);
+            drawKnob(g, knobArea(row).toFloat(), routing.amount, routing.bypass ? off : colour, routing.bypass);
+            g.setColour(routing.bypass ? off : colours::kBrightText.withAlpha(0.92f));
+            g.setFont(fonts::light(15.0f));
+            juce::String name = source ? juce::String(source->name) : juce::String(routing.source);
+            g.drawFittedText(name, juce::Rectangle<int>(58, area.getY() + 4, buttonArea(row, 0).getX() - 64, 18),
+                             juce::Justification::centredLeft, 1, 0.8f);
+            if (!(editor_.isVisible() && edit_row_ == row)) {
+              juce::String detail = juce::String(juce::roundToInt(routing.amount * 100.0f)) + "%";
+              if (routing.bipolar)
+                detail << "   bipolar";
+              if (routing.bypass)
+                detail << "   bypassed";
+              g.setColour(routing.bypass ? off : themed(0xff9a9ca0));
+              g.setFont(fonts::label(12.0f));
+              g.drawText(detail, juce::Rectangle<int>(58, area.getCentreY() + 1, 200, 16), juce::Justification::centredLeft);
+            }
+            for (int button = 0; button < 3; ++button) {
+              bool on = (button == 0 && routing.bipolar) || (button == 1 && routing.bypass);
+              bool hover = hover_row_ == row && hover_button_ == button;
+              drawButton(g, buttonArea(row, button).toFloat(), button, on, hover);
+            }
+          }
+          int top = itemsTop();
+          if (!list.empty()) {
+            g.setColour(themed(0xff3a3c40));
+            g.fillRect(8, top - 5, getWidth() - 16, 1);
+          }
+          for (int index = 0; index < static_cast<int>(items_.size()); ++index) {
+            juce::Rectangle<int> area(0, top + index * kItem, getWidth(), kItem);
+            if (hover_item_ == index) {
+              g.setColour(themed(0x18bbbbbb));
+              g.fillRoundedRectangle(area.reduced(4, 1).toFloat(), 5.0f);
+            }
+            g.setColour(colours::kBrightText.withAlpha(0.92f));
+            g.setFont(fonts::light(16.0f));
+            g.drawFittedText(items_[static_cast<size_t>(index)].first, area.reduced(14, 0), juce::Justification::centredLeft, 1, 0.85f);
+          }
+        }
+
+        // Where the mouse is: a row (and one of its buttons), or an item underneath.
+        void locate(juce::Point<int> at, int& row, int& button, int& item) const {
+          row = button = item = -1;
+          int rows = static_cast<int>(routings().size());
+          if (at.y >= kPad && at.y < kPad + rows * kRow) {
+            row = (at.y - kPad) / kRow;
+            for (int i = 0; i < 3; ++i)
+              if (buttonArea(row, i).expanded(3).contains(at))
+                button = i;
+          }
+          else if (at.y >= itemsTop() && at.y < itemsTop() + static_cast<int>(items_.size()) * kItem)
+            item = (at.y - itemsTop()) / kItem;
+        }
+
+        void mouseMove(const juce::MouseEvent& event) override {
+          if (event.eventComponent != this)
+            return;
+          locate(event.getPosition(), hover_row_, hover_button_, hover_item_);
+          repaint();
+        }
+        void mouseExit(const juce::MouseEvent& event) override {
+          if (event.eventComponent != this)
+            return;
+          hover_row_ = hover_button_ = hover_item_ = -1;
+          repaint();
+        }
+        void mouseDown(const juce::MouseEvent& event) override {
+          // Any press outside the menu closes it (this also hears the rest of the desktop).
+          if (event.eventComponent != this && !isParentOf(event.eventComponent)) {
+            close();
+            return;
+          }
+          if (event.eventComponent != this)
+            return;
+          int row, button, item;
+          locate(event.getPosition(), row, button, item);
+          std::vector<patch::Routing> list = routings();
+          if (row >= 0 && row < static_cast<int>(list.size()) && button < 0) {
+            drag_row_ = row;
+            drag_id_ = list[static_cast<size_t>(row)].id;
+            drag_start_ = list[static_cast<size_t>(row)].amount;
+            context_.editor().beginGesture();
+          }
+        }
+        void mouseDrag(const juce::MouseEvent& event) override {
+          if (event.eventComponent != this || drag_row_ < 0)
+            return;
+          // Up for more; shift for fine steps.
+          float travel = event.mods.isShiftDown() ? 900.0f : 180.0f;
+          float amount = juce::jlimit(-1.0f, 1.0f, drag_start_ - event.getDistanceFromDragStartY() / travel);
+          setAmount(drag_id_, amount);
+        }
+        void mouseUp(const juce::MouseEvent& event) override {
+          if (event.eventComponent != this)
+            return;
+          bool dragged = drag_row_ >= 0;
+          if (dragged) {
+            context_.editor().endGesture();
+            drag_row_ = -1;
+            repaint();
+          }
+          if (event.mouseWasDraggedSinceMouseDown())
+            return;
+          int row, button, item;
+          locate(event.getPosition(), row, button, item);
+          std::vector<patch::Routing> list = routings();
+          if (row >= 0 && row < static_cast<int>(list.size()) && button >= 0) {
+            patch::Routing changed = list[static_cast<size_t>(row)];
+            if (button == 2)
+              context_.check(context_.editor().removeRouting(changed.id));
+            else {
+              if (button == 0)
+                changed.bipolar = !changed.bipolar;
+              else
+                changed.bypass = !changed.bypass;
+              context_.check(context_.editor().setRouting(changed));
+            }
+            changedPatch();
+            return;
+          }
+          if (item >= 0 && item < static_cast<int>(items_.size())) {
+            std::function<void()> action = items_[static_cast<size_t>(item)].second;
+            juce::Component::SafePointer<juce::Component> owner = owner_;
+            close();
+            if (owner && action)
+              action();
+          }
+        }
+        // Double-click a row: type its amount.
+        void mouseDoubleClick(const juce::MouseEvent& event) override {
+          if (event.eventComponent != this)
+            return;
+          int row, button, item;
+          locate(event.getPosition(), row, button, item);
+          std::vector<patch::Routing> list = routings();
+          if (row < 0 || row >= static_cast<int>(list.size()) || button >= 0)
+            return;
+          edit_row_ = row;
+          edit_id_ = list[static_cast<size_t>(row)].id;
+          editor_.setBounds(amountArea(row).expanded(2, 2));
+          editor_.setText(juce::String(juce::roundToInt(list[static_cast<size_t>(row)].amount * 100.0f)), false);
+          editor_.setVisible(true);
+          editor_.grabKeyboardFocus();
+          editor_.selectAll();
+          repaint();
+        }
+        void parentHierarchyChanged() override {
+          if (getParentComponent() == nullptr)
+            close();
+        }
+
+        void close() {
+          if (closing_)
+            return;
+          closing_ = true;
+          setVisible(false);
+          juce::Component::SafePointer<ControlMenu> safe(this);
+          juce::MessageManager::callAsync([safe] { delete safe.getComponent(); });
+        }
+
+      private:
+        void setAmount(const std::string& id, float amount) {
+          const patch::Routing* routing = context_.patch().findRouting(id);
+          if (!routing)
+            return;
+          patch::Routing changed = *routing;
+          changed.amount = amount;
+          context_.check(context_.editor().setRouting(changed));
+          changedPatch();
+        }
+        void commitText() {
+          if (!editor_.isVisible())
+            return;
+          editor_.setVisible(false);
+          if (editor_.getText().trim().isNotEmpty())
+            setAmount(edit_id_, juce::jlimit(-1.0f, 1.0f, editor_.getText().getFloatValue() / 100.0f));
+          repaint();
+        }
+        void changedPatch() {
+          fit();
+          if (owner_)
+            owner_->repaint();
+          repaint();
+        }
+        // The amount knob: zero at the top, an arc out to the amount in the source's colour.
+        static void drawKnob(juce::Graphics& g, juce::Rectangle<float> area, float amount, juce::Colour colour, bool off) {
+          auto centre = area.getCentre();
+          float radius = area.getWidth() * 0.5f - 2.0f;
+          constexpr float kSweep = 2.356f; // 135 degrees either way
+          juce::Path track, arc;
+          track.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, -kSweep, kSweep, true);
+          g.setColour(themed(0xff3a3c40));
+          g.strokePath(track, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+          g.setColour(themed(0xff2b2d32));
+          g.fillEllipse(juce::Rectangle<float>(radius * 1.6f, radius * 1.6f).withCentre(centre));
+          float angle = amount * kSweep;
+          if (std::abs(amount) > 0.004f) {
+            arc.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, std::min(0.0f, angle), std::max(0.0f, angle), true);
+            g.setColour(colour);
+            g.strokePath(arc, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+          }
+          g.setColour(off ? themed(0xff77797d) : juce::Colour(colours::kBrightText));
+          juce::Line<float> pointer(centre.getPointOnCircumference(radius * 0.3f, angle),
+                                    centre.getPointOnCircumference(radius * 0.72f, angle));
+          g.drawLine(pointer, 1.7f);
+        }
+        // 0: plus over minus (bipolar). 1: a struck circle (bypass). 2: an x (remove).
+        static void drawButton(juce::Graphics& g, juce::Rectangle<float> area, int kind, bool on, bool hover) {
+          juce::Colour amber = colours::kModulation;
+          juce::Colour red = themed(0xffe0564a);
+          juce::Colour ink = on ? amber.brighter(0.25f) : themed(0xff8a8c90);
+          juce::Colour pad = on ? amber.withAlpha(0.2f) : themed(0x10bbbbbb);
+          if (hover && kind == 2) {
+            ink = red;
+            pad = red.withAlpha(0.18f);
+          }
+          else if (hover && !on)
+            ink = colours::kBrightText;
+          g.setColour(pad);
+          g.fillRoundedRectangle(area, 4.0f);
+          g.setColour(ink);
+          auto c = area.getCentre();
+          float u = area.getWidth() / 18.0f;
+          juce::Path path;
+          if (kind == 0) {
+            path.startNewSubPath(c.x, c.y - 5.5f * u);
+            path.lineTo(c.x, c.y - 0.5f * u);
+            path.startNewSubPath(c.x - 2.5f * u, c.y - 3.0f * u);
+            path.lineTo(c.x + 2.5f * u, c.y - 3.0f * u);
+            path.startNewSubPath(c.x - 2.5f * u, c.y + 3.5f * u);
+            path.lineTo(c.x + 2.5f * u, c.y + 3.5f * u);
+          }
+          else if (kind == 1) {
+            path.addEllipse(juce::Rectangle<float>(9.2f * u, 9.2f * u).withCentre(c));
+            path.startNewSubPath(c.x - 4.0f * u, c.y + 4.0f * u);
+            path.lineTo(c.x + 4.0f * u, c.y - 4.0f * u);
+          }
+          else {
+            path.startNewSubPath(c.x - 3.5f * u, c.y - 3.5f * u);
+            path.lineTo(c.x + 3.5f * u, c.y + 3.5f * u);
+            path.startNewSubPath(c.x + 3.5f * u, c.y - 3.5f * u);
+            path.lineTo(c.x - 3.5f * u, c.y + 3.5f * u);
+          }
+          g.strokePath(path, juce::PathStrokeType(1.4f * u, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+
+        UiContext& context_;
+        std::string target_;
+        std::vector<Item> items_;
+        juce::Component::SafePointer<juce::Component> owner_;
+        juce::TextEditor editor_;
+        int hover_row_ = -1, hover_button_ = -1, hover_item_ = -1;
+        int drag_row_ = -1;
+        std::string drag_id_;
+        float drag_start_ = 0.0f;
+        int edit_row_ = -1;
+        std::string edit_id_;
+        bool closing_ = false;
+    };
+  } // namespace
+
   void ParamControl::showMenu() {
-    juce::PopupMenu menu;
     std::string target = address();
     const patch::Patch& patch = context_.patch();
-    int item = 1;
-    std::map<int, std::function<void()>> actions;
-    auto add = [&](juce::PopupMenu& to, const juce::String& text, std::function<void()> action, bool ticked = false) {
-      actions[item] = std::move(action);
-      to.addItem(item++, text, true, ticked);
-    };
-
-    for (const patch::Routing& routing : patch.routings) {
-      if (routing.target != target)
-        continue;
-      const patch::Module* source = patch.findModule(routing.source);
-      juce::String source_name = source ? juce::String(source->name) : juce::String(routing.source);
-      juce::PopupMenu sub;
-      for (float amount : { 1.0f, 0.75f, 0.5f, 0.25f, 0.1f, -0.1f, -0.25f, -0.5f, -0.75f, -1.0f }) {
-        add(
-            sub, juce::String(juce::roundToInt(amount * 100.0f)) + "%",
-            [this, routing, amount] {
-              patch::Routing changed = routing;
-              changed.amount = amount;
-              context_.check(context_.editor().setRouting(changed));
-              repaint();
-            },
-            std::abs(routing.amount - amount) < 1e-4f);
-      }
-      sub.addSeparator();
-      add(sub, "Edit Amount...", [this, id = routing.id] { editAmount(id); });
-      add(
-          sub, "Bipolar",
-          [this, routing] {
-            patch::Routing changed = routing;
-            changed.bipolar = !changed.bipolar;
-            context_.check(context_.editor().setRouting(changed));
-            repaint();
-          },
-          routing.bipolar);
-      add(
-          sub, "Bypass",
-          [this, routing] {
-            patch::Routing changed = routing;
-            changed.bypass = !changed.bypass;
-            context_.check(context_.editor().setRouting(changed));
-            repaint();
-          },
-          routing.bypass);
-      add(sub, "Remove", [this, id = routing.id] { context_.check(context_.editor().removeRouting(id)); });
-      menu.addSubMenu("From " + source_name + " (" + juce::String(juce::roundToInt(routing.amount * 100.0f)) + "%)",
-                      sub);
-    }
-    if (menu.getNumItems() > 0)
-      menu.addSeparator();
+    std::vector<ControlMenu::Item> items;
+    auto add = [&](const juce::String& text, std::function<void()> action) { items.emplace_back(text, std::move(action)); };
 
     int assigned = -1;
     int free_slot = -1;
@@ -583,75 +871,54 @@ namespace modulith::ui2 {
         free_slot = slot;
     }
     if (assigned >= 0)
-      add(menu, "Clear Automation Slot " + juce::String(assigned + 1),
+      add("Clear Automation Slot " + juce::String(assigned + 1),
           [this, assigned] { context_.check(context_.editor().setAutomationSlot(assigned, "")); });
     else if (free_slot >= 0)
-      add(menu, "Assign to Automation Slot " + juce::String(free_slot + 1),
+      add("Assign to Automation Slot " + juce::String(free_slot + 1),
           [this, free_slot, target] { context_.check(context_.editor().setAutomationSlot(free_slot, target)); });
     patch::EngineHost& host = context_.host();
     if (host.midiLearning() && host.midiLearnTarget() == target)
-      add(menu, "Cancel MIDI Learn", [&host] { host.cancelMidiLearn(); });
+      add("Cancel MIDI Learn", [&host] { host.cancelMidiLearn(); });
     else
-      add(menu, "MIDI Learn", [this, &host, target] {
+      add("MIDI Learn", [this, &host, target] {
         host.startMidiLearn(target);
         if (context_.report)
           context_.report("MIDI learn: move a controller for " + paramLabel(spec_).toStdString());
       });
     int cc = context_.editor().midiMappingFor(target);
     if (cc >= 0)
-      add(menu, "Clear MIDI CC " + juce::String(cc),
-          [this, target] { context_.check(context_.editor().clearMidiMapping(target)); });
-    add(menu, "Reset to Default", [this] {
+      add("Clear MIDI CC " + juce::String(cc), [this, target] { context_.check(context_.editor().clearMidiMapping(target)); });
+    add("Reset to Default", [this] {
       setValue(spec_.default_value);
       refresh();
     });
 
+    bool modulated = false;
+    for (const patch::Routing& routing : patch.routings)
+      modulated = modulated || routing.target == target;
+    juce::Component* top = getTopLevelComponent();
+    if (modulated && top && top != this) {
+      // Modulated: the menu with a knob for each modulation, under the control.
+      auto* menu = new ControlMenu(context_, target, std::move(items), this);
+      auto under = top->getLocalArea(this, getLocalBounds());
+      int x = juce::jlimit(4, std::max(4, top->getWidth() - menu->getWidth() - 4), under.getX());
+      int y = under.getBottom() + 2;
+      if (y + menu->getHeight() > top->getHeight() - 4)
+        y = std::max(4, under.getY() - menu->getHeight() - 2);
+      menu->setTopLeftPosition(x, y);
+      top->addAndMakeVisible(menu);
+      menu->toFront(false);
+      return;
+    }
+
+    juce::PopupMenu menu;
+    for (size_t i = 0; i < items.size(); ++i)
+      menu.addItem(static_cast<int>(i) + 1, items[i].first);
     juce::Component::SafePointer<ParamControl> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe, actions](int result) {
-      if (safe == nullptr)
-        return;
-      auto found = actions.find(result);
-      if (found != actions.end())
-        found->second();
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe, items](int result) {
+      if (safe != nullptr && result > 0 && result <= static_cast<int>(items.size()))
+        items[static_cast<size_t>(result - 1)].second();
     });
-  }
-
-  // A slider for one routing's amount, shown in a call-out.
-  class AmountEditor : public juce::Component {
-    public:
-      AmountEditor(UiContext& context, std::string routing_id) : context_(context), routing_id_(std::move(routing_id)) {
-        slider_.setSliderStyle(juce::Slider::LinearHorizontal);
-        slider_.setRange(-100.0, 100.0, 0.1);
-        slider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 60, 22);
-        slider_.setTextValueSuffix("%");
-        slider_.setDoubleClickReturnValue(true, 0.0);
-        slider_.setColour(juce::Slider::trackColourId, colours::kModulation);
-        if (const patch::Routing* routing = context.patch().findRouting(routing_id_))
-          slider_.setValue(routing->amount * 100.0, juce::dontSendNotification);
-        slider_.onDragStart = [this] { context_.editor().beginGesture(); };
-        slider_.onDragEnd = [this] { context_.editor().endGesture(); };
-        slider_.onValueChange = [this] {
-          const patch::Routing* routing = context_.patch().findRouting(routing_id_);
-          if (!routing)
-            return;
-          patch::Routing changed = *routing;
-          changed.amount = static_cast<float>(slider_.getValue() / 100.0);
-          context_.check(context_.editor().setRouting(changed));
-        };
-        addAndMakeVisible(slider_);
-        setSize(280, 40);
-      }
-      void resized() override { slider_.setBounds(getLocalBounds().reduced(6)); }
-
-    private:
-      UiContext& context_;
-      std::string routing_id_;
-      juce::Slider slider_;
-  };
-
-  void ParamControl::editAmount(const std::string& routing_id) {
-    if (context_.callOut)
-      context_.callOut(std::make_unique<AmountEditor>(context_, routing_id), *this);
   }
 
   bool ParamControl::isInterestedInDragSource(const SourceDetails& details) {
