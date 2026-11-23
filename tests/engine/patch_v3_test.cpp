@@ -2600,7 +2600,9 @@ namespace {
         init.sequencer = sequencer;
         REQUIRE(host.editor().load(init));
         host.prepare(kSampleRate);
-        host.setBpm(120.0); // a sixteenth is 6000 samples: twelve blocks of 500
+        // A step is 6000 samples (twelve blocks of 500) whatever the rate: a sixteenth at 120
+        // beats a minute, a quarter at 480.
+        host.setBpm(120.0 * graph::sequenceRateBeats(static_cast<float>(sequencer.rate)) / 0.25);
         host.idle();
         // One block first: the engine takes the patch's polyphony as it runs.
         buffer.clear();
@@ -2636,6 +2638,7 @@ namespace {
     Sequencer sequencer;
     sequencer.enabled = true;
     sequencer.scale = 0;
+    sequencer.rate = 2;
     SequencePattern& pattern = sequencer.current();
     pattern.length = 4;
     for (SequenceStep& step : pattern.steps)
@@ -3139,6 +3142,7 @@ TEST_CASE("Chords: named by their place, voiced to move smoothly", "[sequencer][
 TEST_CASE("Chords: played as blocks, strums and arpeggios", "[sequencer][chords]") {
   Sequencer chords;
   chords.enabled = true;
+  chords.rate = 2; // sixteenths: the MIDI below is counted in them
   chords.mode = 2;
   chords.voicing = 0;
   // A block: struck where it starts, held most of its four steps, then the next chord.
@@ -3475,10 +3479,11 @@ TEST_CASE("Chords mode saved before Trigger existed plays from the transport", "
   REQUIRE(fromJson(saved, loaded));
   CHECK(loaded.sequencer.transport);
   with.sequencer.mode = 0;
+  with.sequencer.root = 62; // something to save
   saved = toJson(with);
   saved["sequencer"].erase("transport");
   REQUIRE(fromJson(saved, loaded));
-  CHECK_FALSE(loaded.sequencer.transport);
+  CHECK(loaded.sequencer.transport); // every mode plays from the transport unless told otherwise
 }
 
 TEST_CASE("Sequencer plays on through a change of preset", "[sequencer][chords]") {
@@ -3519,4 +3524,47 @@ TEST_CASE("Sequencer plays on through a change of preset", "[sequencer][chords]"
   arp.sequencer.mode = 1;
   REQUIRE(rig.host.editor().loadPresetJson(toJson(arp)));
   CHECK(rig.host.editor().patch().sequencer.mode == 1);
+}
+
+TEST_CASE("Chords: notes placed by hand", "[sequencer][chords]") {
+  Sequencer sequencer; // the defaults: a quarter a step, from the transport
+  CHECK(sequencer.rate == 6);
+  CHECK(graph::sequenceRateBeats(static_cast<float>(sequencer.rate)) == Catch::Approx(1.0));
+  CHECK(sequencer.transport);
+  sequencer.mode = 2;
+  sequencer.voicing = 0;
+  // The second chord (VI, Ab) with its notes placed by hand: an open Ab with the C on top.
+  SequenceChord& placed = sequencer.current().chords[4];
+  placed.notes = { 8, 15, 24 };
+  placed.note_count = 3;
+  std::array<ChordVoicing, kSequenceSteps> voiced;
+  sequenceChordVoicings(sequencer, voiced);
+  auto notes = [&](int step) {
+    const ChordVoicing& voicing = voiced[static_cast<size_t>(step)];
+    return std::vector<int>(voicing.notes.begin(), voicing.notes.begin() + voicing.count);
+  };
+  CHECK(notes(4) == std::vector<int>{ 8, 15, 24 });
+  CHECK(notes(7) == std::vector<int>{ 8, 15, 24 }); // for its length
+  CHECK(sequenceChordName(sequencer, placed) == "Ab"); // still named as the chord it is
+  // The voicing around it still moves smoothly from what was placed.
+  double middle = 0.0;
+  for (int note : notes(8))
+    middle += note;
+  middle /= notes(8).size();
+  CHECK(std::abs(middle - (8 + 15 + 24) / 3.0) <= 6.0);
+  // Played as they are, from the key held.
+  Sequencer playing = sequencer;
+  playing.enabled = true;
+  playing.transport = false;
+  SequencerRig rig(playing);
+  rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+  rig.run(4 * 12); // the first chord
+  auto seen = rig.run(3);
+  CHECK(seen[2] == std::vector<int>{ 68, 75, 84 });
+  // Saved and loaded, notes and all; a chord without placed notes writes none.
+  Patch with = initPatch(), again;
+  with.sequencer = sequencer;
+  REQUIRE(fromJson(toJson(with), again));
+  CHECK(again.sequencer == with.sequencer);
+  CHECK(toJson(with)["sequencer"]["patterns"][0]["chords"][0][6].empty());
 }

@@ -132,6 +132,7 @@ namespace modulith::ui2 {
     int macro_page = 0; // 0: macros 1 to 8, 1: macros 9 to 16
     bool voice_collapsed = false;
     float sequencer_scale = 1.4f; // how much larger the sequencer's large view is drawn
+    bool sequencer_advanced = false; // Chords mode: each chord's notes on a piano roll, placed by hand
     bool modulators_collapsed = false; // the bottom section (modulators and voice) as a thin bar
     float split = 0.575f; // generators' share of the width: an insert shows whole in the default window
     std::set<std::string> collapsed_modulators;

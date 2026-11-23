@@ -132,6 +132,10 @@ namespace modulith::patch {
       // In a chromatic scale only (elsewhere the scale decides): -1 as that note's chord would
       // be in a major key; else 0 major, 1 minor, 2 diminished, 3 augmented.
       int quality = -1;
+      // Notes placed by hand (semitones from the root), used as they are in place of the
+      // voicing worked out from the rest; none (note_count 0) leaves it to work them out.
+      std::array<int, 8> notes = {};
+      int note_count = 0;
       bool operator==(const SequenceChord&) const = default;
   };
   constexpr int kNumChordColours = 7;
@@ -160,14 +164,14 @@ namespace modulith::patch {
   struct Sequencer {
       bool enabled = false;
       int mode = 0; // 0 the step pattern, 1 an arpeggiator on the keys held, 2 a progression of chords
-      int rate = 2; // as a lane's rate (graph::sequenceRateBeats): 2 is 1/16
+      int rate = 6; // as a lane's rate (graph::sequenceRateBeats): 6 is 1/4, 2 is 1/16
       // 0 forward, 1 backward, 2 pendulum, 3 free random (any step), 4 random walk (a step either
       // way), 5 scatter random (every step once a pass, in a new order each pass).
       int direction = 0;
       int keys = 0; // 0 transpose (the key held is the root), 1 fixed, 2 latch
       // What runs it: false a key held (or latched); true the host's transport too, from the
       // root with no key held (a key held then transposes it, as Keys says).
-      bool transport = false;
+      bool transport = true;
       int root = 60; // the root when keys is fixed, and the name the rows are shown by
       int scale = 1; // an index into sequenceScales()
       float swing = 0.0f; // 0 .. 1: how late the off-beat steps are

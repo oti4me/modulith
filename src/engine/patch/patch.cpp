@@ -507,6 +507,28 @@ namespace modulith::patch {
       const SequenceChord& chord = pattern.chords[static_cast<size_t>(step)];
       if (chord.length <= 0)
         continue;
+      if (chord.note_count > 0) {
+        // Placed by hand: played as they are, and the next chord leads on from them.
+        ChordVoicing voicing;
+        voicing.start = step;
+        voicing.count = std::min(chord.note_count, static_cast<int>(voicing.notes.size()));
+        for (int i = 0; i < voicing.count; ++i)
+          voicing.notes[static_cast<size_t>(i)] = chord.notes[static_cast<size_t>(i)];
+        std::sort(voicing.notes.begin(), voicing.notes.begin() + voicing.count);
+        double middle = 0.0;
+        for (int i = 0; i < voicing.count; ++i)
+          middle += voicing.notes[static_cast<size_t>(i)];
+        before = middle / std::max(1, voicing.count);
+        if (first)
+          anchor = before;
+        first = false;
+        for (int at = step; at < std::min(kSequenceSteps, step + chord.length); ++at) {
+          if (at > step && pattern.chords[static_cast<size_t>(at)].length > 0)
+            break;
+          by_step[static_cast<size_t>(at)] = voicing;
+        }
+        continue;
+      }
       int tones[8];
       int count = chordTones(sequencer, chord, tones);
       int root = tones[0];
@@ -835,7 +857,8 @@ namespace modulith::patch {
         for (int step = 0; step < kSequenceSteps; ++step) {
           const SequenceChord& chord = pattern.chords[static_cast<size_t>(step)];
           if (chord.length > 0)
-            chords.push_back({ step, chord.length, chord.degree, chord.colour, chord.inversion, chord.quality });
+            chords.push_back({ step, chord.length, chord.degree, chord.colour, chord.inversion, chord.quality,
+                               std::vector<int>(chord.notes.begin(), chord.notes.begin() + std::clamp(chord.note_count, 0, 8)) });
         }
         patterns.push_back({ { "length", pattern.length }, { "rows", pattern.row_length }, { "steps", steps }, { "chords", chords } });
       }
@@ -960,11 +983,10 @@ namespace modulith::patch {
         seq.humanise = std::clamp(in.value("humanise", 0.0f), 0.0f, 1.0f);
         seq.voicing = std::clamp(in.value("voicing", 1), 0, 2);
         seq.colour = std::clamp(in.value("colour", 0), 0, 2);
-        seq.rate = std::clamp(in.value("rate", 2), 0, 10);
+        seq.rate = std::clamp(in.value("rate", 6), 0, 10);
         seq.direction = std::clamp(in.value("direction", 0), 0, 5);
         seq.keys = std::clamp(in.value("keys", 0), 0, 2);
-        // Saved before Trigger existed: Chords mode played from the transport by default.
-        seq.transport = in.value("transport", seq.mode == 2);
+        seq.transport = in.value("transport", true);
         seq.root = std::clamp(in.value("root", 60), 0, 127);
         seq.scale = std::clamp(in.value("scale", 1), 0, static_cast<int>(sequenceScales().size()) - 1);
         seq.swing = std::clamp(in.value("swing", 0.0f), 0.0f, 1.0f);
@@ -1016,6 +1038,12 @@ namespace modulith::patch {
                   std::clamp(chord[1].get<int>(), 0, kSequenceSteps), std::clamp(chord[2].get<int>(), 0, 11),
                   std::clamp(chord[3].get<int>(), -1, kNumChordColours - 1), std::clamp(chord[4].get<int>(), -1, 3),
                   chord.size() >= 6 ? std::clamp(chord[5].get<int>(), -1, kNumChordQualities - 1) : -1 };
+                if (chord.size() >= 7 && chord[6].is_array()) {
+                  SequenceChord& placed = pattern.chords[static_cast<size_t>(step)];
+                  for (const json& note : chord[6])
+                    if (note.is_number_integer() && placed.note_count < 8)
+                      placed.notes[static_cast<size_t>(placed.note_count++)] = std::clamp(note.get<int>(), -36, 48);
+                }
               }
             }
           }

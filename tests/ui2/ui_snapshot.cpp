@@ -124,6 +124,9 @@ int main(int argc, char* argv[]) {
   args.removeString("--chords");
   bool chromatic = args.contains("--chromatic");
   args.removeString("--chromatic");
+  // With --chords: the piano roll (Advanced), the second chord's notes placed by hand.
+  bool roll = args.contains("--roll");
+  args.removeString("--roll");
   // With --sequencer: stay on the Synth page (the lanes as strips in the modulator row).
   bool lanes_on_synth = args.contains("--synth");
   args.removeString("--synth");
@@ -373,6 +376,11 @@ int main(int argc, char* argv[]) {
         pattern.humanise = 0.1f;
         pattern.current().chords[12] = { 2, 6, -1, -1 };
         pattern.current().chords[14] = { 2, 4, 1, -1 };
+        if (roll) {
+          pattern.current().chords[4].notes = { -4, 8, 15, 24 };
+          pattern.current().chords[4].note_count = 4;
+          context.layout().sequencer_advanced = true;
+        }
         if (chromatic) {
           pattern.scale = static_cast<int>(modulith::patch::sequenceScales().size()) - 1;
           pattern.current().chords[4] = { 4, 9, -1, -1 };
@@ -593,7 +601,7 @@ int main(int argc, char* argv[]) {
                   << " notes, " << last / midi.getTimeFormat() << " beats\n";
       }
     }
-    if (chord_mode) {
+    if (chord_mode && !roll) {
       for (juce::Component* child : main.getChildren())
         if (auto* page = dynamic_cast<modulith::ui2::SequencerPage*>(child))
           page->openChordPanel(4);

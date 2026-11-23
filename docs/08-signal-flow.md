@@ -59,8 +59,8 @@ Step by step:
    keys are played a step at a time, or, in Chords mode, a progression of chords is played
    as blocks, strums or arpeggios), and those notes start the voices. It follows the
    host's tempo, and its position while the transport plays; stopped, it starts from its
-   first step at the first key. With Trigger set to Transport it also plays whenever the host
-   plays, from its root, with no key needed. Latched, it plays on after the keys are let go, until Stop,
+   first step at the first key. With Trigger set to Transport (the default) it also plays
+   whenever the host plays, from its root, with no key needed. Latched, it plays on after the keys are let go, until Stop,
    or the transport stopping. With it off, keys go straight to step 1.
 1. **Note in.** A key starts a voice. The voice carries the note's pitch (with glide, bend
    and tuning) and its per-note values: velocity, note number, lift, aftertouch, slide,

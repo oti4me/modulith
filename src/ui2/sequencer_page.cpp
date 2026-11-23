@@ -22,6 +22,7 @@
 #include "side_panels.h"
 
 #include <cmath>
+#include <limits>
 #include <set>
 #include <random>
 
@@ -380,13 +381,29 @@ namespace modulith::ui2 {
       juce::Colour colour() const { return sequencer().enabled ? themed(0xff5aa9e6) : juce::Colour(colours::kDisabled); }
 
       // ---- where things are ----
+      // Advanced (Chords mode): each chord's notes on a piano roll, three octaves from an
+      // octave under the root.
+      static constexpr int kRollRows = 36, kRollCell = 9, kRollLowest = -12;
+      bool advancedView() const { return chords() && context_.layout().sequencer_advanced; }
+      int gridHeight() const { return advancedView() ? kRollRows * kRollCell : kCell * patch::kSequenceRows; }
+      // As tall as it needs to be (taller with the piano roll).
+      int preferredHeight() const { return kHeight - kCell * patch::kSequenceRows + gridHeight(); }
+      // The page lays it out again when its height changes.
+      std::function<void()> onLayout;
       juce::Rectangle<int> rowArea(int row) const {
-        static constexpr int kHeights[] = { kCell * patch::kSequenceRows, 24, 44, 24, 24, 34 };
+        const int heights[] = { gridHeight(), 24, 44, 24, 24, 34 };
         int y = kBar + kNumbers;
         for (int i = 0; i < row; ++i)
-          y += kHeights[i] + 6;
-        return { kLeft, y, getWidth() - kLeft - kRight, kHeights[row] };
+          y += heights[i] + 6;
+        return { kLeft, y, getWidth() - kLeft - kRight, heights[row] };
       }
+      // The piano roll's row for a y, in semitones from the root; and a row's top.
+      int rollNoteAt(float y) const {
+        auto grid = rowArea(kGrid);
+        return kRollLowest + juce::jlimit(0, kRollRows - 1, static_cast<int>((grid.getBottom() - y) / kRollCell));
+      }
+      float rollY(int note) const { return static_cast<float>(rowArea(kGrid).getBottom() - (note - kRollLowest + 1) * kRollCell); }
+      juce::Rectangle<int> advancedButton() const { return { secondLineEnd() + 112, 56, 92, 24 }; }
       float stepWidth() const { return static_cast<float>(getWidth() - kLeft - kRight) / patch::kSequenceSteps; }
       int stepAt(float x) const {
         return juce::jlimit(0, patch::kSequenceSteps - 1, static_cast<int>((x - kLeft) / stepWidth()));
@@ -458,7 +475,7 @@ namespace modulith::ui2 {
       // Back to the defaults: the pattern shown, its chords, or everything.
       juce::Rectangle<int> resetButton() const { return { getWidth() - 178, 10, 24, 24 }; }
       juce::Rectangle<int> patternButton(int index) const { return { 46 + 64 + index * 30, 56, 26, 24 }; }
-      juce::Rectangle<int> stopButton() const { return { secondLineEnd() + (chords() ? 112 : 0), 56, 58, 24 }; }
+      juce::Rectangle<int> stopButton() const { return { secondLineEnd() + (chords() ? 224 : 0), 56, 58, 24 }; }
       bool stopShown() const { return sequencer().keys == 2; }
       // The right edge of a note on the grid: where its length is dragged from.
       juce::Rectangle<float> noteBox(int step, int note) const {
@@ -585,7 +602,9 @@ namespace modulith::ui2 {
           g.drawFittedText(names, text.removeFromTop(16.0f).toNearestInt(), juce::Justification::centred, 1, 0.5f);
           // Its colour and inversion when they are its own.
           juce::String own;
-          if (chord.inversion >= 0)
+          if (chord.note_count > 0)
+            own = "notes placed";
+          else if (chord.inversion >= 0)
             own << (chord.inversion == 0 ? "root" : juce::String(chord.inversion) + (chord.inversion == 1 ? "st" : chord.inversion == 2 ? "nd" : "rd") + " inv");
           if (own.isNotEmpty()) {
             g.setColour(themed(0xff6a6c70));
@@ -628,6 +647,79 @@ namespace modulith::ui2 {
           g.fillPath(dashed);
           g.setFont(fonts::label(10.0f));
           g.drawText(other >= 0 ? "SWAP" : "MOVE", landing.withTrimmedBottom(6.0f), juce::Justification::centredBottom);
+        }
+        if (chordSpans().empty()) {
+          g.setColour(colours::kDimText);
+          g.setFont(fonts::label(12.0f));
+          g.drawText("Click a step to start a chord there", grid, juce::Justification::centred);
+        }
+      }
+
+      // Advanced: every chord's notes on a piano roll, to be moved, added and taken away.
+      void paintChordRoll(juce::Graphics& g, juce::Colour ink) {
+        const patch::Sequencer& seq = sequencer();
+        const auto& chords = seq.current().chords;
+        std::array<patch::ChordVoicing, patch::kSequenceSteps> voiced;
+        patch::sequenceChordVoicings(seq, voiced);
+        auto grid = rowArea(kGrid).toFloat();
+        float width = stepWidth();
+        // The keys: black keys' rows darker, each C marked, the root's row lit; names at the left.
+        for (int note = kRollLowest; note < kRollLowest + kRollRows; ++note) {
+          int pitch = ((seq.root + note) % 12 + 12) % 12;
+          bool black = pitch == 1 || pitch == 3 || pitch == 6 || pitch == 8 || pitch == 10;
+          float y = rollY(note);
+          if (black) {
+            g.setColour(themed(0x22000000));
+            g.fillRect(grid.getX(), y, grid.getWidth(), static_cast<float>(kRollCell));
+          }
+          if (note % 12 == 0) {
+            g.setColour(ink.withAlpha(0.07f));
+            g.fillRect(grid.getX(), y, grid.getWidth(), static_cast<float>(kRollCell));
+          }
+          if (pitch == 0) {
+            g.setColour(themed(0xff3d4046));
+            g.fillRect(grid.getX(), y + kRollCell - 1.0f, grid.getWidth(), 1.0f);
+          }
+          bool pointed = hover_row_ == kGrid && hover_roll_note_ == note;
+          if (!black || pointed) {
+            g.setColour(pointed ? juce::Colour(colours::kBrightText) : note % 12 == 0 ? ink : themed(0xff6a6c70));
+            g.setFont(fonts::label(pointed ? 9.0f : 8.0f));
+            g.drawText(juce::String(patch::sequenceNoteName(seq.root + note)) + (pitch == 0 ? juce::String((seq.root + note) / 12 - 2) : juce::String()),
+                       juce::Rectangle<float>(kLeft - 38.0f, y - 1.0f, 32.0f, kRollCell + 2.0f), juce::Justification::centredRight);
+          }
+        }
+        // Each chord: its steps, its name at the top, its notes as bars across them.
+        for (const ChordSpan& span : chordSpans()) {
+          const patch::SequenceChord& chord = chords[static_cast<size_t>(span.start)];
+          auto column = juce::Rectangle<float>(kLeft + span.start * width + 2.0f, grid.getY(), (span.end - span.start) * width - 4.0f, grid.getHeight());
+          bool hovered = hover_chord_ == span.start;
+          g.setColour(ink.withAlpha(hovered ? 0.09f : 0.05f));
+          g.fillRoundedRectangle(column, 4.0f);
+          g.setColour(ink.withAlpha(0.3f));
+          g.drawRoundedRectangle(column.reduced(0.5f), 4.0f, 1.0f);
+          g.setColour(colours::kBrightText.withAlpha(span.start < seq.current().length ? 0.9f : 0.4f));
+          g.setFont(fonts::light(13.0f));
+          g.drawFittedText(juce::String::fromUTF8(patch::sequenceChordNumeral(seq, chord).c_str()) + "  " + juce::String(patch::sequenceChordName(seq, chord)) +
+                               (chord.note_count > 0 ? "  *" : ""),
+                           column.reduced(6.0f, 3.0f).removeFromTop(16.0f).toNearestInt(), juce::Justification::topLeft, 1, 0.6f);
+          const patch::ChordVoicing& voicing = voiced[static_cast<size_t>(span.start)];
+          for (int i = 0; i < voicing.count; ++i) {
+            int note = voicing.notes[static_cast<size_t>(i)];
+            bool moving = mode_ == kNoteMove && drag_chord_ == span.start && note == drag_note_from_;
+            if (moving)
+              note = drag_note_to_;
+            if (note < kRollLowest || note >= kRollLowest + kRollRows)
+              continue;
+            auto bar = juce::Rectangle<float>(column.getX() + 3.0f, rollY(note) + 1.0f, column.getWidth() - 6.0f, kRollCell - 2.0f);
+            g.setColour(moving ? themed(0xffe6a030) : ink.withAlpha(chord.note_count > 0 ? 1.0f : 0.85f));
+            g.fillRoundedRectangle(bar, 2.0f);
+          }
+          // Under the mouse: the row in this chord, with the note it is.
+          if (hover_chord_ == span.start && hover_roll_note_ != std::numeric_limits<int>::min() && mode_ != kNoteMove) {
+            auto cell = juce::Rectangle<float>(column.getX() + 3.0f, rollY(hover_roll_note_) + 1.0f, column.getWidth() - 6.0f, kRollCell - 2.0f);
+            g.setColour(colours::kBrightText.withAlpha(0.5f));
+            g.drawRoundedRectangle(cell, 2.0f, 1.0f);
+          }
         }
         if (chordSpans().empty()) {
           g.setColour(colours::kDimText);
@@ -713,6 +805,15 @@ namespace modulith::ui2 {
             g.setFont(fonts::label(9.5f));
             g.drawText("LISTENING", box.withY(box.getBottom() + 3).withHeight(12).expanded(10, 0), juce::Justification::centred);
           }
+        }
+        if (chords()) {
+          auto box = advancedButton();
+          bool on = context_.layout().sequencer_advanced;
+          g.setColour(on ? blue.withAlpha(hover_advanced_ ? 0.34f : 0.24f) : themed(hover_advanced_ ? 0x20bbbbbb : 0x10bbbbbb));
+          g.fillRoundedRectangle(box.toFloat(), 4.0f);
+          g.setColour(on ? blue : juce::Colour(colours::kText));
+          g.setFont(fonts::light(13.0f));
+          g.drawFittedText("Advanced", box, juce::Justification::centred, 1, 0.8f);
         }
         if (stopShown()) {
           auto box = stopButton();
@@ -866,6 +967,8 @@ namespace modulith::ui2 {
                            "octaves chosen. The rows below shape each step as they do for a pattern.",
                            grid.withTrimmedTop(grid.getHeight() / 2 + 4).reduced(40, 0), juce::Justification::centredTop, 3);
         }
+        else if (advancedView())
+          paintChordRoll(g, ink);
         else if (chords())
           paintChords(g, ink);
         else {
@@ -1000,16 +1103,23 @@ namespace modulith::ui2 {
           note = i == kGrid && !chords() ? noteAt(event.position.y) : -1;
         }
         int over_chord = -1, over_edge = -1;
+        int over_roll = std::numeric_limits<int>::min();
         if (row == kGrid && chords()) {
-          if (!onChordEdge(event.position, over_edge))
+          if (advancedView() || !onChordEdge(event.position, over_edge))
             over_edge = -1;
           over_chord = chordAt(event.position.x);
+          if (advancedView())
+            over_roll = rollNoteAt(event.position.y);
         }
         bool over_detect = chords() && detectButton().contains(at);
-        if (over_chord != hover_chord_ || over_edge != hover_edge_ || over_detect != hover_detect_) {
+        bool over_advanced = chords() && advancedButton().contains(at);
+        if (over_chord != hover_chord_ || over_edge != hover_edge_ || over_detect != hover_detect_ || over_roll != hover_roll_note_ ||
+            over_advanced != hover_advanced_) {
           hover_chord_ = over_chord;
           hover_edge_ = over_edge;
           hover_detect_ = over_detect;
+          hover_roll_note_ = over_roll;
+          hover_advanced_ = over_advanced;
           repaint();
         }
         int over_setting = -1, over_pattern = -1;
@@ -1053,6 +1163,9 @@ namespace modulith::ui2 {
           tip = "Back to the defaults: this pattern, its chords, or the whole sequencer";
         if (over_stop)
           tip = "Stop the latched run";
+        if (over_advanced)
+          tip = context_.layout().sequencer_advanced ? "Back to the chords as blocks"
+                                                     : "Each chord's notes on a piano roll: move, add or take out notes by hand";
         if (over_detect)
           tip = listening_ ? "Click to set the root and scale from what you have played since"
                            : "Play a phrase or some chords, then click again: the root and scale are set to fit";
@@ -1066,6 +1179,22 @@ namespace modulith::ui2 {
           juce::String where = "Step " + juce::String(step + 1) + ": ";
           switch (row) {
             case kGrid:
+              if (advancedView()) {
+                if (over_chord < 0) {
+                  tip = where + "click to start a chord here";
+                  break;
+                }
+                bool sounding = false;
+                std::array<patch::ChordVoicing, patch::kSequenceSteps> voiced;
+                patch::sequenceChordVoicings(seq, voiced);
+                const patch::ChordVoicing& voicing = voiced[static_cast<size_t>(over_chord)];
+                for (int i = 0; i < voicing.count; ++i)
+                  sounding = sounding || voicing.notes[static_cast<size_t>(i)] == over_roll;
+                tip = juce::String(patch::sequenceNoteName(seq.root + over_roll)) + juce::String((seq.root + over_roll) / 12 - 2) +
+                    (sounding ? "  (drag to move it, click to take it out)" : "  (click to add it to this chord)") +
+                    "  -  right-click for automatic notes";
+                break;
+              }
               if (chords()) {
                 if (over_chord < 0) {
                   tip = where + "click to start a chord here";
@@ -1103,7 +1232,8 @@ namespace modulith::ui2 {
 
       void mouseExit(const juce::MouseEvent&) override {
         hover_row_ = hover_step_ = hover_note_ = hover_setting_ = hover_pattern_ = hover_chord_ = hover_edge_ = -1;
-        hover_expand_ = hover_all_ = hover_stop_ = hover_midi_ = hover_detect_ = hover_reset_ = false;
+        hover_expand_ = hover_all_ = hover_stop_ = hover_midi_ = hover_detect_ = hover_reset_ = hover_advanced_ = false;
+        hover_roll_note_ = std::numeric_limits<int>::min();
         repaint();
       }
 
@@ -1156,6 +1286,35 @@ namespace modulith::ui2 {
         }
         if (chords() && detectButton().contains(at)) {
           detectKey();
+          return;
+        }
+        if (chords() && advancedButton().contains(at)) {
+          context_.layout().sequencer_advanced = !context_.layout().sequencer_advanced;
+          closePanel();
+          if (onLayout)
+            onLayout();
+          repaint();
+          return;
+        }
+        if (advancedView() && rowArea(kGrid).contains(at)) {
+          int hit = chordAt(event.position.x);
+          if (hit < 0) {
+            addChord(stepAt(event.position.x), false);
+            return;
+          }
+          int note = rollNoteAt(event.position.y);
+          std::vector<int> notes = chordNotes(hit);
+          if (std::find(notes.begin(), notes.end(), note) != notes.end()) {
+            // On a note: dragged to move it, or clicked to take it out.
+            mode_ = kNoteMove;
+            drag_chord_ = hit;
+            drag_note_from_ = drag_note_to_ = note;
+            return;
+          }
+          if (notes.size() < 8) {
+            notes.push_back(note);
+            setChordNotes(hit, notes);
+          }
           return;
         }
         if (chords() && rowArea(kGrid).contains(at)) {
@@ -1253,6 +1412,15 @@ namespace modulith::ui2 {
         }
         if (mode_ == kMidiDragged)
           return;
+        if (mode_ == kNoteMove) {
+          int note = rollNoteAt(event.position.y);
+          if (note != drag_note_to_) {
+            drag_note_to_ = note;
+            moved_note_ = true;
+            repaint();
+          }
+          return;
+        }
         if (mode_ == kChordMove) {
           if (event.getDistanceFromDragStart() < 5 && move_target_ < 0)
             return;
@@ -1290,6 +1458,25 @@ namespace modulith::ui2 {
           apply(event);
       }
       void mouseUp(const juce::MouseEvent&) override {
+        if (mode_ == kNoteMove) {
+          mode_ = -1;
+          std::vector<int> notes = chordNotes(drag_chord_);
+          auto found = std::find(notes.begin(), notes.end(), drag_note_from_);
+          if (found != notes.end()) {
+            if (!moved_note_ || drag_note_to_ == drag_note_from_) {
+              if (!moved_note_ && notes.size() > 1)
+                notes.erase(found); // a click: taken out (the last note stays)
+            }
+            else if (std::find(notes.begin(), notes.end(), drag_note_to_) != notes.end())
+              notes.erase(found); // onto a note it already has: the two become one
+            else
+              *found = drag_note_to_;
+            setChordNotes(drag_chord_, notes);
+          }
+          moved_note_ = false;
+          repaint();
+          return;
+        }
         if (mode_ == kChordMove) {
           int from = drag_chord_, to = move_target_;
           mode_ = -1;
@@ -1365,7 +1552,27 @@ namespace modulith::ui2 {
       }
 
     private:
-      static constexpr int kMidiDrag = 200, kMidiDragged = 201, kChordEdge = 300, kChordMove = 301;
+      static constexpr int kMidiDrag = 200, kMidiDragged = 201, kChordEdge = 300, kChordMove = 301, kNoteMove = 302;
+
+      // A chord's notes as they sound (placed by hand, or worked out), from the root.
+      std::vector<int> chordNotes(int start) const {
+        std::array<patch::ChordVoicing, patch::kSequenceSteps> voiced;
+        patch::sequenceChordVoicings(sequencer(), voiced);
+        const patch::ChordVoicing& voicing = voiced[static_cast<size_t>(start)];
+        return std::vector<int>(voicing.notes.begin(), voicing.notes.begin() + voicing.count);
+      }
+      // Places a chord's notes by hand.
+      void setChordNotes(int start, std::vector<int> notes) {
+        std::sort(notes.begin(), notes.end());
+        notes.erase(std::unique(notes.begin(), notes.end()), notes.end());
+        change([start, notes](patch::Sequencer& seq) {
+          patch::SequenceChord& chord = seq.current().chords[static_cast<size_t>(start)];
+          chord.notes = {};
+          chord.note_count = std::min(8, static_cast<int>(notes.size()));
+          for (int i = 0; i < chord.note_count; ++i)
+            chord.notes[static_cast<size_t>(i)] = notes[static_cast<size_t>(i)];
+        });
+      }
 
       // The scale went to or from Chromatic: chords are numbered differently there (by
       // semitone, with a quality) and are turned into the nearest of the new kind.
@@ -1451,18 +1658,21 @@ namespace modulith::ui2 {
 
       // A chord at an empty step: the one that most often follows the chord before, as long
       // as the gap allows, up to four steps.
-      void addChord(int step) {
+      void addChord(int step, bool open = true) {
         int degree = 0;
         for (const ChordSpan& span : chordSpans())
           if (span.start < step)
             degree = patch::sequenceChordSuggestions(sequencer(), sequencer().current().chords[static_cast<size_t>(span.start)].degree).front();
         int length = std::min(4, nextChordStart(step) - step);
         change([step, length, degree](patch::Sequencer& seq) { seq.current().chords[static_cast<size_t>(step)] = { length, degree, -1, -1 }; });
-        openPanel(step);
+        if (open)
+          openPanel(step);
       }
       void chordMenu(int start) {
         juce::PopupMenu menu;
         menu.addItem(1, "Change...");
+        bool placed = sequencer().current().chords[static_cast<size_t>(start)].note_count > 0;
+        menu.addItem(4, "Automatic Notes", placed);
         menu.addItem(2, "Remove Chord");
         menu.addItem(3, "Remove All Chords");
         show(menu, chordBox({ start, start + 1 }).toNearestInt(), [this, start](int result) {
@@ -1470,7 +1680,11 @@ namespace modulith::ui2 {
             openPanel(start);
           else
             change([start, result](patch::Sequencer& seq) {
-              if (result == 2)
+              if (result == 4) {
+                seq.current().chords[static_cast<size_t>(start)].note_count = 0;
+                seq.current().chords[static_cast<size_t>(start)].notes = {};
+              }
+              else if (result == 2)
                 seq.current().chords[static_cast<size_t>(start)] = {};
               else
                 seq.current().chords = {};
@@ -1498,7 +1712,6 @@ namespace modulith::ui2 {
               patch::Sequencer fresh;
               fresh.enabled = seq.enabled;
               fresh.mode = seq.mode;
-              fresh.transport = seq.mode == 2; // as choosing the mode sets it
               seq = fresh;
             }
           });
@@ -1683,13 +1896,7 @@ namespace modulith::ui2 {
         show(menu, setting(which), [this, which](int result) {
           change([which, result](patch::Sequencer& seq) {
             switch (which) {
-              case kMode:
-                // Chords play from the DAW's transport by default, the other modes from keys
-                // held; a choice of Trigger made in the mode is set again on the way in or out.
-                if ((result - 1 == 2) != (seq.mode == 2))
-                  seq.transport = result - 1 == 2;
-                seq.mode = result - 1;
-                break;
+              case kMode: seq.mode = result - 1; break;
               case kRate: seq.rate = result - 1; break;
               case kSteps: seq.current().length = result; break;
               case kDirection: seq.direction = result - 1; break;
@@ -1759,7 +1966,10 @@ namespace modulith::ui2 {
       int hover_row_ = -1, hover_step_ = -1, hover_note_ = -1, hover_setting_ = -1, hover_pattern_ = -1;
       bool hover_expand_ = false, hover_all_ = false, hover_stop_ = false, hover_midi_ = false, hover_detect_ = false;
       int hover_chord_ = -1, hover_edge_ = -1;
-      bool hover_reset_ = false;
+      bool hover_reset_ = false, hover_advanced_ = false;
+      int hover_roll_note_ = std::numeric_limits<int>::min();
+      int drag_note_from_ = 0, drag_note_to_ = 0;
+      bool moved_note_ = false;
       int drag_chord_ = -1;
       int move_target_ = -1; // where a chord being dragged would land
       int selected_chord_ = -1;
@@ -1831,13 +2041,13 @@ namespace modulith::ui2 {
             as.degree = note;
             out.push_back({ { 90 + note * 33, 36, 31, 38 }, juce::String(patch::sequenceNoteName(seq.root + note)),
                             juce::String::fromUTF8(patch::sequenceChordNumeral(seq, as).c_str()), chord.degree % 12 == note, false,
-                            [set, note] { set([note](patch::SequenceChord& c) { c.degree = note; }); } });
+                            [set, note] { set([note](patch::SequenceChord& c) { c.degree = note; c.note_count = 0; }); } });
           }
           static const char* const kQualities[] = { "Auto", "Major", "Minor", "Dim", "Aug" };
           for (int i = 0; i < 5; ++i) {
             int quality = i - 1;
             out.push_back({ { 90 + i * 62, 82, 56, 24 }, kQualities[i], {}, chord.quality == quality, false,
-                            [set, quality] { set([quality](patch::SequenceChord& c) { c.quality = quality; }); } });
+                            [set, quality] { set([quality](patch::SequenceChord& c) { c.quality = quality; c.note_count = 0; }); } });
           }
         }
         else {
@@ -1847,7 +2057,7 @@ namespace modulith::ui2 {
             as.degree = degree;
             out.push_back({ { 90 + degree * 56, 36, 52, 38 }, juce::String::fromUTF8(patch::sequenceChordNumeral(seq, as).c_str()),
                             juce::String(patch::sequenceChordName(seq, as)), chord.degree % 7 == degree, false,
-                            [set, degree] { set([degree](patch::SequenceChord& c) { c.degree = degree; }); } });
+                            [set, degree] { set([degree](patch::SequenceChord& c) { c.degree = degree; c.note_count = 0; }); } });
           }
         }
         // Colours: the sequencer's, or its own.
@@ -1857,7 +2067,7 @@ namespace modulith::ui2 {
         for (int i = 0; i < 8; ++i) {
           int colour = i - 1;
           out.push_back({ { x, 82 + extra, kWidths[i], 24 }, kColours[i], {}, chord.colour == colour, false,
-                          [set, colour] { set([colour](patch::SequenceChord& c) { c.colour = colour; }); } });
+                          [set, colour] { set([colour](patch::SequenceChord& c) { c.colour = colour; c.note_count = 0; }); } });
           x += kWidths[i] + 5;
         }
         // Inversions: chosen to move least, or its own.
@@ -1868,7 +2078,7 @@ namespace modulith::ui2 {
         for (int i = 0; i < inversions; ++i) {
           int inversion = i - 1;
           out.push_back({ { 90 + i * 62, 112 + extra, 56, 24 }, kInversions[i], {}, chord.inversion == inversion, false,
-                          [set, inversion] { set([inversion](patch::SequenceChord& c) { c.inversion = inversion; }); } });
+                          [set, inversion] { set([inversion](patch::SequenceChord& c) { c.inversion = inversion; c.note_count = 0; }); } });
         }
         // Length, as far as the next chord allows.
         static const int kLengths[] = { 1, 2, 3, 4, 6, 8, 12, 16 };
@@ -2051,6 +2261,7 @@ namespace modulith::ui2 {
     addAndMakeVisible(view_);
     notes_ = std::make_unique<Notes>(context_);
     notes_->onExpand = [this] { setExpanded(!expanded_); };
+    notes_->onLayout = [this] { resized(); };
     notes_->onSizeMenu = [this](juce::Rectangle<int> under) {
       // How large the large view is.
       juce::PopupMenu menu;
@@ -2104,6 +2315,8 @@ namespace modulith::ui2 {
     heading_->repaint();
     notes_->repaint();
     notes_->syncPanel();
+    if (notes_->getHeight() != notes_->preferredHeight())
+      resized(); // the mode changed, and with it how tall the notes are
     repaint();
     for (auto& lane : lanes_)
       lane->repaint();
@@ -2126,8 +2339,8 @@ namespace modulith::ui2 {
       part.setTransform(larger);
       part.setBounds(x, y, w, h);
     };
-    place(*notes_, 0, 0, width, Notes::kHeight);
-    int y = Notes::kHeight + 8;
+    place(*notes_, 0, 0, width, notes_->preferredHeight());
+    int y = notes_->preferredHeight() + 8;
     place(*heading_, 0, y, width, 22);
     y += 30;
     for (auto& lane : lanes_) {
