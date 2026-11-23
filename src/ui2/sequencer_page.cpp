@@ -637,7 +637,7 @@ namespace modulith::ui2 {
         }
       }
       // The chord drawer (Chords mode): open on the chord chosen, unless it was closed.
-      bool drawerShown() const { return chords() && panel_ && panel_->isVisible(); }
+      bool drawerShown() const { return chords() && drawer_view_ && drawer_view_->isVisible(); }
       int drawerHeight() const;
       // Docked at the right of the rows when they keep room enough for their steps; else (a
       // narrow window, the large view) it floats over their right end.
@@ -857,12 +857,76 @@ namespace modulith::ui2 {
             return i;
         return kNone;
       }
-      // Under the rows, at the right, the page places the lanes.
-      bool hitTest(int x, int y) override {
-        if (x >= kSide + kGap && x < mainRight() && y >= mainBottom() && !(panel_ && panel_->isVisible() && panel_->getBounds().contains(x, y)))
-          return false;
-        return true;
+      // ---- the sections that scroll ----
+      // The bar along the top stays; under it the settings (left), the rows and lanes
+      // (centre) and the chord drawer (right) each scroll on their own. Everything is laid out
+      // as if nothing had scrolled; a section is drawn, and the mouse read, by its scroll.
+      enum Region { kTopRegion, kLeftRegion, kMainRegion };
+      juce::Rectangle<int> leftRegion() const { return { 0, kTopBar + kGap, kSide, std::max(0, getHeight() - kTopBar - kGap) }; }
+      juce::Rectangle<int> mainRegion() const {
+        return { kSide + kGap, kTopBar + kGap, std::max(0, mainRight() - kSide - kGap), std::max(0, getHeight() - kTopBar - kGap) };
       }
+      juce::Rectangle<int> drawerRegion() const { return { getWidth() - kDrawer, kTopBar + kGap, kDrawer, std::max(0, getHeight() - kTopBar - kGap) }; }
+      int regionAt(juce::Point<float> at) const {
+        if (at.y < static_cast<float>(kTopBar + kGap))
+          return kTopRegion;
+        return at.x < static_cast<float>(kSide + kGap) ? kLeftRegion : kMainRegion;
+      }
+      float scrollOf(int region) const { return region == kLeftRegion ? left_scroll_ : region == kMainRegion ? main_scroll_ : 0.0f; }
+      float mainScroll() const { return main_scroll_; }
+      // How far each can scroll: as far as its content goes below the page.
+      float leftMost() const { return static_cast<float>(std::max(0, columnBottom() + 4 - getHeight())); }
+      float mainMost() const { return static_cast<float>(std::max(0, lanesTop() + lanes_height + 4 - getHeight())); }
+      void scrollBy(int region, float pixels) {
+        float& scroll = region == kLeftRegion ? left_scroll_ : main_scroll_;
+        float most = region == kLeftRegion ? leftMost() : mainMost();
+        float now = juce::jlimit(0.0f, most, scroll + pixels);
+        if (region == kTopRegion || now == scroll)
+          return;
+        scroll = now;
+        repaint();
+        if (region == kMainRegion && onScroll)
+          onScroll();
+      }
+      // The content moved (a mode, a lane): no scroll past its end.
+      void clampScroll() {
+        float left = juce::jlimit(0.0f, leftMost(), left_scroll_), main = juce::jlimit(0.0f, mainMost(), main_scroll_);
+        if (left != left_scroll_ || main != main_scroll_) {
+          left_scroll_ = left;
+          main_scroll_ = main;
+          repaint();
+          if (onScroll)
+            onScroll();
+        }
+      }
+      // A rectangle laid out (as if not scrolled) where it is on the page now.
+      juce::Rectangle<int> onScreen(juce::Rectangle<int> area) const {
+        int region = regionAt(area.getCentre().toFloat());
+        return area.translated(0, -juce::roundToInt(scrollOf(region)));
+      }
+      // The mouse, as if nothing had scrolled.
+      juce::MouseEvent inSection(const juce::MouseEvent& e, int region) const {
+        juce::Point<float> by(0.0f, scrollOf(region));
+        return juce::MouseEvent(e.source, e.position + by, e.mods, e.pressure, e.orientation, e.rotation, e.tiltX, e.tiltY, e.eventComponent,
+                                e.originalComponent, e.eventTime, e.mouseDownPosition + by, e.mouseDownTime, e.getNumberOfClicks(),
+                                e.mouseWasDraggedSinceMouseDown());
+      }
+      void mouseMove(const juce::MouseEvent& event) override { moveIn(inSection(event, regionAt(event.position))); }
+      void mouseDown(const juce::MouseEvent& event) override {
+        drag_region_ = regionAt(event.position);
+        downIn(inSection(event, drag_region_));
+      }
+      void mouseDrag(const juce::MouseEvent& event) override { dragIn(inSection(event, drag_region_)); }
+      void mouseUp(const juce::MouseEvent& event) override { upIn(inSection(event, drag_region_)); }
+      void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override {
+        scrollBy(regionAt(event.position), -wheel.deltaY * 260.0f);
+        moveIn(inSection(event, regionAt(event.position)));
+      }
+      // The page: the lanes' height (they scroll with the rows), and when the rows scrolled.
+      int lanes_height = 0;
+      // Where the drawer goes: a layer the page keeps over the lanes, laid out as this is.
+      std::function<juce::Component*()> drawerHost;
+      std::function<void()> onScroll;
       juce::Rectangle<int> setting(int which) const {
         Layout lay = layout();
         switch (which) {
@@ -1337,15 +1401,38 @@ namespace modulith::ui2 {
       }
 
       void paint(juce::Graphics& g) override {
+        clampScroll();
         Layout lay = layout();
         drawSectionBox(g, lay.top.toFloat());
-        for (const Card& card : lay.cards)
-          drawSectionBox(g, card.area.toFloat());
-        drawSectionBox(g, lay.main.toFloat());
         paintTop(g, lay);
-        for (const Card& card : lay.cards)
-          paintCard(g, lay, card);
-        paintRows(g, lay);
+        {
+          juce::Graphics::ScopedSaveState state(g);
+          g.reduceClipRegion(leftRegion());
+          g.addTransform(juce::AffineTransform::translation(0.0f, -left_scroll_));
+          for (const Card& card : lay.cards) {
+            drawSectionBox(g, card.area.toFloat());
+            paintCard(g, lay, card);
+          }
+        }
+        {
+          juce::Graphics::ScopedSaveState state(g);
+          g.reduceClipRegion(mainRegion());
+          g.addTransform(juce::AffineTransform::translation(0.0f, -main_scroll_));
+          drawSectionBox(g, lay.main.toFloat());
+          paintRows(g, lay);
+        }
+        // Where each is scrolled to: a thumb in the gap at its right.
+        auto thumb = [&](juce::Rectangle<int> region, float scroll, float most, float x) {
+          if (most <= 0.0f)
+            return;
+          float shown = static_cast<float>(region.getHeight()), whole = shown + most;
+          float length = std::max(24.0f, shown * shown / whole);
+          float y = static_cast<float>(region.getY()) + (shown - length) * scroll / most;
+          g.setColour(themed(0x40bbbbbb));
+          g.fillRoundedRectangle(x, y, 3.0f, length, 1.5f);
+        };
+        thumb(leftRegion(), left_scroll_, leftMost(), static_cast<float>(kSide));
+        thumb(mainRegion(), main_scroll_, mainMost(), static_cast<float>(mainRight() - 4));
       }
 
       void paintTop(juce::Graphics& g, const Layout& lay) {
@@ -2198,7 +2285,7 @@ namespace modulith::ui2 {
         }
       }
 
-      void mouseMove(const juce::MouseEvent& event) override {
+      void moveIn(const juce::MouseEvent& event) {
         juce::String tip;
         auto at = event.getPosition();
         Layout lay = layout();
@@ -2438,7 +2525,7 @@ namespace modulith::ui2 {
         }
       }
 
-      void mouseDown(const juce::MouseEvent& event) override {
+      void downIn(const juce::MouseEvent& event) {
         mode_ = -1;
         auto at = event.getPosition();
         Layout lay = layout();
@@ -2546,7 +2633,7 @@ namespace modulith::ui2 {
           return;
         }
       }
-      void mouseDrag(const juce::MouseEvent& event) override {
+      void dragIn(const juce::MouseEvent& event) {
         if (mode_ == kMidiDrag) {
           if (event.getDistanceFromDragStart() < 5)
             return;
@@ -2613,7 +2700,7 @@ namespace modulith::ui2 {
         else if (mode_ >= 0)
           apply(event);
       }
-      void mouseUp(const juce::MouseEvent& event) override {
+      void upIn(const juce::MouseEvent& event) {
         if (mode_ == kNoteMove) {
           mode_ = -1;
           std::vector<int> notes = chordNotes(drag_chord_);
@@ -3089,7 +3176,7 @@ namespace modulith::ui2 {
       }
       void show(juce::PopupMenu& menu, juce::Rectangle<int> under, std::function<void(int)> chosen) {
         juce::Component::SafePointer<Notes> safe(this);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(under)),
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(onScreen(under))),
                            [safe, chosen](int result) {
                              if (safe && result > 0)
                                chosen(result);
@@ -3247,6 +3334,9 @@ namespace modulith::ui2 {
       int shown_offset_ = 0;
       std::unique_ptr<juce::FileChooser> chooser_;
       std::unique_ptr<juce::Component> panel_;
+      std::unique_ptr<juce::Viewport> drawer_view_; // scrolls the drawer (after it: let go first)
+      float left_scroll_ = 0.0f, main_scroll_ = 0.0f;
+      int drag_region_ = 0;
 
     public:
       // Shows the panel for the chord starting at `start`, under it.
@@ -3281,9 +3371,9 @@ namespace modulith::ui2 {
         return true;
       }
       void hideDrawer() {
-        if (!panel_ || !panel_->isVisible())
+        if (!drawer_view_ || !drawer_view_->isVisible())
           return;
-        panel_->setVisible(false);
+        drawer_view_->setVisible(false);
         repaint();
         if (onLayout)
           onLayout();
@@ -3785,13 +3875,21 @@ namespace modulith::ui2 {
         });
       };
       panel_ = std::move(drawer);
-      addChildComponent(*panel_);
+      drawer_view_ = std::make_unique<juce::Viewport>();
+      drawer_view_->setViewedComponent(panel_.get(), false);
+      drawer_view_->setScrollBarsShown(true, false);
+      drawer_view_->setScrollBarThickness(5);
+      (drawerHost ? drawerHost() : static_cast<juce::Component*>(this))->addChildComponent(*drawer_view_);
     }
     auto* drawer = static_cast<ChordDrawer*>(panel_.get());
     drawer->setChord(start);
-    bool was = panel_->isVisible();
-    panel_->setVisible(true);
-    panel_->setBounds(getWidth() - kDrawer, kTopBar + kGap, kDrawer, drawer->heightNow());
+    bool was = drawer_view_->isVisible();
+    drawer_view_->setVisible(true);
+    auto region = drawerRegion();
+    drawer_view_->setBounds(region);
+    int height = drawer->heightNow();
+    // Taller than the page: it scrolls, its bar at its right.
+    drawer->setSize(height > region.getHeight() ? kDrawer - drawer_view_->getScrollBarThickness() : kDrawer, height);
     repaint();
     if (!was && onLayout)
       onLayout(); // the rows make room for it
@@ -3803,13 +3901,10 @@ namespace modulith::ui2 {
   }
 
   SequencerPage::SequencerPage(UiContext& context) : context_(context) {
-    view_.setViewedComponent(&canvas_, false);
-    view_.setScrollBarsShown(true, false);
-    view_.setScrollBarThickness(6);
-    addAndMakeVisible(view_);
     notes_ = std::make_unique<Notes>(context_);
     notes_->onExpand = [this] { setExpanded(!expanded_); };
     notes_->onLayout = [this] { resized(); };
+    notes_->onScroll = [this] { placeLanes(); };
     notes_->onSizeMenu = [this](juce::Rectangle<int> under) {
       // How large the large view is.
       juce::PopupMenu menu;
@@ -3827,13 +3922,20 @@ namespace modulith::ui2 {
         safe->repaint();
       });
     };
-    canvas_.addAndMakeVisible(*notes_);
+    addAndMakeVisible(*notes_);
+    // The lanes, over the rows' section (clicks between them reach the rows).
+    lanes_box_.setInterceptsMouseClicks(false, true);
+    addAndMakeVisible(lanes_box_);
     frame_ = std::make_unique<LanesFrame>();
-    canvas_.addAndMakeVisible(*frame_);
+    lanes_box_.addAndMakeVisible(*frame_);
     add_ = std::make_unique<juce::TextButton>("+ Lane");
     add_->setTooltip("Add a modulation lane");
     add_->onClick = [this] { context_.check(!context_.editor().addModulator("mod.steps").empty()); };
-    canvas_.addAndMakeVisible(*add_);
+    lanes_box_.addAndMakeVisible(*add_);
+    // Over both, the chord drawer's layer (it may float over the rows' end, and the lanes).
+    drawer_host_.setInterceptsMouseClicks(false, true);
+    addAndMakeVisible(drawer_host_);
+    notes_->drawerHost = [this] { return &drawer_host_; };
     refresh();
   }
 
@@ -3853,7 +3955,7 @@ namespace modulith::ui2 {
       lanes_.clear();
       for (size_t i = 0; i < ids.size(); ++i) {
         auto lane = std::make_unique<Lane>(context_, ids[i], static_cast<int>(i));
-        canvas_.addAndMakeVisible(*lane);
+        lanes_box_.addAndMakeVisible(*lane);
         lanes_.push_back(std::move(lane));
       }
       add_->toFront(false);
@@ -3864,8 +3966,7 @@ namespace modulith::ui2 {
     frame_->repaint();
     notes_->repaint();
     notes_->syncPanel();
-    if (notes_->getHeight() != notes_->preferredHeight(notes_->getWidth()))
-      resized(); // the mode changed, and with it how tall the notes are
+    placeLanes(); // the mode may have moved the rows' foot
     repaint();
     for (auto& lane : lanes_)
       lane->repaint();
@@ -3878,33 +3979,44 @@ namespace modulith::ui2 {
   }
 
   void SequencerPage::resized() {
-    // (It scrolls when it is taller.)
-    auto area = getLocalBounds();
-    view_.setBounds(area);
     // Large, everything is drawn bigger: laid out at a smaller size and scaled up.
     float scale = expanded_ ? juce::jlimit(1.0f, 2.0f, context_.layout().sequencer_scale) : 1.0f;
-    int width = std::max(kSide + kGap + kLabels + 160, juce::roundToInt((area.getWidth() - 8) / scale));
-    juce::AffineTransform larger = juce::AffineTransform::scale(scale);
-    auto place = [&](juce::Component& part, int x, int y, int w, int h) {
-      part.setTransform(larger);
-      part.setBounds(x, y, w, h);
-    };
-    int notes_height = notes_->preferredHeight(width);
-    place(*notes_, 0, 0, width, notes_height);
-    // The lanes, in a section of their own under the rows.
-    // (Their steps line up with the rows', which end short of the chord drawer when it is open.)
-    int x = kSide + kGap, y = notes_->lanesTop(), w = notes_->mainRight() - x;
+    int width = std::max(kSide + kGap + kLabels + 160, juce::roundToInt(static_cast<float>(getWidth()) / scale));
+    int height = std::max(kTopBar + 100, juce::roundToInt(static_cast<float>(getHeight()) / scale));
+    notes_->setTransform(juce::AffineTransform::scale(scale));
+    notes_->setBounds(0, 0, width, height);
+    lanes_box_.setTransform(juce::AffineTransform::scale(scale));
+    drawer_host_.setTransform(juce::AffineTransform::scale(scale));
+    drawer_host_.setBounds(0, 0, width, height);
+    placeLanes();
+  }
+
+  // The lanes, in a section of their own under the rows, scrolled with them. (Their steps
+  // line up with the rows', which end short of the chord drawer when it is open.)
+  void SequencerPage::placeLanes() {
     int lanes_height = kLanesHead + std::max(1, static_cast<int>(lanes_.size())) * kLaneHeight + 8;
-    place(*frame_, x, y, w, lanes_height);
+    notes_->lanes_height = lanes_height;
+    notes_->clampScroll();
+    auto region = notes_->mainRegion();
+    lanes_box_.setBounds(region);
+    int y = notes_->lanesTop() - juce::roundToInt(notes_->mainScroll()) - region.getY(), w = region.getWidth();
+    frame_->setBounds(0, y, w, lanes_height);
     for (size_t i = 0; i < lanes_.size(); ++i)
-      place(*lanes_[i], x, y + kLanesHead + static_cast<int>(i) * kLaneHeight, w, kLaneHeight);
-    place(*add_, x + w - 86, y + 7, 72, 22);
-    int bottom = std::max(notes_height, y + lanes_height);
-    canvas_.setSize(juce::roundToInt(width * scale), juce::roundToInt(bottom * scale));
+      lanes_[i]->setBounds(0, y + kLanesHead + static_cast<int>(i) * kLaneHeight, w, kLaneHeight);
+    add_->setBounds(w - 86, y + 7, 72, 22);
+  }
+
+  // The wheel over the lanes scrolls the rows' section they are in.
+  void SequencerPage::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) {
+    notes_->mouseWheelMove(event.getEventRelativeTo(notes_.get()), wheel);
   }
 
   bool SequencerPage::closePopups() { return notes_->closePanel(); }
   std::vector<int> SequencerPage::chosenNotes() const { return notes_->chosenNotes(); }
+  void SequencerPage::scrollSections(float left, float centre) {
+    notes_->scrollBy(Notes::kLeftRegion, left);
+    notes_->scrollBy(Notes::kMainRegion, centre);
+  }
   void SequencerPage::openChordPanel(int start) { notes_->openPanel(start); }
 
   juce::File SequencerPage::writePatternMidi(const juce::File& folder) {

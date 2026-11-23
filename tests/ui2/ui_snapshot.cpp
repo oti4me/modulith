@@ -114,6 +114,9 @@ int main(int argc, char* argv[]) {
   // "--tall": a taller window, so a page that scrolls is seen whole.
   bool tall = args.contains("--tall");
   args.removeString("--tall");
+  // With --sequencer: its sections scrolled (the settings and the rows, each its own way).
+  bool scrolled = args.contains("--scrolled");
+  args.removeString("--scrolled");
   // The modulator section as its thin bar.
   bool fold_modulators = args.contains("--foldmodulators");
   args.removeString("--foldmodulators");
@@ -611,6 +614,11 @@ int main(int argc, char* argv[]) {
         std::cout << "pattern MIDI: " << written.getFileName() << ", " << midi.getNumTracks() << " track, " << notes
                   << " notes, " << last / midi.getTimeFormat() << " beats\n";
       }
+    }
+    if (scrolled) {
+      for (juce::Component* child : main.getChildren())
+        if (auto* page = dynamic_cast<modulith::ui2::SequencerPage*>(child))
+          page->scrollSections(220.0f, 160.0f);
     }
     if (chord_mode && !roll) {
       for (juce::Component* child : main.getChildren())

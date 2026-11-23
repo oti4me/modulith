@@ -75,6 +75,8 @@ namespace modulith::ui2 {
       // The notes to light on the keyboard: the chord chosen (Chords mode) or the keys the
       // arpeggiator goes by.
       std::vector<int> chosenNotes() const;
+      // Scrolls the settings (left) and the rows (centre) by so many pixels (for the snapshots).
+      void scrollSections(float left, float centre);
       std::function<void()> onExpand;
 
       explicit SequencerPage(UiContext& context);
@@ -85,16 +87,18 @@ namespace modulith::ui2 {
       void animate();
       void resized() override;
       void paint(juce::Graphics& g) override;
+      void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
 
       class Notes;
 
     private:
       class Lane;
       class LanesFrame;
+      void placeLanes();
       UiContext& context_;
-      juce::Viewport view_;
-      juce::Component canvas_;
       std::unique_ptr<Notes> notes_;
+      juce::Component lanes_box_; // over the rows' section: the lanes, scrolled with the rows
+      juce::Component drawer_host_; // over everything: the chord drawer
       std::unique_ptr<LanesFrame> frame_;
       std::vector<std::unique_ptr<Lane>> lanes_;
       std::unique_ptr<juce::TextButton> add_;
