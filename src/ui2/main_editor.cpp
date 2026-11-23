@@ -1882,6 +1882,9 @@ namespace modulith::ui2 {
       browser_->toFront(false);
     if (wavetable_editor_)
       wavetable_editor_->toFront(false);
+    // The frames around the sections are painted here, not by the sections: when a grip
+    // moves them, the board is drawn again so no outline is left where a frame was.
+    repaint();
   }
 
   void MainEditor::paint(juce::Graphics& g) {
