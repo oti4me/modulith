@@ -1537,10 +1537,14 @@ namespace modulith::ui2 {
 
         // Drag: x sets the cutoff, y the resonance. On the formant filter, x and y move the vowel.
         void mouseDown(const juce::MouseEvent& event) override {
+          if (event.mods.isPopupMenu())
+            return;
           context_.editor().beginGesture();
           mouseDrag(event);
         }
         void mouseDrag(const juce::MouseEvent& event) override {
+          if (event.mods.isPopupMenu())
+            return;
           float x = juce::jlimit(0.0f, 1.0f, event.position.x / std::max(1, getWidth()));
           float y = juce::jlimit(0.0f, 1.0f, 1.0f - event.position.y / std::max(1, getHeight()));
           if (filterChoice(context_, module_id_).model == graph::FilterModel::kFormant) {
@@ -1558,7 +1562,10 @@ namespace modulith::ui2 {
           context_.editor().setParam(module_id_, "resonance", resonance->min + y * (resonance->max - resonance->min));
           repaint();
         }
-        void mouseUp(const juce::MouseEvent&) override { context_.editor().endGesture(); }
+        void mouseUp(const juce::MouseEvent& event) override {
+          if (!event.mods.isPopupMenu())
+            context_.editor().endGesture();
+        }
 
       private:
         std::array<float, 12> key_ = {};

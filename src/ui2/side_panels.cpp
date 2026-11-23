@@ -579,8 +579,8 @@ namespace modulith::ui2 {
 
       UiContext& context_;
       std::vector<Row> rows_;
-      juce::Slider voices_;
-      juce::Slider velocity_;
+      KnobSlider voices_;
+      KnobSlider velocity_;
       TextToggle legato_{ "Legato" };
       TextToggle mpe_{ "MPE" };
       TextValue tuning_;

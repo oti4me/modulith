@@ -993,7 +993,7 @@ namespace modulith::ui2 {
       juce::ToggleButton legato_;
       juce::ToggleButton mpe_;
       FlatButton tuning_{ "12-TET" };
-      juce::Slider polyphony_;
+      KnobSlider polyphony_;
       juce::ComboBox oversampling_;
       std::unique_ptr<juce::FileChooser> chooser_;
   };

@@ -20,6 +20,10 @@
 
 namespace modulith::ui2 {
   void KnobSlider::mouseDown(const juce::MouseEvent& event) {
+    // A right-click is for the menu: it never moves the value.
+    menu_click_ = event.mods.isPopupMenu();
+    if (menu_click_)
+      return;
     if (event.mods.isAltDown() && !event.mods.isPopupMenu() && canEditDepth && canEditDepth()) {
       editing_depth_ = true;
       last_y_ = event.position.y;
@@ -31,6 +35,8 @@ namespace modulith::ui2 {
   }
 
   void KnobSlider::mouseDrag(const juce::MouseEvent& event) {
+    if (menu_click_)
+      return;
     if (!editing_depth_) {
       juce::Slider::mouseDrag(event);
       return;
@@ -42,6 +48,10 @@ namespace modulith::ui2 {
   }
 
   void KnobSlider::mouseUp(const juce::MouseEvent& event) {
+    if (menu_click_) {
+      menu_click_ = false;
+      return;
+    }
     if (!editing_depth_) {
       juce::Slider::mouseUp(event);
       return;

@@ -24,6 +24,8 @@
 
 namespace modulith::ui2 {
   // A rotary slider whose Option-drag edits modulation depth instead of the value.
+  // The editor's slider: the left button moves it (alt-drag sets a modulation depth where
+  // there is one); the right button never does, so a menu can open without a change.
   class KnobSlider : public juce::Slider {
     public:
       std::function<bool()> canEditDepth;
@@ -46,6 +48,7 @@ namespace modulith::ui2 {
 
     private:
       bool editing_depth_ = false;
+      bool menu_click_ = false;
       float last_y_ = 0.0f;
   };
 
