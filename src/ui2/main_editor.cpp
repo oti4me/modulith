@@ -543,7 +543,7 @@ namespace modulith::ui2 {
         next_.setTooltip("Next preset in the folder");
         previous_.onClick = [this] { stepPreset(-1); };
         next_.onClick = [this] { stepPreset(1); };
-        init_.onClick = [this] { context_.check(context_.editor().reset()); };
+        init_.onClick = [this] { context_.check(context_.editor().resetSound()); };
         undo_.onClick = [this] { context_.editor().undo(); };
         redo_.onClick = [this] { context_.editor().redo(); };
         load_.onClick = [this] { loadPatch(); };
@@ -628,7 +628,7 @@ namespace modulith::ui2 {
           menu.addItem("Rename Preset", [this] { name_.showEditor(); });
           menu.addSeparator();
           menu.addItem("Initialize Preset", [this] {
-            if (context_.check(context_.editor().reset()))
+            if (context_.check(context_.editor().resetSound()))
               context_.current_preset = juce::File();
           });
           menu.addSeparator();

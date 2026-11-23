@@ -455,6 +455,8 @@ namespace modulith::ui2 {
       juce::Rectangle<int> dieAll() const { return { getWidth() - 72, 10, 24, 24 }; }
       // Dragged onto a track in the host: the pattern as a MIDI clip.
       juce::Rectangle<int> midiHandle() const { return { getWidth() - 146, 10, 66, 24 }; }
+      // Back to the defaults: the pattern shown, its chords, or everything.
+      juce::Rectangle<int> resetButton() const { return { getWidth() - 178, 10, 24, 24 }; }
       juce::Rectangle<int> patternButton(int index) const { return { 46 + 64 + index * 30, 56, 26, 24 }; }
       juce::Rectangle<int> stopButton() const { return { secondLineEnd() + (chords() ? 112 : 0), 56, 58, 24 }; }
       bool stopShown() const { return sequencer().keys == 2; }
@@ -748,6 +750,22 @@ namespace modulith::ui2 {
           g.setFont(fonts::label(11.0f));
           g.drawText("MIDI", box.withTrimmedLeft(22.0f), juce::Justification::centredLeft);
         }
+        // Reset: an arrow going round, back to where it started.
+        {
+          auto box = resetButton().toFloat();
+          g.setColour(themed(hover_reset_ ? 0x24bbbbbb : 0x10bbbbbb));
+          g.fillRoundedRectangle(box, 3.0f);
+          g.setColour(hover_reset_ ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
+          auto c = box.getCentre();
+          float radius = 5.5f;
+          juce::Path arc;
+          arc.addCentredArc(c.x, c.y, radius, radius, 0.0f, -2.2f, 2.6f, true);
+          g.strokePath(arc, juce::PathStrokeType(1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+          auto tip = c.getPointOnCircumference(radius, -2.2f);
+          juce::Path head;
+          head.addTriangle(tip.x - 3.2f, tip.y - 0.8f, tip.x + 1.6f, tip.y - 3.6f, tip.x + 1.2f, tip.y + 2.2f);
+          g.fillPath(head);
+        }
         // Randomise everything: a die. Expand: corners pulling apart (or together, to go back).
         {
           auto box = dieAll().toFloat();
@@ -1003,6 +1021,11 @@ namespace modulith::ui2 {
             over_pattern = i;
         bool over_expand = expandArea().contains(at), over_all = dieAll().contains(at);
         bool over_midi = midiHandle().contains(at);
+        bool over_reset = resetButton().contains(at);
+        if (over_reset != hover_reset_) {
+          hover_reset_ = over_reset;
+          repaint();
+        }
         bool over_stop = stopShown() && stopButton().contains(at);
         if (row != hover_row_ || step != hover_step_ || note != hover_note_ || over_expand != hover_expand_ ||
             over_all != hover_all_ || over_stop != hover_stop_ || over_midi != hover_midi_ || over_setting != hover_setting_ || over_pattern != hover_pattern_) {
@@ -1026,6 +1049,8 @@ namespace modulith::ui2 {
           tip = "Randomise every row of this pattern";
         if (over_midi)
           tip = "Drag onto a track to drop this pattern as MIDI. Click to save it as a file.";
+        if (over_reset)
+          tip = "Back to the defaults: this pattern, its chords, or the whole sequencer";
         if (over_stop)
           tip = "Stop the latched run";
         if (over_detect)
@@ -1078,7 +1103,7 @@ namespace modulith::ui2 {
 
       void mouseExit(const juce::MouseEvent&) override {
         hover_row_ = hover_step_ = hover_note_ = hover_setting_ = hover_pattern_ = hover_chord_ = hover_edge_ = -1;
-        hover_expand_ = hover_all_ = hover_stop_ = hover_midi_ = hover_detect_ = false;
+        hover_expand_ = hover_all_ = hover_stop_ = hover_midi_ = hover_detect_ = hover_reset_ = false;
         repaint();
       }
 
@@ -1114,6 +1139,10 @@ namespace modulith::ui2 {
         }
         if (midiHandle().contains(at)) {
           mode_ = kMidiDrag; // dragged out as a file, or clicked to save one
+          return;
+        }
+        if (resetButton().contains(at)) {
+          resetMenu();
           return;
         }
         if (dieAll().contains(at)) {
@@ -1448,6 +1477,36 @@ namespace modulith::ui2 {
             });
         });
       }
+      // The pattern shown (notes, rows and chords), only its chords, or the whole sequencer:
+      // every setting and pattern, keeping it on and in the mode it is in.
+      void resetMenu() {
+        const patch::Sequencer& seq = sequencer();
+        juce::String name = juce::String::charToString(static_cast<juce::juce_wchar>('A' + seq.pattern));
+        juce::PopupMenu menu;
+        menu.addSectionHeader("Reset to the defaults");
+        if (chords())
+          menu.addItem(3, "Chords of Pattern " + name);
+        menu.addItem(1, "Pattern " + name + (chords() ? " (chords and rows)" : ""));
+        menu.addItem(2, "The Whole Sequencer");
+        show(menu, resetButton(), [this](int result) {
+          change([result](patch::Sequencer& seq) {
+            if (result == 3)
+              seq.current().chords = patch::defaultSequenceChords();
+            else if (result == 1)
+              seq.current() = patch::SequencePattern();
+            else {
+              patch::Sequencer fresh;
+              fresh.enabled = seq.enabled;
+              fresh.mode = seq.mode;
+              fresh.transport = seq.mode == 2; // as choosing the mode sets it
+              seq = fresh;
+            }
+          });
+          if (result == 2)
+            listening_ = false;
+        });
+      }
+
       void detectKey() {
         if (!listening_) {
           context_.host().listenForKey();
@@ -1700,6 +1759,7 @@ namespace modulith::ui2 {
       int hover_row_ = -1, hover_step_ = -1, hover_note_ = -1, hover_setting_ = -1, hover_pattern_ = -1;
       bool hover_expand_ = false, hover_all_ = false, hover_stop_ = false, hover_midi_ = false, hover_detect_ = false;
       int hover_chord_ = -1, hover_edge_ = -1;
+      bool hover_reset_ = false;
       int drag_chord_ = -1;
       int move_target_ = -1; // where a chord being dragged would land
       int selected_chord_ = -1;

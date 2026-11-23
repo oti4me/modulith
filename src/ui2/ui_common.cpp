@@ -64,7 +64,7 @@ namespace modulith::ui2 {
   bool UiContext::loadPreset(const juce::File& file) {
     try {
       json data = json::parse(file.loadFileAsString().toStdString());
-      if (!editor().loadJson(data)) {
+      if (!editor().loadPresetJson(data)) {
         if (report)
           report("Not loaded: " + editor().lastError());
         return false;

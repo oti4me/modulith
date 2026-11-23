@@ -42,6 +42,14 @@ namespace modulith::patch {
       bool loadJson(const json& data);
       json saveJson() const { return toJson(patch_); }
       bool reset() { return load(initPatch()); }
+      // The empty patch, chosen while playing: a sequencer that is switched on is kept, as a
+      // preset chosen keeps it.
+      bool resetSound() {
+        Patch patch = initPatch();
+        if (patch_.sequencer.enabled)
+          patch.sequencer = patch_.sequencer;
+        return load(patch);
+      }
 
       // ---- Structure ----
       // Each returns the new id, or "" on failure (lastError() says why).
@@ -96,6 +104,10 @@ namespace modulith::patch {
       bool setVoice(const VoiceSettings& voice);
       // The note sequencer's settings and steps.
       bool setSequencer(const Sequencer& sequencer);
+      // A preset, chosen while playing: like loadJson, but a sequencer that is switched on is
+      // kept (patterns, chords, settings), so the progression plays on in the new sound. With
+      // the sequencer off, the preset's own comes in.
+      bool loadPresetJson(const json& data);
       bool setAutomationSlot(int slot, const std::string& target);
       // MIDI learn. A parameter has at most one controller; a controller may drive several.
       bool setMidiMapping(int cc, const std::string& target);

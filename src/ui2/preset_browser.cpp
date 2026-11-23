@@ -326,7 +326,7 @@ namespace modulith::ui2 {
 
     init_.setTooltip("Start again from the empty patch");
     init_.onClick = [this] {
-      if (context_.check(context_.editor().reset())) {
+      if (context_.check(context_.editor().resetSound())) {
         context_.current_preset = juce::File();
         refresh();
       }

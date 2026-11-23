@@ -3480,3 +3480,43 @@ TEST_CASE("Chords mode saved before Trigger existed plays from the transport", "
   REQUIRE(fromJson(saved, loaded));
   CHECK_FALSE(loaded.sequencer.transport);
 }
+
+TEST_CASE("Sequencer plays on through a change of preset", "[sequencer][chords]") {
+  Sequencer chords;
+  chords.enabled = true;
+  chords.mode = 2;
+  chords.transport = true;
+  chords.root = 48;
+  SequencerRig rig(chords);
+  rig.host.setTransportPlaying(true);
+  double seconds = 0.0;
+  auto play = [&](int blocks) {
+    float loudest = 0.0f;
+    for (int i = 0; i < blocks; ++i) {
+      rig.host.setSongPosition(seconds);
+      seconds += 500.0 / kSampleRate;
+      rig.run(1);
+      loudest = std::max(loudest, rig.buffer.getRMSLevel(0, 0, 500));
+    }
+    return loudest;
+  };
+  CHECK(play(20) > 0.01f);
+  // Another preset, saved without a sequencer (and another sound): the progression plays on.
+  Patch other = initPatch();
+  other.voice.oversampling = 1;
+  other.chains[0].sources[0].params["wave_frame"] = 0.7f;
+  REQUIRE(rig.host.editor().loadPresetJson(toJson(other)));
+  rig.host.idle();
+  CHECK(rig.host.editor().patch().sequencer == chords);
+  CHECK(play(30) > 0.01f); // sounding through the rest of the chord and into the next
+  CHECK(rig.host.sequencerRunning());
+  // With the sequencer off, a preset's own sequencer comes in.
+  Sequencer off = chords;
+  off.enabled = false;
+  REQUIRE(rig.host.editor().setSequencer(off));
+  Patch arp = initPatch();
+  arp.sequencer.enabled = true;
+  arp.sequencer.mode = 1;
+  REQUIRE(rig.host.editor().loadPresetJson(toJson(arp)));
+  CHECK(rig.host.editor().patch().sequencer.mode == 1);
+}

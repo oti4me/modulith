@@ -91,6 +91,16 @@ namespace modulith::patch {
     return load(patch);
   }
 
+  bool PatchEditor::loadPresetJson(const json& data) {
+    Patch patch;
+    std::string error;
+    if (!fromJson(data, patch, &error))
+      return fail(error);
+    if (patch_.sequencer.enabled)
+      patch.sequencer = patch_.sequencer;
+    return load(patch);
+  }
+
   bool PatchEditor::commit(Patch next) {
     prune(next);
     std::string error = builder_.build(next);
