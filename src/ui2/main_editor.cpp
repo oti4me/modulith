@@ -1795,7 +1795,9 @@ namespace modulith::ui2 {
     // ---- Macros (left column): eight at a time ----
     int& page = context_.layout().macro_page;
     page = juce::jlimit(0, std::max(0, (patch::kNumMacros - 1) / 8), page);
-    macro_page_->setButtonText(page == 0 ? "MACROS 1-8" : "MACROS 9-16");
+    // (Narrow, the page alone.)
+    juce::String pages = page == 0 ? "1-8" : "9-16";
+    macro_page_->setButtonText(macro_width_ >= 96 ? "MACROS " + pages : pages);
     for (int i = page * 8; i < page * 8 + 8 && i < patch::kNumMacros; ++i) {
       auto cell = std::make_unique<MacroCell>(context_, i);
       addAndMakeVisible(*cell);
@@ -1916,7 +1918,8 @@ namespace modulith::ui2 {
     bounds.reduce(1, 1);
 
     // Macro column: eight cells sharing the height.
-    macro_width_ = juce::jlimit(76, 180, macro_width_);
+    macro_width_ = juce::jlimit(52, 180, macro_width_);
+    macro_page_->setButtonText(juce::String(macro_width_ >= 96 ? "MACROS " : "") + (context_.layout().macro_page == 0 ? "1-8" : "9-16"));
     macro_frame_ = bounds.removeFromLeft(macro_collapsed_ ? 24 : macro_width_);
     for (auto& cell : macro_cells_)
       cell->setVisible(!macro_collapsed_);

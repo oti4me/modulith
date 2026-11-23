@@ -126,7 +126,7 @@ namespace modulith::ui2 {
     int width = 0; // 0: the default size
     int height = 0;
     int modulator_height = 232;
-    int macro_width = 76; // opens at its narrowest
+    int macro_width = 58; // opens at its narrowest
     bool macro_collapsed = false;
     int page = 0; // 0: synth, 1: matrix, 2: sequencer, 3: advanced
     int macro_page = 0; // 0: macros 1 to 8, 1: macros 9 to 16

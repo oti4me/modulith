@@ -248,10 +248,8 @@ namespace modulith::ui2 {
     return total;
   }
 
-  juce::Rectangle<int> MacroCell::handleCell() const {
-    int width = std::max(24, getWidth() * 32 / 100);
-    return { getWidth() - width - 3, 3, width, getHeight() - 30 };
-  }
+  // Stacked, so the strip can be narrow: the knob, the handle under it, the name at the foot.
+  juce::Rectangle<int> MacroCell::handleCell() const { return { 4, getHeight() - 39, getWidth() - 8, 18 }; }
 
   void MacroCell::refresh() {
     if (knob_)
@@ -260,9 +258,8 @@ namespace modulith::ui2 {
   }
 
   void MacroCell::resized() {
-    auto cell = handleCell();
     if (knob_)
-      knob_->setBounds(4, 5, cell.getX() - 6, getHeight() - 32);
+      knob_->setBounds(3, 3, getWidth() - 6, std::max(10, handleCell().getY() - 5));
   }
 
   void MacroCell::paint(juce::Graphics& g) {
@@ -274,9 +271,9 @@ namespace modulith::ui2 {
     g.setColour(ink);
 
     // Move icon: a cross with arrow heads.
-    auto icon = cell.withHeight(cell.getHeight() * 0.42f).withSizeKeepingCentre(14.0f, 14.0f);
+    auto icon = cell.withSizeKeepingCentre(12.0f, 12.0f);
     juce::Path move;
-    float cx = icon.getCentreX(), cy = icon.getCentreY(), r = 7.0f, a = 2.2f;
+    float cx = icon.getCentreX(), cy = icon.getCentreY(), r = 6.0f, a = 2.0f;
     move.startNewSubPath(cx, cy - r);
     move.lineTo(cx, cy + r);
     move.startNewSubPath(cx - r, cy);
@@ -296,20 +293,33 @@ namespace modulith::ui2 {
     move.lineTo(cx + r - a, cy + a);
     g.strokePath(move, juce::PathStrokeType(1.2f));
 
-    // Count ring.
-    auto ring = cell.withTrimmedTop(cell.getHeight() * 0.48f).withSizeKeepingCentre(22.0f, 22.0f);
+    // The name, short ("M1" for "Macro 1"), with how many controls it drives in brackets in
+    // its colour ("M1 (3)"), after the small ring that was the count.
+    juce::String name = context_.patch().macros[index_].name;
+    juce::String shown = name.trim().equalsIgnoreCase("Macro " + juce::String(index_ + 1)) ? "M" + juce::String(index_ + 1) : name;
+    juce::String bracket = total > 0 ? " (" + juce::String(total) + ")" : juce::String();
+    juce::Font font = fonts::label(11.0f);
+    float ring_size = 7.0f, gap = 4.0f;
+    float name_width = juce::GlyphArrangement::getStringWidth(font, shown), bracket_width = juce::GlyphArrangement::getStringWidth(font, bracket);
+    auto row = juce::Rectangle<float>(3.0f, getHeight() - 19.0f, getWidth() - 6.0f, 15.0f);
+    float whole = ring_size + gap + name_width + bracket_width;
+    float x = row.getX() + std::max(0.0f, (row.getWidth() - whole) / 2.0f);
     juce::Path arc;
-    arc.addCentredArc(ring.getCentreX(), ring.getCentreY(), 9.0f, 9.0f, 0.0f, -2.356f, 2.356f, true);
-    g.strokePath(arc, juce::PathStrokeType(1.6f));
-    if (total > 0) {
-      g.setFont(fonts::label(12.0f));
-      g.drawText(juce::String(total), ring, juce::Justification::centred);
-    }
-
+    float radius = ring_size / 2.0f;
+    arc.addCentredArc(x + radius, row.getCentreY(), radius, radius, 0.0f, -2.356f, 2.356f, true);
+    g.setColour(ink);
+    g.strokePath(arc, juce::PathStrokeType(1.2f));
+    x += ring_size + gap;
+    float room = row.getRight() - x;
+    g.setFont(font);
     g.setColour(skin::kBodyText);
-    g.setFont(fonts::label(11.5f));
-    g.drawFittedText(juce::String(context_.patch().macros[index_].name).toUpperCase(),
-                     juce::Rectangle<int>(3, getHeight() - 25, getWidth() - 6, 18), juce::Justification::centred, 1, 0.7f);
+    g.drawFittedText(shown, juce::Rectangle<float>(x, row.getY(), std::min(name_width + 1.0f, room - bracket_width), row.getHeight()).toNearestInt(),
+                     juce::Justification::centredLeft, 1, 0.7f);
+    if (total > 0) {
+      g.setColour(kConnectedInk);
+      g.drawText(bracket, juce::Rectangle<float>(x + std::min(name_width, room - bracket_width), row.getY(), bracket_width + 2.0f, row.getHeight()),
+                 juce::Justification::centredLeft);
+    }
   }
 
   void MacroCell::paintOverChildren(juce::Graphics& g) {
@@ -328,7 +338,7 @@ namespace modulith::ui2 {
   }
 
   void MacroCell::mouseDoubleClick(const juce::MouseEvent& event) {
-    if (event.position.y > getHeight() - 28)
+    if (event.position.y > getHeight() - 20)
       rename();
   }
 
