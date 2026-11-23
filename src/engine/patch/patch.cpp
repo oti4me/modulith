@@ -963,7 +963,8 @@ namespace modulith::patch {
         seq.rate = std::clamp(in.value("rate", 2), 0, 10);
         seq.direction = std::clamp(in.value("direction", 0), 0, 5);
         seq.keys = std::clamp(in.value("keys", 0), 0, 2);
-        seq.transport = in.value("transport", false);
+        // Saved before Trigger existed: Chords mode played from the transport by default.
+        seq.transport = in.value("transport", seq.mode == 2);
         seq.root = std::clamp(in.value("root", 60), 0, 127);
         seq.scale = std::clamp(in.value("scale", 1), 0, static_cast<int>(sequenceScales().size()) - 1);
         seq.swing = std::clamp(in.value("swing", 0.0f), 0.0f, 1.0f);

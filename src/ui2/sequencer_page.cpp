@@ -1624,7 +1624,13 @@ namespace modulith::ui2 {
         show(menu, setting(which), [this, which](int result) {
           change([which, result](patch::Sequencer& seq) {
             switch (which) {
-              case kMode: seq.mode = result - 1; break;
+              case kMode:
+                // Chords play from the DAW's transport by default, the other modes from keys
+                // held; a choice of Trigger made in the mode is set again on the way in or out.
+                if ((result - 1 == 2) != (seq.mode == 2))
+                  seq.transport = result - 1 == 2;
+                seq.mode = result - 1;
+                break;
               case kRate: seq.rate = result - 1; break;
               case kSteps: seq.current().length = result; break;
               case kDirection: seq.direction = result - 1; break;

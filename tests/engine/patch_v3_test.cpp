@@ -3464,3 +3464,19 @@ TEST_CASE("Sequencer run by the transport: plays from the playhead with no key h
   REQUIRE(fromJson(toJson(with), again));
   CHECK(again.sequencer.transport);
 }
+
+TEST_CASE("Chords mode saved before Trigger existed plays from the transport", "[sequencer][chords]") {
+  Patch with = initPatch();
+  with.sequencer.mode = 2;
+  with.sequencer.transport = true;
+  json saved = toJson(with);
+  saved["sequencer"].erase("transport");
+  Patch loaded;
+  REQUIRE(fromJson(saved, loaded));
+  CHECK(loaded.sequencer.transport);
+  with.sequencer.mode = 0;
+  saved = toJson(with);
+  saved["sequencer"].erase("transport");
+  REQUIRE(fromJson(saved, loaded));
+  CHECK_FALSE(loaded.sequencer.transport);
+}
