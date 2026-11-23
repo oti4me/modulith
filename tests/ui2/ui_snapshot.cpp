@@ -353,6 +353,7 @@ int main(int argc, char* argv[]) {
       modulith::patch::Sequencer pattern = editor.patch().sequencer;
       pattern.enabled = true;
       pattern.current().length = 14;
+      pattern.direction = 5;
       const unsigned kNotes[] = { 1, 1, 1u << 3, 0, 1u | (1u << 2) | (1u << 4), 1, 1u << 5, 1u << 4, 1, 0, 1u << 2, 1u << 1, 1u | (1u << 3), 1, 1u << 7, 1u << 6 };
       for (int step = 0; step < 16; ++step) {
         modulith::patch::SequenceStep& out = pattern.current().steps[static_cast<size_t>(step)];

@@ -40,7 +40,7 @@ namespace modulith::patch {
       double beats = 0.0; // the length of the pass
   };
   // The pattern shown, played once through from its root, as it is written: every step
-  // played (chance is not rolled), a random direction taken forward. The arpeggiator, with
+  // played (chance is not rolled), in the order the direction gives it. The arpeggiator, with
   // no keys to go on, plays the root's chord in the scale. Chords are written as voiced,
   // strums spaced at `beats_per_second`, humanised as they would be played (from `seed`, so a
   // seed writes the same file every time). Not for the audio thread.

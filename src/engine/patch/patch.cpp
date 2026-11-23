@@ -961,7 +961,7 @@ namespace modulith::patch {
         seq.voicing = std::clamp(in.value("voicing", 1), 0, 2);
         seq.colour = std::clamp(in.value("colour", 0), 0, 2);
         seq.rate = std::clamp(in.value("rate", 2), 0, 10);
-        seq.direction = std::clamp(in.value("direction", 0), 0, 3);
+        seq.direction = std::clamp(in.value("direction", 0), 0, 5);
         seq.keys = std::clamp(in.value("keys", 0), 0, 2);
         seq.root = std::clamp(in.value("root", 60), 0, 127);
         seq.scale = std::clamp(in.value("scale", 1), 0, static_cast<int>(sequenceScales().size()) - 1);

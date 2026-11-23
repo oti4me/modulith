@@ -426,8 +426,8 @@ namespace modulith::ui2 {
         return x;
       }
       juce::Rectangle<int> setting(int which) const {
-        static constexpr int kX[] = { 0, 112, 180, 236, 340, 446, 506, 650, 708 };
-        static constexpr int kW[] = { 104, 60, 48, 96, 98, 52, 136, 50, 50 };
+        static constexpr int kX[] = { 0, 112, 180, 236, 356, 462, 522, 666, 724 };
+        static constexpr int kW[] = { 104, 60, 48, 112, 98, 52, 136, 50, 50 };
         if (which <= kGateScale)
           return { 46 + kX[which], 10, kW[which], 24 };
         int x = 46 + 216;
@@ -644,7 +644,7 @@ namespace modulith::ui2 {
         static const char* const kPlays[] = { "Block", "Strum", "Arpeggio" };
         static const char* const kVoicings[] = { "Close", "Root Below", "Wide" };
         static const char* const kColours[] = { "Triads", "Sevenths", "Ninths" };
-        static const char* const kDirections[] = { "Forward", "Backward", "Pendulum", "Random" };
+        static const char* const kDirections[] = { "Forward", "Backward", "Pendulum", "Free Random", "Random Walk", "Scatter Random" };
         static const char* const kKeys[] = { "Transpose", "Fixed", "Latch" };
         static const char* const kArpKeys[] = { "Held", "Held", "Latch" };
         static const char* const kStyles[] = { "Up", "Down", "Up & Down", "Random", "As Played", "Chord" };
@@ -652,7 +652,7 @@ namespace modulith::ui2 {
         juce::String values[] = { kModes[juce::jlimit(0, 2, seq.mode)],
                                   rate ? formatValue(*rate, static_cast<float>(seq.rate)) : juce::String(),
                                   juce::String(pattern.length),
-                                  kDirections[juce::jlimit(0, 3, seq.direction)],
+                                  kDirections[juce::jlimit(0, 5, seq.direction)],
                                   (arp ? kArpKeys : kKeys)[juce::jlimit(0, 2, seq.keys)],
                                   juce::MidiMessage::getMidiNoteName(seq.root, true, true, 3),
                                   patch::sequenceScales()[static_cast<size_t>(seq.scale)].name,
@@ -950,7 +950,7 @@ namespace modulith::ui2 {
           "Sequencer: the pattern of notes below. Arpeggiator: the keys you hold, a step at a time. Chords: a progression of chords.",
           "How long each step lasts",
           "How many steps the pattern has",
-          "The order the steps are played in",
+          "The order the steps are played in. Free Random: any step. Random Walk: a step on or back. Scatter Random: every step once a pass, shuffled.",
           "Transpose: the key held is the root. Fixed: any key plays it as written. Latch: it keeps playing after the keys are "
           "let go (Stop ends it).",
           "The root the rows are named by (and played from when Keys is Fixed)",
@@ -1582,7 +1582,7 @@ namespace modulith::ui2 {
             for (int i = 1; i <= patch::kSequenceSteps; ++i)
               menu.addItem(i, juce::String(i), true, i == seq.current().length);
             break;
-          case kDirection: names({ "Forward", "Backward", "Pendulum", "Random" }, seq.direction); break;
+          case kDirection: names({ "Forward", "Backward", "Pendulum", "Free Random", "Random Walk", "Scatter Random" }, seq.direction); break;
           case kKeys:
             if (arpeggio()) {
               menu.addItem(1, "Held", true, seq.keys != 2);

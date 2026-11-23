@@ -23,6 +23,12 @@
 
 namespace modulith::patch {
   namespace {
+    unsigned long long mixHash(unsigned long long value) {
+      value += 0x9e3779b97f4a7c15ull;
+      value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ull;
+      value = (value ^ (value >> 27)) * 0x94d049bb133111ebull;
+      return value ^ (value >> 31);
+    }
     long long floorMod(long long value, long long size) {
       long long m = value % size;
       return m < 0 ? m + size : m;
@@ -45,7 +51,7 @@ namespace modulith::patch {
       return std::clamp(velocity * (1.0f + (loose > 0.0f ? (roll() - 0.5f) * 0.4f * loose : 0.0f)), 0.01f, 1.0f);
     };
     const SequencePattern& pattern = sequencer.current();
-    int direction = sequencer.direction == 3 ? 0 : sequencer.direction;
+    int direction = sequencer.direction;
     int length = std::clamp(pattern.length, 1, kSequenceSteps);
     // A pendulum's pass is there and back.
     long long steps = direction == 2 ? std::max(1, 2 * length - 2) : length;
@@ -195,11 +201,40 @@ namespace modulith::patch {
         long long at = floorMod(count, period);
         return static_cast<int>(at < size ? at : period - at);
       }
-      case 3: {
-        // The same step every time the song passes the same place.
-        unsigned long long hash = static_cast<unsigned long long>(count) * 0x9e3779b97f4a7c15ull;
-        hash ^= hash >> 29;
-        return static_cast<int>((hash >> 8) % static_cast<unsigned long long>(size));
+      // The random orders are worked out from the place in the song, not drawn as it plays:
+      // the same place always gives the same step, so a loop sounds the same each time round
+      // and a row with its own length stays in step with the notes.
+      case 3: // free random: any step
+        return static_cast<int>((mixHash(static_cast<unsigned long long>(count)) >> 8) % static_cast<unsigned long long>(size));
+      case 4: {
+        // Random walk: one step on or one back from the last, bouncing off the ends. It sets
+        // out from the first step again every four passes.
+        if (size < 2)
+          return 0;
+        long long phrase = size * 4;
+        long long from = count - floorMod(count, phrase);
+        long long position = 0;
+        for (long long at = from + 1; at <= count; ++at) {
+          position += (mixHash(static_cast<unsigned long long>(at) ^ 0x51ed27u) & 1u) ? 1 : -1;
+          if (position < 0)
+            position = 1;
+          else if (position >= size)
+            position = size - 2;
+        }
+        return static_cast<int>(position);
+      }
+      case 5: {
+        // Scatter random: every step once a pass, in an order shuffled afresh for each pass.
+        long long pass = (count - floorMod(count, size)) / size;
+        int order[kSequenceSteps];
+        for (int i = 0; i < size; ++i)
+          order[i] = i;
+        unsigned long long seed = mixHash(static_cast<unsigned long long>(pass) ^ 0xa5a5f00dull);
+        for (int i = static_cast<int>(size) - 1; i > 0; --i) {
+          seed = mixHash(seed);
+          std::swap(order[i], order[static_cast<int>(seed % static_cast<unsigned long long>(i + 1))]);
+        }
+        return order[floorMod(count, size)];
       }
       default: return static_cast<int>(floorMod(count, size));
     }

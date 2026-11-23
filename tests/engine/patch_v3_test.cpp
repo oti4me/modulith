@@ -3322,3 +3322,63 @@ TEST_CASE("Chords to MIDI: strums at the tempo, humanised as played", "[sequence
   CHECK(differs);
   (void)tight;
 }
+
+TEST_CASE("Sequencer directions: free random, random walk, scatter random", "[sequencer]") {
+  constexpr int kLength = 8;
+  // Free random: any step, the same one each time the song passes the same place.
+  std::set<int> seen;
+  for (long long count = 0; count < 200; ++count) {
+    int step = NoteSequencer::patternStep(3, kLength, count);
+    REQUIRE((step >= 0 && step < kLength));
+    CHECK(step == NoteSequencer::patternStep(3, kLength, count));
+    seen.insert(step);
+  }
+  CHECK(seen.size() == kLength);
+  // Random walk: a step on or a step back each time, within the steps; it goes both ways.
+  int ups = 0, downs = 0;
+  for (long long count = 1; count < 4 * kLength; ++count) {
+    int before = NoteSequencer::patternStep(4, kLength, count - 1), now = NoteSequencer::patternStep(4, kLength, count);
+    REQUIRE((now >= 0 && now < kLength));
+    CHECK(std::abs(now - before) == 1);
+    ups += now > before ? 1 : 0;
+    downs += now < before ? 1 : 0;
+  }
+  CHECK(ups > 0);
+  CHECK(downs > 0);
+  CHECK(NoteSequencer::patternStep(4, kLength, 4 * kLength) == 0); // sets out again
+  CHECK(NoteSequencer::patternStep(4, 1, 7) == 0);
+  // Scatter random: every step once in each pass, and not the same order every pass.
+  bool orders_differ = false;
+  std::vector<int> first;
+  for (long long pass = -2; pass < 6; ++pass) {
+    std::vector<int> order;
+    for (int i = 0; i < kLength; ++i)
+      order.push_back(NoteSequencer::patternStep(5, kLength, pass * kLength + i));
+    std::vector<int> sorted = order;
+    std::sort(sorted.begin(), sorted.end());
+    for (int i = 0; i < kLength; ++i)
+      CHECK(sorted[static_cast<size_t>(i)] == i);
+    if (first.empty())
+      first = order;
+    else
+      orders_differ = orders_differ || order != first;
+  }
+  CHECK(orders_differ);
+  // The MIDI file writes the random order (one pass), not forward.
+  Sequencer scattered;
+  scattered.direction = 5;
+  scattered.current().length = 4;
+  for (int i = 0; i < 4; ++i)
+    scattered.current().steps[static_cast<size_t>(i)].notes = 1u << i;
+  RenderedSequence out = renderSequence(scattered);
+  REQUIRE(out.notes.size() == 4);
+  std::set<int> notes;
+  for (const SequenceNote& note : out.notes)
+    notes.insert(note.note);
+  CHECK(notes.size() == 4);
+  // Saved and loaded.
+  Patch with = initPatch(), again;
+  with.sequencer.direction = 4;
+  REQUIRE(fromJson(toJson(with), again));
+  CHECK(again.sequencer.direction == 4);
+}

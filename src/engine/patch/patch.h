@@ -161,7 +161,9 @@ namespace modulith::patch {
       bool enabled = false;
       int mode = 0; // 0 the step pattern, 1 an arpeggiator on the keys held, 2 a progression of chords
       int rate = 2; // as a lane's rate (graph::sequenceRateBeats): 2 is 1/16
-      int direction = 0; // 0 forward, 1 backward, 2 pendulum, 3 random
+      // 0 forward, 1 backward, 2 pendulum, 3 free random (any step), 4 random walk (a step either
+      // way), 5 scatter random (every step once a pass, in a new order each pass).
+      int direction = 0;
       int keys = 0; // 0 transpose (the key held is the root), 1 fixed, 2 latch
       int root = 60; // the root when keys is fixed, and the name the rows are shown by
       int scale = 1; // an index into sequenceScales()
