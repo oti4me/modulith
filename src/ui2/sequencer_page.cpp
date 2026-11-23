@@ -613,7 +613,11 @@ namespace modulith::ui2 {
       // octave under the root.
       static constexpr int kRollRows = 36, kRollCell = 9, kRollLowest = -12;
       bool advancedView() const { return chords() && context_.layout().sequencer_advanced; }
-      int gridHeight() const { return advancedView() ? kRollRows * kRollCell : kCell * patch::kSequenceRows; }
+      // (The chords as tiles need only their numeral, name and notes.)
+      static constexpr int kChordsHeight = 120;
+      int gridHeight() const {
+        return advancedView() ? kRollRows * kRollCell : chords() ? kChordsHeight : kCell * patch::kSequenceRows;
+      }
       int rowHeight(int row) const {
         switch (row) {
           case kGrid: return gridHeight();
@@ -2821,6 +2825,11 @@ namespace modulith::ui2 {
         }
         else
           panel_->repaint();
+      }
+      // Laid out again (large, or the window resized): an open panel is placed again.
+      void resized() override {
+        if (panel_ && panel_->isVisible())
+          openPanel(selected_chord_);
       }
       // Closes the panel; whether it was open.
       bool closePanel() {
