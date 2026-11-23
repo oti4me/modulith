@@ -531,6 +531,13 @@ Twist (12, `gen.twist`). Left out of what was built:
   from the top bar's menu and kept as a preference of the person; `*.modulith-theme` files
   in a Themes folder beside the presets; an importer for the upstream synth's skin files
   (colours and section overrides, not sizes). Not done: an in-app theme editor.
+- **Airwindows effect (done).** `fx.airwindows`: the 76 Airwindows effects that Surge XT
+  carries (third_party/airwindows, MIT, Chris Johnson), chosen by number (Surge's numbers,
+  kept so its patches can be converted), with a blend and up to ten controls named by the
+  chosen effect. A lane and master effect. Not done: as a per-voice insert; Airwindows
+  effects beyond those 76 (each needs the same small adaptation Surge made); a Surge XT
+  patch importer (researched: the format, units and what maps are known; the patches'
+  licence is unsettled, so convert a person's installed copy and bundle only CC0 ones).
 - Unison modes worth considering for every generator that has unison (from Phase Plant):
   Hard, Smooth, Synthetic, Frequency Stack, Pitch Stack, Shepard, Chords.
 - Surge XT's Window oscillator (a wavetable frame multiplied by a window shape) is not

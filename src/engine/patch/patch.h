@@ -196,6 +196,9 @@ namespace modulith::patch {
   bool validate(const Patch& patch, std::string* error = nullptr);
   // A sampler saved with the old loop and bounce switches gets the play mode they meant.
   void upgradeSampler(Module& module);
+  // Chooses an Airwindows effect for an "fx.airwindows" module and sets its controls to
+  // that effect's own starting values.
+  void setAirwindows(Module& module, int algorithm);
   // A generator's amp envelope: its id, and the module as a new generator has it (off).
   std::string ampId(const std::string& chain_id);
   Module makeAmp(const std::string& chain_id, const std::string& chain_name);

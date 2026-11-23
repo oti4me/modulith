@@ -139,6 +139,24 @@ namespace modulith::graph {
   const NodeType& phaserType();
   const NodeType& reverbType();
 
+  // fx.airwindows: one of the Airwindows effects (third_party/airwindows), chosen by
+  // "algorithm" (the effect's number, the same as in Surge XT), with "mix" and ten generic
+  // controls "control_1".."control_10", each 0 to 1, that mean what the chosen effect says.
+  constexpr int kAirwindowsControls = 10;
+  constexpr int kAirwindowsDefault = 49;
+  const NodeType& airwindowsType();
+  struct AirwindowsInfo {
+      std::string name;
+      std::string group; // "Dynamics", "Ambience", "Tape"...
+      int order = 0; // place in menus; below zero: retired, not offered
+      std::vector<std::string> params; // the names of the controls it uses, in order
+      std::vector<float> defaults; // and where each starts
+  };
+  // Every effect, by number.
+  const std::vector<AirwindowsInfo>& airwindowsAlgorithms();
+  // How the effect shows a control's value ("-6.02 dB"). Message thread only.
+  std::string airwindowsDisplay(int algorithm, int control, float value);
+
   // ---- Mixing ----
   // Gain, pan and mute, per voice (the end of a generator chain) or mono (a lane fader).
   // Audio input 0, audio output 0.

@@ -53,6 +53,7 @@ namespace modulith::ui2 {
       { "fx.distortion", "Distortion" },
       { "fx.compressor", "Compressor" },
       { "fx.eq", "EQ" },
+      { "fx.airwindows", "Airwindows" },
       { "fx.filter.analog", "Analog Filter" },
       { "fx.filter.ladder", "Ladder Filter" },
       { "fx.filter.digital", "Digital Filter" },

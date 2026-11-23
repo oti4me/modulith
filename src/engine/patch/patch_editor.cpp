@@ -536,6 +536,17 @@ namespace modulith::patch {
     return true;
   }
 
+  bool PatchEditor::setAirwindows(const std::string& module_id, int algorithm) {
+    Patch next = patch_;
+    Module* module = next.findModule(module_id);
+    if (!module || module->type != "fx.airwindows")
+      return fail("no Airwindows effect " + module_id);
+    if (algorithm < 0 || algorithm >= static_cast<int>(graph::airwindowsAlgorithms().size()))
+      return fail("no such Airwindows effect");
+    patch::setAirwindows(*module, algorithm);
+    return commit(std::move(next));
+  }
+
   bool PatchEditor::setModuleType(const std::string& module_id, const std::string& type) {
     Patch next = patch_;
     Module* module = next.findModule(module_id);

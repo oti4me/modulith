@@ -87,6 +87,7 @@ namespace modulith::patch {
         { "fx.flanger", "Flanger" },
         { "fx.phaser", "Phaser" },
         { "fx.reverb", "Reverb" },
+        { "fx.airwindows", "Airwindows" },
         { "insert.distortion", "Distortion" },
         { "insert.eq", "EQ" },
         { "mix.gain", "Output" },
@@ -322,7 +323,26 @@ namespace modulith::patch {
     module.type = type;
     module.id = patch.newId(idPrefixFor(type));
     module.name = name.empty() ? defaultName(type) : name;
+    if (type == "fx.airwindows")
+      setAirwindows(module, graph::kAirwindowsDefault);
     return module;
+  }
+
+  // The controls mean something else in every Airwindows effect: choosing one puts them
+  // where that effect starts.
+  void setAirwindows(Module& module, int algorithm) {
+    const std::vector<graph::AirwindowsInfo>& all = graph::airwindowsAlgorithms();
+    if (algorithm < 0 || algorithm >= static_cast<int>(all.size()))
+      return;
+    module.params["algorithm"] = static_cast<float>(algorithm);
+    const graph::AirwindowsInfo& info = all[static_cast<size_t>(algorithm)];
+    for (int i = 0; i < graph::kAirwindowsControls; ++i) {
+      std::string name = "control_" + std::to_string(i + 1);
+      if (i < static_cast<int>(info.defaults.size()))
+        module.params[name] = info.defaults[static_cast<size_t>(i)];
+      else
+        module.params.erase(name);
+    }
   }
 
   std::string ampId(const std::string& chain_id) {

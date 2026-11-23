@@ -81,6 +81,8 @@ int main(int argc, char* argv[]) {
       modulith::ui2::setActiveTheme(again);
     args.removeRange(skin_flag, 2);
   }
+  bool airwindows = args.contains("--airwindows");
+  args.removeString("--airwindows");
   bool unison = args.contains("--unison");
   args.removeString("--unison");
   bool generators = args.contains("--generators");
@@ -247,6 +249,13 @@ int main(int argc, char* argv[]) {
     for (const modulith::patch::Chain& chain : now.chains)
       for (const modulith::patch::Module& source : chain.sources)
         editor.setParam(source.id, "unison_voices", 5.0f);
+  }
+  if (airwindows && !editor.patch().lanes.empty()) {
+    // Three Airwindows effects with different numbers of controls, after what is there.
+    std::string lane = editor.patch().lanes[0].id;
+    editor.addEffect(lane, "fx.airwindows");
+    editor.setAirwindows(editor.addEffect(lane, "fx.airwindows"), 42);
+    editor.setAirwindows(editor.addEffect(lane, "fx.airwindows"), 24);
   }
   if (macros2)
     context.layout().macro_page = 1;

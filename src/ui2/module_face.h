@@ -92,6 +92,8 @@ namespace modulith::ui2 {
       FaceHost host_;
       juce::Colour colour_;
       std::map<std::string, ParamControl*> controls_;
+      void nameAirwindows();
+      int airwindows_shown_ = -1; // the effect the controls are named for
       std::vector<std::unique_ptr<juce::Component>> parts_; // displays and tempo controls, in spec order
       juce::Rectangle<int> bounds_;
       // Modulator strips: the source's level now, and a smoothed copy trailing it.

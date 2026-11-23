@@ -180,6 +180,7 @@ namespace modulith::ui2 {
       { "voice.pitch", "Voice" },
       { "mix.gain", "Output" },
       { "mix.amp", "Amp Envelope" },
+      { "fx.airwindows", "Airwindows" },
       { "fx.gain", "Fader" },
     };
     auto found = labels.find(type);
@@ -619,6 +620,7 @@ namespace modulith::ui2 {
         { "insert.distortion", effect(0xff1810) }, { "fx.eq", effect(0x7a54ff, 0xbb000000) },
         { "insert.eq", effect(0x7a54ff, 0xbb000000) }, { "fx.flanger", effect(0xffdc10) },
         { "fx.phaser", effect(0xb04cd0) },      { "fx.reverb", effect(0xd27e5c) },
+        { "fx.airwindows", effect(0x3aa684) },
         { "fx.filter", make(0xffc23000, 0xffc23000, 0xffe94000, 0xffe94000, 0x45e94000, 0xffc23000, 0xffff4100,
                             0xffc23000, 10.0f, 1.0f) },
       };

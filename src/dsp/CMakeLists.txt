@@ -56,6 +56,7 @@ set(MODULITH_DSP_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/filter_nodes.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/modulator_nodes.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/effect_nodes.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/airwindows_node.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/mixer_nodes.cpp")
 
 set(MODULITH_DSP_INCLUDE_DIRS
@@ -89,3 +90,13 @@ target_compile_definitions(modulith_twist PRIVATE TEST)
 target_compile_options(modulith_twist PRIVATE -w)
 set_target_properties(modulith_twist PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(modulith_dsp PUBLIC modulith_twist)
+
+# The Airwindows effects (third_party/airwindows, MIT), as Surge XT adapted them: built apart
+# so their warnings stay out of the rest of the engine.
+file(GLOB MODULITH_AIRWINDOWS_VENDORED CONFIGURE_DEPENDS "${MODULITH_ROOT}/third_party/airwindows/src/*.cpp")
+add_library(modulith_airwindows STATIC ${MODULITH_AIRWINDOWS_VENDORED})
+target_include_directories(modulith_airwindows PUBLIC "${MODULITH_ROOT}/third_party/airwindows/include")
+target_compile_definitions(modulith_airwindows PRIVATE SURGE_INCLUDE_AIRWINDOWS=1 AudioEffectX=AirWinBaseClass VstPlugCategory=long)
+target_compile_options(modulith_airwindows PRIVATE -w)
+set_target_properties(modulith_airwindows PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(modulith_dsp PUBLIC modulith_airwindows)

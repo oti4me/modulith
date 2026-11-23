@@ -1941,3 +1941,83 @@ TEST_CASE("patch v3: a generator's own amp envelope is off by default, shapes it
   CHECK(loaded.chains[0].envelope.params.at("release") == 1.25f);
   CHECK(loaded.chains[0].envelope.id == ampId(loaded.chains[0].id));
 }
+
+TEST_CASE("patch v3: every Airwindows effect runs, with its own controls, and the choice is saved", "[patch3]") {
+  const std::vector<modulith::graph::AirwindowsInfo>& all = modulith::graph::airwindowsAlgorithms();
+  REQUIRE(all.size() >= 70);
+  // No effect has more controls than the module offers.
+  for (const modulith::graph::AirwindowsInfo& info : all) {
+    CHECK(static_cast<int>(info.params.size()) <= modulith::graph::kAirwindowsControls);
+    CHECK(info.params.size() == info.defaults.size());
+    CHECK(!info.name.empty());
+  }
+
+  // A new one starts on the default effect with that effect's own values.
+  Patch fresh = initPatch();
+  Module made = makeModule(fresh, "fx.airwindows");
+  CHECK(made.params.at("algorithm") == static_cast<float>(modulith::graph::kAirwindowsDefault));
+  const modulith::graph::AirwindowsInfo& first = all[modulith::graph::kAirwindowsDefault];
+  REQUIRE(!first.defaults.empty());
+  CHECK(made.params.at("control_1") == first.defaults[0]);
+
+  // Each effect in turn, on the lane of a held saw: sound comes out finite and in range,
+  // and with Mix at zero the lane is untouched.
+  auto play = [](int algorithm, float mix) {
+    EngineHost host(0);
+    Patch patch = initPatch();
+    patch.voice.oversampling = 1;
+    REQUIRE(host.editor().load(patch));
+    std::string lane = host.editor().patch().lanes[0].id;
+    std::string id = host.editor().addEffect(lane, "fx.airwindows");
+    REQUIRE(!id.empty());
+    REQUIRE(host.editor().setAirwindows(id, algorithm));
+    REQUIRE(host.editor().setParam(id, "mix", mix));
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::noteOn(1, 57, 1.0f), 0);
+    std::vector<float> left;
+    for (int b = 0; b < 60; ++b) {
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      if (b >= 20)
+        for (int i = 0; i < 256; ++i)
+          left.push_back(buffer.getSample(0, i));
+    }
+    return left;
+  };
+  std::vector<float> dry = play(modulith::graph::kAirwindowsDefault, 0.0f);
+  REQUIRE(rms(dry) > 0.01f);
+  int changed = 0;
+  for (int algorithm = 0; algorithm < static_cast<int>(all.size()); ++algorithm) {
+    INFO("Airwindows effect " << algorithm << ": " << all[static_cast<size_t>(algorithm)].name);
+    std::vector<float> wet = play(algorithm, 1.0f);
+    CHECK(finite(wet));
+    float peak = 0.0f;
+    double difference = 0.0;
+    for (size_t i = 0; i < wet.size(); ++i) {
+      peak = std::max(peak, std::abs(wet[i]));
+      difference += std::abs(wet[i] - dry[i]);
+    }
+    CHECK(peak < 8.0f);
+    if (all[static_cast<size_t>(algorithm)].order >= 0)
+      changed += difference / wet.size() > 1e-4 ? 1 : 0;
+  }
+  // Nearly all of them change the sound at their starting values (a few start neutral).
+  CHECK(changed > static_cast<int>(all.size()) * 3 / 4);
+
+  // The effect's own way of showing a value.
+  CHECK(!modulith::graph::airwindowsDisplay(modulith::graph::kAirwindowsDefault, 0, 0.5f).empty());
+
+  // Saved and loaded with its effect and controls.
+  EngineHost host(0);
+  REQUIRE(host.editor().load(initPatch()));
+  std::string id = host.editor().addEffect(host.editor().patch().lanes[0].id, "fx.airwindows");
+  REQUIRE(host.editor().setAirwindows(id, 3));
+  Patch loaded;
+  REQUIRE(fromJson(toJson(host.editor().patch()), loaded));
+  REQUIRE(loaded.findModule(id));
+  CHECK(loaded.findModule(id)->params.at("algorithm") == 3.0f);
+}

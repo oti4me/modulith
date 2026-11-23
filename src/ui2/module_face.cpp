@@ -65,6 +65,7 @@ namespace modulith::ui2 {
     kTempo,
     kKeyDots, // the octave of pitch-snap keys under PITCH
     kUnison, // a line per unison voice, spread by the detune (over the detune power bar)
+    kAirwindows, // the chosen Airwindows effect: its name, its kind, arrows and a menu
     kAnalogWave, // the classic oscillator's wave, as it sounds
     kNoise, // the noise generator's spectrum or trace
     kString, // the string generator's ring, dying away
@@ -527,6 +528,20 @@ namespace modulith::ui2 {
                            { Part::kChorus, 405, 10, 295, 250 } },
                          { { "FREQUENCY", 125, 92, 180, 30 }, { "VOICES", 155, 222, 120, 30 } },
                          {} });
+
+        // Airwindows: the effect's name and Mix on the left; its controls (as many as it
+        // has, named by it) in two rows of five.
+        {
+          FaceSpec airwindows = { { "fx.airwindows" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                                  { { "mix", Style::kKnob, 177, 122, 115, 140, "Blend" } },
+                                  { { Part::kAirwindows, 72, 12, 325, 96 } }, {}, {} };
+          static const char* const kNames[] = { "control_1", "control_2", "control_3", "control_4", "control_5",
+                                                "control_6", "control_7", "control_8", "control_9", "control_10" };
+          for (int i = 0; i < 10; ++i)
+            airwindows.items.push_back({ kNames[i], Style::kKnob, 412.0f + 130.0f * (i % 5), i < 5 ? 2.0f : 135.0f, 124,
+                                         i < 5 ? 130.0f : 132.0f });
+          list.push_back(airwindows);
+        }
 
         list.push_back({ { "fx.flanger" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
                          {
@@ -1967,6 +1982,85 @@ namespace modulith::ui2 {
         bool hover_ = false;
     };
 
+    // The chosen Airwindows effect: "<  Galactic  >" over its kind. The arrows step through
+    // the effects in menu order; a click on the name opens them grouped by kind.
+    class AirwindowsPart : public PartBase {
+      public:
+        using PartBase::PartBase;
+
+        // The effects on offer, in menu order (retired ones left out).
+        static std::vector<int> ordered() {
+          const std::vector<graph::AirwindowsInfo>& all = graph::airwindowsAlgorithms();
+          std::vector<int> ids;
+          for (int i = 0; i < static_cast<int>(all.size()); ++i)
+            if (all[static_cast<size_t>(i)].order >= 0)
+              ids.push_back(i);
+          std::stable_sort(ids.begin(), ids.end(), [&all](int a, int b) {
+            return all[static_cast<size_t>(a)].order < all[static_cast<size_t>(b)].order;
+          });
+          return ids;
+        }
+        int current() const {
+          int count = static_cast<int>(graph::airwindowsAlgorithms().size());
+          return juce::jlimit(0, count - 1, juce::roundToInt(setting("algorithm")));
+        }
+        juce::Rectangle<float> header() const { return getLocalBounds().toFloat().removeFromTop(getHeight() * 0.56f); }
+
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          const graph::AirwindowsInfo& info = graph::airwindowsAlgorithms()[static_cast<size_t>(current())];
+          auto top = header();
+          g.setColour(colours::kInset.withAlpha(0.6f));
+          g.fillRoundedRectangle(top, 3.0f);
+          paintNameHeader(g, top.reduced(4.0f, 0.0f), info.name);
+          g.setColour(colours::kDimText);
+          g.setFont(fonts::label(juce::jlimit(9.0f, 12.0f, getHeight() * 0.2f)));
+          g.drawText(juce::String(info.group).toUpperCase(), getLocalBounds().toFloat().withTrimmedTop(top.getHeight()),
+                     juce::Justification::centred);
+        }
+
+        void mouseDown(const juce::MouseEvent& event) override {
+          std::vector<int> ids = ordered();
+          if (ids.empty())
+            return;
+          int zone = headerZone(header().reduced(4.0f, 0.0f), event.position.x);
+          if (zone != 0 && !event.mods.isPopupMenu()) {
+            auto found = std::find(ids.begin(), ids.end(), current());
+            int at = found == ids.end() ? 0 : static_cast<int>(found - ids.begin());
+            int count = static_cast<int>(ids.size());
+            choose(ids[static_cast<size_t>((at + zone + count) % count)]);
+            return;
+          }
+          // Grouped by kind, in the order the kinds first appear.
+          const std::vector<graph::AirwindowsInfo>& all = graph::airwindowsAlgorithms();
+          std::vector<std::string> groups;
+          for (int id : ids)
+            if (std::find(groups.begin(), groups.end(), all[static_cast<size_t>(id)].group) == groups.end())
+              groups.push_back(all[static_cast<size_t>(id)].group);
+          juce::PopupMenu menu;
+          int now = current();
+          for (const std::string& group : groups) {
+            juce::PopupMenu sub;
+            bool holds = false;
+            for (int id : ids) {
+              if (all[static_cast<size_t>(id)].group != group)
+                continue;
+              sub.addItem(id + 1, all[static_cast<size_t>(id)].name, true, id == now);
+              holds = holds || id == now;
+            }
+            menu.addSubMenu(group, sub, true, nullptr, holds);
+          }
+          juce::Component::SafePointer<AirwindowsPart> safe(this);
+          menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe](int result) {
+            if (safe != nullptr && result > 0)
+              safe->choose(result - 1);
+          });
+        }
+
+      private:
+        void choose(int algorithm) { context_.check(context_.editor().setAirwindows(module_id_, algorithm)); }
+    };
+
     // The unison voices: one line each, centred for a single voice, pushed apart by the
     // detune amount and bunched by the detune power (the bar under it, which takes the drag).
     class UnisonPart : public PartBase {
@@ -3199,12 +3293,18 @@ namespace modulith::ui2 {
           component->setMouseCursor(juce::MouseCursor::PointingHandCursor);
           break;
         case Part::kUnison: component = std::make_unique<UnisonPart>(context, module.id, colour_); break;
+        case Part::kAirwindows:
+          component = std::make_unique<AirwindowsPart>(context, module.id, colour_);
+          component->setMouseCursor(juce::MouseCursor::PointingHandCursor);
+          break;
         case Part::kTempo: component = std::make_unique<TempoPart>(context, module.id, colour_, part.a, part.b, part.c); break;
         default: component = std::make_unique<EffectPart>(context, module.id, colour_, part.kind); break;
       }
       panel.addAndMakeVisible(*component);
       parts_.push_back(std::move(component));
     }
+    if (type_ == "fx.airwindows")
+      nameAirwindows();
   }
 
   Face::~Face() = default;
@@ -3398,7 +3498,36 @@ namespace modulith::ui2 {
     }
   }
 
+  // An Airwindows effect's controls are named and counted by the effect chosen.
+  void Face::nameAirwindows() {
+    const patch::Module* module = context_.patch().findModule(module_id_);
+    const std::vector<graph::AirwindowsInfo>& all = graph::airwindowsAlgorithms();
+    if (!module || all.empty())
+      return;
+    auto chosen = module->params.find("algorithm");
+    int algorithm = juce::jlimit(0, static_cast<int>(all.size()) - 1,
+                                 chosen == module->params.end() ? graph::kAirwindowsDefault : juce::roundToInt(chosen->second));
+    if (algorithm == airwindows_shown_)
+      return;
+    airwindows_shown_ = algorithm;
+    const graph::AirwindowsInfo& info = all[static_cast<size_t>(algorithm)];
+    for (int i = 0; i < graph::kAirwindowsControls; ++i) {
+      auto found = controls_.find("control_" + std::to_string(i + 1));
+      if (found == controls_.end())
+        continue;
+      ParamControl* control = found->second;
+      bool used = i < static_cast<int>(info.params.size());
+      control->setVisible(used);
+      if (!used)
+        continue;
+      control->setLabel(info.params[static_cast<size_t>(i)]);
+      control->setFormatter([algorithm, i](float value) { return juce::String(graph::airwindowsDisplay(algorithm, i, value)); });
+    }
+  }
+
   void Face::refresh() {
+    if (type_ == "fx.airwindows")
+      nameAirwindows();
     for (auto& part : parts_)
       part->repaint();
   }

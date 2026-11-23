@@ -86,6 +86,9 @@ namespace modulith::patch {
       // Changes a module's type in place (a filter's model), keeping its id, name, wiring and
       // the values the new type shares.
       bool setModuleType(const std::string& module_id, const std::string& type);
+      // Chooses an Airwindows effect for an "fx.airwindows" module: its number, and its
+      // controls at that effect's own starting values, as one edit.
+      bool setAirwindows(const std::string& module_id, int algorithm);
       // Copies another module's values and state (same type only), keeping id, name and wiring.
       bool pasteSettings(const std::string& module_id, const Module& source);
       bool setVoice(const VoiceSettings& voice);

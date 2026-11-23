@@ -41,6 +41,9 @@ Third-party components
   third_party/kissfft           KISS FFT, BSD-3-Clause
   third_party/eurorack          Macro-oscillator DSP and support code by Emilie Gillet, MIT License
                                 (the Twist generator's sound models; see its README.md)
+  third_party/airwindows        Airwindows effects by Chris Johnson, MIT License, as adapted
+                                to a common base class by the Surge Synth Team (the
+                                Airwindows effect; see its README.md)
   src/dsp/producers/simple_generators.cpp
                                 The granular generator's grain seeding, envelope and level
                                 correction are adapted from the same author's "Clouds"
