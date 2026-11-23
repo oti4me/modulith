@@ -182,6 +182,7 @@ namespace modulith::ui2 {
       { "mix.gain", "Output" },
       { "mix.amp", "Amp Envelope" },
       { "fx.airwindows", "Airwindows" },
+      { "fx.limiter", "Limiter" },
       { "fx.parametric", "Parametric EQ" },
       { "fx.graphic", "Graphic EQ" },
       { "fx.conditioner", "Conditioner" },

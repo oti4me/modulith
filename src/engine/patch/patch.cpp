@@ -88,6 +88,7 @@ namespace modulith::patch {
         { "fx.phaser", "Phaser" },
         { "fx.reverb", "Reverb" },
         { "fx.airwindows", "Airwindows" },
+        { "fx.limiter", "Limiter" },
         { "fx.parametric", "Parametric EQ" },
         { "fx.graphic", "Graphic EQ" },
         { "fx.conditioner", "Conditioner" },
@@ -419,6 +420,36 @@ namespace modulith::patch {
     patch.chains.push_back(std::move(chain));
     patch.lanes.push_back(std::move(lane));
     return patch;
+  }
+
+  double outputLatencyMs(const Patch& patch) {
+    auto delay = [](const std::vector<Module>& effects) {
+      double total = 0.0;
+      for (const Module& effect : effects) {
+        if (!effect.enabled || effect.type != "fx.limiter")
+          continue;
+        auto set = effect.params.find("lookahead");
+        total += graph::limiterLookaheadMs(set == effect.params.end() ? 2.0f : set->second);
+      }
+      return total;
+    };
+    double master = delay(patch.master.effects);
+    double longest = master;
+    for (const Lane& first : patch.lanes) {
+      // A lane, then the lanes it feeds in turn (no more hops than there are lanes).
+      double total = 0.0;
+      const Lane* lane = &first;
+      for (size_t hop = 0; lane && hop <= patch.lanes.size(); ++hop) {
+        total += delay(lane->effects);
+        const Lane* next = nullptr;
+        for (const Lane& other : patch.lanes)
+          if (other.id == lane->output && &other != lane)
+            next = &other;
+        lane = next;
+      }
+      longest = std::max(longest, total + master);
+    }
+    return longest;
   }
 
   // ---------------------------------------------------------------- JSON

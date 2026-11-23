@@ -51,8 +51,12 @@ namespace modulith::ui2 {
       { "fx.phaser", "Phaser" },
       { "fx.distortion", "Distortion" },
       { "fx.compressor", "Compressor" },
+      { "fx.limiter", "Limiter" },
       { "fx.eq", "EQ" },
-      { "fx.airwindows", "Airwindows" },
+      { "fx.filter.analog", "Filter" },
+    };
+    // The less-used effects, under "More".
+    const std::vector<std::pair<std::string, juce::String>> kMoreEffectTypes = {
       { "fx.parametric", "Parametric EQ" },
       { "fx.graphic", "Graphic EQ" },
       { "fx.conditioner", "Conditioner" },
@@ -62,7 +66,6 @@ namespace modulith::ui2 {
       { "fx.midside", "Mid/Side" },
       { "fx.combs", "Comb Bank" },
       { "fx.resonator", "Resonator" },
-      { "fx.filter.analog", "Filter" },
     };
     const std::vector<std::pair<std::string, juce::String>> kModulatorTypes = {
       { "mod.envelope", "Envelope" },           { "mod.lfo", "LFO" },
@@ -1207,6 +1210,63 @@ namespace modulith::ui2 {
     });
   }
 
+  // The effects: the common ones, then Airwindows (each of its effects, by kind) and More.
+  void MainEditor::showEffectMenu(juce::Component* anchor, const juce::String& heading, const std::string& lane_id) {
+    constexpr int kAirwindowsBase = 1000, kMoreBase = 500;
+    juce::PopupMenu menu;
+    if (heading.isNotEmpty())
+      menu.addSectionHeader(heading);
+    for (size_t i = 0; i < kEffectTypes.size(); ++i)
+      menu.addItem(static_cast<int>(i) + 1, kEffectTypes[i].second);
+    // Airwindows: a list for each kind, in the effects' own order.
+    const std::vector<graph::AirwindowsInfo>& all = graph::airwindowsAlgorithms();
+    std::map<juce::String, std::vector<int>> groups;
+    for (int i = 0; i < static_cast<int>(all.size()); ++i) {
+      if (all[static_cast<size_t>(i)].order < 0)
+        continue;
+      juce::String group = juce::String(all[static_cast<size_t>(i)].group).upToFirstOccurrenceOf(" And ", false, true);
+      groups[group].push_back(i);
+    }
+    juce::PopupMenu airwindows;
+    for (auto& [group, members] : groups) {
+      std::sort(members.begin(), members.end(), [&](int a, int b) {
+        return juce::String(all[static_cast<size_t>(a)].name).compareIgnoreCase(all[static_cast<size_t>(b)].name) < 0;
+      });
+      juce::PopupMenu list;
+      for (int algorithm : members)
+        list.addItem(kAirwindowsBase + algorithm, all[static_cast<size_t>(algorithm)].name);
+      airwindows.addSubMenu(group, list);
+    }
+    if (!groups.empty())
+      menu.addSubMenu("Airwindows", airwindows);
+    juce::PopupMenu more;
+    for (size_t i = 0; i < kMoreEffectTypes.size(); ++i)
+      more.addItem(kMoreBase + static_cast<int>(i), kMoreEffectTypes[i].second);
+    menu.addSubMenu("More", more);
+
+    juce::PopupMenu::Options options;
+    if (anchor)
+      options = options.withTargetComponent(anchor);
+    juce::Component::SafePointer<MainEditor> safe(this);
+    menu.showMenuAsync(options, [safe, lane_id](int result) {
+      if (!safe || result <= 0)
+        return;
+      patch::PatchEditor& editor = safe->context_.editor();
+      if (result >= kAirwindowsBase) {
+        // The Airwindows module, already set to the effect chosen: one step to undo.
+        editor.beginGesture();
+        std::string id = editor.addEffect(lane_id, "fx.airwindows");
+        bool added = !id.empty() && editor.setAirwindows(id, result - kAirwindowsBase);
+        editor.endGesture();
+        safe->context_.check(added);
+      }
+      else if (result >= kMoreBase)
+        safe->context_.check(!editor.addEffect(lane_id, kMoreEffectTypes[static_cast<size_t>(result - kMoreBase)].first).empty());
+      else
+        safe->context_.check(!editor.addEffect(lane_id, kEffectTypes[static_cast<size_t>(result - 1)].first).empty());
+    });
+  }
+
   void MainEditor::showModulatorMenu(juce::Component* anchor) {
     juce::PopupMenu menu;
     if (!anchor)
@@ -1284,9 +1344,7 @@ namespace modulith::ui2 {
       });
     } else if (lane_frame_.contains(at)) {
       std::string lane_id = selected_lane_;
-      showAddMenu(nullptr, "Add Effect", kEffectTypes, [this, lane_id](const std::string& type) {
-        context_.check(!context_.editor().addEffect(lane_id, type).empty());
-      });
+      showEffectMenu(nullptr, "Add Effect", lane_id);
     } else if (modulator_frame_.contains(at)) {
       showModulatorMenu(nullptr);
     }
@@ -1605,9 +1663,7 @@ namespace modulith::ui2 {
     // "+ Effect" stays visible under the lane's effects (placed in resized()).
     add_effect_ = std::make_unique<FlatButton>("+ Effect");
     add_effect_->onClick = [this, lane_id] {
-      showAddMenu(add_effect_.get(), {}, kEffectTypes, [this, lane_id](const std::string& type) {
-        context_.check(!context_.editor().addEffect(lane_id, type).empty());
-      });
+      showEffectMenu(add_effect_.get(), {}, lane_id);
     };
     addAndMakeVisible(*add_effect_);
     {

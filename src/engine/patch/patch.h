@@ -183,6 +183,9 @@ namespace modulith::patch {
   // The patch a new instance starts with: one wavetable oscillator through a chain fader
   // shaped by an envelope, one empty lane, the master.
   Patch initPatch();
+  // The longest delay, in milliseconds, that the patch's effects put on the way to the
+  // output (limiters' look-ahead), through a lane and whatever it feeds, to the master.
+  double outputLatencyMs(const Patch& patch);
 
   // One module, for the clipboard and module presets.
   json moduleToJson(const Module& module);

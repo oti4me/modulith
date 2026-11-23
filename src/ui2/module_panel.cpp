@@ -883,6 +883,14 @@ namespace modulith::ui2 {
       const patch::Module* module = context_.patch().findModule(module_id_);
       // The drawer's strip says "AMP"; its full name ("Generator 1 Amp") is for target lists.
       juce::String name = role_ == PanelRole::kAmp ? juce::String("Amp") : module ? juce::String(module->name) : juce::String();
+      // An Airwindows effect goes by the name of the effect chosen, unless it was renamed.
+      if (module && type_ == "fx.airwindows" && name.startsWith("Airwindows")) {
+        const auto& all = graph::airwindowsAlgorithms();
+        auto chosen = module->params.find("algorithm");
+        int algorithm = chosen == module->params.end() ? graph::kAirwindowsDefault : juce::roundToInt(chosen->second);
+        if (algorithm >= 0 && algorithm < static_cast<int>(all.size()))
+          name = all[static_cast<size_t>(algorithm)].name;
+      }
       // The CPU reading is kept off the strip: it is on the module's menu and the on/off dot's tip.
       face_->paint(g, name, !module || module->enabled, {});
       return;

@@ -66,6 +66,7 @@ namespace modulith::ui2 {
     kTempo,
     kKeyDots, // the octave of pitch-snap keys under PITCH
     kUnison, // a line per unison voice, spread by the detune (over the detune power bar)
+    kLimiter, // level in and out against the ceiling, and the gain reduction, scrolling
     kAirwindows, // the chosen Airwindows effect: its name, its kind, arrows and a menu
     kAnalogWave, // the classic oscillator's wave, as it sounds
     kNoise, // the noise generator's spectrum or trace
@@ -549,6 +550,19 @@ namespace modulith::ui2 {
                          { { Part::kTempo, 100, 22, 230, 58, "frequency", "tempo", "sync" },
                            { Part::kChorus, 405, 10, 295, 250 } },
                          { { "FREQUENCY", 125, 92, 180, 30 }, { "VOICES", 155, 222, 120, 30 } },
+                         {} });
+
+        // Limiter: threshold, ceiling, release and look-ahead at the left; the level going in
+        // and coming out against the ceiling, scrolling, with the reduction from the top.
+        list.push_back({ { "fx.limiter" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                         {
+                           { "threshold", Style::kKnob, 70, 2, 118, 130, "Threshold" },
+                           { "ceiling", Style::kKnob, 188, 2, 118, 130, "Ceiling" },
+                           { "release", Style::kKnob, 70, 135, 118, 132, "Release" },
+                           { "lookahead", Style::kChoiceText, 192, 160, 110, 44 },
+                         },
+                         { { Part::kLimiter, 322, 10, 738, 250 } },
+                         { { "LOOK-AHEAD", 182, 214, 130, 28 } },
                          {} });
 
         // Airwindows: the effect's name and Mix on the left; its controls (as many as it
@@ -2124,6 +2138,108 @@ namespace modulith::ui2 {
         bool hover_ = false;
     };
 
+    // The limiter at work, scrolling from the right: what goes in (grey), what comes out
+    // (the effect's colour) under the ceiling line, and the reduction hanging from the top
+    // in red, with its amount as a number and on a bar at the right.
+    class LimiterPart : public PartBase {
+      public:
+        LimiterPart(UiContext& context, std::string id, juce::Colour colour) : PartBase(context, std::move(id), colour) {
+          for (auto& row : history_)
+            row.fill(0.0f);
+          history_[2].fill(1.0f);
+        }
+
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(colours::kDisplay);
+          g.fillRoundedRectangle(bounds, 7.0f);
+          auto meter = bounds.removeFromRight(juce::jlimit(8.0f, 16.0f, bounds.getWidth() * 0.03f)).reduced(3.0f, 8.0f);
+          auto area = bounds.reduced(0.0f, 4.0f);
+          // Levels from -36 dB at the bottom to +6 dB at the top.
+          auto height = [&](float gain) {
+            float db = 20.0f * std::log10(std::max(gain, 1e-4f));
+            return area.getBottom() - juce::jlimit(0.0f, 1.0f, (db + 36.0f) / 42.0f) * area.getHeight();
+          };
+          auto x = [&](int i) { return area.getX() + area.getWidth() * (1.0f - static_cast<float>(i) / (kHistory - 1)); };
+          auto at = [&](int row, int i) { return history_[static_cast<size_t>(row)][static_cast<size_t>((head_ - 1 - i + kHistory * 2) % kHistory)]; };
+          juce::Graphics::ScopedSaveState state(g);
+          juce::Path clip;
+          clip.addRoundedRectangle(getLocalBounds().toFloat(), 7.0f);
+          g.reduceClipRegion(clip);
+          juce::Path in, out, reduction;
+          in.startNewSubPath(x(0), area.getBottom());
+          out.startNewSubPath(x(0), area.getBottom());
+          reduction.startNewSubPath(x(0), area.getY());
+          float most = 0.0f;
+          for (int i = 0; i < kHistory; ++i) {
+            in.lineTo(x(i), height(at(0, i)));
+            out.lineTo(x(i), height(at(1, i)));
+            float db = -20.0f * std::log10(std::max(at(2, i), 1e-4f));
+            if (i < 20)
+              most = std::max(most, db);
+            // 24 dB of reduction would reach half way down.
+            reduction.lineTo(x(i), area.getY() + juce::jlimit(0.0f, 1.0f, db / 24.0f) * area.getHeight() * 0.5f);
+          }
+          in.lineTo(x(kHistory - 1), area.getBottom());
+          out.lineTo(x(kHistory - 1), area.getBottom());
+          reduction.lineTo(x(kHistory - 1), area.getY());
+          in.closeSubPath();
+          out.closeSubPath();
+          reduction.closeSubPath();
+          g.setColour(themed(0x20bbbbbb));
+          g.fillPath(in);
+          g.setColour(colour_.withAlpha(0.3f));
+          g.fillPath(out);
+          g.setColour(colour_.withAlpha(0.9f));
+          g.strokePath(out, juce::PathStrokeType(1.0f));
+          juce::Colour red = themed(0xffe0564a);
+          g.setColour(red.withAlpha(0.6f));
+          g.fillPath(reduction);
+          // The ceiling.
+          float ceiling = height(std::pow(10.0f, param("ceiling", -0.3f) / 20.0f));
+          g.setColour(colours::kBrightText.withAlpha(0.7f));
+          const float dashes[] = { 4.0f, 3.0f };
+          g.drawDashedLine({ area.getX(), ceiling, area.getRight(), ceiling }, dashes, 2, 1.0f);
+          // How much is being taken off, as a number and a bar.
+          g.setFont(fonts::label(juce::jlimit(10.0f, 13.0f, bounds.getHeight() * 0.07f)));
+          g.setColour(most > 0.05f ? red : juce::Colour(colours::kDimText));
+          g.drawText("-" + juce::String(most, 1) + " dB", area.reduced(8.0f, 6.0f).removeFromBottom(16.0f),
+                     juce::Justification::centredLeft);
+          g.setColour(themed(0x24bbbbbb));
+          g.fillRoundedRectangle(meter, meter.getWidth() * 0.5f);
+          g.setColour(red);
+          g.fillRoundedRectangle(meter.withHeight(std::max(0.0f, juce::jlimit(0.0f, 1.0f, most / 24.0f) * meter.getHeight())),
+                                 meter.getWidth() * 0.5f);
+        }
+
+        void animate() override {
+          float in = 0.0f, out = 0.0f, gain = 1.0f;
+          bool live = context_.liveOutput(module_id_, 0, in) && context_.liveOutput(module_id_, 1, out) &&
+              context_.liveOutput(module_id_, 2, gain);
+          if (!live) {
+            in = out = 0.0f;
+            gain = 1.0f;
+          }
+          bool moving = in > 1e-4f || out > 1e-4f;
+          if (moving || quiet_ < kHistory) {
+            history_[0][static_cast<size_t>(head_)] = in;
+            history_[1][static_cast<size_t>(head_)] = out;
+            history_[2][static_cast<size_t>(head_)] = juce::jlimit(0.0f, 1.0f, gain);
+            head_ = (head_ + 1) % kHistory;
+            quiet_ = moving ? 0 : quiet_ + 1; // scrolls on until the last of it has left
+            repaint();
+          }
+          PartBase::animate();
+        }
+
+      private:
+        static constexpr int kHistory = 180; // about six seconds across
+        std::array<std::array<float, kHistory>, 3> history_; // in, out, gain
+        int head_ = 0;
+        int quiet_ = kHistory;
+    };
+
     // The chosen Airwindows effect: "<  Galactic  >" over its kind. The arrows step through
     // the effects in menu order; a click on the name opens them grouped by kind.
     class AirwindowsPart : public PartBase {
@@ -3437,6 +3553,7 @@ namespace modulith::ui2 {
           component->setMouseCursor(juce::MouseCursor::PointingHandCursor);
           break;
         case Part::kUnison: component = std::make_unique<UnisonPart>(context, module.id, colour_); break;
+        case Part::kLimiter: component = std::make_unique<LimiterPart>(context, module.id, colour_); break;
         case Part::kAirwindows:
           component = std::make_unique<AirwindowsPart>(context, module.id, colour_);
           component->setMouseCursor(juce::MouseCursor::PointingHandCursor);

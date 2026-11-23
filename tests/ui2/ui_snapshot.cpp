@@ -105,6 +105,9 @@ int main(int argc, char* argv[]) {
   // The first modulator's destinations menu open (what it modulates).
   bool source_menu = args.contains("--sourcemenu");
   args.removeString("--sourcemenu");
+  // A limiter (pushed, so it works) and an Airwindows effect in the first lane.
+  bool limiter = args.contains("--limiter");
+  args.removeString("--limiter");
   bool filter_block = args.contains("--filterblock");
   args.removeString("--filterblock");
   bool unison = args.contains("--unison");
@@ -296,6 +299,20 @@ int main(int argc, char* argv[]) {
     for (const modulith::patch::Module& insert : before.chains[0].inserts)
       if (insert.type.rfind("filter.", 0) == 0)
         editor.setModuleType(insert.id, "filter." + filter_model, { { "style", static_cast<float>(filter_style) } });
+  }
+  if (limiter && !editor.patch().lanes.empty()) {
+    std::string lane = editor.patch().lanes[0].id;
+    modulith::patch::Patch before = editor.patch();
+    for (const modulith::patch::Module& effect : before.lanes[0].effects)
+      editor.removeModule(effect.id);
+    std::string id = editor.addEffect(lane, "fx.limiter");
+    editor.setParam(id, "threshold", -14.0f);
+    editor.setParam(id, "ceiling", -3.0f);
+    std::string air = editor.addEffect(lane, "fx.airwindows");
+    const auto& all = modulith::graph::airwindowsAlgorithms();
+    for (int i = 0; i < static_cast<int>(all.size()); ++i)
+      if (all[static_cast<size_t>(i)].name == "Block Party")
+        editor.setAirwindows(air, i);
   }
   if (filter_block && !editor.patch().chains.empty()) {
     // A Filter Block in place of the first generator's inserts.

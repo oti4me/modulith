@@ -60,6 +60,7 @@ namespace modulith::graph {
           &sumType(),
           &ampType(),
           &airwindowsType(),
+          &limiterType(),
           &filterBlockType(),
         };
         for (const ExtraEffect& extra : extraEffects())

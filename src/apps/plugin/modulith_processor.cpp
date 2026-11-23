@@ -194,6 +194,11 @@ void ModulithProcessor::timerCallback() {
     changed = parameter->refreshName() || changed;
   if (changed)
     updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withParameterInfoChanged(true));
+  // Limiters delay the signal by their look-ahead: the host is told the longest delay on
+  // the way out, so it can line the instrument up with the other tracks.
+  int latency = juce::roundToInt(modulith::patch::outputLatencyMs(host_.editor().patch()) * 0.001 * getSampleRate());
+  if (latency != getLatencySamples())
+    setLatencySamples(latency);
 }
 
 juce::AudioProcessorEditor* ModulithProcessor::createEditor() {

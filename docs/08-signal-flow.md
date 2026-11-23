@@ -76,6 +76,11 @@ Step by step:
    the master, or into another lane.
 9. **Master.** The master's effects in order, then the master level, then the output.
 
+A **Limiter** on a lane or the master delays the signal by its look-ahead (up to 5 ms). The
+longest such delay on the way out is reported to the host, which lines the instrument up
+with the other tracks. Lanes running side by side are not lined up with each other: a lane
+with a limiter is that much later than one without.
+
 ### One generator driving another
 
 A source can be driven by other generators (at most 4 each), shown as rows under the source:

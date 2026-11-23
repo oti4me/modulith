@@ -2496,3 +2496,50 @@ TEST_CASE("A new generator is wired to the first envelope, as the init patch's i
   REQUIRE(open);
   CHECK(open->output.params.count("gain") == 0);
 }
+
+TEST_CASE("Limiter: nothing leaves above the ceiling, and its delay is reported", "[limiter]") {
+  for (float lookahead : { 0.0f, 1.0f, 2.0f }) {
+    Host host;
+    PatchEditor& editor = *host.editor;
+    std::string limiter = editor.addEffect(std::string(kMasterId), "fx.limiter");
+    REQUIRE_FALSE(limiter.empty());
+    // A loud chord, pushed 18 dB into a -6 dB ceiling.
+    REQUIRE(editor.setParam(limiter, "threshold", -18.0f));
+    REQUIRE(editor.setParam(limiter, "ceiling", -6.0f));
+    REQUIRE(editor.setParam(limiter, "lookahead", lookahead));
+    for (int note : { 48, 55, 60, 64 })
+      host.engine.voices().noteOn(note, 1.0f, 0, 0);
+    std::vector<float> out = host.render(200);
+    REQUIRE(finite(out));
+    float ceiling = std::pow(10.0f, -6.0f / 20.0f);
+    float peak = 0.0f;
+    for (float sample : out)
+      peak = std::max(peak, std::abs(sample));
+    INFO("look-ahead " << lookahead << ": peak " << peak << ", ceiling " << ceiling);
+    CHECK(peak <= ceiling * 1.0001f);
+    // It is limiting, not silencing: the output sits near the ceiling.
+    CHECK(peak > ceiling * 0.8f);
+    CHECK(outputLatencyMs(editor.patch()) == Catch::Approx(graph::limiterLookaheadMs(lookahead)));
+  }
+  // Left alone, it passes the signal unchanged apart from its delay.
+  Host plain, limited;
+  std::string limiter = limited.editor->addEffect(std::string(kMasterId), "fx.limiter");
+  REQUIRE(limited.editor->setParam(limiter, "ceiling", 0.0f));
+  REQUIRE(limited.editor->setParam(limiter, "lookahead", 0.0f));
+  plain.engine.voices().noteOn(60, 0.5f, 0, 0);
+  limited.engine.voices().noteOn(60, 0.5f, 0, 0);
+  std::vector<float> a = plain.render(40), b = limited.render(40);
+  float difference = 0.0f;
+  for (size_t i = 0; i < a.size(); ++i)
+    difference = std::max(difference, std::abs(a[i] - b[i]));
+  CHECK(difference < 1e-4f);
+  // A limiter in a lane adds to one on the master; one switched off adds nothing.
+  Host chain;
+  PatchEditor& editor = *chain.editor;
+  std::string lane = editor.patch().lanes[0].id;
+  std::string in_lane = editor.addEffect(lane, "fx.limiter");
+  editor.addEffect(std::string(kMasterId), "fx.limiter");
+  CHECK(outputLatencyMs(editor.patch()) == Catch::Approx(10.0));
+  REQUIRE(editor.setEnabled(in_lane, false));
+  CHECK(outputLatencyMs(editor.patch()) == Catch::Approx(5.0));
+}

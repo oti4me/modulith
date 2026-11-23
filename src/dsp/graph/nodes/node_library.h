@@ -177,6 +177,13 @@ namespace modulith::graph {
   };
   const std::vector<ExtraEffect>& extraEffects();
 
+  // fx.limiter: a look-ahead limiter (threshold, ceiling, release, look-ahead). Live outputs:
+  // 0 the input peak (after the threshold's push), 1 the output peak, 2 the lowest gain, of
+  // the last block. Its look-ahead delays the signal: limiterLookaheadMs gives the time for
+  // a value of its "lookahead" parameter.
+  const NodeType& limiterType();
+  float limiterLookaheadMs(float choice);
+
   // fx.airwindows: one of the Airwindows effects (third_party/airwindows), chosen by
   // "algorithm" (the effect's number, the same as in Surge XT), with "mix" and ten generic
   // controls "control_1".."control_10", each 0 to 1, that mean what the chosen effect says.

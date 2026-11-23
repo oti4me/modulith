@@ -595,6 +595,119 @@ namespace modulith::graph {
         Svf bands_[3][2];
     };
 
+    // ---------------------------------------------------------------- limiter
+    // A look-ahead limiter. The signal is pushed up by the threshold and held under the
+    // ceiling: the gain each sample needs is held for the look-ahead time and then averaged
+    // over it, so the gain has come down smoothly by the time the (delayed) peak arrives.
+    // With no look-ahead the gain drops at once, and nothing is delayed.
+    class LimiterNode : public StereoEffect {
+      public:
+        LimiterNode(const NodeType& type, std::string id) : StereoEffect(type, std::move(id)) { }
+        enum { kThreshold, kCeiling, kRelease, kLookahead };
+        enum { kLiveInput, kLiveOutput, kLiveReduction, kNumLive };
+
+        int liveOutputs(int, const Output** outputs) override {
+          for (int i = 0; i < kNumLive; ++i)
+            outputs[i] = &live_[i];
+          return kNumLive;
+        }
+
+      protected:
+        void setup() override {
+          int most = static_cast<int>(std::ceil(limiterLookaheadMs(2.0f) * 0.001 * rate())) + 4;
+          for (int c = 0; c < 2; ++c)
+            delay_[c].assign(static_cast<size_t>(most), 0.0f);
+          held_.assign(static_cast<size_t>(most), 1.0f);
+          queue_.assign(static_cast<size_t>(most), 0);
+          mins_.assign(static_cast<size_t>(most), 1.0);
+          ahead_ = -1;
+          clearState();
+        }
+
+        void run(float* left, float* right, int n) override {
+          int size = static_cast<int>(held_.size());
+          int ahead = std::min(size - 2, static_cast<int>(std::lround(limiterLookaheadMs(value(kLookahead)) * 0.001 * rate())));
+          if (ahead != ahead_) {
+            ahead_ = ahead;
+            clearState();
+          }
+          double push = gainOf(-value(kThreshold));
+          double ceiling = gainOf(value(kCeiling));
+          // Release: the time to recover most of the way.
+          double seconds = std::max(0.001, static_cast<double>(value(kRelease)));
+          double release = 1.0 - std::exp(-1.0 / (seconds * rate()));
+          float peak_in = 0.0f, peak_out = 0.0f, least = 1.0f;
+          for (int i = 0; i < n; ++i) {
+            double l = left[i] * push, r = right[i] * push;
+            double peak = std::max(std::abs(l), std::abs(r));
+            peak_in = std::max(peak_in, static_cast<float>(peak));
+            // Down at once, back up at the release rate.
+            double needed = peak > ceiling ? ceiling / peak : 1.0;
+            envelope_ = std::min(needed, envelope_ + (1.0 - envelope_) * release);
+            double gain = envelope_;
+            if (ahead_ > 0) {
+              // The lowest of the last `ahead_ + 1` values (indices kept in rising order of
+              // value), then its average over the last `ahead_`.
+              int window = ahead_ + 1;
+              while (count_ > 0 && held_[static_cast<size_t>(queue_[static_cast<size_t>((first_ + count_ - 1) % size)])] >= envelope_)
+                count_--;
+              held_[static_cast<size_t>(at_)] = static_cast<float>(envelope_);
+              queue_[static_cast<size_t>((first_ + count_) % size)] = at_;
+              count_++;
+              while (count_ > 1 && distance(queue_[static_cast<size_t>(first_)], at_, size) >= window) {
+                first_ = (first_ + 1) % size;
+                count_--;
+              }
+              double lowest = held_[static_cast<size_t>(queue_[static_cast<size_t>(first_)])];
+              sum_ += lowest - mins_[static_cast<size_t>(min_at_)];
+              mins_[static_cast<size_t>(min_at_)] = lowest;
+              min_at_ = (min_at_ + 1) % ahead_;
+              gain = std::min(1.0, sum_ / ahead_);
+              // The signal from `ahead_` samples ago.
+              int read = (at_ - ahead_ + size) % size;
+              double dl = delay_[0][static_cast<size_t>(read)], dr = delay_[1][static_cast<size_t>(read)];
+              delay_[0][static_cast<size_t>(at_)] = static_cast<float>(l);
+              delay_[1][static_cast<size_t>(at_)] = static_cast<float>(r);
+              at_ = (at_ + 1) % size;
+              l = dl;
+              r = dr;
+            }
+            // Rounding in the running sum must never let a sample past the ceiling.
+            l = std::min(ceiling, std::max(-ceiling, l * gain));
+            r = std::min(ceiling, std::max(-ceiling, r * gain));
+            left[i] = static_cast<float>(l);
+            right[i] = static_cast<float>(r);
+            peak_out = std::max(peak_out, static_cast<float>(std::max(std::abs(l), std::abs(r))));
+            least = std::min(least, static_cast<float>(gain));
+          }
+          live_[kLiveInput].buffer[0] = peak_in;
+          live_[kLiveOutput].buffer[0] = peak_out;
+          live_[kLiveReduction].buffer[0] = least;
+        }
+
+      private:
+        static int distance(int from, int to, int size) { return (to - from + size) % size; }
+        void clearState() {
+          for (int c = 0; c < 2; ++c)
+            std::fill(delay_[c].begin(), delay_[c].end(), 0.0f);
+          std::fill(held_.begin(), held_.end(), 1.0f);
+          std::fill(mins_.begin(), mins_.end(), 1.0);
+          sum_ = static_cast<double>(std::max(1, ahead_));
+          at_ = first_ = count_ = min_at_ = 0;
+          envelope_ = 1.0;
+        }
+
+        std::vector<float> delay_[2];
+        std::vector<float> held_; // the gain each recent sample needs
+        std::vector<int> queue_; // indices into held_, lowest first
+        std::vector<double> mins_; // the windowed lowest, for averaging
+        double sum_ = 1.0;
+        double envelope_ = 1.0;
+        int ahead_ = -1;
+        int at_ = 0, first_ = 0, count_ = 0, min_at_ = 0;
+        cr::Output live_[kNumLive];
+    };
+
     template <typename T>
     std::unique_ptr<Node> make(const NodeType& type, std::string id) {
       return std::make_unique<T>(type, std::move(id));
@@ -645,6 +758,20 @@ namespace modulith::graph {
       return all;
     }
   } // namespace
+
+  float limiterLookaheadMs(float choice) {
+    static const float kTimes[] = { 0.0f, 1.5f, 5.0f };
+    return kTimes[std::min(2, std::max(0, static_cast<int>(std::lround(choice))))];
+  }
+
+  const NodeType& limiterType() {
+    static const NodeType limiter = type<LimiterNode>(
+        "fx.limiter", { { "threshold", "Threshold", -24.0f, 0.0f, 0.0f, 1.0f, " dB" },
+                        { "ceiling", "Ceiling", -12.0f, 0.0f, -0.3f, 1.0f, " dB" },
+                        { "release", "Release", 0.005f, 1.0f, 0.08f, 1000.0f, " ms" },
+                        { "lookahead", "Look-ahead", 0.0f, 2.0f, 2.0f, 1.0f, "", { "0 ms", "1.5 ms", "5 ms" } } });
+    return limiter;
+  }
 
   const std::vector<ExtraEffect>& extraEffects() {
     static const std::vector<ExtraEffect> all = [] {

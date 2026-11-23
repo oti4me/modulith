@@ -65,6 +65,7 @@ namespace modulith::ui2 {
       void rebuild();
       void layoutCanvas();
       void showLaneMenu(const std::string& lane_id);
+      void showEffectMenu(juce::Component* anchor, const juce::String& heading, const std::string& lane_id);
       void showAddMenu(juce::Component* anchor, const juce::String& heading, const std::vector<std::pair<std::string, juce::String>>& types,
                        std::function<void(const std::string&)> add);
 
