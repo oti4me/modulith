@@ -67,6 +67,7 @@ namespace modulith::graph {
       std::array<const VoiceSignals*, kMaxContexts> context_voice = {};
       // Host tempo, for tempo-synced modules (control rate).
       const Output* beats_per_second = nullptr;
+      const Output* beats_per_bar = nullptr; // a bar in quarter notes, from the host's time signature
       // Audio coming into the plugin (its sidechain), at the host's rate: lanes 0 and 1 are
       // left and right, 2 and 3 the same again.
       const Output* audio_input = nullptr;

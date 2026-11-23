@@ -402,6 +402,8 @@ int main(int argc, char* argv[]) {
       }
       editor.setSequencer(pattern);
     }
+    host.setBpm(96.5);
+    host.setTimeSignature(3, 4);
     context.layout().page = lanes_on_synth ? 0 : 2;
   }
   if (filter_block && !editor.patch().chains.empty()) {

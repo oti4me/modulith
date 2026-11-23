@@ -97,7 +97,23 @@ namespace modulith::patch {
       // `read_input`: the buffer arrives holding audio (the plugin's sidechain) for the audio
       // input generator; otherwise its contents on entry are ignored.
       void processBlock(AudioBuffer<float>& buffer, const MidiBuffer& midi, bool read_input = false) MODULITH_NONBLOCKING;
-      void setBpm(double bpm) { engine_.setBeatsPerSecond(static_cast<mono_float>(bpm / 60.0)); }
+      void setBpm(double bpm) {
+        engine_.setBeatsPerSecond(static_cast<mono_float>(bpm / 60.0));
+        bpm_.store(bpm, std::memory_order_relaxed);
+      }
+      // The host's time signature, each block: a bar is numerator x 4 / denominator quarter notes.
+      void setTimeSignature(int numerator, int denominator) {
+        numerator = std::clamp(numerator, 1, 64);
+        denominator = denominator == 1 || denominator == 2 || denominator == 4 || denominator == 8 || denominator == 16 || denominator == 32
+                          ? denominator
+                          : 4;
+        engine_.setBeatsPerBar(static_cast<mono_float>(numerator * 4.0 / denominator));
+        meter_.store(numerator * 100 + denominator, std::memory_order_relaxed);
+      }
+      // What the host last said, for the editor. Any thread.
+      double bpm() const { return bpm_.load(std::memory_order_relaxed); }
+      int meterNumerator() const { return meter_.load(std::memory_order_relaxed) / 100; }
+      int meterDenominator() const { return meter_.load(std::memory_order_relaxed) % 100; }
       // While the host transport plays: the song position, in seconds, of this block's start.
       void setSongPosition(double seconds) { engine_.setSongPosition(seconds); }
       // Whether the host transport is running (the sequencer locks to the song while it is).
@@ -149,6 +165,8 @@ namespace modulith::patch {
       std::array<std::atomic<int>, 12> heard_ = {};
       int sequencer_revision_ = -1;
       std::atomic<bool> transport_playing_{ false };
+      std::atomic<double> bpm_{ 120.0 };
+      std::atomic<int> meter_{ 404 }; // numerator x 100 + denominator
       double sample_rate_ = 48000.0;
       std::unique_ptr<PatchBuilder> builder_;
       std::unique_ptr<PatchEditor> editor_;

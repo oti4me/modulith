@@ -44,7 +44,8 @@ namespace modulith::patch {
   // no keys to go on, plays the root's chord in the scale. Chords are written as voiced,
   // strums spaced at `beats_per_second`, humanised as they would be played (from `seed`, so a
   // seed writes the same file every time). Not for the audio thread.
-  RenderedSequence renderSequence(const Sequencer& sequencer, double beats_per_second = 2.0, unsigned seed = 1);
+  RenderedSequence renderSequence(const Sequencer& sequencer, double beats_per_second = 2.0, unsigned seed = 1,
+                                  double beats_per_bar = 4.0);
 
   class NoteSequencer {
     public:
@@ -79,7 +80,7 @@ namespace modulith::patch {
       // their start; while the host plays, the pattern is locked to it, else it runs from
       // the first key.
       void process(int samples, double sample_rate, double beats_per_second, bool host_playing,
-                   double song_seconds) MODULITH_NONBLOCKING;
+                   double song_seconds, double beats_per_bar = 4.0) MODULITH_NONBLOCKING;
 
       // When step `count` (counted from the start of the song, or of the run) begins, in
       // steps: every second one late by up to a third of a step, by `swing`.

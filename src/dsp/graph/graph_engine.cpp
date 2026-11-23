@@ -51,6 +51,7 @@ namespace modulith::graph {
 
   GraphEngine::GraphEngine() : output_(kMaxBufferSize, kMaxOversample) {
     beats_per_second_.buffer[0] = 2.0f;
+    beats_per_bar_.buffer[0] = 4.0f;
     for (auto& stage : decimators_) {
       auto decimator = std::make_unique<IirHalfbandDecimator>();
       decimator->init();
@@ -106,6 +107,7 @@ namespace modulith::graph {
     for (int c = 0; c < num_contexts_; ++c)
       info.context_voice[c] = &voices_.signals(c);
     info.beats_per_second = &beats_per_second_;
+    info.beats_per_bar = &beats_per_bar_;
     info.audio_input = &audio_input_;
     return info;
   }

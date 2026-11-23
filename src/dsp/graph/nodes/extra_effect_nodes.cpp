@@ -723,7 +723,8 @@ namespace modulith::graph {
           auto value = [&](int index) { return param(index).output()->buffer[0][0]; };
           int steps = std::min(kMaxSequenceSteps, std::max(1, static_cast<int>(std::lround(value(kSteps)))));
           double beats = seconds_ * prepareInfo().beats_per_second->buffer[0][0];
-          double position = beats / sequenceRateBeats(value(kRate));
+          double bar = prepareInfo().beats_per_bar ? prepareInfo().beats_per_bar->buffer[0][0] : 4.0;
+          double position = beats / sequenceRateBeats(value(kRate), bar);
           double whole = std::floor(position);
           int step = static_cast<int>(std::fmod(whole, steps));
           if (step < 0)
@@ -820,10 +821,14 @@ namespace modulith::graph {
     }
   } // namespace
 
-  double sequenceRateBeats(float choice) {
-    // In quarter notes: 1/32, 1/16 triplet, 1/16, 1/8 triplet, 1/8, 1/4 triplet, 1/4, 1/2, one, two and four bars.
-    static const double kBeats[] = { 0.125, 1.0 / 6.0, 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0, 2.0, 4.0, 8.0, 16.0 };
-    return kBeats[std::min(10, std::max(0, static_cast<int>(std::lround(choice))))];
+  double sequenceRateBeats(float choice, double beats_per_bar) {
+    // In quarter notes: 1/32, 1/16 triplet, 1/16, 1/8 triplet, 1/8, 1/4 triplet, 1/4, 1/2, then
+    // one, two and four bars.
+    static const double kBeats[] = { 0.125, 1.0 / 6.0, 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0, 2.0 };
+    int index = std::min(10, std::max(0, static_cast<int>(std::lround(choice))));
+    if (index >= 8)
+      return std::max(0.25, beats_per_bar) * (index == 8 ? 1.0 : index == 9 ? 2.0 : 4.0);
+    return kBeats[index];
   }
 
   const NodeType& stepsType() {

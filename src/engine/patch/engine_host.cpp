@@ -288,7 +288,7 @@ namespace modulith::patch {
       }
       if (sequencing)
         sequencer_.process(samples, sample_rate_, engine_.beatsPerSecond(),
-                           transport_playing_.load(std::memory_order_relaxed), engine_.songPosition());
+                           transport_playing_.load(std::memory_order_relaxed), engine_.songPosition(), engine_.beatsPerBar());
       // What came in, before the output is written over it.
       if (read_input && channels > 0) {
         const float* in_left = buffer.getReadPointer(0, start);

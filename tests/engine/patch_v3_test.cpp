@@ -3568,3 +3568,44 @@ TEST_CASE("Chords: notes placed by hand", "[sequencer][chords]") {
   CHECK(again.sequencer == with.sequencer);
   CHECK(toJson(with)["sequencer"]["patterns"][0]["chords"][0][6].empty());
 }
+
+TEST_CASE("Sequencer follows the host's time signature", "[sequencer]") {
+  CHECK(graph::sequenceRateBeats(8.0f, 3.0) == Catch::Approx(3.0)); // a bar of 3/4
+  CHECK(graph::sequenceRateBeats(9.0f, 3.0) == Catch::Approx(6.0));
+  CHECK(graph::sequenceRateBeats(6.0f, 3.0) == Catch::Approx(1.0)); // a quarter is a quarter
+  {
+    EngineHost host;
+    host.setTimeSignature(3, 4);
+    CHECK(host.engine().beatsPerBar() == Catch::Approx(3.0f));
+    CHECK(host.meterNumerator() == 3);
+    CHECK(host.meterDenominator() == 4);
+    host.setTimeSignature(6, 8);
+    CHECK(host.engine().beatsPerBar() == Catch::Approx(3.0f));
+    host.setTimeSignature(7, 8);
+    CHECK(host.engine().beatsPerBar() == Catch::Approx(3.5f));
+    host.setTimeSignature(4, 3); // not a time signature: taken as quarters
+    CHECK(host.engine().beatsPerBar() == Catch::Approx(4.0f));
+  }
+  // A step a bar, in 3/4 at 120: a step is 1.5 seconds (144 blocks of 500), not two.
+  Sequencer bars = fourSteps();
+  bars.rate = 8;
+  bars.transport = false;
+  SequencerRig rig(bars);
+  rig.host.setBpm(120.0);
+  rig.host.setTimeSignature(3, 4);
+  rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+  auto seen = rig.run(292);
+  CHECK(seen[2] == std::vector<int>{ 60 });
+  CHECK(seen[146].empty()); // the second step: a rest
+  CHECK(seen[290] == std::vector<int>{ 67 }); // the third, at three seconds (in 4/4 it would be at four)
+  // The tempo changes while it plays: the steps follow at once.
+  rig.host.setBpm(240.0);
+  std::set<int> heard;
+  for (const auto& playing : rig.run(150))
+    for (int note : playing)
+      heard.insert(note);
+  CHECK(heard.count(60) == 1); // round to the first step again within 150 blocks (a bar is 0.75 s now)
+  // The MIDI file counts the bars in the meter.
+  CHECK(renderSequence(bars, 2.0, 1, 3.0).beats == Catch::Approx(12.0));
+  CHECK(renderSequence(bars, 2.0, 1, 4.0).beats == Catch::Approx(16.0));
+}

@@ -35,7 +35,7 @@ namespace modulith::patch {
     }
   } // namespace
 
-  RenderedSequence renderSequence(const Sequencer& sequencer, double beats_per_second, unsigned seed) {
+  RenderedSequence renderSequence(const Sequencer& sequencer, double beats_per_second, unsigned seed, double beats_per_bar) {
     RenderedSequence out;
     beats_per_second = std::max(0.1, beats_per_second);
     // Humanise, as the sequencer does it as it plays: each chord note up to 20 ms late, and
@@ -55,7 +55,7 @@ namespace modulith::patch {
     int length = std::clamp(pattern.length, 1, kSequenceSteps);
     // A pendulum's pass is there and back.
     long long steps = direction == 2 ? std::max(1, 2 * length - 2) : length;
-    double step_beats = graph::sequenceRateBeats(static_cast<float>(sequencer.rate));
+    double step_beats = graph::sequenceRateBeats(static_cast<float>(sequencer.rate), beats_per_bar);
     out.beats = steps * step_beats;
     if (sequencer.mode == 2) {
       // The chords, as voiced: each where it starts, for its length (or a step at a time).
@@ -568,8 +568,8 @@ namespace modulith::patch {
   }
 
   void NoteSequencer::process(int samples, double sample_rate, double beats_per_second, bool host_playing,
-                              double song_seconds) MODULITH_NONBLOCKING {
-    step_beats_ = graph::sequenceRateBeats(static_cast<float>(pattern_.rate));
+                              double song_seconds, double beats_per_bar) MODULITH_NONBLOCKING {
+    step_beats_ = graph::sequenceRateBeats(static_cast<float>(pattern_.rate), beats_per_bar);
     beats_per_second_ = beats_per_second;
     double advance = samples / sample_rate * beats_per_second;
     if (host_playing != was_host_playing_) {

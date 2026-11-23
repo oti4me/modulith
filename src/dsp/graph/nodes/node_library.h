@@ -183,8 +183,9 @@ namespace modulith::graph {
   // value, 1 the step it is on.
   constexpr int kMaxSequenceSteps = 16;
   const NodeType& stepsType();
-  // The length of one step, in quarter notes, for a value of "rate".
-  double sequenceRateBeats(float choice);
+  // The length of one step, in quarter notes, for a value of "rate"; the bar-long rates (1, 2
+  // and 4 bars) are as long as a bar of `beats_per_bar` quarter notes.
+  double sequenceRateBeats(float choice, double beats_per_bar = 4.0);
 
   // fx.limiter: a look-ahead limiter (threshold, ceiling, release, look-ahead). Live outputs:
   // 0 the input peak (after the threshold's push), 1 the output peak, 2 the lowest gain, of

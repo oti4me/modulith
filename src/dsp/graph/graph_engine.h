@@ -92,6 +92,9 @@ namespace modulith::graph {
       uint32_t liveClock() const { return live_clock_.load(std::memory_order_relaxed); }
       void setBeatsPerSecond(mono_float beats_per_second) { beats_per_second_.buffer[0] = beats_per_second; }
       mono_float beatsPerSecond() const { return beats_per_second_.buffer[0][0]; }
+      // A bar, in quarter notes (the host's time signature: 4 for 4/4, 3 for 3/4 and 6/8).
+      void setBeatsPerBar(mono_float beats) { beats_per_bar_.buffer[0] = beats; }
+      mono_float beatsPerBar() const { return beats_per_bar_.buffer[0][0]; }
       // The song position at the next block, in seconds. Between calls (transport stopped)
       // the engine keeps counting from the last one.
       void setSongPosition(double seconds) { song_seconds_ = seconds; }
@@ -162,6 +165,7 @@ namespace modulith::graph {
 
       Output output_;
       cr::Output beats_per_second_;
+      cr::Output beats_per_bar_;
       Output audio_input_;
       double song_seconds_ = 0.0;
       std::atomic<float> cpu_load_{ 0.0f };

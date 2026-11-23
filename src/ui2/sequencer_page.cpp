@@ -48,6 +48,15 @@ namespace modulith::ui2 {
     }
   } // namespace
 
+  // How many steps of `rate` make a bar of the host's time signature (bar lines are drawn
+  // there); 4 when the steps do not fit a bar evenly.
+  int stepsPerBar(UiContext& context, int rate) {
+    double bar = context.host().engine().beatsPerBar();
+    double steps = bar / graph::sequenceRateBeats(static_cast<float>(rate), bar);
+    int whole = static_cast<int>(std::lround(steps));
+    return whole >= 1 && std::abs(steps - whole) < 0.01 ? whole : 4;
+  }
+
   juce::Colour sequencerLaneColour(const patch::Patch& patch, const std::string& id) {
     int index = 0;
     for (const patch::Module& modulator : patch.modulators) {
@@ -126,10 +135,11 @@ namespace modulith::ui2 {
           g.fillRect(juce::Rectangle<float>(area.getX() + hover_step_ * width, static_cast<float>(area.getY()), width,
                                             static_cast<float>(area.getHeight())));
         }
+        int bar = stepsPerBar(context_, juce::roundToInt(value("rate")));
         for (int i = 0; i < count; ++i) {
           float x = area.getX() + i * width;
           if (i > 0) {
-            g.setColour(themed(i % 4 == 0 ? 0xff3d4046 : 0xff33363b));
+            g.setColour(themed(i % bar == 0 ? 0xff3d4046 : 0xff33363b));
             g.fillRect(x, static_cast<float>(area.getY()), 1.0f, static_cast<float>(area.getHeight()));
           }
           float v = juce::jlimit(0.0f, 1.0f, value("step_" + std::to_string(i + 1)));
@@ -502,6 +512,13 @@ namespace modulith::ui2 {
       juce::Rectangle<int> dieAll() const { return { getWidth() - 72, 10, 24, 24 }; }
       // Dragged onto a track in the host: the pattern as a MIDI clip.
       juce::Rectangle<int> midiHandle() const { return { getWidth() - 146, 10, 66, 24 }; }
+      // Under the buttons at the top right: the host's tempo and time signature.
+      juce::Rectangle<int> dawArea() const { return { getWidth() - 178, 37, 162, 14 }; }
+      juce::String dawText() const {
+        double bpm = context_.host().bpm();
+        return juce::String(bpm, std::abs(bpm - std::round(bpm)) < 0.005 ? 0 : 2) + " BPM  " + juce::String(context_.host().meterNumerator()) + "/" +
+            juce::String(context_.host().meterDenominator()) + "  FROM THE DAW";
+      }
       // Back to the defaults: the pattern shown, its chords, or everything.
       juce::Rectangle<int> resetButton() const { return { getWidth() - 178, 10, 24, 24 }; }
       juce::Rectangle<int> patternButton(int index) const { return toolbar(getWidth()).patterns[static_cast<size_t>(index)]; }
@@ -881,6 +898,10 @@ namespace modulith::ui2 {
           g.setFont(fonts::label(11.0f));
           g.drawText("MIDI", box.withTrimmedLeft(22.0f), juce::Justification::centredLeft);
         }
+        // The host's tempo and time signature, as the sequencer is following them now.
+        g.setColour(colours::kDimText);
+        g.setFont(fonts::label(10.0f));
+        g.drawText(dawText(), dawArea(), juce::Justification::centredRight);
         // Reset: an arrow going round, back to where it started.
         {
           auto box = resetButton().toFloat();
@@ -970,8 +991,9 @@ namespace modulith::ui2 {
                                               static_cast<float>(area.getHeight())));
           }
           if (!(arp && row == kGrid)) {
+            int bar = stepsPerBar(context_, seq.rate);
             for (int i = 1; i < patch::kSequenceSteps; ++i) {
-              g.setColour(themed(i % 4 == 0 ? 0xff3d4046 : 0xff33363b));
+              g.setColour(themed(i % bar == 0 ? 0xff3d4046 : 0xff33363b));
               g.fillRect(kLeft + i * width, static_cast<float>(area.getY()), 1.0f, static_cast<float>(area.getHeight()));
             }
           }
@@ -1531,12 +1553,13 @@ namespace modulith::ui2 {
       juce::File writeMidi(const juce::File& folder, juce::File target = {}) {
         const patch::Sequencer& seq = sequencer();
         double beats_per_second = std::max(0.1, static_cast<double>(context_.host().engine().beatsPerSecond()));
-        patch::RenderedSequence pass = patch::renderSequence(seq, beats_per_second, juce::Random::getSystemRandom().nextInt() | 1);
+        patch::RenderedSequence pass = patch::renderSequence(seq, beats_per_second, juce::Random::getSystemRandom().nextInt() | 1,
+                                                             context_.host().engine().beatsPerBar());
         constexpr int kTicks = 960;
         juce::MidiMessageSequence track;
         juce::String pattern_name = "Pattern " + juce::String::charToString(static_cast<juce::juce_wchar>('A' + seq.pattern));
         track.addEvent(juce::MidiMessage::textMetaEvent(3, pattern_name), 0.0);
-        track.addEvent(juce::MidiMessage::timeSignatureMetaEvent(4, 4), 0.0);
+        track.addEvent(juce::MidiMessage::timeSignatureMetaEvent(context_.host().meterNumerator(), context_.host().meterDenominator()), 0.0);
         track.addEvent(juce::MidiMessage::tempoMetaEvent(juce::roundToInt(1000000.0 / beats_per_second)), 0.0);
         for (const patch::SequenceNote& note : pass.notes) {
           double on = note.on * kTicks;
@@ -1572,6 +1595,13 @@ namespace modulith::ui2 {
       }
 
       void animate() {
+        // The tempo or time signature changed in the host: shown at once.
+        juce::String daw = dawText();
+        if (daw != shown_daw_) {
+          shown_daw_ = daw;
+          repaint(dawArea().expanded(2));
+          repaint(rowArea(kGrid).getUnion(rowArea(kChance))); // bar lines follow the meter
+        }
         int now = context_.host().sequencerStep();
         bool running = context_.host().sequencerRunning();
         if (now != playing_ || running != running_) {
@@ -1998,6 +2028,7 @@ namespace modulith::ui2 {
       int hover_chord_ = -1, hover_edge_ = -1;
       bool hover_reset_ = false, hover_advanced_ = false;
       int hover_roll_note_ = std::numeric_limits<int>::min();
+      juce::String shown_daw_;
       int drag_note_from_ = 0, drag_note_to_ = 0;
       bool moved_note_ = false;
       int drag_chord_ = -1;
