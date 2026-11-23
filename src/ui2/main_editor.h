@@ -22,6 +22,7 @@
 
 #include "advanced_page.h"
 #include "matrix_page.h"
+#include "sequencer_page.h"
 #include "module_panel.h"
 #include "preset_browser.h"
 #include "wavetable_editor.h"
@@ -130,6 +131,7 @@ namespace modulith::ui2 {
       juce::Rectangle<int> macro_frame_, generator_frame_, lane_frame_, modulator_frame_, matrix_frame_;
       std::unique_ptr<MatrixPage> matrix_;
       std::unique_ptr<AdvancedPage> advanced_;
+      std::unique_ptr<SequencerPage> sequencer_;
       void rebuildSoon();
       std::unique_ptr<juce::TextButton> add_chain_;
       std::unique_ptr<juce::TextButton> add_effect_;

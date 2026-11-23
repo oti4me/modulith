@@ -712,9 +712,9 @@ namespace modulith::ui2 {
       // Page tabs: the page shown, and the request to show another.
       int page = 0;
       std::function<void(int)> onPage;
-      static constexpr int kTabs = 3;
+      static constexpr int kTabs = 4;
       juce::Rectangle<int> tab(int index) const {
-        static constexpr int kStart[] = { 140, 244, 356, 484 };
+        static constexpr int kStart[] = { 140, 244, 356, 492, 620 };
         return { kStart[index], 0, kStart[index + 1] - kStart[index], getHeight() };
       }
       void mouseDown(const juce::MouseEvent& event) override {
@@ -813,7 +813,7 @@ namespace modulith::ui2 {
         g.setColour(skin::kBody);
         g.fillRect(getLocalBounds());
         // Page tabs: a grey rail along the top edge, the active page in the accent colour.
-        static const char* kNames[] = { "SYNTH", "MATRIX", "ADVANCED" };
+        static const char* kNames[] = { "SYNTH", "MATRIX", "SEQUENCER", "ADVANCED" };
         if (browsing_) {
           auto cross = juce::Rectangle<float>(tab(0).getX() + 4.0f, 0.0f, 24.0f, static_cast<float>(getHeight())).withSizeKeepingCentre(18.0f, 18.0f);
           g.setColour(skin::kBodyText);
@@ -1022,6 +1022,8 @@ namespace modulith::ui2 {
     addChildComponent(*matrix_);
     advanced_ = std::make_unique<AdvancedPage>(context);
     addChildComponent(*advanced_);
+    sequencer_ = std::make_unique<SequencerPage>(context);
+    addChildComponent(*sequencer_);
     addAndMakeVisible(*top_bar_);
     main_view_.setViewedComponent(&canvas_, false);
     main_view_.setScrollBarsShown(true, false);
@@ -1695,9 +1697,16 @@ namespace modulith::ui2 {
     // ---- Modulators (bottom): one height; each can collapse to its name strip ----
     for (const patch::Module& modulator : patch.modulators) {
       std::string id = modulator.id;
-      if (collapsed_.count(id)) {
+      // A sequencer lane is edited on its own page: here it is a strip to drag from.
+      bool lane = modulator.type == "mod.steps";
+      if (lane || collapsed_.count(id)) {
         auto strip = std::make_unique<CollapsedModulator>(context_, modulator);
-        strip->onExpand = [this, id] {
+        strip->onExpand = [this, id, lane] {
+          if (lane) {
+            if (top_bar_->onPage)
+              top_bar_->onPage(2);
+            return;
+          }
           collapsed_.erase(id);
           rebuildSoon();
         };
@@ -1891,7 +1900,9 @@ namespace modulith::ui2 {
     matrix_frame_ = matrix ? bounds : juce::Rectangle<int>();
     matrix_->setVisible(page == 1);
     matrix_->setBounds(bounds);
-    advanced_->setVisible(page == 2);
+    sequencer_->setVisible(page == 2);
+    sequencer_->setBounds(bounds);
+    advanced_->setVisible(page == 3);
     advanced_->setBounds(bounds);
     main_view_.setVisible(!matrix);
     effects_view_.setVisible(!matrix);
@@ -1997,6 +2008,9 @@ namespace modulith::ui2 {
     else if (context_.layout().page == 1) {
       matrix_->animate();
     }
+    else if (context_.layout().page == 2) {
+      sequencer_->animate();
+    }
     for (auto& panel : modulator_panels_)
       panel->animate();
     for (auto& cell : macro_cells_)
@@ -2025,6 +2039,7 @@ namespace modulith::ui2 {
     }
     revision_ = revision;
     matrix_->refresh();
+    sequencer_->refresh();
     advanced_->refresh();
     if (browser_ && browser_->isVisible())
       browser_->refreshInfo();

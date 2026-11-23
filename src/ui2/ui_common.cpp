@@ -178,6 +178,7 @@ namespace modulith::ui2 {
       { "mod.random", "Random" },
       { "mod.random.global", "Global Random" },
       { "mod.macro", "Macro" },
+      { "mod.steps", "Seq" },
       { "voice.pitch", "Voice" },
       { "mix.gain", "Output" },
       { "mix.amp", "Amp Envelope" },
@@ -649,6 +650,8 @@ namespace modulith::ui2 {
         return random;
       if (type == "mod.macro")
         return macro;
+      if (type == "mod.steps")
+        return lfo;
       if (type == "fx.gain")
         return effects.at("fx.compressor");
       auto found = effects.find(type);

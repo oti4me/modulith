@@ -1,0 +1,52 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// The sequencer page: modulation lanes. Each lane is a step modulator (mod.steps): a row of
+// values stepped through in time with the host, with its own rate and number of steps, and
+// a handle to drag onto any control like any other modulation source.
+
+#pragma once
+
+#include "ui_common.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace modulith::ui2 {
+  class SequencerPage : public juce::Component {
+    public:
+      static constexpr int kMaxLanes = 8;
+
+      explicit SequencerPage(UiContext& context);
+      ~SequencerPage() override;
+      // The patch changed: the lanes are read again.
+      void refresh();
+      // The animation tick: each lane's step in play.
+      void animate();
+      void resized() override;
+      void paint(juce::Graphics& g) override;
+
+    private:
+      class Lane;
+      UiContext& context_;
+      juce::Viewport view_;
+      juce::Component canvas_;
+      std::vector<std::unique_ptr<Lane>> lanes_;
+      std::unique_ptr<juce::TextButton> add_;
+      std::string signature_; // the lanes shown, to rebuild only when they change
+  };
+} // namespace modulith::ui2

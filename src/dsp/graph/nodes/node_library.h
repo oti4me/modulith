@@ -177,6 +177,15 @@ namespace modulith::graph {
   };
   const std::vector<ExtraEffect>& extraEffects();
 
+  // mod.steps: a step modulator, one lane of the sequencer (mono; mod output 0: the value).
+  // Parameters: "rate" (a note length, see sequenceRateBeats), "steps" (how many of its
+  // values it plays), "bipolar", "smooth" and "step_1".."step_16". Live outputs: 0 the
+  // value, 1 the step it is on.
+  constexpr int kMaxSequenceSteps = 16;
+  const NodeType& stepsType();
+  // The length of one step, in quarter notes, for a value of "rate".
+  double sequenceRateBeats(float choice);
+
   // fx.limiter: a look-ahead limiter (threshold, ceiling, release, look-ahead). Live outputs:
   // 0 the input peak (after the threshold's push), 1 the output peak, 2 the lowest gain, of
   // the last block. Its look-ahead delays the signal: limiterLookaheadMs gives the time for

@@ -103,7 +103,7 @@ and to the amount of another routing.
 flowchart LR
     subgraph SRC["Sources"]
         direction TB
-        mods["Modulators<br/>envelopes, LFOs, random"]
+        mods["Modulators<br/>envelopes, LFOs, random,<br/>sequencer lanes"]
         macros["Macros, 16"]
         vs["Voice sources<br/>velocity, note, lift, aftertouch,<br/>slide, random, mod wheel, pitch wheel"]
     end
@@ -132,6 +132,9 @@ flowchart LR
 - **A routing on a routing** scales another routing's amount: a macro can set how far an
   LFO moves a filter.
 - **A modulator switched off** modulates nothing; its routings stay in the patch.
+- **A sequencer lane** (the Sequencer page) is a modulator too: a row of up to 16 values stepped
+  through in time with the host, each lane with its own rate and number of steps. It gives
+  one value to all voices.
 
 ## The amp routing
 

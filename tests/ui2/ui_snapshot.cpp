@@ -108,6 +108,9 @@ int main(int argc, char* argv[]) {
   // A limiter (pushed, so it works) and an Airwindows effect in the first lane.
   bool limiter = args.contains("--limiter");
   args.removeString("--limiter");
+  // The sequencer page, with three lanes of different lengths; one modulates the level.
+  bool sequencer = args.contains("--sequencer");
+  args.removeString("--sequencer");
   bool filter_block = args.contains("--filterblock");
   args.removeString("--filterblock");
   bool unison = args.contains("--unison");
@@ -314,6 +317,21 @@ int main(int argc, char* argv[]) {
       if (all[static_cast<size_t>(i)].name == "Block Party")
         editor.setAirwindows(air, i);
   }
+  if (sequencer) {
+    const float kSteps[] = { 16.0f, 12.0f, 5.0f };
+    const float kRates[] = { 2.0f, 4.0f, 6.0f };
+    for (int lane = 0; lane < 3; ++lane) {
+      std::string id = editor.addModulator("mod.steps");
+      editor.setParam(id, "steps", kSteps[lane]);
+      editor.setParam(id, "rate", kRates[lane]);
+      editor.setParam(id, "bipolar", lane == 1 ? 1.0f : 0.0f);
+      for (int step = 0; step < 16; ++step)
+        editor.setParam(id, "step_" + std::to_string(step + 1), 0.5f + 0.45f * std::sin(step * (1.3f + lane) + lane));
+      if (lane == 0)
+        editor.addRouting(id, editor.patch().chains[0].sources[0].id + ".pan", 0.4f);
+    }
+    context.layout().page = 2;
+  }
   if (filter_block && !editor.patch().chains.empty()) {
     // A Filter Block in place of the first generator's inserts.
     const modulith::patch::Chain first = editor.patch().chains[0];
@@ -334,7 +352,7 @@ int main(int argc, char* argv[]) {
     editor.setMidiMapping(74, osc + ".pan");
     editor.setAutomationSlot(0, now.macros[0].id + ".value");
     editor.setAutomationSlot(1, osc + ".level");
-    context.layout().page = 2;
+    context.layout().page = 3;
   }
   if (matrix) {
     // A few routings of each kind, one bypassed, one with a curved remap.

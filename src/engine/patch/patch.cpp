@@ -79,6 +79,7 @@ namespace modulith::patch {
         { "mod.random", "Random" },
         { "mod.random.global", "Global Random" },
         { "mod.macro", "Macro" },
+        { "mod.steps", "Seq" },
         { "fx.chorus", "Chorus" },
         { "fx.compressor", "Compressor" },
         { "fx.delay", "Delay" },
@@ -326,6 +327,8 @@ namespace modulith::patch {
       return "rnd";
     if (type == "mod.macro")
       return "macro";
+    if (type == "mod.steps")
+      return "seq";
     return "mod";
   }
 

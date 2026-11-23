@@ -708,6 +708,67 @@ namespace modulith::graph {
         cr::Output live_[kNumLive];
     };
 
+    // ---------------------------------------------------------------- step modulator
+    // A row of values stepped through in time with the host: a modulation source (not an
+    // effect; it is here for the parameter helpers). Each has its own rate and number of
+    // steps, so several turn against each other.
+    class StepsNode : public Node {
+      public:
+        using Node::Node;
+        enum { kRate, kSteps, kBipolar, kSmooth, kFirstStep };
+
+        void correctToTime(double seconds) override { seconds_ = seconds; }
+
+        void process(const ProcessContext& context) override {
+          auto value = [&](int index) { return param(index).output()->buffer[0][0]; };
+          int steps = std::min(kMaxSequenceSteps, std::max(1, static_cast<int>(std::lround(value(kSteps)))));
+          double beats = seconds_ * prepareInfo().beats_per_second->buffer[0][0];
+          double position = beats / sequenceRateBeats(value(kRate));
+          double whole = std::floor(position);
+          int step = static_cast<int>(std::fmod(whole, steps));
+          if (step < 0)
+            step += steps;
+          float now = std::min(1.0f, std::max(0.0f, value(kFirstStep + step)));
+          float before = std::min(1.0f, std::max(0.0f, value(kFirstStep + (step + steps - 1) % steps)));
+          // Smooth: the start of each step glides in from the one before.
+          float smooth = std::min(1.0f, std::max(0.0f, value(kSmooth)));
+          float along = static_cast<float>(position - whole);
+          float out = smooth > 0.001f && along < smooth ? before + (now - before) * (along / smooth) : now;
+          if (value(kBipolar) >= 0.5f)
+            out = out * 2.0f - 1.0f;
+          value_.buffer[0] = out;
+          step_.buffer[0] = static_cast<float>(step);
+        }
+        const Output* modOutput(int) const override { return &value_; }
+        // Live: the value, and the step it is on.
+        int liveOutputs(int, const Output** outputs) override {
+          outputs[0] = &value_;
+          outputs[1] = &step_;
+          return 2;
+        }
+
+      private:
+        double seconds_ = 0.0;
+        cr::Output value_, step_;
+    };
+
+    std::vector<Control> stepsControls() {
+      static std::deque<std::string> names;
+      std::vector<Control> all = {
+        { "rate", "Rate", 0.0f, 10.0f, 2.0f, 1.0f, "",
+          { "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4T", "1/4", "1/2", "1 bar", "2 bars", "4 bars" } },
+        { "steps", "Steps", 1.0f, static_cast<float>(kMaxSequenceSteps), 16.0f, 1.0f, "" },
+        { "bipolar", "Bipolar", 0.0f, 1.0f, 0.0f, 1.0f, "", { "Off", "On" } },
+        { "smooth", "Smooth", 0.0f, 1.0f, 0.0f, 100.0f, "%" },
+      };
+      if (names.empty())
+        for (int i = 0; i < kMaxSequenceSteps; ++i)
+          names.push_back("step_" + std::to_string(i + 1));
+      for (int i = 0; i < kMaxSequenceSteps; ++i)
+        all.push_back({ names[static_cast<size_t>(i)].c_str(), names[static_cast<size_t>(i)].c_str(), 0.0f, 1.0f, 0.5f, 100.0f, "%" });
+      return all;
+    }
+
     template <typename T>
     std::unique_ptr<Node> make(const NodeType& type, std::string id) {
       return std::make_unique<T>(type, std::move(id));
@@ -758,6 +819,17 @@ namespace modulith::graph {
       return all;
     }
   } // namespace
+
+  double sequenceRateBeats(float choice) {
+    // In quarter notes: 1/32, 1/16 triplet, 1/16, 1/8 triplet, 1/8, 1/4 triplet, 1/4, 1/2, one, two and four bars.
+    static const double kBeats[] = { 0.125, 1.0 / 6.0, 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0, 2.0, 4.0, 8.0, 16.0 };
+    return kBeats[std::min(10, std::max(0, static_cast<int>(std::lround(choice))))];
+  }
+
+  const NodeType& stepsType() {
+    static const NodeType steps = { "mod.steps", Polyphony::kMono, specs(stepsControls()), 0, 0, 1, kNoFlags, &make<StepsNode> };
+    return steps;
+  }
 
   float limiterLookaheadMs(float choice) {
     static const float kTimes[] = { 0.0f, 1.5f, 5.0f };

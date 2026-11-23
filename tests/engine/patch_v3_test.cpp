@@ -2543,3 +2543,44 @@ TEST_CASE("Limiter: nothing leaves above the ceiling, and its delay is reported"
   REQUIRE(editor.setEnabled(in_lane, false));
   CHECK(outputLatencyMs(editor.patch()) == Catch::Approx(5.0));
 }
+
+TEST_CASE("Step modulator: its values in time with the tempo, each lane at its own length", "[steps]") {
+  Host host;
+  PatchEditor& editor = *host.editor;
+  host.engine.setBeatsPerSecond(2.0f); // 120 bpm: a sixteenth is 6000 samples
+  std::string chain = editor.patch().chains[0].id;
+  // The generator's level from the lane alone: on for one step, off for the next.
+  Patch before = editor.patch();
+  for (const Routing& routing : before.routings)
+    REQUIRE(editor.removeRouting(routing.id));
+  std::string lane = editor.addModulator("mod.steps");
+  REQUIRE_FALSE(lane.empty());
+  CHECK(editor.patch().findModule(lane)->name == "Seq 1");
+  REQUIRE(editor.setParam(lane, "steps", 2.0f));
+  REQUIRE(editor.setParam(lane, "step_1", 1.0f));
+  REQUIRE(editor.setParam(lane, "step_2", 0.0f));
+  REQUIRE_FALSE(editor.addRouting(lane, chain + ".gain", 0.5f).empty());
+  host.engine.voices().noteOn(60, 1.0f, 0, 0);
+  std::vector<float> out = host.render(200); // 25600 samples: four steps and a bit
+  REQUIRE(finite(out));
+  auto level = [&](size_t from, size_t to) {
+    double sum = 0.0;
+    for (size_t i = from; i < to; ++i)
+      sum += out[i] * out[i];
+    return std::sqrt(sum / (to - from));
+  };
+  double on_1 = level(1500, 5500), off_1 = level(7500, 11500), on_2 = level(13500, 17500), off_2 = level(19500, 23500);
+  INFO("on " << on_1 << ", off " << off_1 << ", on " << on_2 << ", off " << off_2);
+  CHECK(on_1 > 0.05);
+  CHECK(on_2 > 0.05);
+  CHECK(off_1 < on_1 * 0.05);
+  CHECK(off_2 < on_2 * 0.05);
+  // A step is as long as its rate says.
+  CHECK(graph::sequenceRateBeats(2.0f) == Catch::Approx(0.25));
+  CHECK(graph::sequenceRateBeats(8.0f) == Catch::Approx(4.0));
+  // It saves and loads like any other modulator.
+  Patch again;
+  REQUIRE(fromJson(toJson(editor.patch()), again));
+  REQUIRE(again.findModule(lane));
+  CHECK(again.findModule(lane)->params.at("step_2") == 0.0f);
+}
