@@ -2660,14 +2660,16 @@ namespace modulith::ui2 {
           repaint();
           return;
         }
+        // A second click always stops listening: it sets the key if enough was heard.
+        listening_ = false;
+        repaint();
         int key = 0;
         bool minor = false;
         if (!context_.host().detectedKey(key, minor)) {
           if (context_.report)
-            context_.report("Play a few more notes (a phrase or some chords), then click Set Key");
+            context_.report("Not enough was played to tell the key: click Detect, play a phrase or some chords, then click again");
           return;
         }
-        listening_ = false;
         change([key, minor](patch::Sequencer& seq) {
           seq.root = 60 + key - (key >= 6 ? 12 : 0);
           int old = seq.scale;
@@ -3063,7 +3065,7 @@ namespace modulith::ui2 {
   // The chord chosen, in a drawer at the right of the rows: its place in the scale, colour,
   // inversion and length, the chords that often follow it (a click puts one after it), and
   // the key on a circle of fifths.
-  class ChordDrawer : public juce::Component {
+  class ChordDrawer : public juce::Component, public juce::SettableTooltipClient {
     public:
       static constexpr int kWidth = SequencerPage::Notes::kDrawer;
       explicit ChordDrawer(SequencerPage::Notes& notes) : notes_(notes) { }
@@ -3088,7 +3090,6 @@ namespace modulith::ui2 {
           std::vector<Chip> chips;
           std::vector<Head> heads;
           juce::Point<float> circle;
-          juce::Rectangle<int> edit;
           int height = 0;
       };
       Layout build() {
@@ -3216,10 +3217,8 @@ namespace modulith::ui2 {
                                          " on the circle of fifths",
                               y, false });
         y += 16;
-        out.circle = { kWidth / 2.0f, y + 74.0f };
-        y += 156;
-        out.edit = { x0, y, inner, 24 };
-        y += 36;
+        out.circle = { kWidth / 2.0f, y + kRing + 4.0f };
+        y += 2 * kRing + 18;
         out.height = y;
         return out;
       }
@@ -3316,61 +3315,131 @@ namespace modulith::ui2 {
           }
         }
         paintCircle(g, lay.circle, chord);
-        // To the piano roll, to place its notes by hand.
-        auto edit = lay.edit.toFloat();
-        g.setColour(themed(hover_edit_ ? 0xff55585e : 0xff3a3c40));
-        g.drawRoundedRectangle(edit.reduced(0.5f), 4.0f, 1.0f);
-        g.setColour(hover_edit_ ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
-        g.setFont(fonts::label(11.5f));
-        g.drawText("Edit its notes (Advanced)", lay.edit, juce::Justification::centred);
       }
 
-      // The twelve major keys round the outside, their relative minors inside: the chords of
-      // the key lit, the chord chosen brightest.
-      void paintCircle(juce::Graphics& g, juce::Point<float> centre, const patch::SequenceChord& chord) {
+      // ---- the circle of fifths ----
+      // The twelve major chords round the outside, their relative minors inside. A bubble is
+      // ring 0 (major) or 1 (minor) and a place round it (C at the top, a fifth a step).
+      static constexpr float kRing = 122.0f; // the circle's radius
+      struct Bubble {
+          int ring = -1, place = 0;
+          bool valid() const { return ring >= 0; }
+          bool operator==(const Bubble&) const = default;
+      };
+      static int bubblePitch(Bubble b) { return b.ring == 0 ? (b.place * 7) % 12 : (b.place * 7 + 9) % 12; }
+      static juce::Rectangle<float> bubbleArea(juce::Point<float> centre, Bubble b) {
+        float angle = juce::MathConstants<float>::twoPi * static_cast<float>(b.place) / 12.0f;
+        float radius = b.ring == 0 ? 101.0f : 62.0f, size = b.ring == 0 ? 34.0f : 28.0f;
+        return juce::Rectangle<float>(size, size).withCentre(centre.getPointOnCircumference(radius, angle));
+      }
+      Bubble bubbleAt(juce::Point<float> at) {
+        juce::Point<float> centre = build().circle;
+        for (int ring = 0; ring < 2; ++ring)
+          for (int place = 0; place < 12; ++place) {
+            Bubble b{ ring, place };
+            auto area = bubbleArea(centre, b);
+            if (area.getCentre().getDistanceFrom(at) <= area.getWidth() * 0.5f + 1.0f)
+              return b;
+          }
+        return {};
+      }
+      // A chord's root as a pitch class.
+      int rootOf(const patch::SequenceChord& c) const {
         const patch::Sequencer& seq = notes_.sequencer();
+        int semitones = patch::sequenceChromatic(seq) ? c.degree : patch::sequenceRowSemitones(seq.scale, c.degree);
+        return ((seq.root + semitones) % 12 + 12) % 12;
+      }
+      // The place in the scale of the key's chord a bubble is (-1: not one of the key's).
+      int degreeOf(Bubble b) const {
+        const patch::Sequencer& seq = notes_.sequencer();
+        int pitch = bubblePitch(b);
+        if (patch::sequenceChromatic(seq))
+          return ((pitch - seq.root) % 12 + 12) % 12; // any of the twelve, with its quality
+        int places = static_cast<int>(patch::sequenceScales()[static_cast<size_t>(seq.scale)].semitones.size());
+        for (int degree = 0; degree < places; ++degree) {
+          patch::SequenceChord as;
+          as.degree = degree;
+          as.colour = 0;
+          if (rootOf(as) == pitch && patch::sequenceChordQuality(seq, as) == b.ring)
+            return degree;
+        }
+        return -1;
+      }
+      static juce::String bubbleName(Bubble b) {
         static const char* const kMajors[] = { "C", "G", "D", "A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb", "F" };
         static const char* const kMinors[] = { "Am", "Em", "Bm", "F#m", "C#m", "G#m", "Ebm", "Bbm", "Fm", "Cm", "Gm", "Dm" };
-        // The key's chords and the chosen one, as pitch class and quality.
-        auto rootOf = [&](const patch::SequenceChord& c) {
-          int semitones = patch::sequenceChromatic(seq) ? c.degree : patch::sequenceRowSemitones(seq.scale, c.degree);
-          return ((seq.root + semitones) % 12 + 12) % 12;
-        };
-        std::array<bool, 12> major_in = {}, minor_in = {};
-        if (!patch::sequenceChromatic(seq)) {
-          int places = static_cast<int>(patch::sequenceScales()[static_cast<size_t>(seq.scale)].semitones.size());
-          for (int degree = 0; degree < places; ++degree) {
-            patch::SequenceChord as;
-            as.degree = degree;
-            as.colour = 0;
-            int quality = patch::sequenceChordQuality(seq, as);
-            if (quality == 0)
-              major_in[static_cast<size_t>(rootOf(as))] = true;
-            else if (quality == 1)
-              minor_in[static_cast<size_t>(rootOf(as))] = true;
-          }
-        }
+        return b.ring == 0 ? kMajors[b.place] : kMinors[b.place];
+      }
+
+      // The key's chords lit, the chosen one brightest, the one under the mouse ringed.
+      void paintCircle(juce::Graphics& g, juce::Point<float> centre, const patch::SequenceChord& chord) {
+        const patch::Sequencer& seq = notes_.sequencer();
+        bool chromatic = patch::sequenceChromatic(seq);
         int chosen_root = rootOf(chord), chosen_quality = patch::sequenceChordQuality(seq, chord);
         juce::Colour ink = accent();
         g.setColour(themed(0xff2c2f35));
-        g.drawEllipse(juce::Rectangle<float>(148.0f, 148.0f).withCentre(centre), 1.0f);
-        for (int i = 0; i < 12; ++i) {
-          float angle = juce::MathConstants<float>::twoPi * i / 12.0f;
-          for (int ring = 0; ring < 2; ++ring) {
-            bool major = ring == 0;
-            int pitch = major ? (i * 7) % 12 : (i * 7 + 9) % 12;
-            bool in_key = major ? major_in[static_cast<size_t>(pitch)] : minor_in[static_cast<size_t>(pitch)];
-            bool chosen = pitch == chosen_root && (major ? chosen_quality == 0 : chosen_quality == 1);
-            float radius = major ? 58.0f : 33.0f, size = major ? 24.0f : 20.0f;
-            auto at = centre.getPointOnCircumference(radius, angle);
-            auto bubble = juce::Rectangle<float>(size, size).withCentre(at);
-            g.setColour(chosen ? ink.interpolatedWith(juce::Colours::white, 0.75f) : in_key ? ink.withAlpha(0.35f) : themed(0xff2a2c31));
-            g.fillEllipse(bubble);
-            g.setColour(chosen ? juce::Colour(0xff10181a) : in_key ? juce::Colour(colours::kBrightText) : themed(0xff6d7179));
-            g.setFont(fonts::label(major ? 9.0f : 7.5f));
-            g.drawText(major ? kMajors[i] : kMinors[i], bubble.expanded(4.0f, 0.0f), juce::Justification::centred);
+        g.drawEllipse(juce::Rectangle<float>(2.0f * kRing, 2.0f * kRing).withCentre(centre), 1.0f);
+        // The key, in the middle.
+        g.setColour(colours::kText);
+        g.setFont(fonts::light(15.0f));
+        g.drawText(juce::String(patch::sequenceNoteName(seq.root)), juce::Rectangle<float>(80.0f, 20.0f).withCentre(centre.translated(0.0f, -8.0f)),
+                   juce::Justification::centred);
+        g.setColour(colours::kDimText);
+        g.setFont(fonts::label(9.5f));
+        g.drawText(juce::String(patch::sequenceScales()[static_cast<size_t>(seq.scale)].name).toLowerCase(),
+                   juce::Rectangle<float>(80.0f, 14.0f).withCentre(centre.translated(0.0f, 9.0f)), juce::Justification::centred);
+        for (int ring = 0; ring < 2; ++ring) {
+          for (int place = 0; place < 12; ++place) {
+            Bubble b{ ring, place };
+            int pitch = bubblePitch(b);
+            bool in_key = !chromatic && degreeOf(b) >= 0;
+            bool chosen = pitch == chosen_root && chosen_quality == ring;
+            bool over = hover_bubble_ == b;
+            auto area = bubbleArea(centre, b);
+            g.setColour(chosen ? ink.interpolatedWith(juce::Colours::white, 0.75f)
+                        : in_key ? ink.withAlpha(over ? 0.55f : 0.38f)
+                                 : themed(over ? 0xff383b41 : 0xff2a2c31));
+            g.fillEllipse(area);
+            if (over) {
+              g.setColour(chosen ? ink : juce::Colour(colours::kBrightText).withAlpha(0.7f));
+              g.drawEllipse(area.expanded(2.0f), 1.2f);
+            }
+            g.setColour(chosen ? juce::Colour(0xff10181a) : in_key || chromatic ? juce::Colour(colours::kBrightText) : themed(over ? 0xffa5a8ae : 0xff6d7179));
+            g.setFont(fonts::label(ring == 0 ? 12.0f : 10.0f));
+            g.drawText(bubbleName(b), area.expanded(6.0f, 0.0f), juce::Justification::centred);
           }
         }
+      }
+      // A click: the chord chosen becomes the one clicked (one of the key's, or in a chromatic
+      // scale any). A double-click: the key becomes the one clicked (major or minor).
+      void chooseBubble(Bubble b) {
+        int degree = degreeOf(b);
+        if (degree < 0)
+          return;
+        int start = start_, quality = b.ring;
+        bool chromatic = patch::sequenceChromatic(notes_.sequencer());
+        notes_.change([start, degree, quality, chromatic](patch::Sequencer& next) {
+          patch::SequenceChord& c = next.current().chords[static_cast<size_t>(start)];
+          c.degree = degree;
+          c.note_count = 0;
+          c.quality = chromatic ? quality : -1;
+        });
+        repaint();
+      }
+      void keyFromBubble(Bubble b) {
+        // (The chosen chord becomes the key's first: the chord double-clicked.)
+        int pitch = bubblePitch(b), scale = b.ring == 0 ? 0 : 1, start = start_; // Major, Minor
+        notes_.change([pitch, scale, start](patch::Sequencer& next) {
+          next.root = juce::jlimit(0, 127, (next.root / 12) * 12 + pitch);
+          int old = next.scale;
+          next.scale = scale;
+          SequencerPage::Notes::keepChords(next, old);
+          patch::SequenceChord& c = next.current().chords[static_cast<size_t>(start)];
+          c.degree = 0;
+          c.quality = -1;
+          c.note_count = 0;
+        });
+        repaint();
       }
 
       void mouseMove(const juce::MouseEvent& event) override {
@@ -3382,18 +3451,26 @@ namespace modulith::ui2 {
           index++;
         }
         bool remove = removeArea().contains(event.getPosition()), close = closeArea().contains(event.getPosition());
-        bool edit = lay.edit.contains(event.getPosition());
-        if (now != hover_ || remove != hover_remove_ || close != hover_close_ || edit != hover_edit_) {
+        Bubble bubble = bubbleAt(event.position);
+        if (now != hover_ || remove != hover_remove_ || close != hover_close_ || !(bubble == hover_bubble_)) {
           hover_ = now;
           hover_remove_ = remove;
           hover_close_ = close;
-          hover_edit_ = edit;
+          hover_bubble_ = bubble;
           repaint();
         }
+        juce::String tip;
+        if (bubble.valid()) {
+          juce::String name = bubbleName(bubble);
+          tip = degreeOf(bubble) >= 0 ? "Click: make this chord " + name + ". Double-click: make " + name + " the key."
+                                      : name + " is not in the key. Double-click: make " + name + " the key.";
+        }
+        setTooltip(tip);
       }
       void mouseExit(const juce::MouseEvent&) override {
         hover_ = -1;
-        hover_remove_ = hover_close_ = hover_edit_ = false;
+        hover_remove_ = hover_close_ = false;
+        hover_bubble_ = {};
         repaint();
       }
       void mouseDown(const juce::MouseEvent& event) override {
@@ -3407,11 +3484,15 @@ namespace modulith::ui2 {
           notes_.change([start](patch::Sequencer& seq) { seq.current().chords[static_cast<size_t>(start)] = {}; });
           return;
         }
-        Layout lay = build();
-        if (lay.edit.contains(at)) {
-          notes_.toggleAdvanced();
+        Bubble bubble = bubbleAt(event.position);
+        if (bubble.valid()) {
+          if (event.getNumberOfClicks() >= 2)
+            keyFromBubble(bubble);
+          else
+            chooseBubble(bubble);
           return;
         }
+        Layout lay = build();
         for (const Chip& chip : lay.chips) {
           if (chip.box.contains(at)) {
             chip.act();
@@ -3428,7 +3509,8 @@ namespace modulith::ui2 {
       SequencerPage::Notes& notes_;
       int start_ = 0;
       int hover_ = -1;
-      bool hover_remove_ = false, hover_close_ = false, hover_edit_ = false;
+      bool hover_remove_ = false, hover_close_ = false;
+      Bubble hover_bubble_;
   };
 
   int SequencerPage::Notes::drawerHeight() const {
