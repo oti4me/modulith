@@ -2090,14 +2090,14 @@ TEST_CASE("patch v3: a Surge XT patch converts to a generator with filters, enve
   // A patch written here in Surge XT's format (none of its own patches is used): a saw
   // through a 24 dB low-pass opened by the filter envelope, with the mod wheel bringing in
   // vibrato from LFO 1, a second scene left out (single mode), a delay and an Airwindows
-  // effect on the scene, and one effect type we have nothing for.
+  // effect on the scene, a global rotary speaker, and one effect type we have nothing for.
   std::string xml = R"(<?xml version="1.0" encoding="UTF-8"?><patch revision="20">
 <meta name="Test Lead" category="Leads" comment="made for the test" author="Tester" license="CC0"/>
 <parameters>
 <volume type="2" value="0"/><scenemode type="0" value="0"/><scene_active type="0" value="0"/><polylimit type="0" value="12"/>
 <fx1_type type="0" value="1"/><fx1_p0 type="2" value="-2"/><fx1_p1 type="2" value="-1"/><fx1_p2 type="2" value="0.4"/><fx1_p10 type="2" value="0.3"/>
 <fx2_type type="0" value="14"/><fx2_p0 type="0" value="49"/><fx2_p1 type="2" value="0.25"/><fx2_p5 type="2" value="0.6"/>
-<fx7_type type="0" value="4"/>
+<fx7_type type="0" value="10"/><fx8_type type="0" value="4"/><fx8_p0 type="2" value="1.5"/><fx8_p7 type="2" value="0.8"/>
 <a_octave type="0" value="0"/><a_pitch type="2" value="0"/><a_portamento type="2" value="-8"/><a_polymode type="0" value="0"/>
 <a_osc1_type type="0" value="0"/><a_osc1_octave type="0" value="-1"/>
 <a_osc1_pitch type="2" value="0"><modrouting source="17" depth="0.5"/></a_osc1_pitch>
@@ -2151,7 +2151,12 @@ TEST_CASE("patch v3: a Surge XT patch converts to a generator with filters, enve
   CHECK(patch.lanes[0].effects[1].params.at("algorithm") == 49.0f);
   CHECK(patch.lanes[0].effects[1].params.at("control_1") == Catch::Approx(0.25f));
   CHECK(chain.lanes == std::vector<std::string>{ patch.lanes[0].id });
-  CHECK(std::any_of(notes.begin(), notes.end(), [](const std::string& n) { return n.find("Rotary Speaker") != std::string::npos; }));
+  // The global Vocoder has nothing to become and is noted; the Rotary Speaker lands on ours.
+  CHECK(std::any_of(notes.begin(), notes.end(), [](const std::string& n) { return n.find("Vocoder") != std::string::npos; }));
+  REQUIRE(patch.master.effects.size() == 1);
+  CHECK(patch.master.effects[0].type == "fx.rotary");
+  CHECK(patch.master.effects[0].params.at("rate") == Catch::Approx(1.5f));
+  CHECK(patch.master.effects[0].params.at("mix") == Catch::Approx(0.8f));
 
   // Modulators: the filter envelope and the LFO. Routings: the envelope opens the cutoff by
   // 24 of its 128 semitones; the LFO moves the tuning at a depth of zero; the mod wheel

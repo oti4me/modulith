@@ -301,8 +301,55 @@ namespace modulith {
 
   SineGenerator::SineGenerator() : GeneratorKernel(kNumInputs) { }
 
+  // The shapes of Surge XT's Sine oscillator (SineOscillator.cpp, GPL-3.0-or-later,
+  // copyright the Surge Synth Team), written out one value at a time: each is cut and
+  // folded from a sine `s`, its cosine `c` and their double and quadruple angles.
+  mono_float SineGenerator::surgeShape(int mode, mono_float s, mono_float c) {
+    mono_float s2 = 2.0f * s * c, c2 = 1.0f - 2.0f * s * s;
+    bool up = s >= 0.0f;
+    auto one = [](mono_float sv, mono_float cv) { // mode 1: half the double-angle cosine, turned over below
+      mono_float c2x = 1.0f - 2.0f * sv * sv;
+      return sv >= 0.0f ? 0.5f * (1.0f - c2x) : 0.5f * (c2x - 1.0f);
+    };
+    mono_float quadrant = up ? (c >= 0.0f ? 1.0f : 2.0f) : (c <= 0.0f ? 3.0f : 4.0f);
+    mono_float sign = up ? 1.0f : -1.0f;
+    switch (mode) {
+      case 1: return one(s, c);
+      case 2: return up ? s : 0.0f;
+      case 3: return up ? 0.5f * (1.0f - c2) : 0.0f;
+      case 4: return up ? s2 : 0.0f;
+      case 5: return up ? one(s2, c2) : 0.0f;
+      case 6: return up ? std::abs(s2) : 0.0f;
+      case 7: return up ? std::abs(one(s2, c2)) : 0.0f;
+      case 8: return 2.0f * (up ? s : 0.0f) - 1.0f;
+      case 9: return s * c <= 0.0f ? s : 0.0f;
+      case 10: return s * c >= 0.0f ? s : 0.0f;
+      case 11: return 2.0f * (up ? 0.5f * (1.0f - c2) : 0.0f) - 1.0f;
+      case 12: return s2 * (c >= 0.0f ? 1.0f : -1.0f);
+      case 13: return s2 >= 0.0f ? (s <= 0.0f ? -1.0f : 1.0f) * s2 : 0.0f;
+      case 14: return up ? std::abs(c2) : 0.0f;
+      case 15: return c >= 0.0f ? (up ? 1.0f - s : -1.0f - s) : 0.0f;
+      case 16: return c >= 0.0f ? (up ? 1.0f - s : c - 1.0f) : 0.0f;
+      case 17: return sign - s;
+      case 18: return c <= 0.0f ? c : sign * s2;
+      case 19: return up ? (c >= 0.0f ? s2 : -2.0f * s2 * c2) : s;
+      case 20: return s * c >= 0.0f ? s : sign;
+      case 21: return s * c >= 0.0f ? sign : s;
+      case 22: return c >= 0.0f ? s : 0.0f;
+      case 23: return c <= 0.0f ? s : 0.0f;
+      case 24: return up ? 1.0f - s : s;
+      case 25: return up ? s2 / quadrant : 0.0f;
+      case 26: return (s <= 0.0f && c <= 0.0f) ? 0.0f : s;
+      case 27: return s2 / quadrant;
+      case 28: return sign + (s * c < 0.0f ? 1.0f : -1.0f) * c;
+      default: return s;
+    }
+  }
+
   mono_float SineGenerator::shape(int shape, mono_float t) {
     mono_float sine = std::sin(kTwoPi * t);
+    if (shape >= kFirstSurgeShape)
+      return surgeShape(shape - kFirstSurgeShape + 1, sine, std::cos(kTwoPi * t));
     switch (shape) {
       // The rectified shapes sit around zero (their own average taken off) and fill the range.
       case kHalf: return (std::max(sine, 0.0f) - 1.0f / kPi) * 1.4669f; // the upper half only

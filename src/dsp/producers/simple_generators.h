@@ -192,7 +192,10 @@ namespace modulith {
         kUnisonDetune,
         kNumInputs
       };
-      enum Shape { kSine, kHalf, kAbsolute, kQuarter, kPulse, kDouble, kNumShapes };
+      // Our six, then the 28 further shapes of Surge XT's Sine oscillator (its modes 1 to 28).
+      enum Shape { kSine, kHalf, kAbsolute, kQuarter, kPulse, kDouble, kFirstSurgeShape, kNumShapes = kFirstSurgeShape + 28 };
+      // One of Surge XT's sine shapes, from the sine and cosine of the phase.
+      static mono_float surgeShape(int mode, mono_float s, mono_float c);
       static constexpr int kMaxUnison = 16;
 
       SineGenerator();

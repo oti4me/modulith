@@ -242,8 +242,8 @@ namespace modulith::patch {
             scenes.push_back(in_.i("scene_active", 0) == 1 ? 1 : 0);
           else
             scenes = { 0, 1 };
-          if (mode == 1 || mode == 3)
-            note("the keyboard or channel split between the two scenes (both play everywhere)");
+          if (mode == 3)
+            note("the channel split between the two scenes (both play on every channel)");
 
           effectsPlan(scenes);
           for (int scene : scenes)
@@ -253,6 +253,8 @@ namespace modulith::patch {
               *error = "nothing in the patch makes a sound here";
             return false;
           }
+          if (mode == 1)
+            keySplit();
           macros();
           voice(scenes[0]);
           routings();
@@ -684,9 +686,23 @@ namespace modulith::patch {
             Module module = oscillator(scene, osc);
             if (module.id.empty())
               continue;
-            bind(module, "level", s + "level_" + channel, [](float v) { return std::pow(std::max(0.0f, v), 1.5f); });
+            // (Our level's square is the gain; Surge's cube is. A blend's share scales it.)
+            auto level = [](float share) {
+              return [share](float v) { return std::pow(std::max(0.0f, v), 1.5f) * std::sqrt(share); };
+            };
+            bind(module, "level", s + "level_" + channel, level(level_share_));
             osc_id[osc] = module.id;
             chain.sources.push_back(std::move(module));
+            // A blend of shapes is layered: one source for each.
+            for (auto& [extra, share] : extras_) {
+              if (static_cast<int>(chain.sources.size()) >= kMaxChainSources) {
+                note("part of an oscillator's blend of shapes (the generator is full)");
+                break;
+              }
+              bind(extra, "level", s + "level_" + channel, level(share));
+              chain.sources.push_back(std::move(extra));
+            }
+            extras_.clear();
           }
           // Ring modulation: a copy of the first oscillator with its level driven by the second.
           static const int kPairs[2][2] = { { 0, 1 }, { 1, 2 } };
@@ -698,10 +714,12 @@ namespace modulith::patch {
             if (static_cast<int>(chain.sources.size()) >= kMaxChainSources)
               break;
             Module carrier = oscillator(scene, first);
+            extras_.clear();
             // The modulator must exist as a source: an oscillator that is muted in the mixer
             // still feeds the ring modulator, silently.
             if (osc_id[second].empty() && static_cast<int>(chain.sources.size()) + 1 < kMaxChainSources) {
               Module hidden = oscillator(scene, second);
+              extras_.clear();
               if (!hidden.id.empty()) {
                 set(hidden, "level", 0.0f);
                 osc_id[second] = hidden.id;
@@ -736,12 +754,16 @@ namespace modulith::patch {
               for (Module& module : chain.sources) {
                 if (module.id != osc_id[target])
                   continue;
-                if (!(graph::driveTargets(module.type) & (1u << graph::kDrivePhase))) {
+                unsigned targets = graph::driveTargets(module.type);
+                int target = (targets & (1u << graph::kDrivePhase)) ? graph::kDrivePhase
+                    : (targets & (1u << graph::kDrivePitch)) ? graph::kDrivePitch : -1;
+                if (target < 0) {
                   note("FM into an oscillator that cannot take it here");
                   return;
                 }
+                // Where the phase cannot be driven the pitch is: frequency modulation proper.
                 if (static_cast<int>(module.drives.size()) < kMaxModuleDrives)
-                  module.drives.push_back({ osc_id[source], graph::kDrivePhase, amount });
+                  module.drives.push_back({ osc_id[source], target, amount });
               }
             };
             drive(0, 1);
@@ -831,37 +853,70 @@ namespace modulith::patch {
           int type = in_.i(o + "type", 0);
           std::string label = "Osc " + std::to_string(osc + 1);
           Module m;
+          level_share_ = 1.0f;
           switch (type) {
             case kClassic: {
               m = makeModule(patch_, "gen.analog", label);
               // Shape runs pulse, saw, dual saw from -100% to 100%.
-              float shape = in_.f(p + "0", 0.0f);
-              set(m, "shape", shape < -0.5f ? 1.0f : shape > 0.5f ? 2.0f : 0.0f);
-              bind(m, "width", shape > 0.5f ? p + "2" : p + "1");
+              // In between, the wave is a saw with a second, shifted saw taken off (towards a
+              // pulse) or added (towards a dual saw): a saw layered with the pulse or dual saw.
+              float shape = in_.f(p + "0", 0.0f), amount = std::min(1.0f, std::abs(shape));
+              bool blend = amount > 0.05f && amount < 0.95f;
+              auto fill = [&](Module& module, float kind) {
+                set(module, "shape", kind);
+                bind(module, "width", shape > 0.0f ? p + "2" : p + "1");
+                bind(module, "sync", p + "4", [](float v) { return v / 48.0f; });
+                unison(module, p, 5);
+              };
+              float other = shape < 0.0f ? 1.0f : 2.0f;
+              fill(m, blend || amount <= 0.05f ? 0.0f : other);
               bind(m, "sub_level", p + "3");
-              bind(m, "sync", p + "4", [](float v) { return v / 48.0f; });
-              unison(m, p, 5);
-              if (std::abs(shape) > 0.05f && std::abs(shape) < 0.95f)
-                note("a Classic oscillator's in-between shape (the nearer of pulse, saw or dual saw is used)");
+              if (blend) {
+                level_share_ = 1.0f - amount;
+                Module layer = makeModule(patch_, "gen.analog", label + (shape < 0.0f ? " Pulse" : " Dual"));
+                fill(layer, other);
+                pitch(layer, scene, osc);
+                extras_.push_back({ std::move(layer), amount });
+              }
               break;
             }
             case kModern: {
               m = makeModule(patch_, "gen.analog", label);
-              float saw = std::abs(in_.f(p + "0", 0.5f)), pulse = std::abs(in_.f(p + "1", 0.0f)),
-                    tri = std::abs(in_.f(p + "2", 0.0f));
-              set(m, "shape", pulse > saw && pulse >= tri ? 1.0f : tri > saw && tri > pulse ? 3.0f : 0.0f);
-              bind(m, "width", p + "3");
-              bind(m, "sync", p + "4", [](float v) { return v / 48.0f; });
-              unison(m, p, 5);
-              note("a Modern oscillator's blend of shapes (the loudest one is used)");
+              // Saw, pulse and a third shape, each at its own level: one source for each in use,
+              // the loudest first.
+              float mixes[3] = { in_.flag(p + "0", "deactivated") ? 0.0f : std::abs(in_.f(p + "0", 0.5f)),
+                                 in_.flag(p + "1", "deactivated") ? 0.0f : std::abs(in_.f(p + "1", 0.0f)),
+                                 std::abs(in_.f(p + "2", 0.0f)) };
+              static const float kShapes[3] = { 0.0f, 1.0f, 3.0f };
+              static const char* const kNames[3] = { " Saw", " Pulse", " Tri" };
+              int first = mixes[1] > mixes[0] ? 1 : 0;
+              if (mixes[2] > mixes[first])
+                first = 2;
+              auto fill = [&](Module& module, int which) {
+                set(module, "shape", kShapes[which]);
+                bind(module, "width", p + "3");
+                bind(module, "sync", p + "4", [](float v) { return v / 48.0f; });
+                unison(module, p, 5);
+              };
+              fill(m, first);
+              level_share_ = std::max(0.05f, mixes[first]);
+              for (int which = 0; which < 3; ++which) {
+                if (which == first || mixes[which] < 0.05f)
+                  continue;
+                Module layer = makeModule(patch_, "gen.analog", label + kNames[which]);
+                fill(layer, which);
+                pitch(layer, scene, osc);
+                extras_.push_back({ std::move(layer), mixes[which] });
+              }
               break;
             }
             case kSine: {
               m = makeModule(patch_, "gen.sine", label);
+              // Surge's shape 0 is a sine; its shapes 1 to 28 follow our own six.
               int shape = in_.i(p + "0", 0);
-              set(m, "shape", static_cast<float>(shape < 6 ? shape : 0));
-              if (shape >= 6)
-                note("a Sine oscillator's later shapes (a plain sine is used)");
+              set(m, "shape", static_cast<float>(shape >= 1 && shape <= 28 ? 5 + shape : 0));
+              if (shape > 28)
+                note("a Sine oscillator shape this version does not have (a plain sine is used)");
               bind(m, "feedback", p + "1", [](float v) { return std::abs(v); });
               set(m, "low_cut", cut(p + "3", 0.0f));
               set(m, "high_cut", cut(p + "4", 1.0f));
@@ -882,8 +937,13 @@ namespace modulith::patch {
                   set(m, "distortion_type", 2.0f); // Formant
                   bind(m, "distortion_amount", p + "3", [](float v) { return 0.5f + clampf(v / 120.0f, 0.0f, 0.5f); });
                 }
-                if (std::abs(in_.f(p + "1")) > 0.05f || in_.f(p + "2") > 0.05f || std::abs(in_.f(p + "4")) > 0.05f)
-                  note("a Wavetable oscillator's skew and saturation");
+                else if (std::abs(in_.f(p + "4")) > 0.05f) {
+                  // Horizontal skew leans the wave to one side, as our Bend does.
+                  set(m, "distortion_type", 4.0f);
+                  bind(m, "distortion_amount", p + "4", [](float v) { return 0.5f + 0.5f * clampf(v, -1.0f, 1.0f); });
+                }
+                if (std::abs(in_.f(p + "1")) > 0.05f || in_.f(p + "2") > 0.05f)
+                  note("a Wavetable oscillator's vertical skew and saturation");
               } else {
                 note("a Window oscillator's window (its table plays as a plain wavetable)");
               }
@@ -891,9 +951,10 @@ namespace modulith::patch {
               break;
             }
             case kShNoise: {
+              // Noise sampled and held at the note's pitch.
               m = makeModule(patch_, "gen.noise", label);
+              set(m, "type", 1.0f);
               bind(m, "colour", p + "0");
-              note("an S&H Noise oscillator's pitch (plain coloured noise is used)");
               break;
             }
             case kAudioIn: {
@@ -1305,6 +1366,37 @@ namespace modulith::patch {
           return std::log2(total);
         }
 
+        // A key split: scene A below the split key, scene B from it up. Each generator is muted
+        // on the other side by the note itself, through a routing with a step for its curve.
+        void keySplit() {
+          float split = clampf(static_cast<float>(in_.i("splitkey", 60)) / 127.0f, 0.02f, 0.98f);
+          for (int scene = 0; scene < 2; ++scene) {
+            auto chain = chain_of_.find(scene);
+            if (chain == chain_of_.end())
+              continue;
+            Routing routing;
+            routing.id = patch_.newId("r");
+            routing.source = "voice.note";
+            routing.target = chain->second + ".mute";
+            routing.amount = 1.0f;
+            // (A curve's y runs down: 0 is full.) Scene A is muted from the split up.
+            float below = scene == 0 ? 1.0f : 0.0f, above = 1.0f - below;
+            LineGenerator line;
+            line.setNumPoints(4);
+            line.setPoint(0, { 0.0f, below });
+            line.setPoint(1, { split, below });
+            line.setPoint(2, { split, above });
+            line.setPoint(3, { 1.0f, above });
+            for (int i = 0; i < 4; ++i)
+              line.setPower(i, 0.0f);
+            line.setSmooth(false);
+            line.setName("Split");
+            line.render();
+            routing.map = line.stateToJson();
+            patch_.routings.push_back(std::move(routing));
+          }
+        }
+
         void macros() {
           const XmlElement* controllers = in_.root()->getChildByName("customcontroller");
           if (!controllers)
@@ -1522,6 +1614,8 @@ namespace modulith::patch {
         std::map<int, std::string> scene_lane_, send_lane_, chain_of_;
         std::map<int, Module> amp_envelope_;
         std::map<std::pair<int, int>, Made> sources_;
+        float level_share_ = 1.0f; // the last oscillator's share of its mixer level (a blend's first layer)
+        std::vector<std::pair<Module, float>> extras_; // and its further layers, with theirs
         std::map<std::string, float> pitch_ext_; // pitch parameters and their range multiplier
         std::map<std::string, std::pair<int, std::string>> magnitude_moved_; // LFO id: scene, its depth parameter
         std::map<std::string, std::vector<std::pair<std::string, float>>> lfo_routings_; // LFO id: routing, amount per unit depth

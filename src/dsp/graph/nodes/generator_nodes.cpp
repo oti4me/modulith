@@ -778,8 +778,10 @@ namespace modulith::graph {
     }
 
     const std::vector<ParamSpec>& sineParams() {
-      static const std::string kShapes[] = { "Sine", "Half Sine", "Abs Sine", "Quarter", "Pulse Sine", "Double" };
-      static const ValueDetails shape = makeDetails("shape", 0, 5, 0, 1, "", "Shape", kShapes);
+      // Our six, then Surge XT's further shapes by its own numbering (2 to 29 in its menu).
+      static const std::string kShapes[] = { "Sine", "Half Sine", "Abs Sine", "Quarter", "Pulse Sine", "Double",
+                                             "Shape 2", "Shape 3", "Shape 4", "Shape 5", "Shape 6", "Shape 7", "Shape 8", "Shape 9", "Shape 10", "Shape 11", "Shape 12", "Shape 13", "Shape 14", "Shape 15", "Shape 16", "Shape 17", "Shape 18", "Shape 19", "Shape 20", "Shape 21", "Shape 22", "Shape 23", "Shape 24", "Shape 25", "Shape 26", "Shape 27", "Shape 28", "Shape 29" };
+      static const ValueDetails shape = makeDetails("shape", 0, 33, 0, 1, "", "Shape", kShapes);
       static const ValueDetails feedback = makeDetails("feedback", 0, 1, 0, 100, "%", "Feedback");
       static const ValueDetails low_cut = makeDetails("low_cut", 0, 1, 0, 100, "%", "Low Cut");
       static const ValueDetails high_cut = makeDetails("high_cut", 0, 1, 1, 100, "%", "High Cut");
