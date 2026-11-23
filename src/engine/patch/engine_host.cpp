@@ -21,7 +21,7 @@
 #include <cstdlib>
 
 namespace modulith::patch {
-  EngineHost::EngineHost(int voice_workers) : midi_(engine_.voices()) {
+  EngineHost::EngineHost(int voice_workers) : midi_(engine_.voices()), sequencer_(engine_.voices()) {
     if (voice_workers < 0) {
       voice_workers = VoiceWorkerPool::defaultWorkers();
       if (const char* forced = std::getenv("MODULITH_VOICE_WORKERS"))
@@ -83,6 +83,7 @@ namespace modulith::patch {
   void EngineHost::prepare(double sample_rate) {
     syncHostValues();
     scope_rate_.store(sample_rate, std::memory_order_relaxed);
+    sample_rate_ = sample_rate;
     engine_.setSampleRate(static_cast<int>(sample_rate));
     builder_->reprepare(editor_->patch());
     refreshBindings();
@@ -102,6 +103,10 @@ namespace modulith::patch {
     if (bound_revision_ != editor_->revision()) {
       refreshBindings();
       applyMpe();
+    }
+    if (sequencer_revision_ != editor_->revision()) {
+      sequencer_revision_ = editor_->revision();
+      sequencer_.setPattern(editor_->patch().sequencer);
     }
     retired_.erase(std::remove_if(retired_.begin(), retired_.end(),
                                   [this](const Retired& retired) { return tick_ - retired.tick > kRetireTicks; }),
@@ -246,12 +251,24 @@ namespace modulith::patch {
     auto event = midi.cbegin();
     for (int start = 0; start < total; start += kMaxBufferSize) {
       int samples = std::min(kMaxBufferSize, total - start);
+      // While the note sequencer is on, the keys play its pattern, not the voices.
+      bool sequencing = sequencer_.begin();
       for (; event != midi.cend() && (*event).samplePosition < start + samples; ++event) {
         const MidiMessageMetadata message = *event;
-        if (message.numBytes >= 3 && (message.data[0] & 0xf0) == 0xb0)
+        int status = message.numBytes >= 3 ? message.data[0] & 0xf0 : 0;
+        int offset = std::max(0, message.samplePosition - start);
+        if (status == 0xb0)
           controlChange(message.data[1] & 0x7f, message.data[2] & 0x7f);
-        midi_.process(message.data, message.numBytes, std::max(0, message.samplePosition - start));
+        if (sequencing && status == 0x90 && message.data[2] > 0)
+          sequencer_.keyDown(message.data[1] & 0x7f, (message.data[2] & 0x7f) / 127.0f, offset);
+        else if (sequencing && (status == 0x80 || status == 0x90))
+          sequencer_.keyUp(message.data[1] & 0x7f, offset);
+        else
+          midi_.process(message.data, message.numBytes, offset);
       }
+      if (sequencing)
+        sequencer_.process(samples, sample_rate_, engine_.beatsPerSecond(),
+                           transport_playing_.load(std::memory_order_relaxed), engine_.songPosition());
       // What came in, before the output is written over it.
       if (read_input && channels > 0) {
         const float* in_left = buffer.getReadPointer(0, start);

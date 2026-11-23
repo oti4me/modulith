@@ -108,6 +108,39 @@ namespace modulith::patch {
       Module fader; // type "fx.gain", id "master"
   };
 
+  // ---- The note sequencer (the Sequencer page's note lane) ----
+  constexpr int kSequenceSteps = 16;
+  constexpr int kSequenceRows = 13; // notes of the scale a step can hold, from the root up
+  struct SequenceStep {
+      unsigned notes = 1; // a bit per row: bit 0 is the root, bit 1 the next note of the scale...
+      int octave = 0; // -2 .. 2
+      float velocity = 0.8f; // 0 .. 1
+      float gate = 0.5f; // its length in steps; over 1 ties into the next
+      int repeat = 1; // 1 .. 4 hits in the step
+      float chance = 1.0f; // 0 .. 1
+      bool operator==(const SequenceStep&) const = default;
+  };
+  struct Sequencer {
+      bool enabled = false;
+      int rate = 2; // as a lane's rate (graph::sequenceRateBeats): 2 is 1/16
+      int length = 16; // steps played, 1 .. kSequenceSteps
+      int direction = 0; // 0 forward, 1 backward, 2 pendulum, 3 random
+      int keys = 0; // 0 transpose (the key held is the root), 1 fixed, 2 latch
+      int root = 60; // the root when keys is fixed, and the name the rows are shown by
+      int scale = 1; // an index into sequenceScales()
+      float swing = 0.0f; // 0 .. 1: how late the off-beat steps are
+      float gate = 1.0f; // scales every step's gate, 0.1 .. 2
+      std::array<SequenceStep, kSequenceSteps> steps;
+      bool operator==(const Sequencer&) const = default;
+  };
+  struct SequenceScale {
+      const char* name;
+      std::vector<int> semitones; // within an octave, from the root
+  };
+  const std::vector<SequenceScale>& sequenceScales();
+  // The semitones above the root of a row (a note of the scale, running on up the octaves).
+  int sequenceRowSemitones(int scale, int row);
+
   struct VoiceSettings {
       Module pitch; // type "voice.pitch", id "voice": glide, bend range, tune
       int polyphony = 8;
@@ -157,6 +190,7 @@ namespace modulith::patch {
       std::vector<Routing> routings;
       std::array<std::string, kNumAutomationSlots> automation_slots; // slot → "<id>.<param>"
       std::vector<MidiMapping> midi_map;
+      Sequencer sequencer; // off, and not saved, until it is touched
       int next_id = 1;
 
       // ---- Lookup ----

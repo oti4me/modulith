@@ -268,6 +268,7 @@ TEST_CASE("patch v3: editing while a note plays crossfades instead of clicking",
 }
 
 #include "engine_host.h"
+#include "note_sequencer.h"
 #include "tuning.h"
 
 TEST_CASE("patch v3: the engine host plays MIDI in any block size and maps host parameters", "[patch3]") {
@@ -2583,4 +2584,89 @@ TEST_CASE("Step modulator: its values in time with the tempo, each lane at its o
   REQUIRE(fromJson(toJson(editor.patch()), again));
   REQUIRE(again.findModule(lane));
   CHECK(again.findModule(lane)->params.at("step_2") == 0.0f);
+}
+
+TEST_CASE("Note sequencer: a held key plays the pattern in time, in the scale, and stops clean", "[sequencer]") {
+  // What step plays when, on its own.
+  Sequencer shape;
+  shape.length = 4;
+  CHECK(NoteSequencer::patternStep(shape, 5) == 1);
+  shape.direction = 1;
+  CHECK(NoteSequencer::patternStep(shape, 5) == 2);
+  shape.direction = 2; // 0 1 2 3 2 1 0 1 ...
+  CHECK(NoteSequencer::patternStep(shape, 4) == 2);
+  CHECK(NoteSequencer::patternStep(shape, 6) == 0);
+  shape.swing = 1.0f;
+  CHECK(NoteSequencer::stepStart(shape, 2) == Catch::Approx(2.0));
+  CHECK(NoteSequencer::stepStart(shape, 3) == Catch::Approx(3.0 + 1.0 / 3.0));
+  CHECK(sequenceRowSemitones(1, 2) == 3); // minor: the third note is three semitones up
+  CHECK(sequenceRowSemitones(1, 7) == 12);
+
+  EngineHost host;
+  Patch init = initPatch();
+  init.voice.oversampling = 1;
+  // Four steps at a sixteenth: the root, silence, the fifth up, silence.
+  init.sequencer.enabled = true;
+  init.sequencer.length = 4;
+  init.sequencer.scale = 0;
+  for (SequenceStep& step : init.sequencer.steps)
+    step.notes = 0;
+  init.sequencer.steps[0].notes = 1u;
+  init.sequencer.steps[2].notes = 1u << 4;
+  REQUIRE(host.editor().load(init));
+  host.prepare(kSampleRate);
+  host.setBpm(120.0); // a sixteenth is 6000 samples
+  host.idle();
+
+  // The voices sounding and the notes they play, block by block.
+  auto notes = [&] {
+    std::vector<int> playing;
+    for (graph::Voice* voice : host.engine().voices().activeVoices())
+      if (voice->keyState() == graph::Voice::kHeld || voice->keyState() == graph::Voice::kTriggering)
+        playing.push_back(voice->state().midi_note);
+    return playing;
+  };
+  AudioBuffer<float> buffer(2, 500);
+  MidiBuffer midi;
+  midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+  std::vector<std::vector<int>> seen;
+  for (int block = 0; block < 60; ++block) { // 30000 samples: five steps
+    buffer.clear();
+    host.processBlock(buffer, midi);
+    midi.clear();
+    seen.push_back(notes());
+  }
+  // Step 1 (from 0): the key itself. Step 2 (from 6000): nothing new. Step 3 (from 12000): a fifth up.
+  CHECK(seen[2] == std::vector<int>{ 60 });
+  CHECK(seen[9].empty()); // its half-step gate is over, and step 2 is empty
+  CHECK(seen[26] == std::vector<int>{ 67 });
+  CHECK(seen[33].empty());
+  CHECK(seen[50] == std::vector<int>{ 60 }); // the pattern has come round
+  CHECK(host.sequencerStep() >= 0);
+
+  // Released: no more steps, and nothing left sounding.
+  midi.addEvent(MidiMessage::noteOff(1, 60), 0);
+  for (int block = 0; block < 40; ++block) {
+    buffer.clear();
+    host.processBlock(buffer, midi);
+    midi.clear();
+  }
+  CHECK(notes().empty());
+  CHECK(host.sequencerStep() == -1);
+
+  // Switched off, a key plays the voice directly again.
+  Sequencer off = host.editor().patch().sequencer;
+  off.enabled = false;
+  REQUIRE(host.editor().setSequencer(off));
+  host.idle();
+  midi.addEvent(MidiMessage::noteOn(1, 72, 1.0f), 0);
+  buffer.clear();
+  host.processBlock(buffer, midi);
+  CHECK(notes() == std::vector<int>{ 72 });
+
+  // The pattern saves and loads.
+  Patch again;
+  REQUIRE(fromJson(toJson(init), again));
+  CHECK(again.sequencer == init.sequencer);
+  CHECK(toJson(initPatch()).count("sequencer") == 0); // untouched, it is not written
 }

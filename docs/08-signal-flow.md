@@ -54,6 +54,10 @@ flowchart TD
 
 Step by step:
 
+0. **Sequencer (when on).** With the note sequencer on (the Sequencer page), keys do not
+   start voices themselves: a held key runs the pattern, and the pattern's notes start the
+   voices. It follows the host's tempo, and its position while the transport plays. With
+   it off, keys go straight to step 1.
 1. **Note in.** A key starts a voice. The voice carries the note's pitch (with glide, bend
    and tuning) and its per-note values: velocity, note number, lift, aftertouch, slide,
    a random value, and the mod and pitch wheels.

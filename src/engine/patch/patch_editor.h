@@ -94,6 +94,8 @@ namespace modulith::patch {
       // Copies another module's values and state (same type only), keeping id, name and wiring.
       bool pasteSettings(const std::string& module_id, const Module& source);
       bool setVoice(const VoiceSettings& voice);
+      // The note sequencer's settings and steps.
+      bool setSequencer(const Sequencer& sequencer);
       bool setAutomationSlot(int slot, const std::string& target);
       // MIDI learn. A parameter has at most one controller; a controller may drive several.
       bool setMidiMapping(int cc, const std::string& target);

@@ -11,6 +11,7 @@ target_sources(modulith_engine INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/patch_builder.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/patch_editor.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/engine_host.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patch/note_sequencer.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/preset_library.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/voice_worker_pool.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/vital_import.cpp"

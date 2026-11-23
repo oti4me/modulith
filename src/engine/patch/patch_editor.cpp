@@ -606,6 +606,14 @@ namespace modulith::patch {
     return commit(std::move(next));
   }
 
+  bool PatchEditor::setSequencer(const Sequencer& sequencer) {
+    if (sequencer == patch_.sequencer)
+      return true;
+    Patch next = patch_;
+    next.sequencer = sequencer;
+    return commit(std::move(next));
+  }
+
   bool PatchEditor::setAutomationSlot(int slot, const std::string& target) {
     if (slot < 0 || slot >= kNumAutomationSlots)
       return fail("no automation slot " + std::to_string(slot));

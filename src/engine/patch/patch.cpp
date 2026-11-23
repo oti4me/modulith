@@ -425,6 +425,26 @@ namespace modulith::patch {
     return patch;
   }
 
+  const std::vector<SequenceScale>& sequenceScales() {
+    static const std::vector<SequenceScale> scales = {
+      { "Major", { 0, 2, 4, 5, 7, 9, 11 } },      { "Minor", { 0, 2, 3, 5, 7, 8, 10 } },
+      { "Dorian", { 0, 2, 3, 5, 7, 9, 10 } },     { "Phrygian", { 0, 1, 3, 5, 7, 8, 10 } },
+      { "Lydian", { 0, 2, 4, 6, 7, 9, 11 } },     { "Mixolydian", { 0, 2, 4, 5, 7, 9, 10 } },
+      { "Harmonic Minor", { 0, 2, 3, 5, 7, 8, 11 } }, { "Major Pentatonic", { 0, 2, 4, 7, 9 } },
+      { "Minor Pentatonic", { 0, 3, 5, 7, 10 } }, { "Blues", { 0, 3, 5, 6, 7, 10 } },
+      { "Chromatic", { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 } },
+    };
+    return scales;
+  }
+
+  int sequenceRowSemitones(int scale, int row) {
+    const std::vector<SequenceScale>& scales = sequenceScales();
+    const std::vector<int>& notes = scales[static_cast<size_t>(std::clamp(scale, 0, static_cast<int>(scales.size()) - 1))].semitones;
+    int size = static_cast<int>(notes.size());
+    row = std::max(0, row);
+    return 12 * (row / size) + notes[static_cast<size_t>(row % size)];
+  }
+
   double outputLatencyMs(const Patch& patch) {
     auto delay = [](const std::vector<Module>& effects) {
       double total = 0.0;
@@ -552,6 +572,17 @@ namespace modulith::patch {
         slots[std::to_string(i)] = patch.automation_slots[i];
     }
     data["automation_slots"] = slots;
+    if (!(patch.sequencer == Sequencer())) {
+      const Sequencer& seq = patch.sequencer;
+      json sequencer = { { "enabled", seq.enabled }, { "rate", seq.rate },   { "length", seq.length },
+                         { "direction", seq.direction }, { "keys", seq.keys }, { "root", seq.root },
+                         { "scale", seq.scale },     { "swing", seq.swing }, { "gate", seq.gate } };
+      json steps = json::array();
+      for (const SequenceStep& step : seq.steps)
+        steps.push_back({ step.notes, step.octave, step.velocity, step.gate, step.repeat, step.chance });
+      sequencer["steps"] = steps;
+      data["sequencer"] = sequencer;
+    }
     if (!patch.midi_map.empty()) {
       json midi = json::array();
       for (const MidiMapping& mapping : patch.midi_map)
@@ -660,6 +691,33 @@ namespace modulith::patch {
         }
       }
 
+      if (data.count("sequencer") > 0 && data["sequencer"].is_object()) {
+        const json& in = data["sequencer"];
+        Sequencer& seq = result.sequencer;
+        seq.enabled = in.value("enabled", false);
+        seq.rate = std::clamp(in.value("rate", 2), 0, 10);
+        seq.length = std::clamp(in.value("length", 16), 1, kSequenceSteps);
+        seq.direction = std::clamp(in.value("direction", 0), 0, 3);
+        seq.keys = std::clamp(in.value("keys", 0), 0, 2);
+        seq.root = std::clamp(in.value("root", 60), 0, 127);
+        seq.scale = std::clamp(in.value("scale", 1), 0, static_cast<int>(sequenceScales().size()) - 1);
+        seq.swing = std::clamp(in.value("swing", 0.0f), 0.0f, 1.0f);
+        seq.gate = std::clamp(in.value("gate", 1.0f), 0.1f, 2.0f);
+        if (in.count("steps") > 0 && in["steps"].is_array()) {
+          size_t index = 0;
+          for (const json& step : in["steps"]) {
+            if (index >= seq.steps.size() || !step.is_array() || step.size() < 6)
+              break;
+            SequenceStep& out = seq.steps[index++];
+            out.notes = step[0].get<unsigned>() & ((1u << kSequenceRows) - 1u);
+            out.octave = std::clamp(step[1].get<int>(), -2, 2);
+            out.velocity = std::clamp(step[2].get<float>(), 0.0f, 1.0f);
+            out.gate = std::clamp(step[3].get<float>(), 0.05f, 2.0f);
+            out.repeat = std::clamp(step[4].get<int>(), 1, 4);
+            out.chance = std::clamp(step[5].get<float>(), 0.0f, 1.0f);
+          }
+        }
+      }
       if (data.count("midi_map") > 0 && data["midi_map"].is_array()) {
         for (const json& mapping : data["midi_map"]) {
           MidiMapping entry;

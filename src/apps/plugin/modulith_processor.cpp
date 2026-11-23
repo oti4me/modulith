@@ -93,6 +93,7 @@ void ModulithProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
   juce::ScopedNoDenormals no_denormals;
   if (auto* play_head = getPlayHead()) {
     if (auto position = play_head->getPosition()) {
+      host_.setTransportPlaying(position->getIsPlaying());
       auto bpm = position->getBpm();
       if (bpm && *bpm > 0.0) {
         host_.setBpm(*bpm);

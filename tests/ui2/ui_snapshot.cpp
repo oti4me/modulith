@@ -334,6 +334,23 @@ int main(int argc, char* argv[]) {
       if (lane == 0)
         editor.addRouting(id, editor.patch().chains[0].sources[0].id + ".pan", 0.4f);
     }
+    {
+      // A pattern with a chord, a tie, repeats and some chance.
+      modulith::patch::Sequencer pattern = editor.patch().sequencer;
+      pattern.enabled = true;
+      pattern.length = 14;
+      const unsigned kNotes[] = { 1, 1, 1u << 3, 0, 1u | (1u << 2) | (1u << 4), 1, 1u << 5, 1u << 4, 1, 0, 1u << 2, 1u << 1, 1u | (1u << 3), 1, 1u << 7, 1u << 6 };
+      for (int step = 0; step < 16; ++step) {
+        modulith::patch::SequenceStep& out = pattern.steps[static_cast<size_t>(step)];
+        out.notes = kNotes[step];
+        out.velocity = 0.5f + 0.4f * std::sin(step * 1.7f) * std::sin(step * 1.7f);
+        out.gate = step == 8 ? 1.8f : step % 3 == 0 ? 0.9f : 0.5f;
+        out.repeat = step == 5 ? 2 : step == 13 ? 4 : 1;
+        out.chance = step % 5 == 2 ? 0.5f : 1.0f;
+        out.octave = step == 6 || step == 7 ? 1 : step == 10 ? -1 : 0;
+      }
+      editor.setSequencer(pattern);
+    }
     context.layout().page = 2;
   }
   if (filter_block && !editor.patch().chains.empty()) {

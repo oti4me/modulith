@@ -23,6 +23,7 @@
 #include "juce_engine.h"
 #include "graph_engine.h"
 #include "midi_dispatcher.h"
+#include "note_sequencer.h"
 #include "patch_builder.h"
 #include "patch_editor.h"
 #include "voice_worker_pool.h"
@@ -99,6 +100,10 @@ namespace modulith::patch {
       void setBpm(double bpm) { engine_.setBeatsPerSecond(static_cast<mono_float>(bpm / 60.0)); }
       // While the host transport plays: the song position, in seconds, of this block's start.
       void setSongPosition(double seconds) { engine_.setSongPosition(seconds); }
+      // Whether the host transport is running (the sequencer locks to the song while it is).
+      void setTransportPlaying(bool playing) { transport_playing_.store(playing, std::memory_order_relaxed); }
+      // The step of the note sequencer's pattern in play (-1: not running). Any thread.
+      int sequencerStep() const { return sequencer_.playingStep(); }
 
     private:
       bool input_held_ = false; // audio thread: the engine's input buffer holds a block
@@ -124,6 +129,10 @@ namespace modulith::patch {
       std::unique_ptr<VoiceWorkerPool> workers_;
       graph::GraphEngine engine_;
       graph::MidiDispatcher midi_;
+      NoteSequencer sequencer_;
+      int sequencer_revision_ = -1;
+      std::atomic<bool> transport_playing_{ false };
+      double sample_rate_ = 48000.0;
       std::unique_ptr<PatchBuilder> builder_;
       std::unique_ptr<PatchEditor> editor_;
       int bound_revision_ = -1;

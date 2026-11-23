@@ -14,9 +14,11 @@
  * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// The sequencer page: modulation lanes. Each lane is a step modulator (mod.steps): a row of
-// values stepped through in time with the host, with its own rate and number of steps, and
-// a handle to drag onto any control like any other modulation source.
+// The sequencer page. On top, the note sequencer: a pattern of notes (in a scale, with
+// octave, velocity, gate, repeat and chance for each step) that a held key plays. Under it,
+// the modulation lanes: each a step modulator (mod.steps), a row of values stepped through
+// in time with the host, with its own rate and number of steps, and a handle to drag onto
+// any control like any other modulation source.
 
 #pragma once
 
@@ -42,9 +44,13 @@ namespace modulith::ui2 {
 
     private:
       class Lane;
+      class Notes;
+      class Heading;
       UiContext& context_;
       juce::Viewport view_;
       juce::Component canvas_;
+      std::unique_ptr<Notes> notes_;
+      std::unique_ptr<Heading> heading_;
       std::vector<std::unique_ptr<Lane>> lanes_;
       std::unique_ptr<juce::TextButton> add_;
       std::string signature_; // the lanes shown, to rebuild only when they change

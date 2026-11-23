@@ -91,6 +91,7 @@ namespace modulith::graph {
       // Counts blocks while live values are on (starts at 1, so 0 means never published).
       uint32_t liveClock() const { return live_clock_.load(std::memory_order_relaxed); }
       void setBeatsPerSecond(mono_float beats_per_second) { beats_per_second_.buffer[0] = beats_per_second; }
+      mono_float beatsPerSecond() const { return beats_per_second_.buffer[0][0]; }
       // The song position at the next block, in seconds. Between calls (transport stopped)
       // the engine keeps counting from the last one.
       void setSongPosition(double seconds) { song_seconds_ = seconds; }
