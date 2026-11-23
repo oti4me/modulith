@@ -687,6 +687,32 @@ namespace modulith::ui2 {
                          {},
                          {},
                          {} });
+        // Filter Block: a row for each filter (type, variant, cutoff, resonance, key
+        // tracking); at the right the shaper and its drive, then the layout, feedback and
+        // balance.
+        list.push_back({ { "insert.filters" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                         {
+                           { "type_1", Style::kChoiceText, 66, 34, 236, 56 },
+                           { "subtype_1", Style::kValue, 302, 36, 56, 50, nullptr, Format::kWhole },
+                           { "cutoff_1", Style::kKnob, 362, 2, 110, 130, "Cutoff" },
+                           { "resonance_1", Style::kKnob, 472, 2, 110, 130, "Reso" },
+                           { "keytrack_1", Style::kKnob, 582, 2, 110, 130, "Key Trk" },
+                           { "shaper", Style::kChoiceText, 700, 34, 220, 56 },
+                           { "drive", Style::kKnob, 940, 2, 110, 130, "Drive" },
+                           { "type_2", Style::kChoiceText, 66, 168, 236, 56 },
+                           { "subtype_2", Style::kValue, 302, 170, 56, 50, nullptr, Format::kWhole },
+                           { "cutoff_2", Style::kKnob, 362, 135, 110, 132, "Cutoff" },
+                           { "resonance_2", Style::kKnob, 472, 135, 110, 132, "Reso" },
+                           { "keytrack_2", Style::kKnob, 582, 135, 110, 132, "Key Trk" },
+                           { "config", Style::kChoiceText, 700, 168, 130, 56 },
+                           { "feedback", Style::kKnob, 832, 135, 110, 132, "Feedback" },
+                           { "balance", Style::kKnob, 942, 135, 110, 132, "Balance" },
+                         },
+                         {},
+                         { { "FILTER 1", 66, 4, 236, 28 }, { "SHAPER", 700, 4, 220, 28 }, { "FILTER 2", 66, 138, 236, 28 },
+                           { "LAYOUT", 700, 138, 130, 28 } },
+                         {} });
+
         // The further effects have no drawing of their own: their controls are laid out in
         // rows from their parameters, choices as selectors and the rest as knobs.
         for (const graph::ExtraEffect& extra : graph::extraEffects()) {

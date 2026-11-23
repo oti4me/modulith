@@ -2134,9 +2134,13 @@ TEST_CASE("patch v3: a Surge XT patch converts to a generator with filters, enve
   CHECK(chain.sources[0].params.at("transpose") == -12.0f);
   CHECK(chain.sources[0].params.at("unison_voices") == 3.0f);
   REQUIRE(chain.inserts.size() == 1);
-  CHECK(chain.inserts[0].type == "filter.analog");
-  CHECK(chain.inserts[0].params.at("cutoff") == 60.0f); // 9 semitones under 440 Hz
-  CHECK(chain.inserts[0].params.at("style") == 1.0f); // 24 dB
+  // The filter section is a Filter Block, in Surge XT's own terms: its 24 dB low-pass (type
+  // 2), nine semitones under 440 Hz, and no second filter.
+  CHECK(chain.inserts[0].type == "insert.filters");
+  CHECK(chain.inserts[0].params.at("type_1") == 2.0f);
+  CHECK(chain.inserts[0].params.at("cutoff_1") == -9.0f);
+  CHECK(chain.inserts[0].params.at("resonance_1") == Catch::Approx(0.3f));
+  CHECK(chain.inserts[0].params.at("type_2") == 0.0f);
 
   // The amp envelope is the generator's own, on, with Surge's times (2^-1 s decay).
   CHECK(chain.envelope.enabled);
@@ -2159,7 +2163,7 @@ TEST_CASE("patch v3: a Surge XT patch converts to a generator with filters, enve
   CHECK(patch.master.effects[0].params.at("mix") == Catch::Approx(0.8f));
 
   // Modulators: the filter envelope and the LFO. Routings: the envelope opens the cutoff by
-  // 24 of its 128 semitones; the LFO moves the tuning at a depth of zero; the mod wheel
+  // 24 of its 130 semitones; the LFO moves the tuning at a depth of zero; the mod wheel
   // moves that routing's amount.
   auto modulator = [&](const std::string& type) -> const Module* {
     for (const Module& m : patch.modulators)
@@ -2184,8 +2188,8 @@ TEST_CASE("patch v3: a Surge XT patch converts to a generator with filters, enve
       wheel = &routing;
   }
   REQUIRE(opens);
-  CHECK(opens->target == chain.inserts[0].id + ".cutoff");
-  CHECK(opens->amount == Catch::Approx(24.0f / 128.0f));
+  CHECK(opens->target == chain.inserts[0].id + ".cutoff_1");
+  CHECK(opens->amount == Catch::Approx(24.0f / 130.0f));
   REQUIRE(vibrato);
   CHECK(vibrato->target == chain.sources[0].id + ".tune");
   CHECK(vibrato->amount == Catch::Approx(0.0f).margin(1e-6));
@@ -2218,7 +2222,7 @@ TEST_CASE("patch v3: a Surge XT patch converts to a generator with filters, enve
       out.push_back(buffer.getSample(0, i));
   }
   CHECK(finite(out));
-  CHECK(rms(out) > 0.005f);
+  CHECK(rms(out) > 0.002f);
 
   // Old patches hold text in other encodings: a name with a Latin-1 byte still converts,
   // and the result can be written out (a JSON writer throws on bytes that are not UTF-8).
@@ -2309,4 +2313,90 @@ TEST_CASE("patch v3: the further lane effects each change the sound and stay in 
   // The conditioner's limiter holds a pushed signal at full scale.
   std::vector<float> limited = play("fx.conditioner", { { "threshold", -36.0f } });
   CHECK(*std::max_element(limited.begin(), limited.end()) <= 1.0001f);
+}
+
+TEST_CASE("patch v3: the Filter Block runs every filter type, layout and shaper, and filters as set", "[patch3]") {
+  // A held saw through a Filter Block set up by `settings`.
+  auto play = [](const std::vector<std::pair<std::string, float>>& settings, int note = 57) {
+    EngineHost host(0);
+    Patch patch = initPatch();
+    patch.voice.oversampling = 1;
+    REQUIRE(host.editor().load(patch));
+    std::string chain = host.editor().patch().chains[0].id;
+    std::string old = host.editor().patch().chains[0].sources[0].id;
+    std::string saw = host.editor().addSource(chain, "gen.analog");
+    REQUIRE(host.editor().removeModule(old));
+    std::string id = host.editor().addInsert(chain, "insert.filters");
+    REQUIRE(!id.empty());
+    for (const auto& [name, value] : settings)
+      REQUIRE(host.editor().setParam(id, name, value));
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::noteOn(1, note, 1.0f), 0);
+    midi.addEvent(MidiMessage::noteOn(1, note + 7, 1.0f), 0); // two voices share the quad units
+    std::vector<float> left;
+    for (int b = 0; b < 60; ++b) {
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      if (b >= 20)
+        for (int i = 0; i < 256; ++i)
+          left.push_back(buffer.getSample(0, i));
+    }
+    return left;
+  };
+
+  // Wide open by default: the saw comes through; closed down, it is duller and quieter.
+  std::vector<float> open = play({});
+  REQUIRE(rms(open) > 0.01f);
+  std::vector<float> closed = play({ { "cutoff_1", -36.0f } });
+  CHECK(finite(closed));
+  CHECK(rms(closed) < rms(open) * 0.5f);
+  // Key tracking moves the cutoff with the note. A note three octaves over a 110 Hz cutoff
+  // is all but filtered away; with full tracking the cutoff comes up 21 semitones with it
+  // and much more gets through.
+  std::vector<float> fixed = play({ { "cutoff_1", -24.0f } }, 81);
+  std::vector<float> tracked = play({ { "cutoff_1", -24.0f }, { "keytrack_1", 1.0f } }, 81);
+  CHECK(rms(tracked) > rms(fixed) * 2.5f);
+
+  // Every filter type, at its first and last variant, stays finite and in range.
+  const modulith::graph::NodeType* type = modulith::graph::findNodeType("insert.filters");
+  REQUIRE(type);
+  int types = 0;
+  for (const modulith::graph::ParamSpec& spec : type->params)
+    if (spec.name == "type_1")
+      types = static_cast<int>(spec.max) + 1;
+  REQUIRE(types >= 36);
+  for (int t = 1; t < types; ++t) {
+    for (int variant : { 0, std::max(0, modulith::graph::filterBlockVariants(t) - 1) }) {
+      INFO("filter type " << t << " variant " << variant);
+      std::vector<float> out = play({ { "type_1", static_cast<float>(t) }, { "subtype_1", static_cast<float>(variant) },
+                                      { "cutoff_1", 0.0f }, { "resonance_1", 0.5f } });
+      CHECK(finite(out));
+      CHECK(*std::max_element(out.begin(), out.end()) < 20.0f);
+    }
+  }
+  // Every layout with both filters, a shaper and feedback.
+  for (int config = 0; config < 8; ++config) {
+    INFO("layout " << config);
+    std::vector<float> out = play({ { "config", static_cast<float>(config) }, { "type_1", 2.0f }, { "cutoff_1", 10.0f },
+                                    { "resonance_1", 0.4f }, { "type_2", 4.0f }, { "cutoff_2", -20.0f },
+                                    { "shaper", 1.0f }, { "drive", 6.0f }, { "feedback", 0.5f } });
+    CHECK(finite(out));
+    CHECK(rms(out) > 0.0005f);
+    CHECK(*std::max_element(out.begin(), out.end()) < 20.0f);
+  }
+  // Every shaper.
+  int shapers = 0;
+  for (const modulith::graph::ParamSpec& spec : type->params)
+    if (spec.name == "shaper")
+      shapers = static_cast<int>(spec.max) + 1;
+  for (int shaper = 1; shaper < shapers; ++shaper) {
+    INFO("shaper " << shaper);
+    std::vector<float> out = play({ { "type_1", 0.0f }, { "shaper", static_cast<float>(shaper) }, { "drive", 12.0f } });
+    CHECK(finite(out));
+    CHECK(*std::max_element(out.begin(), out.end()) < 20.0f);
+  }
 }

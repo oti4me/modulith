@@ -155,6 +155,7 @@ namespace modulith::ui2 {
       { "filter.phaser", "Phaser Filter" },
       { "insert.distortion", "Distortion" },
       { "insert.eq", "EQ" },
+      { "insert.filters", "Filter Block" },
       { "fx.chorus", "Chorus" },
       { "fx.compressor", "Compressor" },
       { "fx.delay", "Delay" },
@@ -635,7 +636,7 @@ namespace modulith::ui2 {
       };
       if (type.rfind("gen.", 0) == 0 || type == "mix.gain" || type == "mix.amp")
         return oscillator;
-      if (type.rfind("filter.", 0) == 0)
+      if (type.rfind("filter.", 0) == 0 || type == "insert.filters")
         return filter;
       if (type.rfind("fx.filter.", 0) == 0)
         return effects.at("fx.filter");

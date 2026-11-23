@@ -41,6 +41,10 @@ Third-party components
   third_party/kissfft           KISS FFT, BSD-3-Clause
   third_party/eurorack          Macro-oscillator DSP and support code by Emilie Gillet, MIT License
                                 (the Twist generator's sound models; see its README.md)
+  third_party/sst               Surge Synth Team filters, waveshapers and support code,
+                                GPL-3.0 (the Filter Block insert; see its README.md)
+  third_party/simde             SIMD Everywhere, MIT License (SSE intrinsics on ARM, for the
+                                above)
   third_party/airwindows        Airwindows effects by Chris Johnson, MIT License, as adapted
                                 to a common base class by the Surge Synth Team (the
                                 Airwindows effect; see its README.md)

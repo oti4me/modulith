@@ -224,6 +224,19 @@ namespace modulith::patch {
       }
     }
 
+    // Variants moved with them: the folded-in types' variants start again from zero.
+    int currentFilterSubtype(int revision, int type, int subtype) {
+      if (revision >= 15)
+        return subtype;
+      switch (type) {
+        case 6: return subtype >= 3 ? subtype - 3 : subtype;
+        case 7: return subtype >= 2 ? subtype - 2 : subtype;
+        case 8: return subtype >= 2 ? subtype - 2 : subtype;
+        case 11: return subtype < 4 ? 0 : 1;
+        default: return subtype;
+      }
+    }
+
     class Converter {
       public:
         Converter(const Reader& reader, std::vector<std::string>* notes) : in_(reader), notes_out_(notes) { }
@@ -781,9 +794,9 @@ namespace modulith::patch {
           amp_envelope_[scene] = chain.envelope;
 
           // Level: scene volume (cubic), the amp's gain and the patch volume, in decibels.
-          // Surge XT runs hotter than this engine for the same settings: half is taken off.
+          // Surge XT runs hotter than this engine for the same settings: about 9 dB is taken off.
           float scene_volume = in_.f(s + "volume", 0.890899f), amp_db = in_.f(s + "vca_level", 0.0f);
-          float rest = dbToGain(in_.f("volume", 0.0f)) * 0.5f;
+          float rest = dbToGain(in_.f("volume", 0.0f)) * 0.35f;
           // (Bound twice, so modulation of either the scene volume or the amp gain carries.)
           bind(chain.output, "gain", s + "vca_level", [=](float v) { return cubic(scene_volume) * dbToGain(v) * rest; });
           bind(chain.output, "gain", s + "volume", [=](float v) { return cubic(v) * dbToGain(amp_db) * rest; });
@@ -1079,71 +1092,45 @@ namespace modulith::patch {
         }
 
         // ---------------------------------------------------------------- filters
+        // The scene's filter section as one Filter Block, which is Surge XT's own: both
+        // filters with their types and variants, the waveshaper between them, the layout,
+        // the feedback and the balance, in its units.
         void filters(int scene, Chain& chain) {
           std::string s = prefix(scene);
-          int config = in_.i(s + "fb_config", 0);
-          int shaper = in_.i(s + "ws_type", 0);
-          bool second_sounds = false;
+          int types[2], subtypes[2];
           for (int unit = 0; unit < 2; ++unit) {
             std::string f = s + "filter" + std::to_string(unit + 1) + "_";
-            int type = currentFilterType(in_.revision(), in_.i(f + "type", 0), in_.i(f + "subtype", 0));
-            // The waveshaper sits after the first filter.
-            if (unit == 1 && shaper > 0) {
-              Module ws = makeModule(patch_, "insert.distortion", "Waveshaper");
-              set(ws, "type", static_cast<float>(distortionType(shaper)));
-              std::string drive = s + "ws_drive";
-              bool extended = in_.flag(drive, "extend_range");
-              bind(ws, "drive", drive, [extended](float v) { return v * (extended ? 2.0f : 1.0f); });
-              if (shaper > 5)
-                note("a waveshaper shape (the nearest of ours is used)");
-              chain.inserts.push_back(std::move(ws));
-            }
-            if (type == kFNone || in_.flag(f + "type", "deactivated"))
-              continue;
-            const char* model = "filter.analog";
-            float style = 0.0f, blend = 0.0f;
-            switch (type) {
-              case kFLp12: case kFObxd2Lp: break;
-              case kFLp24: case kFObxd4: case kFTripole: style = 1.0f; break;
-              case kFLpMoog: case kFVintageLadder: model = "filter.ladder"; style = 1.0f; break;
-              case kFHp12: case kFObxd2Hp: blend = 2.0f; break;
-              case kFHp24: style = 1.0f; blend = 2.0f; break;
-              case kFBp12: case kFObxd2Bp: blend = 1.0f; break;
-              case kFBp24: style = 1.0f; blend = 1.0f; break;
-              case kFNotch12: case kFNotch24: case kFObxd2N: style = 2.0f; blend = 1.0f; break;
-              case kFCombPos: case kFCombNeg: model = "filter.comb"; break;
-              case kFK35Lp: style = 1.0f; break;
-              case kFK35Hp: style = 1.0f; blend = 2.0f; break;
-              case kFDiode: model = "filter.diode"; style = 1.0f; break;
-              case kFWarpLp: case kFResLp: model = "filter.digital"; style = 1.0f; break;
-              case kFWarpHp: case kFResHp: model = "filter.digital"; style = 1.0f; blend = 2.0f; break;
-              case kFWarpBp: case kFResBp: model = "filter.digital"; style = 1.0f; blend = 1.0f; break;
-              case kFWarpN: case kFResN: model = "filter.digital"; style = 2.0f; blend = 1.0f; break;
-              default: note("a filter type with no equivalent (sample & hold, allpass)"); continue;
-            }
-            if (type >= kFObxd2Lp && type != kFDiode && type != kFBp24 && type != kFNotch24 && type != kFCombNeg)
-              note("the character of some filter types (the nearest of ours is used)");
-            Module filter = makeModule(patch_, model, "Filter " + std::to_string(unit + 1));
-            set(filter, "style", style);
-            set(filter, "blend", blend);
-            // The second filter's cutoff can be an offset from the first's.
-            float offset = unit == 1 && in_.i(s + "f2_cf_is_offset", 0) == 1 ? in_.f(s + "filter1_cutoff", 0.0f) : 0.0f;
-            bind(filter, "cutoff", f + "cutoff", [offset](float v) { return 69.0f + v + offset; });
-            std::string resonance = unit == 1 && in_.i(s + "f2_link_resonance", 0) == 1 ? s + "filter1_resonance" : f + "resonance";
-            bind(filter, "resonance", resonance);
-            bind(filter, "keytrack", f + "keytrack");
-            // How far the filter envelope moves the cutoff, in semitones.
-            if (std::abs(in_.f(f + "envmod", 0.0f)) > 0.01f)
-              env_mod_.push_back({ scene, filter.id, in_.f(f + "envmod") });
-            bound_.push_back({ f + "envmod", filter.id, filter.type, "cutoff", nullptr, true });
-            second_sounds = second_sounds || unit == 1;
-            chain.inserts.push_back(std::move(filter));
+            int type = in_.i(f + "type", 0), subtype = in_.i(f + "subtype", 0);
+            types[unit] = in_.flag(f + "type", "deactivated") ? 0 : currentFilterType(in_.revision(), type, subtype);
+            subtypes[unit] = currentFilterSubtype(in_.revision(), type, subtype);
+            if (types[unit] < 0 || types[unit] > 41)
+              types[unit] = 0;
           }
-          // Serial 1-3 and Wide run the filters one after the other, as here.
-          if (second_sounds && (config == 3 || config == 4 || config == 5 || config == 6))
-            note("the two filters side by side or ring-modulated (they run one after the other)");
-          if (std::abs(in_.f(s + "feedback", 0.0f)) > 0.05f && config != 0 && config != 7 && config != 3 && config != 5)
-            note("the feedback loop around the filters");
+          int shaper = in_.i(s + "ws_type", 0);
+          if (types[0] == 0 && types[1] == 0 && shaper == 0)
+            return; // nothing in the path
+          Module block = makeModule(patch_, "insert.filters", "Filters");
+          set(block, "config", static_cast<float>(in_.i(s + "fb_config", 0)));
+          bool wide_feedback = in_.flag(s + "feedback", "extend_range");
+          bind(block, "feedback", s + "feedback", [wide_feedback](float v) { return v * (wide_feedback ? 4.0f : 1.0f); });
+          bind(block, "balance", s + "f_balance");
+          for (int unit = 0; unit < 2; ++unit) {
+            std::string f = s + "filter" + std::to_string(unit + 1) + "_", n = std::to_string(unit + 1);
+            set(block, "type_" + n, static_cast<float>(types[unit]));
+            set(block, "subtype_" + n, static_cast<float>(subtypes[unit]));
+            bind(block, "cutoff_" + n, f + "cutoff");
+            bind(block, "resonance_" + n, f + "resonance");
+            bind(block, "keytrack_" + n, f + "keytrack");
+            // How far the filter envelope moves the cutoff, in semitones.
+            if (types[unit] != 0 && std::abs(in_.f(f + "envmod", 0.0f)) > 0.01f)
+              env_mod_.push_back({ scene, block.id, "cutoff_" + n, in_.f(f + "envmod") });
+          }
+          set(block, "offset_2", in_.i(s + "f2_cf_is_offset", 0) == 1 ? 1.0f : 0.0f);
+          set(block, "link_resonance", in_.i(s + "f2_link_resonance", 0) == 1 ? 1.0f : 0.0f);
+          set(block, "shaper", static_cast<float>(shaper));
+          bool wide_drive = in_.flag(s + "ws_drive", "extend_range");
+          bind(block, "drive", s + "ws_drive", [wide_drive](float v) { return v * (wide_drive ? 2.0f : 1.0f); });
+          chain.inserts.push_back(std::move(block));
         }
 
         // ---------------------------------------------------------------- envelopes
@@ -1539,7 +1526,7 @@ namespace modulith::patch {
             bool bipolar = false;
             float scale = 1.0f;
             std::string from = source(kSrcFilterEg, mod.scene, bipolar, scale);
-            addRouting(from, mod.filter + ".cutoff", mod.semitones / 128.0f, false, false);
+            addRouting(from, mod.filter + "." + mod.param, mod.semitones / 130.0f, false, false);
           }
           std::set<std::string> lost;
           // LFOs whose depth is itself modulated (the mod wheel bringing in vibrato): they are
@@ -1678,7 +1665,8 @@ namespace modulith::patch {
 
         struct EnvMod {
             int scene;
-            std::string filter;
+            std::string filter; // the Filter Block's id
+            std::string param; // its "cutoff_1" or "cutoff_2"
             float semitones;
         };
 
@@ -1700,7 +1688,7 @@ namespace modulith::patch {
         bool macro_bipolar_[8] = {};
     };
 
-    constexpr int kSurgeImporterVersion = 1;
+    constexpr int kSurgeImporterVersion = 2;
 
     bool needsSurgeConversion(const File& source, const File& target) {
       if (!target.existsAsFile())

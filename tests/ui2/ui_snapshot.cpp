@@ -90,6 +90,8 @@ int main(int argc, char* argv[]) {
     extras_from = args[extras_flag + 1].getIntValue();
     args.removeRange(extras_flag, 2);
   }
+  bool filter_block = args.contains("--filterblock");
+  args.removeString("--filterblock");
   bool unison = args.contains("--unison");
   args.removeString("--unison");
   bool generators = args.contains("--generators");
@@ -271,6 +273,16 @@ int main(int argc, char* argv[]) {
     const auto& extras = modulith::graph::extraEffects();
     for (int i = extras_from; i < extras_from + 4 && i < static_cast<int>(extras.size()); ++i)
       editor.addEffect(lane, std::string(extras[static_cast<size_t>(i)].type->id));
+  }
+  if (filter_block && !editor.patch().chains.empty()) {
+    // A Filter Block in place of the first generator's inserts.
+    const modulith::patch::Chain first = editor.patch().chains[0];
+    for (const modulith::patch::Module& insert : first.inserts)
+      editor.removeModule(insert.id);
+    std::string id = editor.addInsert(first.id, "insert.filters");
+    editor.setParam(id, "type_2", 4.0f);
+    editor.setParam(id, "shaper", 1.0f);
+    editor.setParam(id, "cutoff_1", 10.0f);
   }
   if (macros2)
     context.layout().macro_page = 1;

@@ -58,6 +58,7 @@ set(MODULITH_DSP_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/effect_nodes.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/airwindows_node.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/extra_effect_nodes.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/filter_block_node.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/mixer_nodes.cpp")
 
 set(MODULITH_DSP_INCLUDE_DIRS
@@ -101,3 +102,10 @@ target_compile_definitions(modulith_airwindows PRIVATE SURGE_INCLUDE_AIRWINDOWS=
 target_compile_options(modulith_airwindows PRIVATE -w)
 set_target_properties(modulith_airwindows PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(modulith_dsp PUBLIC modulith_airwindows)
+
+# The Filter Block is built on the Surge Synth Team's header-only filter and waveshaper
+# libraries (third_party/sst, GPL-3.0), which use SSE intrinsics: on ARM those come from
+# third_party/simde. Only that one file sees them, with its warnings off.
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/graph/nodes/filter_block_node.cpp" PROPERTIES
+  COMPILE_OPTIONS "-w"
+  INCLUDE_DIRECTORIES "${MODULITH_ROOT}/third_party/sst/sst-filters/include;${MODULITH_ROOT}/third_party/sst/sst-basic-blocks/include;${MODULITH_ROOT}/third_party/sst/sst-waveshapers/include;${MODULITH_ROOT}/third_party/simde")

@@ -139,6 +139,13 @@ namespace modulith::graph {
   const NodeType& phaserType();
   const NodeType& reverbType();
 
+  // insert.filters: the Filter Block, Surge XT's filter section on its own filter code (a
+  // per-voice insert; audio inputs: the signal, then the voice's pitch for key tracking).
+  // Cutoffs are in semitones from 440 Hz, as Surge XT stores them.
+  const NodeType& filterBlockType();
+  // How many variants a Filter Block filter type has (0: none to choose).
+  int filterBlockVariants(int type);
+
   // Further lane effects (extra_effect_nodes.cpp): fx.parametric, fx.graphic,
   // fx.conditioner, fx.shifter, fx.rotary, fx.ringmod, fx.midside, fx.combs, fx.resonator.
   // Each with the name it goes by in menus.

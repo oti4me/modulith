@@ -251,7 +251,7 @@ namespace modulith::ui2 {
       return "generator";
     if (type.rfind("fx.filter.", 0) == 0)
       return "fx.filter";
-    if (type.rfind("filter.", 0) == 0)
+    if (type.rfind("filter.", 0) == 0 || type == "insert.filters")
       return "filter";
     if (type == "mod.envelope")
       return "envelope";

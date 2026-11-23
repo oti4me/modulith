@@ -43,6 +43,7 @@ namespace modulith::ui2 {
       { "filter.dirty", "Dirty Filter" },     { "filter.formant", "Formant Filter" },
       { "filter.comb", "Comb Filter" },       { "filter.phaser", "Phaser Filter" },
       { "insert.distortion", "Distortion" },  { "insert.eq", "EQ" },
+      { "insert.filters", "Filter Block" },
     };
     const std::vector<std::pair<std::string, juce::String>> kEffectTypes = {
       { "fx.reverb", "Reverb" },

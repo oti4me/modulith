@@ -538,21 +538,27 @@ Twist (12, `gen.twist`). Left out of what was built:
   effects beyond those 76 (each needs the same small adaptation Surge made); a Surge XT
   patch importer (researched: the format, units and what maps are known; the patches'
   licence is unsettled, so convert a person's installed copy and bundle only CC0 ones).
-- **Surge XT patch import (first stage done).** `src/engine/patch/surge_import.*`, offered
-  under Import in the preset browser, converts a person's own .fxp files (nothing of Surge's
-  is shipped; its patches' licence is unsettled). Scenes become generators with the amp
-  envelope as their own; oscillators map to the nearest generator (embedded wavetables come
-  along); filters and the waveshaper are inserts in series; the filter envelope, LFOs (step
-  sequencers and MSEGs as drawn shapes) and macros become modulators, modulations routings
-  (LFO depth modulation as a routing on a routing's amount); insert, send and global
-  effects become lanes and master effects, Airwindows one to one. Of the 3,008 patches
-  installed with Surge XT 1.3, 3,005 convert; about 3% of a rendered sample are silent.
-  Not done, in rough order of how many patches it touches: parallel/stereo/ring filter
-  layouts and filter feedback; the EQ as bells; Modern, Window and later Sine shapes;
-  FM into oscillators that cannot take phase modulation; modulation of effect and FM
-  depths; Frequency Shifter, Rotary, Nimbus and the other effects without an equivalent;
-  key splits; formula modulators. Porting Surge's own oscillators and filters (GPL-3)
-  would close most of the character gap.
+- **Surge XT patch import (done, in stages).** `src/engine/patch/surge_import.*`, offered
+  under Import in the preset browser, converts a person's own .fxp files (nothing of
+  Surge's is shipped; its patches' licence is unsettled). Scenes become generators with the
+  amp envelope as their own; the whole filter section (both filters, waveshaper, layout,
+  feedback, balance) is a **Filter Block** insert built on Surge's own filter and
+  waveshaper libraries (third_party/sst, GPL-3.0), in its units; oscillators map to the
+  nearest generator, with Classic and Modern blends as layered sources, the Sine
+  oscillator's 28 further shapes ported, embedded wavetables carried; the filter envelope,
+  LFOs (step sequencers and MSEGs as drawn shapes with their curves) and macros become
+  modulators, modulations routings (LFO depth modulation as a routing on a routing's
+  amount); key splits by a stepped routing from the note; effects become lanes and master
+  effects, Airwindows one to one and the rest onto nine effects of ours with the same
+  feature sets (`extra_effect_nodes.cpp`). Of the 3,008 patches installed with Surge XT
+  1.3, 3,006 convert; about 2% of a rendered sample are silent.
+  Not done, in rough order of how many patches it touches: the wavetable oscillator's
+  vertical skew and saturation; modulation of controls with no equivalent (FM depth, some
+  effect controls); oscillators that ignore the keyboard; the Window oscillator; Nimbus;
+  Alias memory shapes; Tape, Ensemble and Spring Reverb proper (stand-ins are used);
+  formula modulators; MSEG wave and random segments; the mixer's per-oscillator filter
+  routing. There is no way yet to compare a conversion against Surge itself: its
+  command-line player only plays through the sound card.
 - Unison modes worth considering for every generator that has unison (from Phase Plant):
   Hard, Smooth, Synthetic, Frequency Stack, Pitch Stack, Shepard, Chords.
 - Surge XT's Window oscillator (a wavetable frame multiplied by a window shape) is not

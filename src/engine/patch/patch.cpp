@@ -99,6 +99,7 @@ namespace modulith::patch {
         { "fx.resonator", "Resonator" },
         { "insert.distortion", "Distortion" },
         { "insert.eq", "EQ" },
+        { "insert.filters", "Filter Block" },
         { "mix.gain", "Output" },
         { "mix.amp", "Amp Envelope" },
         { "fx.gain", "Fader" },
