@@ -138,6 +138,7 @@ namespace modulith::ui2 {
     float split = 0.575f; // generators' share of the width: an insert shows whole in the default window
     std::set<std::string> collapsed_modulators;
     std::set<std::string> folded_inserts; // generators whose insert row is hidden
+    std::set<std::string> collapsed_inserts; // inserts folded to their side strip, in their row
     std::set<std::string> collapsed_generators; // generators reduced to their caption
     std::set<std::string> open_envelopes; // generators whose amp envelope drawer shows
     std::string selected_lane;

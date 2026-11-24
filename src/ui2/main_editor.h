@@ -98,15 +98,17 @@ namespace modulith::ui2 {
       std::vector<std::unique_ptr<Column>> columns_;
       std::vector<std::unique_ptr<ModulePanel>> modulator_panels_;
       std::vector<std::unique_ptr<ModulePanel>> macro_panels_;
-      std::unique_ptr<juce::Button> add_modulator_;
+      std::unique_ptr<StripTools> add_modulator_; // the bar at the strip's right: add, expand, collapse, remove all
       // Left column: the first eight macros.
       std::vector<std::unique_ptr<MacroCell>> macro_cells_;
       // Modulator strip, in order: expanded panels and collapsed strips.
       std::vector<juce::Component*> modulator_items_;
-      std::vector<std::unique_ptr<CollapsedModulator>> collapsed_panels_;
+      std::vector<std::unique_ptr<CollapsedPanel>> collapsed_panels_;
       std::set<std::string>& collapsed_ = context_.layout().collapsed_modulators;
       // Generators whose insert row is hidden.
       std::set<std::string>& inserts_folded_ = context_.layout().folded_inserts;
+      // Inserts folded to their side strip in their row.
+      std::set<std::string>& inserts_collapsed_ = context_.layout().collapsed_inserts;
       // Sets each insert row's side-strip width (to the sources' strip width).
       std::vector<std::function<void(float)>> insert_strips_;
       // Generators reduced to their caption: sources and inserts hidden.

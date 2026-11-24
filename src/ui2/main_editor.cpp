@@ -400,7 +400,8 @@ namespace modulith::ui2 {
     };
 
     // The bar along the top of the modulator strip: drag it to resize the strip.
-    // A generator's inserts, side by side at one height, scrolling sideways.
+    // A generator's inserts, side by side at one height, scrolling sideways: open panels and
+    // folded strips. At the right, the bar of tools: add, expand all, collapse all, remove all.
     class InsertRow : public juce::Component {
       public:
         static constexpr int kHeight = 196;
@@ -410,15 +411,10 @@ namespace modulith::ui2 {
           view_.setScrollBarThickness(5);
           addAndMakeVisible(view_);
           view_.addMouseListener(this, true);
-          add_.setTooltip("Add an insert");
-          add_.onClick = [this] {
-            if (onAdd)
-              onAdd(&add_);
-          };
-          addAndMakeVisible(add_);
+          addAndMakeVisible(tools_);
         }
-        // The "+" pinned at the right of the row, whatever the scroll: opens the menu at it.
-        std::function<void(juce::Component* anchor)> onAdd;
+        // The bar pinned at the right of the row, whatever the scroll.
+        StripTools tools_{ "inserts" };
         // Right-click on the row's bare space.
         std::function<void()> onContext;
         // Scrolls so this insert shows once the row is laid out (-1: leave the scroll alone).
@@ -426,35 +422,35 @@ namespace modulith::ui2 {
         void mouseDown(const juce::MouseEvent& event) override {
           juce::Component* at = event.eventComponent;
           bool bare = at == this || at == &view_ || at == &canvas_ || (at && at->getParentComponent() == &view_);
-          if (at == &add_)
-            return;
           if (bare && event.mods.isPopupMenu() && onContext)
             onContext();
         }
-        void add(std::unique_ptr<ModulePanel> panel) {
-          canvas_.addAndMakeVisible(*panel);
-          panels_.push_back(std::move(panel));
+        void add(std::unique_ptr<juce::Component> item) {
+          canvas_.addAndMakeVisible(*item);
+          items_.push_back(std::move(item));
         }
         // The inserts' side strips, as wide as the sources' above them.
         void setStripWidth(float pixels) {
-          for (auto& panel : panels_)
-            panel->setStripWidth(pixels);
+          for (auto& item : items_)
+            if (auto* panel = dynamic_cast<ModulePanel*>(item.get()))
+              panel->setStripWidth(pixels);
         }
         void resized() override {
           auto bounds = getLocalBounds();
-          add_.setBounds(bounds.removeFromRight(kAddWidth).withSizeKeepingCentre(16, 16));
+          tools_.setBounds(bounds.removeFromRight(kToolsWidth));
           view_.setBounds(bounds);
           // Leave room for the scrollbar whether or not it shows, so the height never jumps.
           int height = getHeight() - 6;
           int x = 0;
-          for (auto& panel : panels_) {
-            int width = panel->preferredWidth(height);
-            panel->setBounds(x, 0, width, height);
+          for (auto& item : items_) {
+            auto* panel = dynamic_cast<ModulePanel*>(item.get());
+            int width = panel ? panel->preferredWidth(height) : CollapsedPanel::kWidth;
+            item->setBounds(x, 0, width, height);
             x += width + 3;
           }
           canvas_.setSize(std::max(x - 3, 1), height);
-          if (reveal >= 0 && reveal < static_cast<int>(panels_.size()) && view_.getViewWidth() > 0) {
-            auto bounds = panels_[static_cast<size_t>(reveal)]->getBounds();
+          if (reveal >= 0 && reveal < static_cast<int>(items_.size()) && view_.getViewWidth() > 0) {
+            auto bounds = items_[static_cast<size_t>(reveal)]->getBounds();
             if (bounds.getRight() > view_.getViewPositionX() + view_.getViewWidth() || bounds.getX() < view_.getViewPositionX())
               view_.setViewPosition(std::max(0, bounds.getRight() - view_.getViewWidth()), 0);
             reveal = -1;
@@ -462,11 +458,10 @@ namespace modulith::ui2 {
         }
 
       private:
-        static constexpr int kAddWidth = 26; // the bar the "+" sits in
+        static constexpr int kToolsWidth = 26; // the bar the tools sit in
         juce::Viewport view_;
         juce::Component canvas_;
-        std::vector<std::unique_ptr<ModulePanel>> panels_;
-        IconButton add_{ IconButton::Kind::kPlus };
+        std::vector<std::unique_ptr<juce::Component>> items_;
     };
 
     // A grip between two sections: drag to resize them.
@@ -1654,17 +1649,48 @@ namespace modulith::ui2 {
           showAddMenu(nullptr, "Add Insert", kInsertTypes,
                       [this, chain_id](const std::string& type) { addInsert(chain_id, type); });
         };
-        row->onAdd = [this, chain_id](juce::Component* anchor) {
+        row->tools_.onAdd = [this, chain_id](juce::Component* anchor) {
           showAddMenu(anchor, {}, kInsertTypes, [this, chain_id](const std::string& type) { addInsert(chain_id, type); });
         };
+        // These act on this generator's inserts only.
+        row->tools_.onExpandAll = [this, chain_id] {
+          if (const patch::Chain* each = context_.patch().findChain(chain_id))
+            for (const patch::Module& insert : each->inserts)
+              inserts_collapsed_.erase(insert.id);
+          rebuildSoon();
+        };
+        row->tools_.onCollapseAll = [this, chain_id] {
+          if (const patch::Chain* each = context_.patch().findChain(chain_id))
+            for (const patch::Module& insert : each->inserts)
+              inserts_collapsed_.insert(insert.id);
+          rebuildSoon();
+        };
+        row->tools_.onRemoveAll = [this, chain_id] { context_.check(context_.editor().clearInserts(chain_id)); };
+        size_t folded_count = 0;
         for (size_t i = 0; i < chain.inserts.size(); ++i) {
           const patch::Module& insert = chain.inserts[i];
+          std::string insert_id = insert.id;
           if (insert.id == new_insert_)
             row->reveal = static_cast<int>(i);
+          if (inserts_collapsed_.count(insert.id)) {
+            folded_count++;
+            auto strip = std::make_unique<CollapsedPanel>(context_, insert);
+            strip->onExpand = [this, insert_id] {
+              inserts_collapsed_.erase(insert_id);
+              rebuildSoon();
+            };
+            row->add(std::move(strip));
+            continue;
+          }
           auto panel = std::make_unique<ModulePanel>(context_, insert, PanelRole::kInsert);
+          panel->onCollapse = [this, insert_id] {
+            inserts_collapsed_.insert(insert_id);
+            rebuildSoon();
+          };
           generators->trackPanel(panel.get());
           row->add(std::move(panel));
         }
+        row->tools_.setState(folded_count > 0, folded_count < chain.inserts.size(), true);
         insert_strips_.push_back([raw = row.get()](float pixels) { raw->setStripWidth(pixels); });
         generators->addFixed(std::move(row), InsertRow::kHeight);
       }
@@ -1762,7 +1788,7 @@ namespace modulith::ui2 {
       // A sequencer lane is edited on its own page: here it is a strip to drag from.
       bool lane = modulator.type == "mod.steps";
       if (lane || collapsed_.count(id)) {
-        auto strip = std::make_unique<CollapsedModulator>(context_, modulator);
+        auto strip = std::make_unique<CollapsedPanel>(context_, modulator);
         strip->onExpand = [this, id, lane] {
           if (lane) {
             if (top_bar_->onPage)
@@ -1786,11 +1812,32 @@ namespace modulith::ui2 {
         modulator_panels_.push_back(std::move(panel));
       }
     }
-    auto add_modulator = std::make_unique<IconButton>(IconButton::Kind::kPlus);
-    add_modulator->setTooltip("Add a modulator");
-    add_modulator_ = std::move(add_modulator);
-    add_modulator_->onClick = [this] { showModulatorMenu(add_modulator_.get()); };
-    addAndMakeVisible(*add_modulator_); // pinned at the right of the strip (placed in resized())
+    // Pinned at the right of the strip (placed in resized()): add, expand all, collapse all,
+    // remove all. The sequencer's lanes are strips here and removed on their own page.
+    add_modulator_ = std::make_unique<StripTools>("modulators");
+    add_modulator_->onAdd = [this](juce::Component* anchor) { showModulatorMenu(anchor); };
+    add_modulator_->onExpandAll = [this] {
+      collapsed_.clear();
+      rebuildSoon();
+    };
+    add_modulator_->onCollapseAll = [this] {
+      for (const patch::Module& modulator : context_.patch().modulators)
+        if (modulator.type != "mod.steps")
+          collapsed_.insert(modulator.id);
+      rebuildSoon();
+    };
+    add_modulator_->onRemoveAll = [this] { context_.check(context_.editor().clearModulators()); };
+    {
+      size_t count = 0, folded = 0;
+      for (const patch::Module& modulator : patch.modulators) {
+        if (modulator.type == "mod.steps")
+          continue;
+        count++;
+        folded += collapsed_.count(modulator.id);
+      }
+      add_modulator_->setState(folded > 0, folded < count, count > 0);
+    }
+    addAndMakeVisible(*add_modulator_);
 
     // ---- Macros (left column): eight at a time ----
     int& page = context_.layout().macro_page;
@@ -1895,7 +1942,7 @@ namespace modulith::ui2 {
     int x = 0;
     for (juce::Component* item : modulator_items_) {
       auto* panel = dynamic_cast<ModulePanel*>(item);
-      int width = panel ? panel->preferredWidth(panel_height) : CollapsedModulator::kWidth;
+      int width = panel ? panel->preferredWidth(panel_height) : CollapsedPanel::kWidth;
       item->setBounds(x, 0, width, panel_height);
       x += width + 3;
     }
@@ -1977,7 +2024,7 @@ namespace modulith::ui2 {
       voice_bar_->setBounds(strip.removeFromRight(bar));
       strip.removeFromRight(kPad);
       if (add_modulator_)
-        add_modulator_->setBounds(strip.removeFromRight(26).withSizeKeepingCentre(16, 16));
+        add_modulator_->setBounds(strip.removeFromRight(26));
       modulator_view_.setBounds(strip);
     }
 

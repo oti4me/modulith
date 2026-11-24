@@ -55,6 +55,9 @@ int main(int argc, char* argv[]) {
   // The first generator reduced to its caption.
   bool collapse_first = args.contains("--collapsed");
   args.removeString("--collapsed");
+  // "--folded-insert": the first generator gets a second insert and its first is folded to its strip.
+  bool folded_insert = args.contains("--folded-insert");
+  args.removeString("--folded-insert");
   bool envelope_drawer = args.contains("--envelope");
   args.removeString("--envelope");
   bool disabled = args.contains("--disabled");
@@ -306,6 +309,12 @@ int main(int argc, char* argv[]) {
       context.layout().folded_inserts.insert(chain.id);
   }
   context.layout().modulators_collapsed = fold_modulators;
+  if (folded_insert && !editor.patch().chains.empty()) {
+    std::string chain = editor.patch().chains[0].id;
+    editor.addInsert(chain, "insert.distortion");
+    if (!editor.patch().chains[0].inserts.empty())
+      context.layout().collapsed_inserts.insert(editor.patch().chains[0].inserts[0].id);
+  }
   if (collapse_first && !editor.patch().chains.empty())
     context.layout().collapsed_generators.insert(editor.patch().chains[0].id);
   if (collapse_first && !editor.patch().modulators.empty())

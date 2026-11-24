@@ -111,24 +111,53 @@ namespace modulith::ui2 {
       IconButton toggle_{ IconButton::Kind::kPanel };
   };
 
-  class CollapsedModulator : public juce::Component, public juce::SettableTooltipClient {
+  // A module folded to its side strip: a modulator (in the modulator strip) or an insert (in
+  // its generator's insert row).
+  class CollapsedPanel : public juce::Component, public juce::SettableTooltipClient, public juce::DragAndDropTarget {
     public:
-      static constexpr int kWidth = 40; // about an expanded modulator's side strip
-      CollapsedModulator(UiContext& context, const patch::Module& module);
+      static constexpr int kWidth = 40; // about an expanded panel's side strip
+      CollapsedPanel(UiContext& context, const patch::Module& module);
       std::function<void()> onExpand;
       void resized() override;
       void paint(juce::Graphics& g) override;
+      void paintOverChildren(juce::Graphics& g) override;
+      // A modulator: drags its modulation out. An insert: moves it along the row.
       void mouseDrag(const juce::MouseEvent& event) override;
       // Right-click: a menu to expand it. Double-click: expands it.
       void mouseDown(const juce::MouseEvent& event) override;
       void mouseDoubleClick(const juce::MouseEvent& event) override;
+      // An insert dropped on a folded one takes its place, as on an open panel.
+      bool isInterestedInDragSource(const SourceDetails& details) override;
+      void itemDragEnter(const SourceDetails& details) override;
+      void itemDragExit(const SourceDetails& details) override;
+      void itemDropped(const SourceDetails& details) override;
 
     private:
       UiContext& context_;
       std::string id_;
       std::string type_;
+      bool modulates_ = false; // a modulation source (else an insert)
+      bool drop_hover_ = false;
       PowerDot power_; // on/off, as on the expanded panel
       IconButton expand_{ IconButton::Kind::kExpand };
+      IconButton remove_{ IconButton::Kind::kRemove };
+  };
+
+  // The narrow bar at the end of a row of panels: "+" to add one, then expand all, collapse
+  // all and remove all, stacked in the middle.
+  class StripTools : public juce::Component {
+    public:
+      StripTools(const juce::String& what);
+      std::function<void(juce::Component* anchor)> onAdd;
+      std::function<void()> onExpandAll, onCollapseAll, onRemoveAll;
+      // What can be done now: some folded, some open, any at all.
+      void setState(bool any_collapsed, bool any_open, bool any);
+      void resized() override;
+
+    private:
+      IconButton add_{ IconButton::Kind::kPlus };
+      IconButton expand_{ IconButton::Kind::kExpand };
+      IconButton collapse_{ IconButton::Kind::kCollapse };
       IconButton remove_{ IconButton::Kind::kRemove };
   };
 

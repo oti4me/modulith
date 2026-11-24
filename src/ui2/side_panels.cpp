@@ -664,12 +664,12 @@ namespace modulith::ui2 {
     drawSectionBox(g, getLocalBounds().toFloat());
   }
 
-  // ---------------------------------------------------------------- collapsed modulator
+  // ---------------------------------------------------------------- collapsed panel
 
-  // The expanded panel's side strip on its own: the on/off dot, the drag handle, the name
-  // up the strip in the modulator's colour, and the button to expand it.
-  CollapsedModulator::CollapsedModulator(UiContext& context, const patch::Module& module) :
-      context_(context), id_(module.id), type_(module.type) {
+  // The expanded panel's side strip on its own: the on/off dot, a modulator's drag handle,
+  // the name up the strip in the module's colour, and the buttons to expand and remove it.
+  CollapsedPanel::CollapsedPanel(UiContext& context, const patch::Module& module) :
+      context_(context), id_(module.id), type_(module.type), modulates_(module.type.rfind("mod.", 0) == 0) {
     expand_.setTooltip("Expand");
     expand_.onClick = [this] {
       if (onExpand)
@@ -679,40 +679,45 @@ namespace modulith::ui2 {
     remove_.setTooltip("Remove");
     remove_.onClick = [this] {
       // Removing rebuilds the editor, this strip included: after the click has returned.
-      juce::Component::SafePointer<CollapsedModulator> safe(this);
+      juce::Component::SafePointer<CollapsedPanel> safe(this);
       juce::MessageManager::callAsync([safe] {
         if (safe)
           safe->context_.check(safe->context_.editor().removeModule(safe->id_));
       });
     };
     addAndMakeVisible(remove_);
-    // A sequencer lane keeps the colour it has on its page.
-    power_.colour = module.type == "mod.steps" ? sequencerLaneColour(context.patch(), module.id) : skin::theme(module.type).line;
+    // A sequencer lane keeps the colour it has on its page; a modulator's dot takes its line
+    // colour, an insert's its power colour (as on their open panels).
+    power_.colour = module.type == "mod.steps" ? sequencerLaneColour(context.patch(), module.id)
+                    : modulates_              ? skin::theme(module.type).line
+                                              : skin::theme(module.type).power;
     power_.setToggleState(module.enabled, juce::dontSendNotification);
-    power_.setTooltip("On / off: while off it modulates nothing");
+    power_.setTooltip(modulates_ ? "On / off: while off it modulates nothing" : "On / off: while off the sound passes through");
     power_.onClick = [this] { context_.check(context_.editor().setEnabled(id_, power_.getToggleState())); };
     addAndMakeVisible(power_);
-    setTooltip("Drag onto a control to modulate it");
+    setTooltip(modulates_ ? "Drag onto a control to modulate it" : "Double-click to expand; drag to move");
     if (!module.enabled)
       setComponentEffect(greyEffect()); // switched off: no colour
   }
 
-  void CollapsedModulator::resized() {
+  void CollapsedPanel::resized() {
     power_.setBounds(getWidth() / 2 - 7, 10, 14, 14);
     expand_.setBounds(getWidth() / 2 - 7, getHeight() - 48, 14, 14);
     remove_.setBounds(getWidth() / 2 - 9, getHeight() - 26, 18, 18);
   }
 
-  void CollapsedModulator::paint(juce::Graphics& g) {
+  void CollapsedPanel::paint(juce::Graphics& g) {
     const patch::Module* module = context_.patch().findModule(id_);
     bool enabled = !module || module->enabled;
-    bool connected = false;
-    for (const patch::Routing& routing : context_.patch().routings)
-      connected = connected || routing.source == id_;
-    drawModulationPie(g, juce::Rectangle<float>(getWidth() * 0.5f - 8.0f, 34.0f, 16.0f, 16.0f), connected);
+    if (modulates_) {
+      bool connected = false;
+      for (const patch::Routing& routing : context_.patch().routings)
+        connected = connected || routing.source == id_;
+      drawModulationPie(g, juce::Rectangle<float>(getWidth() * 0.5f - 8.0f, 34.0f, 16.0f, 16.0f), connected);
+    }
 
     juce::String name = shortModuleName(module ? juce::String(module->name) : juce::String()).toUpperCase();
-    auto text = getLocalBounds().toFloat().withTrimmedTop(60.0f).withTrimmedBottom(58.0f);
+    auto text = getLocalBounds().toFloat().withTrimmedTop(modulates_ ? 60.0f : 34.0f).withTrimmedBottom(58.0f);
     float size = juce::jlimit(9.0f, 22.0f, getWidth() * 0.5f);
     juce::Font font = fonts::light(size);
     float width = juce::GlyphArrangement::getStringWidth(font, name);
@@ -723,14 +728,39 @@ namespace modulith::ui2 {
     drawSectionBox(g, getLocalBounds().toFloat());
   }
 
-  void CollapsedModulator::mouseDown(const juce::MouseEvent& event) {
+  void CollapsedPanel::paintOverChildren(juce::Graphics& g) {
+    if (!drop_hover_)
+      return;
+    g.setColour(colours::kAccent);
+    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.0f), 4.0f, 2.0f);
+  }
+
+  void CollapsedPanel::mouseDown(const juce::MouseEvent& event) {
     if (!event.mods.isPopupMenu())
       return;
-    // What it modulates, each with its amount, then the strip's own items.
     const patch::Module* module = context_.patch().findModule(id_);
     bool enabled = !module || module->enabled;
+    juce::Component::SafePointer<CollapsedPanel> safe(this);
+    if (!modulates_) {
+      juce::PopupMenu menu;
+      menu.addItem(1, "Expand");
+      menu.addItem(2, enabled ? "Disable" : "Enable");
+      menu.addSeparator();
+      menu.addItem(3, "Remove");
+      menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe, enabled](int result) {
+        if (!safe)
+          return;
+        if (result == 1 && safe->onExpand)
+          safe->onExpand();
+        else if (result == 2)
+          safe->context_.check(safe->context_.editor().setEnabled(safe->id_, !enabled));
+        else if (result == 3)
+          safe->context_.check(safe->context_.editor().removeModule(safe->id_));
+      });
+      return;
+    }
+    // What it modulates, each with its amount, then the strip's own items.
     auto items = sourceMenuItems(context_, id_);
-    juce::Component::SafePointer<CollapsedModulator> safe(this);
     items.emplace_back("Expand", [safe] {
       if (safe && safe->onExpand)
         safe->onExpand();
@@ -742,14 +772,114 @@ namespace modulith::ui2 {
     showRoutingMenu(context_, *this, id_, true, std::move(items));
   }
 
-  void CollapsedModulator::mouseDoubleClick(const juce::MouseEvent& event) {
+  void CollapsedPanel::mouseDoubleClick(const juce::MouseEvent& event) {
     if (!event.mods.isPopupMenu() && onExpand)
       onExpand();
   }
 
-  void CollapsedModulator::mouseDrag(const juce::MouseEvent& event) {
+  void CollapsedPanel::mouseDrag(const juce::MouseEvent& event) {
     if (event.mods.isPopupMenu())
       return; // a right-click opens the menu; it does not start a drag
-    startModulationDrag(*this, id_);
+    if (modulates_) {
+      startModulationDrag(*this, id_);
+      return;
+    }
+    if (event.getDistanceFromDragStart() < 8)
+      return;
+    if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this))
+      if (!container->isDragAndDropActive())
+        container->startDragging("module:" + juce::String(id_), this);
+  }
+
+  namespace {
+    // The chain holding insert `id`, and its place there.
+    bool locateInsert(const patch::Patch& patch, const std::string& id, std::string& chain_id, int& index) {
+      for (const patch::Chain& chain : patch.chains)
+        for (size_t i = 0; i < chain.inserts.size(); ++i)
+          if (chain.inserts[i].id == id) {
+            chain_id = chain.id;
+            index = static_cast<int>(i);
+            return true;
+          }
+      return false;
+    }
+  } // namespace
+
+  bool CollapsedPanel::isInterestedInDragSource(const SourceDetails& details) {
+    juce::String description = details.description.toString();
+    if (modulates_ || !description.startsWith("module:"))
+      return false;
+    std::string chain_id;
+    int index = 0;
+    return description.fromFirstOccurrenceOf("module:", false, false).toStdString() != id_ &&
+        locateInsert(context_.patch(), id_, chain_id, index);
+  }
+
+  void CollapsedPanel::itemDragEnter(const SourceDetails&) {
+    drop_hover_ = true;
+    repaint();
+  }
+
+  void CollapsedPanel::itemDragExit(const SourceDetails&) {
+    drop_hover_ = false;
+    repaint();
+  }
+
+  void CollapsedPanel::itemDropped(const SourceDetails& details) {
+    drop_hover_ = false;
+    repaint();
+    std::string moving = details.description.toString().fromFirstOccurrenceOf("module:", false, false).toStdString();
+    std::string chain_id;
+    int index = 0;
+    if (locateInsert(context_.patch(), id_, chain_id, index))
+      context_.check(context_.editor().moveModule(moving, chain_id, index));
+  }
+
+  // ---------------------------------------------------------------- strip tools
+
+  StripTools::StripTools(const juce::String& what) {
+    add_.setTooltip("Add " + what.dropLastCharacters(1)); // "inserts" -> "Add insert"
+    expand_.setTooltip("Expand all " + what);
+    collapse_.setTooltip("Collapse all " + what);
+    remove_.setTooltip("Remove all " + what);
+    add_.onClick = [this] {
+      if (onAdd)
+        onAdd(&add_);
+    };
+    expand_.onClick = [this] {
+      if (onExpandAll)
+        onExpandAll();
+    };
+    collapse_.onClick = [this] {
+      if (onCollapseAll)
+        onCollapseAll();
+    };
+    remove_.onClick = [this] {
+      // Removing rebuilds the editor, these buttons included: after the click has returned.
+      juce::Component::SafePointer<StripTools> safe(this);
+      juce::MessageManager::callAsync([safe] {
+        if (safe && safe->onRemoveAll)
+          safe->onRemoveAll();
+      });
+    };
+    for (IconButton* button : { &add_, &expand_, &collapse_, &remove_ })
+      addAndMakeVisible(*button);
+  }
+
+  void StripTools::setState(bool any_collapsed, bool any_open, bool any) {
+    expand_.setEnabled(any_collapsed);
+    collapse_.setEnabled(any_open);
+    remove_.setEnabled(any);
+  }
+
+  void StripTools::resized() {
+    // The four as one group in the middle of the bar, "+" at the top.
+    int step = juce::jlimit(18, 28, (getHeight() - 8) / 4);
+    int x = getWidth() / 2;
+    int top = getHeight() / 2 - (3 * step) / 2;
+    add_.setBounds(x - 8, top - 8, 16, 16);
+    expand_.setBounds(x - 7, top - 7 + step, 14, 14);
+    collapse_.setBounds(x - 7, top - 7 + 2 * step, 14, 14);
+    remove_.setBounds(x - 9, top - 9 + 3 * step, 18, 18);
   }
 } // namespace modulith::ui2
