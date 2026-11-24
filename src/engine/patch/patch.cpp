@@ -103,6 +103,10 @@ namespace modulith::patch {
         { "insert.distortion", "Distortion" },
         { "insert.eq", "EQ" },
         { "insert.filters", "Filter Block" },
+        { "insert.tableshaper", "Table Shaper" },
+        { "insert.tablefilter", "Table Filter" },
+        { "fx.tableshaper", "Table Shaper" },
+        { "fx.tablefilter", "Table Filter" },
         { "mix.gain", "Output" },
         { "mix.amp", "Amp Envelope" },
         { "fx.gain", "Fader" },
@@ -745,23 +749,32 @@ namespace modulith::patch {
     return name;
   }
 
-  double outputLatencyMs(const Patch& patch) {
-    auto delay = [](const std::vector<Module>& effects) {
+  double outputLatencyMs(const Patch& patch, double rate) {
+    auto delay = [rate](const std::vector<Module>& effects) {
       double total = 0.0;
       for (const Module& effect : effects) {
-        if (!effect.enabled || effect.type != "fx.limiter")
+        if (!effect.enabled)
           continue;
-        auto set = effect.params.find("lookahead");
-        total += graph::limiterLookaheadMs(set == effect.params.end() ? 2.0f : set->second);
+        if (effect.type == "fx.limiter") {
+          auto set = effect.params.find("lookahead");
+          total += graph::limiterLookaheadMs(set == effect.params.end() ? 2.0f : set->second);
+        }
+        else if (effect.type == "fx.tablefilter" || effect.type == "insert.tablefilter") {
+          auto set = effect.params.find("phase");
+          total += 1000.0 * graph::tableFilterLatencySamples(set == effect.params.end() ? 0.0f : set->second, rate) / std::max(1.0, rate);
+        }
       }
       return total;
     };
     double master = delay(patch.master.effects);
-    double longest = master;
-    for (const Lane& first : patch.lanes) {
-      // A lane, then the lanes it feeds in turn (no more hops than there are lanes).
+    // From a lane (or the master) to the output: the lane, the lanes it feeds in turn (no more
+    // hops than there are lanes), then the master.
+    auto toOutput = [&](const std::string& start) {
       double total = 0.0;
-      const Lane* lane = &first;
+      const Lane* lane = nullptr;
+      for (const Lane& other : patch.lanes)
+        if (other.id == start)
+          lane = &other;
       for (size_t hop = 0; lane && hop <= patch.lanes.size(); ++hop) {
         total += delay(lane->effects);
         const Lane* next = nullptr;
@@ -770,7 +783,20 @@ namespace modulith::patch {
             next = &other;
         lane = next;
       }
-      longest = std::max(longest, total + master);
+      return total + master;
+    };
+    double longest = master;
+    for (const Lane& lane : patch.lanes)
+      longest = std::max(longest, toOutput(lane.id));
+    // A generator's own inserts (a Table Filter), then wherever it sends.
+    for (const Chain& chain : patch.chains) {
+      double own = delay(chain.inserts);
+      if (own <= 0.0)
+        continue;
+      double after = master;
+      for (const std::string& lane : chain.lanes)
+        after = std::max(after, toOutput(lane));
+      longest = std::max(longest, own + after);
     }
     return longest;
   }

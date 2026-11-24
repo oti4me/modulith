@@ -420,7 +420,7 @@ namespace modulith::patch {
         std::function<json()> build;
     };
 
-    const std::vector<FactoryTable>& factoryTables() {
+    const std::vector<FactoryTable>& wavetableTables() {
       static const std::vector<FactoryTable> tables = [] {
         std::vector<FactoryTable> out;
         auto add = [&out](const std::string& folder, const std::string& name, const std::string& note, std::function<json()> build) {
@@ -581,56 +581,393 @@ namespace modulith::patch {
       }();
       return tables;
     }
+
+    // ---- the Table Shaper's curves
+    // A frame per key of a curve y = f(x, morph), x from -1 to 1 across the frame.
+    json curveTable(const std::string& name, int keys, const std::function<float(float, float)>& curve) {
+      return waveTable(name, keys, [curve](float phase, float morph) { return curve(2.0f * phase - 1.0f, morph); }, WaveSource::kTime);
+    }
+    float sgn(float x) { return x < 0.0f ? -1.0f : 1.0f; }
+    float clampf(float x, float lo, float hi) { return std::max(lo, std::min(hi, x)); }
+    float foldOf(float x, float t) {
+      float v = (1.0f + 3.2f * t) * x * 1.5707963f;
+      return std::asin(std::sin(v)) / 1.5707963f;
+    }
+    float cheb(int n, float x) { return std::cos(static_cast<float>(n) * std::acos(clampf(x, -1.0f, 1.0f))); }
+
+    const std::vector<FactoryTable>& curveTables() {
+      static const std::vector<FactoryTable> tables = [] {
+        std::vector<FactoryTable> out;
+        auto add = [&out](const std::string& folder, const std::string& name, const std::string& note, std::function<float(float, float)> f,
+                          int keys = 8) {
+          FactoryTable table;
+          table.entry.id = "factory/" + folder + "/" + name;
+          table.entry.folder = folder;
+          table.entry.name = name;
+          table.entry.note = note;
+          table.entry.author = "Modulith";
+          table.entry.factory = true;
+          table.build = [name, f, keys] { return curveTable(name, keys, f); };
+          out.push_back(std::move(table));
+        };
+        std::string d = "Saturate";
+        add(d, "Soft Clip", "#warm #tanh", [](float x, float t) { float g = 1.0f + 5.0f * t; return std::tanh(g * x) / std::tanh(g); });
+        add(d, "Hard Clip", "#clip", [](float x, float t) { return clampf(x * (1.0f + 7.0f * t), -1.0f, 1.0f); });
+        add(d, "Tube", "#warm #asym", [](float x, float t) {
+          float g = 1.0f + 4.0f * t;
+          return x >= 0.0f ? std::tanh(g * x) / std::tanh(g) : std::tanh(0.6f * g * x) / std::tanh(0.6f * g);
+        });
+        add(d, "Tape", "#warm", [](float x, float t) {
+          float v = x * (1.0f + 3.0f * t);
+          return std::abs(v) < 1.0f ? 1.5f * (v - v * v * v / 3.0f) : sgn(v);
+        });
+        add(d, "Diode", "#asym", [](float x, float t) {
+          float g = 1.0f + 6.0f * t;
+          return x >= 0.0f ? (1.0f - std::exp(-g * x)) / (1.0f - std::exp(-g)) : x * (1.0f - 0.7f * t);
+        });
+        add(d, "Warm", "#even", [](float x, float t) { return x + 0.45f * t * (x * x - 0.33f); });
+        add(d, "Overdrive", "#drive", [](float x, float t) { float g = 1.0f + 11.0f * t; return std::atan(g * x) / std::atan(g); });
+        add(d, "Sine Clip", "#soft", [](float x, float t) { float v = std::min(1.0f, std::abs(x) * (1.0f + 2.0f * t)); return sgn(x) * std::sin(v * 1.5707963f); });
+
+        d = "Fold";
+        add(d, "Foldback", "#fold", [](float x, float t) { return foldOf(x, t); });
+        add(d, "Fold Twice", "#fold", [](float x, float t) { return foldOf(x, 0.5f + 0.5f * t); });
+        add(d, "Sine Fold", "#fold #smooth", [](float x, float t) { return std::sin((1.0f + 2.0f * t) * x * 1.5707963f); });
+        add(d, "Tri Fold", "#fold", [](float x, float t) { return std::asin(std::sin((1.0f + 2.5f * t) * x * 1.5707963f + 0.4f * t)) / 1.5707963f; });
+        add(d, "Soft Fold", "#fold #smooth", [](float x, float t) {
+          float g = 1.0f + 3.0f * t;
+          return std::tanh(g * x) / std::tanh(g) * (1.0f - 0.3f * t) + 0.3f * t * std::sin(3.0f * 3.14159265f * x);
+        });
+        add(d, "Wrap Around", "#wrap", [](float x, float t) {
+          float u = (x * (1.0f + 2.0f * t) + 1.0f) * 0.5f;
+          return (u - std::floor(u)) * 2.0f - 1.0f;
+        });
+        add(d, "Fold Asym", "#fold #asym", [](float x, float t) { return x < 0.0f ? foldOf(x, t) : std::tanh(2.0f * x * (1.0f + t)); });
+        add(d, "Bounce", "#fold", [](float x, float t) { return std::abs(foldOf(x, t)) * 2.0f - 1.0f; });
+
+        d = "Rectify";
+        add(d, "Half Wave", "#rectify", [](float x, float t) { return x < 0.0f ? x * (1.0f - t) : x; });
+        add(d, "Full Wave", "#rectify #octave", [](float x, float t) { return x + (std::abs(x) - x) * t; });
+        add(d, "Rectify Fold", "#rectify #fold", [](float x, float t) { return std::abs(foldOf(x, t)); });
+        add(d, "Octaver", "#octave", [](float x, float t) { return x + (2.0f * std::abs(x) - 1.0f - x) * t; });
+        add(d, "Clip Rectify", "#rectify #clip", [](float x, float t) { return std::max(x, -1.0f + 0.9f * t); });
+
+        d = "Asymmetric";
+        add(d, "Asym Soft", "#asym #warm", [](float x, float t) {
+          float g = x >= 0.0f ? 1.0f + 4.0f * t : 1.0f + 0.5f * t;
+          return std::tanh(g * x) / std::tanh(g);
+        });
+        add(d, "Asym Hard", "#asym #clip", [](float x, float t) { return clampf(x * (1.0f + 4.0f * t), -1.0f, 1.0f - 0.6f * t); });
+        add(d, "Tilt", "#asym", [](float x, float t) { return x + 0.5f * t * x * x; });
+        add(d, "Lopsided", "#asym", [](float x, float t) {
+          return x >= 0.0f ? std::pow(x, 1.0f / (1.0f + 2.0f * t)) : -std::pow(-x, 1.0f + 2.0f * t);
+        });
+        add(d, "Even Boost", "#even", [](float x, float t) { return x + t * (x * x - 0.33f); });
+
+        d = "Crush";
+        add(d, "Steps", "#lofi", [](float x, float t) {
+          float levels = std::round(16.0f * std::pow(3.0f / 16.0f, t));
+          return std::round(x * levels) / levels;
+        }, 12);
+        add(d, "Bit Steps", "#lofi #bits", [](float x, float t) {
+          float levels = std::pow(2.0f, std::round(5.0f - 4.0f * t));
+          return std::round(x * levels) / levels;
+        }, 12);
+        add(d, "Stair Fold", "#lofi #fold", [](float x, float t) { return std::round(foldOf(x, t) * 6.0f) / 6.0f; });
+        add(d, "Dead Zone", "#gate", [](float x, float t) {
+          float threshold = 0.6f * t;
+          return std::abs(x) < threshold ? 0.0f : (x - sgn(x) * threshold) / (1.0f - threshold);
+        });
+        add(d, "Grit", "#noise", [](float x, float t) { return x + 0.08f * t * std::sin(60.0f * x); });
+        add(d, "Jagged", "#digital", [](float x, float t) { return x + 0.15f * t * (2.0f * tri(4.0f * x) - 1.0f); });
+
+        d = "Creative";
+        add(d, "Chebyshev 3", "#harmonic", [](float x, float t) { return x + (cheb(3, x) - x) * t; });
+        add(d, "Chebyshev 5", "#harmonic", [](float x, float t) { return x + (cheb(5, x) - x) * t; });
+        add(d, "Cheby Sweep", "#harmonic", [](float x, float t) { return cheb(1 + static_cast<int>(std::round(t * 6.0f)), x); }, 7);
+        add(d, "Ripple", "#ripple", [](float x, float t) { return x + 0.25f * (0.3f + t) * std::sin(6.0f * 3.14159265f * x); });
+        add(d, "Expand", "#dynamics", [](float x, float t) { return sgn(x) * std::pow(std::abs(x), 1.0f + 3.0f * t); });
+        add(d, "Compress", "#dynamics", [](float x, float t) { return sgn(x) * std::pow(std::abs(x), 1.0f / (1.0f + 3.0f * t)); });
+        add(d, "Spiky", "#harsh", [](float x, float t) { float s = std::sin(3.0f * 3.14159265f * x); return x + 0.5f * t * s * s * s * s * s * s * s; });
+        add(d, "Wavy", "#ripple", [](float x, float t) { return 0.5f * std::sin(3.14159265f * x * (1.0f + 3.0f * t)) + 0.5f * x; });
+        return out;
+      }();
+      return tables;
+    }
+
+    // ---- the Table Filter's responses
+    // A frame per key whose harmonic h has the level response(h / 24, morph): 1 is the cutoff.
+    json responseTable(const std::string& name, int keys, const std::function<float(float, float)>& response) {
+      modulith::Wavetable table(modulith::kNumOscillatorWaveFrames);
+      WavetableCreator creator(&table);
+      creator.clear();
+      auto* group = new WavetableGroup();
+      auto* source = new WaveSource();
+      source->setInterpolationMode(WaveSource::kFrequency);
+      constexpr int n = modulith::WaveFrame::kWaveformSize;
+      for (int k = 0; k < keys; ++k) {
+        float morph = keys > 1 ? static_cast<float>(k) / static_cast<float>(keys - 1) : 0.0f;
+        int position = juce::roundToInt(morph * (modulith::kNumOscillatorWaveFrames - 1));
+        auto* key = dynamic_cast<WaveSourceKeyframe*>(source->insertNewKeyframe(position));
+        if (!key)
+          continue;
+        modulith::WaveFrame* frame = key->wave_frame();
+        frame->frequency_domain[0] = 0.0f;
+        for (int h = 1; h <= n / 2; ++h)
+          frame->frequency_domain[h] = std::complex<float>(std::max(0.0f, response(static_cast<float>(h) / 24.0f, morph)), 0.0f);
+        for (int h = n / 2 + 1; h < n; ++h)
+          frame->frequency_domain[h] = 0.0f;
+        frame->toTimeDomain();
+        float peak = 1e-9f;
+        for (int i = 0; i < n; ++i)
+          peak = std::max(peak, std::abs(frame->time_domain[i]));
+        for (int i = 0; i < n; ++i)
+          frame->time_domain[i] *= 0.99f / peak;
+        frame->toFrequencyDomain();
+      }
+      group->addComponent(source);
+      creator.addGroup(group);
+      return finish(creator, name);
+    }
+    float lowpass(float r, float q) { return 1.0f / std::sqrt((1.0f - r * r) * (1.0f - r * r) + (r / q) * (r / q)); }
+    float highpass(float r, float q) { return r * r * lowpass(r, q); }
+    float bandpass(float r, float q) { return 1.0f / std::sqrt(1.0f + q * q * (r - 1.0f / r) * (r - 1.0f / r)); }
+    float notchOf(float r, float q) { float a = std::abs(1.0f - r * r); return a / std::sqrt(a * a + (r / q) * (r / q)); }
+    float bump(float r, float centre, float width) { float d = std::log2(r / centre) / width; return std::exp(-d * d); }
+    float voiced(int which, float r, float widen) {
+      float hz = r * 1000.0f, level = 0.0f;
+      for (const Formant& formant : kVowels[which]) {
+        float d = (hz - formant.f) / (formant.b * widen);
+        level += formant.a * std::exp(-d * d);
+      }
+      return level;
+    }
+    float seeded(int seed, int i) {
+      uint32_t v = static_cast<uint32_t>(seed * 7919 + i * 104729 + 17);
+      v ^= v << 13;
+      v ^= v >> 17;
+      v ^= v << 5;
+      return static_cast<float>(v % 10000) / 10000.0f;
+    }
+
+    const std::vector<FactoryTable>& filterTables() {
+      static const std::vector<FactoryTable> tables = [] {
+        std::vector<FactoryTable> out;
+        auto add = [&out](const std::string& folder, const std::string& name, const std::string& note, std::function<float(float, float)> f,
+                          int keys = 8) {
+          FactoryTable table;
+          table.entry.id = "factory/" + folder + "/" + name;
+          table.entry.folder = folder;
+          table.entry.name = name;
+          table.entry.note = note;
+          table.entry.author = "Modulith";
+          table.entry.factory = true;
+          table.build = [name, f, keys] { return responseTable(name, keys, f); };
+          out.push_back(std::move(table));
+        };
+        std::string d = "Classic";
+        add(d, "Lowpass", "#lowpass #reso", [](float r, float t) { return lowpass(r, 0.707f * std::pow(8.0f, t)); });
+        add(d, "Lowpass Steep", "#lowpass", [](float r, float t) { return 1.0f / std::sqrt(1.0f + std::pow(r, 2.0f * (2.0f + 6.0f * t))); });
+        add(d, "Highpass", "#highpass #reso", [](float r, float t) { return highpass(r, 0.707f * std::pow(8.0f, t)); });
+        add(d, "Bandpass", "#bandpass", [](float r, float t) { return bandpass(r, 0.7f * std::pow(10.0f, t)); });
+        add(d, "Notch", "#notch", [](float r, float t) { return notchOf(r, 0.5f * std::pow(6.0f, t)); });
+        add(d, "Peak", "#peak", [](float r, float t) { return 0.2f + 0.8f * bandpass(r, 1.0f + 8.0f * t); });
+        add(d, "Low Shelf", "#shelf", [](float r, float t) {
+          float g = std::pow(10.0f, -18.0f * t / 20.0f);
+          return 1.0f - (1.0f - g) * (1.0f / std::sqrt(1.0f + r * r * r * r));
+        });
+        add(d, "High Shelf", "#shelf", [](float r, float t) {
+          float g = std::pow(10.0f, -18.0f * t / 20.0f);
+          return 1.0f - (1.0f - g) * (r * r / std::sqrt(1.0f + r * r * r * r));
+        });
+        add(d, "Tilt", "#tilt", [](float r, float t) { return std::pow(r, (t - 0.5f) * 1.2f); });
+        add(d, "Band Reject", "#notch", [](float r, float t) { return 1.0f - 0.95f * bump(r, 1.0f, 0.6f - 0.5f * t); });
+
+        d = "Formants";
+        add(d, "Vowels", "#vowel #voice", [](float r, float t) { return voiced(juce::jlimit(0, 4, juce::roundToInt(t * 4.0f)), r, 1.0f) + 0.03f; }, 5);
+        add(d, "Formant Morph", "#vowel #morph", [](float r, float t) {
+          float hz = r * 1000.0f, lf = std::log10(std::max(1.0f, hz));
+          float peaks[3][3] = { { 320 + 480 * t, 1.0f, 0.16f }, { 700 + 550 * t, 0.7f, 0.14f }, { 2400 + 400 * t, 0.45f, 0.12f } };
+          float v = 0.03f;
+          for (auto& p : peaks) {
+            float dd = (lf - std::log10(p[0])) / p[2];
+            v += p[1] * std::exp(-dd * dd);
+          }
+          return v;
+        });
+        add(d, "Talk Box", "#vowel", [](float r, float t) {
+          static const int order[] = { 4, 3, 0, 1, 2 };
+          return voiced(order[juce::jlimit(0, 4, juce::roundToInt(t * 4.0f))], r, 0.6f) + 0.02f;
+        }, 5);
+        add(d, "Choir", "#vowel #soft", [](float r, float t) {
+          return (voiced(3, r, 1.6f) * (1.0f - t) + voiced(0, r, 1.6f) * t) * std::pow(r, -0.3f) + 0.05f;
+        });
+        add(d, "Nasal", "#vowel", [](float r, float t) { return voiced(2, r, 1.0f) * (1.0f - 0.9f * bump(r, 0.8f + 0.6f * t, 0.15f)) + 0.03f; });
+        add(d, "Throat", "#low", [](float r, float t) { return bump(r, 0.3f + 0.3f * t, 0.3f) + 0.6f * bump(r, 0.9f + 0.3f * t, 0.25f) + 0.03f; });
+        add(d, "Wah Sweep", "#wah", [](float r, float t) { return bump(r, 0.4f * std::pow(5.5f, t), 0.18f) + 0.04f; });
+        add(d, "Robot", "#metallic", [](float r, float t) {
+          float comb = 0.5f + 0.5f * std::cos(6.2831853f * r / (0.15f + 0.1f * t));
+          return voiced(0, r, 1.0f) * (0.3f + 0.7f * comb * comb) + 0.02f;
+        });
+
+        d = "Combs";
+        add(d, "Comb", "#comb", [](float r, float t) { float c = 0.5f + 0.5f * std::cos(6.2831853f * r / (0.25f + 0.75f * t)); return c * c * c * c + 0.02f; });
+        add(d, "Comb Notch", "#comb #notch", [](float r, float t) {
+          float c = 0.5f + 0.5f * std::cos(6.2831853f * r / (0.25f + 0.75f * t));
+          return 1.0f - 0.95f * std::pow(c, 8.0f);
+        });
+        add(d, "Flange", "#flanger", [](float r, float t) { return 0.5f + 0.5f * std::cos(6.2831853f * r / (0.1f * std::pow(12.0f, t))); });
+        add(d, "Phaser", "#phaser #notch", [](float r, float t) {
+          float v = 1.0f;
+          for (int i = 0; i < 4; ++i)
+            v *= notchOf(r / (std::pow(2.0f, static_cast<float>(i) - 1.5f) * std::pow(2.0f, (t - 0.5f) * 2.0f)), 2.0f);
+          return v + 0.01f;
+        });
+        add(d, "Harmonic Comb", "#harmonic", [](float r, float t) {
+          float d2 = (r - std::round(r)) / (0.05f + 0.15f * t);
+          return r < 0.5f ? 0.05f : std::exp(-d2 * d2) + 0.02f;
+        });
+        add(d, "Odd Comb", "#harmonic #hollow", [](float r, float t) {
+          float k = std::round((r - 1.0f) / 2.0f) * 2.0f + 1.0f;
+          float d2 = (r - k) / (0.05f + 0.2f * t);
+          return r < 0.5f ? 0.05f : std::exp(-d2 * d2) + 0.02f;
+        });
+
+        d = "Peaks";
+        add(d, "Twin Peaks", "#peak", [](float r, float t) { return bump(r, 0.5f * std::pow(2.0f, t), 0.25f) + bump(r, 2.0f * std::pow(2.0f, -t), 0.25f) + 0.05f; });
+        add(d, "Triple Peak", "#peak", [](float r, float t) {
+          float spread = 1.0f + 2.0f * t;
+          return bump(r, 1.0f / spread, 0.2f) + bump(r, 1.0f, 0.2f) + bump(r, spread, 0.2f) + 0.04f;
+        });
+        add(d, "Resonant Sweep", "#reso #sweep", [](float r, float t) { return lowpass(r / (0.25f * std::pow(16.0f, t)), 6.0f) * 0.4f; });
+        add(d, "Peak Cluster", "#peak", [](float r, float t) {
+          float v = 0.04f;
+          for (int i = 0; i < 7; ++i)
+            v += 0.6f * bump(r, std::pow(2.0f, (seeded(3, i) * 4.0f - 2.0f) * (0.4f + 0.6f * t)), 0.08f);
+          return v;
+        });
+        add(d, "Bell", "#bell", [](float r, float t) { return 0.1f + bump(r, 1.0f, 1.2f - 0.9f * t); });
+
+        d = "Spectral";
+        add(d, "Random Bands", "#random", [](float r, float t) {
+          float band = std::log2(std::max(1e-3f, r)) * 3.0f + 18.0f;
+          int b = juce::jlimit(0, 47, static_cast<int>(band));
+          return 0.05f + seeded(11, b) * (1.0f - t) + seeded(23, b) * t;
+        });
+        add(d, "Steps", "#stairs", [](float r, float t) {
+          float level = juce::jlimit(0.0f, 1.0f, std::floor(std::log2(std::max(1e-3f, r)) * 2.0f + 6.0f) / 12.0f);
+          return 0.05f + (t < 0.5f ? level : 1.0f - level) * std::abs(2.0f * t - 1.0f) + (1.0f - std::abs(2.0f * t - 1.0f)) * 0.5f;
+        });
+        add(d, "Sparkle", "#air", [](float r, float t) {
+          float band = std::log2(std::max(1e-3f, r)) * 4.0f;
+          int b = juce::jlimit(0, 63, static_cast<int>(band + 32.0f));
+          return 0.15f + (r > 2.0f * (1.0f - 0.5f * t) ? seeded(5, b) : 0.0f);
+        });
+        add(d, "Teeth", "#bands", [](float r, float t) {
+          float band = std::log2(std::max(1e-3f, r)) * 3.0f + t * 2.0f;
+          return (static_cast<int>(std::floor(band + 100.0f)) % 2 == 0) ? 1.0f : 0.2f;
+        });
+        add(d, "Fade Out", "#dark", [](float r, float t) { return std::pow(std::max(r, 0.04f), -0.5f - 1.5f * t); });
+        add(d, "Holes", "#notch", [](float r, float t) {
+          float v = 1.0f;
+          for (int i = 0; i < 5; ++i)
+            v *= 1.0f - 0.9f * bump(r, std::pow(2.0f, seeded(7, i) * 6.0f - 3.0f + t), 0.06f);
+          return v;
+        });
+
+        d = "Morphs";
+        add(d, "LP to HP", "#morph", [](float r, float t) {
+          float lp = lowpass(r, 0.9f), bp = bandpass(r, 1.5f), hp = highpass(r, 0.9f);
+          return t < 0.5f ? lp + (bp - lp) * 2.0f * t : bp + (hp - bp) * (2.0f * t - 1.0f);
+        });
+        add(d, "BP Sweep", "#sweep #bandpass", [](float r, float t) { return bandpass(r / (0.25f * std::pow(16.0f, t)), 3.0f); });
+        add(d, "Notch Sweep", "#sweep #notch", [](float r, float t) { return notchOf(r / (0.25f * std::pow(16.0f, t)), 1.5f); });
+        add(d, "Open Up", "#sweep #lowpass", [](float r, float t) { return lowpass(r / (0.125f * std::pow(16.0f, t)), 0.9f); });
+        add(d, "Formant to Comb", "#morph", [](float r, float t) {
+          float comb = 0.5f + 0.5f * std::cos(6.2831853f * r / 0.5f);
+          return voiced(0, r, 1.0f) * (1.0f - t) + comb * comb * t + 0.03f;
+        });
+        return out;
+      }();
+      return tables;
+    }
+
+    const std::vector<FactoryTable>& tablesOf(LibraryKind kind) {
+      static const std::vector<FactoryTable> none;
+      switch (kind) {
+        case LibraryKind::kWavetables: return wavetableTables();
+        case LibraryKind::kCurves: return curveTables();
+        case LibraryKind::kFilters: return filterTables();
+        default: return none;
+      }
+    }
   } // namespace
 
-  const std::vector<ShapeEntry>& factoryWavetables() {
-    static const std::vector<ShapeEntry> entries = [] {
-      std::vector<ShapeEntry> out;
-      for (const FactoryTable& table : factoryTables())
-        out.push_back(table.entry);
-      return out;
-    }();
-    return entries;
+  const std::vector<ShapeEntry>& factoryEntries(LibraryKind kind) {
+    if (kind == LibraryKind::kShapes)
+      return factoryShapes();
+    static std::mutex lock;
+    static std::map<LibraryKind, std::vector<ShapeEntry>> all;
+    std::lock_guard<std::mutex> guard(lock);
+    auto found = all.find(kind);
+    if (found == all.end()) {
+      std::vector<ShapeEntry> entries;
+      for (const FactoryTable& table : tablesOf(kind))
+        entries.push_back(table.entry);
+      found = all.emplace(kind, std::move(entries)).first;
+    }
+    return found->second;
   }
 
-  const std::vector<std::string>& factoryWavetableFolders() {
-    static const std::vector<std::string> folders = [] {
-      std::vector<std::string> out;
-      for (const ShapeEntry& entry : factoryWavetables())
-        if (std::find(out.begin(), out.end(), entry.folder) == out.end())
-          out.push_back(entry.folder);
-      return out;
-    }();
-    return folders;
+  const std::vector<std::string>& factoryFoldersOf(LibraryKind kind) {
+    if (kind == LibraryKind::kShapes)
+      return factoryShapeFolders();
+    static std::mutex lock;
+    static std::map<LibraryKind, std::vector<std::string>> all;
+    const std::vector<ShapeEntry>& entries = factoryEntries(kind);
+    std::lock_guard<std::mutex> guard(lock);
+    auto found = all.find(kind);
+    if (found == all.end()) {
+      std::vector<std::string> folders;
+      for (const ShapeEntry& entry : entries)
+        if (std::find(folders.begin(), folders.end(), entry.folder) == folders.end())
+          folders.push_back(entry.folder);
+      found = all.emplace(kind, std::move(folders)).first;
+    }
+    return found->second;
   }
 
-  std::optional<json> factoryWavetableState(const std::string& id) {
+  std::optional<json> factoryTableState(LibraryKind kind, const std::string& id) {
     // Built once each (some take a few milliseconds).
     static std::mutex lock;
-    static std::map<std::string, json> built;
+    static std::map<std::pair<LibraryKind, std::string>, json> built;
     std::lock_guard<std::mutex> guard(lock);
-    auto found = built.find(id);
+    auto found = built.find({ kind, id });
     if (found != built.end())
       return std::optional<json>(std::in_place, found->second);
-    for (const FactoryTable& table : factoryTables())
+    for (const FactoryTable& table : tablesOf(kind))
       if (table.entry.id == id) {
         json state = table.build();
         if (state.is_object())
           state["name"] = table.entry.name;
-        return std::optional<json>(std::in_place, built.emplace(id, state).first->second);
+        return std::optional<json>(std::in_place, built.emplace(std::make_pair(kind, id), state).first->second);
       }
     return std::nullopt;
   }
 
+  const char* defaultTableId(LibraryKind kind) {
+    return kind == LibraryKind::kCurves ? "factory/Saturate/Soft Clip" : kind == LibraryKind::kFilters ? "factory/Classic/Lowpass" : "";
+  }
+
+  const std::vector<ShapeEntry>& factoryWavetables() { return factoryEntries(LibraryKind::kWavetables); }
+  const std::vector<std::string>& factoryWavetableFolders() { return factoryFoldersOf(LibraryKind::kWavetables); }
+  std::optional<json> factoryWavetableState(const std::string& id) { return factoryTableState(LibraryKind::kWavetables, id); }
+
   ShapeLibrary::ShapeLibrary(File root, LibraryKind kind) : root_(std::move(root)), kind_(kind) { load(); }
 
-  const std::vector<ShapeEntry>& ShapeLibrary::factory() const {
-    return kind_ == LibraryKind::kShapes ? factoryShapes() : factoryWavetables();
-  }
+  const std::vector<ShapeEntry>& ShapeLibrary::factory() const { return factoryEntries(kind_); }
 
-  const std::vector<std::string>& ShapeLibrary::factoryFolders() const {
-    return kind_ == LibraryKind::kShapes ? factoryShapeFolders() : factoryWavetableFolders();
-  }
+  const std::vector<std::string>& ShapeLibrary::factoryFolders() const { return factoryFoldersOf(kind_); }
 
   String ShapeLibrary::patterns() const { return kind_ == LibraryKind::kShapes ? String("*") + kExtension : String("*.modtable;*.vitaltable"); }
 
@@ -651,7 +988,7 @@ namespace modulith::patch {
     if (kind_ == LibraryKind::kShapes)
       return std::optional<json>(std::in_place, entry.line);
     if (entry.factory)
-      return factoryWavetableState(entry.id);
+      return factoryTableState(kind_, entry.id);
     json state;
     if (!readWavetableFile(File(entry.id), state))
       return std::nullopt;
@@ -856,7 +1193,7 @@ namespace modulith::patch {
     File folder = subfolder.empty() ? root_ : root_.getChildFile(File::createLegalFileName(String(subfolder)));
     if (!folder.createDirectory())
       return {};
-    if (kind_ == LibraryKind::kWavetables) {
+    if (kind_ != LibraryKind::kShapes) {
       // A wavetable: its creator state, named (the oscillator's own saw when it has none).
       json state = line;
       if (!state.is_object()) {

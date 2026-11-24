@@ -87,6 +87,7 @@ namespace modulith::ui2 {
       void showWaveMenu();
       void showShapeMenu();
       void showShapeBrowser(juce::Component& anchor);
+      void showTableMenu();
       void editShape();
       void loadSample();
       // ---- Libraries beside the presets: Wavetables and Samples ----

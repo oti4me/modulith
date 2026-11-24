@@ -38,7 +38,10 @@
 namespace modulith::patch {
   using json = nlohmann::json;
 
-  enum class LibraryKind { kShapes, kWavetables };
+  // Shapes for LFOs; wavetables for oscillators; and two kinds of wavetable for effects: the
+  // Table Shaper's curves (each frame a transfer curve, input -1 to 1 across it) and the Table
+  // Filter's responses (each frame's harmonics a filter's response, the 24th at its cutoff).
+  enum class LibraryKind { kShapes, kWavetables, kCurves, kFilters };
 
   struct ShapeEntry {
       // "factory/<folder>/<name>" for ours; else the file's full path.
@@ -60,6 +63,12 @@ namespace modulith::patch {
   // A factory wavetable's creator state (null for Init: the oscillator's own saw); none if no
   // such id.
   std::optional<json> factoryWavetableState(const std::string& id);
+  // Any kind's factory set, folders and (for the wavetable kinds) a table's state.
+  const std::vector<ShapeEntry>& factoryEntries(LibraryKind kind);
+  const std::vector<std::string>& factoryFoldersOf(LibraryKind kind);
+  std::optional<json> factoryTableState(LibraryKind kind, const std::string& id);
+  // What a Table Shaper or Table Filter plays before a table is chosen.
+  const char* defaultTableId(LibraryKind kind);
 
   class ShapeLibrary {
     public:

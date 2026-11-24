@@ -345,8 +345,9 @@ namespace modulith::patch {
   // shaped by an envelope, one empty lane, the master.
   Patch initPatch();
   // The longest delay, in milliseconds, that the patch's effects put on the way to the
-  // output (limiters' look-ahead), through a lane and whatever it feeds, to the master.
-  double outputLatencyMs(const Patch& patch);
+  // output (limiters' look-ahead, Table Filters' blocks), through a generator's inserts, a lane
+  // and whatever it feeds, to the master. `rate`: the sample rate it runs at.
+  double outputLatencyMs(const Patch& patch, double rate = 48000.0);
 
   // One module, for the clipboard and module presets.
   json moduleToJson(const Module& module);

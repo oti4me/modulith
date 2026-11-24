@@ -16,6 +16,8 @@
 
 #include "patch_builder.h"
 
+#include "shape_library.h"
+
 #include "line_generator.h"
 #include "node_library.h"
 #include "sample_source.h"
@@ -119,6 +121,8 @@ namespace modulith::patch {
     entry->node->prepare(engine_.prepareInfo());
     if (module.type == "gen.wavetable")
       entry->wavetable = std::make_unique<WavetableCreator>(graph::nodeWavetable(*entry->node));
+    else if (Wavetable* table = graph::nodeEffectTable(*entry->node))
+      entry->wavetable = std::make_unique<WavetableCreator>(table);
     Entry& result = *entry;
     nodes_[module.id] = std::move(entry);
     return result;
@@ -134,6 +138,17 @@ namespace modulith::patch {
       else
         entry.wavetable->jsonToState(module.state);
       entry.wavetable->render();
+    }
+    else if (entry.wavetable) {
+      // A table effect: its table, or (none chosen) our default curves or responses.
+      LibraryKind kind = module.type.find("tablefilter") != std::string::npos ? LibraryKind::kFilters : LibraryKind::kCurves;
+      std::optional<json> state = module.state.is_null() ? factoryTableState(kind, defaultTableId(kind)) : std::optional<json>(module.state);
+      if (state && WavetableCreator::isValidJson(*state))
+        entry.wavetable->jsonToState(*state);
+      else
+        entry.wavetable->init();
+      entry.wavetable->render();
+      graph::effectTableChanged(node);
     }
     else if (::LineGenerator* shape = graph::nodeLfoShape(node)) {
       if (module.state.is_null())

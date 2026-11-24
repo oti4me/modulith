@@ -70,7 +70,7 @@ namespace modulith::ui2 {
     }
     // A wavetable's frames (a few, evenly through it), as a short list of points each.
     using Frames = std::vector<std::vector<float>>;
-    Frames renderFrames(const patch::json& state) {
+    Frames renderFrames(const patch::json& state, bool responses = false) {
       modulith::Wavetable wavetable(modulith::kNumOscillatorWaveFrames);
       WavetableCreator creator(&wavetable);
       if (state.is_object())
@@ -83,10 +83,33 @@ namespace modulith::ui2 {
       Frames out;
       for (int k = 0; k < shown; ++k) {
         int frame = shown > 1 ? juce::roundToInt(static_cast<float>(k) * (frames - 1) / (shown - 1)) : 0;
-        const float* wave = wavetable.getBuffer(frame);
         std::vector<float> points;
-        for (int i = 0; i <= 96; ++i)
-          points.push_back(juce::jlimit(-1.2f, 1.2f, wave[(i * modulith::Wavetable::kWaveformSize / 96) % modulith::Wavetable::kWaveformSize]));
+        if (responses) {
+          // A filter's response: the frame's harmonics over 20 Hz to 20 kHz with the cutoff at
+          // 1 kHz, 0 dB at the top and -48 at the bottom.
+          const float* levels = reinterpret_cast<const float*>(wavetable.getFrequencyAmplitudes(frame));
+          constexpr int kTop = modulith::Wavetable::kNumHarmonics - 1;
+          float peak = 1e-9f;
+          std::vector<float> raw;
+          for (int i = 0; i <= 96; ++i) {
+            float hz = 20.0f * std::pow(1000.0f, static_cast<float>(i) / 96.0f);
+            float h = juce::jlimit(1.0f, static_cast<float>(kTop), 24.0f * hz / 1000.0f);
+            int below = static_cast<int>(h);
+            float f = h - static_cast<float>(below);
+            float level = levels[2 * below] + (levels[2 * std::min(kTop, below + 1)] - levels[2 * below]) * f;
+            raw.push_back(std::max(0.0f, level));
+            peak = std::max(peak, raw.back());
+          }
+          for (float level : raw) {
+            float db = 20.0f * std::log10(std::max(level / peak, 1e-6f));
+            points.push_back(1.0f + 2.0f * juce::jlimit(-1.0f, 0.0f, db / 48.0f));
+          }
+        }
+        else {
+          const float* wave = wavetable.getBuffer(frame);
+          for (int i = 0; i <= 96; ++i)
+            points.push_back(juce::jlimit(-1.2f, 1.2f, wave[std::min(modulith::Wavetable::kWaveformSize - 1, i * modulith::Wavetable::kWaveformSize / 96)]));
+        }
         out.push_back(std::move(points));
       }
       return out;
@@ -183,6 +206,19 @@ namespace modulith::ui2 {
           p.startNewSubPath(c.x, c.y - 5.0f);
           p.lineTo(c.x, c.y + 5.0f);
         }
+      }
+      else if (k == "wave") {
+        juce::Path w;
+        for (int i = 0; i <= 24; ++i) {
+          float u = static_cast<float>(i) / 24.0f;
+          juce::Point<float> at(c.x - 7.0f + 14.0f * u, c.y - 4.5f * std::sin(u * 6.2831853f));
+          if (i == 0)
+            w.startNewSubPath(at);
+          else
+            w.lineTo(at);
+        }
+        g.strokePath(w, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        return;
       }
       else if (k == "folder") {
         juce::Path f;
@@ -291,9 +327,8 @@ namespace modulith::ui2 {
           g.setFont(fonts::label(12.0f));
           juce::String why = owner_.place_.kind == Place::kSearch ? "Nothing found"
                              : owner_.place_.kind == Place::kFavorites ? "No favourites yet: the heart on one adds it"
-                             : owner_.place_.kind == Place::kUser ? (owner_.tables() ? "None of your own yet: the save button keeps the oscillator's wavetable here"
-                                                                                                     : "None of your own yet: the save button keeps the LFO's shape here")
-                                                                   : owner_.tables() ? "No wavetables here" : "No shapes here";
+                             : owner_.place_.kind == Place::kUser ? "None of your own yet: the save button keeps " + owner_.player() + "'s " + owner_.noun(false) + " here"
+                                                                   : "No " + owner_.noun(true) + " here";
           g.drawText(why, getLocalBounds().withHeight(60), juce::Justification::centred);
           return;
         }
@@ -434,8 +469,8 @@ namespace modulith::ui2 {
     }
     // Drawn once each (for as long as the plugin is open; a file again when it changes).
     static std::map<std::string, Frames> cache;
-    std::string key = entry.id;
-    if (!entry.factory)
+    std::string key = std::to_string(static_cast<int>(library_.kind())) + ":" + entry.id;
+    if (!entry.factory && !fromTables(entry))
       key += "@" + std::to_string(juce::File(entry.id).getLastModificationTime().toMilliseconds());
     auto found = cache.find(key);
     if (found == cache.end()) {
@@ -444,10 +479,11 @@ namespace modulith::ui2 {
         g.drawHorizontalLine(juce::roundToInt(area.getCentreY()), area.getX() + 6.0f, area.getRight() - 6.0f);
         return false;
       }
-      std::optional<patch::json> state = library_.stateOf(entry);
+      std::optional<patch::json> state = stateOfEntry(entry);
       if (cache.size() > 2000)
         cache.clear();
-      found = cache.emplace(key, state ? renderFrames(*state) : Frames()).first;
+      bool responses = library_.kind() == patch::LibraryKind::kFilters && !fromTables(entry);
+      found = cache.emplace(key, state ? renderFrames(*state, responses) : Frames()).first;
     }
     if (found->second.empty()) {
       g.setColour(colours::kDimText);
@@ -459,8 +495,52 @@ namespace modulith::ui2 {
     return true;
   }
 
+  std::optional<patch::ShapeEntry> ShapeBrowser::findEntry(const std::string& id) const {
+    if (id.rfind(kTablePrefix, 0) == 0) {
+      if (!wavetables_)
+        return std::nullopt;
+      auto entry = wavetables_->find(id.substr(std::string(kTablePrefix).size()));
+      if (entry)
+        entry->id = id;
+      return entry;
+    }
+    return library_.find(id);
+  }
+
+  std::optional<patch::json> ShapeBrowser::stateOfEntry(const patch::ShapeEntry& entry) const {
+    if (!fromTables(entry))
+      return library_.stateOf(entry);
+    if (!wavetables_)
+      return std::nullopt;
+    patch::ShapeEntry inner = entry;
+    inner.id = entry.id.substr(std::string(kTablePrefix).size());
+    return wavetables_->stateOf(inner);
+  }
+
+  juce::String ShapeBrowser::noun(bool plural) const {
+    switch (library_.kind()) {
+      case patch::LibraryKind::kWavetables: return plural ? "wavetables" : "wavetable";
+      case patch::LibraryKind::kCurves: return plural ? "curves" : "curve";
+      case patch::LibraryKind::kFilters: return plural ? "filters" : "filter";
+      default: return plural ? "shapes" : "shape";
+    }
+  }
+
+  juce::String ShapeBrowser::player() const {
+    switch (library_.kind()) {
+      case patch::LibraryKind::kWavetables: return "the oscillator";
+      case patch::LibraryKind::kShapes: return "the LFO";
+      default: return "the effect";
+    }
+  }
+
   void ShapeBrowser::put(const patch::ShapeEntry& entry) {
-    if (auto state = stateFor(library_, entry))
+    std::optional<patch::json> state = stateOfEntry(entry);
+    if (state && state->is_object()) {
+      (*state)["name"] = entry.name;
+      (*state)["library"] = entry.id;
+    }
+    if (state)
       context_.check(context_.editor().setState(module_id_, *state));
     else if (context_.report)
       context_.report("Can't read " + entry.name);
@@ -471,8 +551,10 @@ namespace modulith::ui2 {
       context_(context), module_id_(std::move(module_id)), colour_(colour), edit_(std::move(edit)), library_(std::move(root), kind) {
     if (const patch::Module* module = context_.patch().findModule(module_id_))
       original_ = module->state;
+    if (library_.kind() == patch::LibraryKind::kCurves || library_.kind() == patch::LibraryKind::kFilters)
+      wavetables_ = std::make_unique<patch::ShapeLibrary>(library_.root().getSiblingFile("Wavetables"), patch::LibraryKind::kWavetables);
     setWantsKeyboardFocus(true);
-    search_.setTextToShowWhenEmpty(tables() ? "Search wavetables, #tags" : "Search shapes, #tags, by:author", colours::kDimText);
+    search_.setTextToShowWhenEmpty(tables() ? "Search " + noun(true) + ", #tags" : juce::String("Search shapes, #tags, by:author"), colours::kDimText);
     search_.setFont(fonts::label(12.5f));
     search_.setJustification(juce::Justification::centredLeft);
     search_.setIndents(26, 4);
@@ -504,11 +586,11 @@ namespace modulith::ui2 {
     // A module still on its default (no state: Init, or an LFO's triangle) opens on the last
     // one picked too, if there is one.
     std::string id = shapeIdOf(original_, library_);
-    std::optional<patch::ShapeEntry> entry = id.empty() || !original_.is_object() ? std::nullopt : library_.find(id);
+    std::optional<patch::ShapeEntry> entry = id.empty() || !original_.is_object() ? std::nullopt : findEntry(id);
     if (!entry && !library_.last().empty())
-      entry = library_.find(library_.last());
+      entry = findEntry(library_.last());
     if (!entry && !id.empty())
-      entry = library_.find(id);
+      entry = findEntry(id);
     place_ = entry ? placeOf(*entry) : Place{ Place::kFolder, 0, {} };
     refresh();
     for (size_t i = 0; entry && i < entries_.size(); ++i)
@@ -519,6 +601,8 @@ namespace modulith::ui2 {
   }
 
   ShapeBrowser::Place ShapeBrowser::placeOf(const patch::ShapeEntry& entry) const {
+    if (fromTables(entry))
+      return { Place::kTables, 0, {} };
     if (entry.factory) {
       const auto& folders = library_.factoryFolders();
       return { Place::kFolder, static_cast<int>(std::find(folders.begin(), folders.end(), entry.folder) - folders.begin()), {} };
@@ -540,6 +624,7 @@ namespace modulith::ui2 {
     for (const juce::File& location : library_.locations())
       location_folders_.push_back(foldersOf(library_.shapesIn(location)));
     favorite_count_ = library_.favorites().size();
+    tables_count_ = wavetables_ ? wavetables_->factory().size() + wavetables_->userShapes().size() : 0;
   }
 
   std::vector<std::string> ShapeBrowser::shownFolders(const Place& section) const {
@@ -596,6 +681,7 @@ namespace modulith::ui2 {
                    ? library_.locations()[static_cast<size_t>(place.index)].getFileName()
                    : juce::String();
       case Place::kSearch: return "Search: " + search_.getText().trim();
+      case Place::kTables: return "Wavetables";
     }
     return {};
   }
@@ -648,6 +734,13 @@ namespace modulith::ui2 {
               entries_.push_back(entry);
         break;
       case Place::kSearch: entries_ = library_.search(search_.getText().trim().toStdString()); break;
+      case Place::kTables:
+        if (wavetables_)
+          for (patch::ShapeEntry entry : wavetables_->all()) {
+            entry.id = kTablePrefix + entry.id;
+            entries_.push_back(std::move(entry));
+          }
+        break;
     }
     selected_ = -1;
     for (size_t i = 0; i < entries_.size(); ++i)
@@ -681,6 +774,8 @@ namespace modulith::ui2 {
     if (index < 0 || index >= static_cast<int>(entries_.size()))
       return;
     const std::string& id = entries_[static_cast<size_t>(index)].id;
+    if (fromTables(entries_[static_cast<size_t>(index)]))
+      return; // (favourites are the library's own)
     library_.setFavorite(id, !library_.isFavorite(id));
     favorite_count_ = library_.favorites().size();
     repaint();
@@ -695,8 +790,13 @@ namespace modulith::ui2 {
       return;
     patch::ShapeEntry entry = entries_[static_cast<size_t>(index)];
     juce::PopupMenu menu;
-    menu.addItem(1, library_.isFavorite(entry.id) ? "Remove from Favorites" : "Add to Favorites");
-    if (entry.factory)
+    if (fromTables(entry))
+      menu.addItem(2, "Copy to User");
+    else
+      menu.addItem(1, library_.isFavorite(entry.id) ? "Remove from Favorites" : "Add to Favorites");
+    if (fromTables(entry)) {
+    }
+    else if (entry.factory)
       menu.addItem(2, "Copy to User");
     else {
       menu.addItem(3, "Rename...");
@@ -713,12 +813,12 @@ namespace modulith::ui2 {
         self.refresh();
       }
       else if (result == 2) {
-        if (auto state = self.library_.stateOf(entry))
+        if (auto state = self.stateOfEntry(entry))
           self.library_.save(entry.name, entry.note, self.tables() ? *state : entry.line);
         self.show({ Place::kUser, 0 });
       }
       else if (result == 3) {
-        auto* window = new juce::AlertWindow(safe->tables() ? "Rename wavetable" : "Rename shape", "", juce::MessageBoxIconType::NoIcon, safe.getComponent());
+        auto* window = new juce::AlertWindow("Rename " + safe->noun(false), "", juce::MessageBoxIconType::NoIcon, safe.getComponent());
         window->setLookAndFeel(&safe->getLookAndFeel());
         window->addTextEditor("name", entry.name);
         window->addButton("Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
@@ -775,12 +875,12 @@ namespace modulith::ui2 {
     }
     if (line.is_object())
       line.erase("library");
-    juce::String fallback = tables() ? "My Wavetable" : "My Shape";
+    juce::String fallback = "My " + noun(false).substring(0, 1).toUpperCase() + noun(false).substring(1);
     juce::String name = line.is_object() && line.count("name") && line["name"].is_string() && !line["name"].get<std::string>().empty()
                             ? juce::String(line["name"].get<std::string>())
                             : fallback;
-    auto* window = new juce::AlertWindow(tables() ? "Save wavetable" : "Save shape",
-                                         tables() ? "Saved to your wavetables (User), found by its name." : "Saved to your shapes (User), found by its name and #tags.",
+    auto* window = new juce::AlertWindow("Save " + noun(false),
+                                         tables() ? "Saved to your " + noun(true) + " (User), found by its name." : juce::String("Saved to your shapes (User), found by its name and #tags."),
                                          juce::MessageBoxIconType::NoIcon, this);
     window->setLookAndFeel(&getLookAndFeel());
     window->addTextEditor("name", name, "Name");
@@ -813,7 +913,7 @@ namespace modulith::ui2 {
   }
 
   void ShapeBrowser::addLocation() {
-    chooser_ = std::make_unique<juce::FileChooser>(tables() ? "A folder of wavetables" : "A folder of shapes", library_.root().getParentDirectory());
+    chooser_ = std::make_unique<juce::FileChooser>("A folder of " + noun(true), library_.root().getParentDirectory());
     juce::Component::SafePointer<ShapeBrowser> safe(this);
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                           [safe](const juce::FileChooser& chooser) {
@@ -859,6 +959,11 @@ namespace modulith::ui2 {
       y += 26;
       for (size_t i = 0; i < library_.factoryFolders().size(); ++i, y += 24)
         out.push_back({ { 6, y, kTree - 12, 22 }, kGoPlace, { Place::kFolder, static_cast<int>(i) } });
+      if (wavetables_) {
+        y += 2;
+        out.push_back({ { 6, y, kTree - 12, 24 }, kGoPlace, { Place::kTables, 0, {} } });
+        y += 26;
+      }
       y += 6;
       out.push_back({ { 6, y, kTree - 12, 24 }, kAddLocation, {} });
       out.push_back({ { w - 96, h - kFoot + 8, 84, 24 }, kKeep, {} });
@@ -871,6 +976,8 @@ namespace modulith::ui2 {
         chips.push_back({ Place::kUser, 0, folder });
       for (size_t i = 0; i < library_.factoryFolders().size(); ++i)
         chips.push_back({ Place::kFolder, static_cast<int>(i), {} });
+      if (wavetables_)
+        chips.push_back({ Place::kTables, 0, {} });
       for (size_t i = 0; i < library_.locations().size(); ++i) {
         chips.push_back({ Place::kLocation, static_cast<int>(i), {} });
         for (const std::string& folder : shownFolders({ Place::kLocation, static_cast<int>(i), {} }))
@@ -881,7 +988,7 @@ namespace modulith::ui2 {
       for (const Place& place : chips) {
         // A subfolder's chip has a folder before its name (so User's Basic is not ours).
         int chip = static_cast<int>(juce::GlyphArrangement::getStringWidth(font, placeName(place))) +
-                   (place.kind == Place::kFavorites || !place.folder.empty() ? 34 : 20);
+                   (place.kind == Place::kFavorites || place.kind == Place::kTables || !place.folder.empty() ? 34 : 20);
         if (x + chip > w - 10) {
           x = 10;
           y += 30;
@@ -988,6 +1095,12 @@ namespace modulith::ui2 {
               drawHeart(g, juce::Rectangle<float>(box.getX() + 8.0f, box.getCentreY() - 6.0f, 12.0f, 12.0f), true, false);
               g.drawText(name, box.withTrimmedLeft(24.0f), juce::Justification::centredLeft);
             }
+            else if (hit.place.kind == Place::kTables) {
+              drawIcon(g, juce::Rectangle<float>(box.getX() + 5.0f, box.getCentreY() - 8.0f, 16.0f, 16.0f), "wave",
+                       chosen ? juce::Colour(colours::kBrightText) : themed(0xff8c8f94));
+              g.setColour(chosen ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
+              g.drawText(name, box.withTrimmedLeft(24.0f), juce::Justification::centredLeft);
+            }
             else if (!hit.place.folder.empty()) {
               drawIcon(g, juce::Rectangle<float>(box.getX() + 5.0f, box.getCentreY() - 8.0f, 16.0f, 16.0f), "folder",
                        chosen ? juce::Colour(colours::kBrightText) : themed(0xff8c8f94));
@@ -1015,7 +1128,8 @@ namespace modulith::ui2 {
           if (hit.place.kind == Place::kFavorites)
             drawHeart(g, icon.reduced(1.5f), true, false);
           else
-            drawIcon(g, icon, !hit.place.folder.empty() ? "folder" : hit.place.kind == Place::kUser ? "user" : hit.place.kind == Place::kAll ? "factory" : "folder", icon_ink);
+            drawIcon(g, icon, !hit.place.folder.empty() ? "folder" : hit.place.kind == Place::kUser ? "user" : hit.place.kind == Place::kAll ? "factory"
+                              : hit.place.kind == Place::kTables ? "wave" : "folder", icon_ink);
           g.setColour(chosen ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
           g.setFont(fonts::label(folder ? 13.0f : 13.5f));
           g.drawText(hit.place.kind == Place::kAll ? juce::String("Factory") : name, box.withTrimmedLeft(28.0f + indent).withTrimmedRight(34.0f),
@@ -1039,19 +1153,19 @@ namespace modulith::ui2 {
       g.setColour(colours::kDimText);
       g.setFont(fonts::label(11.5f));
       bool factory = place_.kind == Place::kFolder || place_.kind == Place::kAll;
-      g.drawText(juce::String(entries_.size()) + (tables() ? (entries_.size() == 1 ? " wavetable" : " wavetables") : (entries_.size() == 1 ? " shape" : " shapes")) + (factory ? juce::String::fromUTF8("  \xc2\xb7  ours, read-only") : juce::String()),
+      if (place_.kind == Place::kTables)
+        factory = false;
+      g.drawText(juce::String(entries_.size()) + " " + noun(entries_.size() != 1) + (factory ? juce::String::fromUTF8("  \xc2\xb7  ours, read-only") : juce::String()),
                  header.withTrimmedLeft(34.0f).withTrimmedTop(24.0f).withHeight(16.0f), juce::Justification::centredLeft);
       g.setFont(fonts::label(11.5f));
-      g.drawText(tables() ? "Click: the oscillator plays it.  Double-click: keep it.  Esc: back to the one you had."
-                          : "Click: the LFO plays it.  Double-click: keep it.  Esc: back to the shape you had.",
+      g.drawText("Click: " + player() + " plays it.  Double-click: keep it.  Esc: back to the one you had.",
                  juce::Rectangle<float>(14.0f, bounds.getHeight() - kFoot, bounds.getWidth() - 220.0f, static_cast<float>(kFoot)),
                  juce::Justification::centredLeft, true);
     }
     else {
       g.setColour(colours::kDimText);
       g.setFont(fonts::label(11.0f));
-      g.drawText(tables() ? "Click: the oscillator plays it.  Double-click or Enter: keep it.  Esc: back."
-                          : "Click: the LFO plays it.  Double-click or Enter: keep it.  Esc: back.", juce::Rectangle<float>(12.0f, bounds.getHeight() - 26.0f, bounds.getWidth() - 24.0f, 20.0f),
+      g.drawText("Click: " + player() + " plays it.  Double-click or Enter: keep it.  Esc: back.", juce::Rectangle<float>(12.0f, bounds.getHeight() - 26.0f, bounds.getWidth() - 24.0f, 20.0f),
                  juce::Justification::centredLeft, true);
     }
     // The column counts in the folder list.
@@ -1069,6 +1183,7 @@ namespace modulith::ui2 {
             break;
           }
           case Place::kAll: count = library_.factory().size(); break;
+          case Place::kTables: count = tables_count_; break;
           case Place::kFolder:
             for (const patch::ShapeEntry& entry : library_.factory())
               count += entry.folder == library_.factoryFolders()[static_cast<size_t>(hit.place.index)] ? 1 : 0;

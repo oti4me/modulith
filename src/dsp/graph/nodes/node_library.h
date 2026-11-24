@@ -192,6 +192,16 @@ namespace modulith::graph {
   // the last block. Its look-ahead delays the signal: limiterLookaheadMs gives the time for
   // a value of its "lookahead" parameter.
   const NodeType& limiterType();
+  // insert.tableshaper / fx.tableshaper: a distortion whose curve is a frame of its table
+  // (drive, frame, bias, smooth, phase, overflow, dc, quality, mix). Live outputs: the lowest
+  // and highest input on the curve (after drive and bias), and the frame.
+  const NodeType& tableShaperType(Polyphony polyphony);
+  // insert.tablefilter / fx.tablefilter: a filter whose response is a frame's harmonics, the
+  // 24th at the cutoff (cutoff, frame, reso, keytrack, drive, phase, mix). The per-voice one
+  // takes the note as audio input 1. Live outputs: the frame, the cutoff in Hz. It delays the
+  // signal by tableFilterLatencySamples.
+  const NodeType& tableFilterType(Polyphony polyphony);
+  int tableFilterLatencySamples(float phase_choice, double rate);
   float limiterLookaheadMs(float choice);
 
   // fx.airwindows: one of the Airwindows effects (third_party/airwindows), chosen by
@@ -235,4 +245,8 @@ namespace modulith::graph {
   void analyseSpectral(Node& node);
   PartialSets* nodePartials(Node& node); // the harmonic generator's two drawn sets
   ::LineGenerator* nodeLfoShape(Node& node); // LFOs
+  // The table effects' table (filled on the message thread, as an oscillator's is), and the
+  // call that tells them it was filled again.
+  Wavetable* nodeEffectTable(Node& node);
+  void effectTableChanged(Node& node);
 } // namespace modulith::graph

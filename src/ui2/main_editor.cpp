@@ -42,6 +42,7 @@ namespace modulith::ui2 {
       { "filter.analog", "Filter" },
       { "insert.distortion", "Distortion" },  { "insert.eq", "EQ" },
       { "insert.filters", "Filter Block" },
+      { "insert.tableshaper", "Table Shaper" }, { "insert.tablefilter", "Table Filter" },
     };
     const std::vector<std::pair<std::string, juce::String>> kEffectTypes = {
       { "fx.reverb", "Reverb" },
@@ -54,6 +55,8 @@ namespace modulith::ui2 {
       { "fx.limiter", "Limiter" },
       { "fx.eq", "EQ" },
       { "fx.filter.analog", "Filter" },
+      { "fx.tableshaper", "Table Shaper" },
+      { "fx.tablefilter", "Table Filter" },
     };
     // The less-used effects, under "More".
     const std::vector<std::pair<std::string, juce::String>> kMoreEffectTypes = {

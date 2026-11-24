@@ -1031,9 +1031,25 @@ namespace modulith::ui2 {
     return -1;
   }
 
+  // The library a table effect's tables are in (Table Shaper curves, Table Filter responses).
+  namespace {
+    bool isTableEffect(const std::string& type) { return type.find(".table") != std::string::npos; }
+    patch::LibraryKind tableKind(const std::string& type) {
+      return type.find("tablefilter") != std::string::npos ? patch::LibraryKind::kFilters : patch::LibraryKind::kCurves;
+    }
+    const char* tableFolder(const std::string& type) { return tableKind(type) == patch::LibraryKind::kFilters ? "Filter Tables" : "Shaper Curves"; }
+  } // namespace
+
   void ModulePanel::stepBasicShape(int direction) {
     if (type_ == "gen.wavetable") {
       stepWavetable(direction);
+      return;
+    }
+    if (isTableEffect(type_)) {
+      const patch::Module* module = context_.patch().findModule(module_id_);
+      if (auto state = ShapeBrowser::stepped(module && module->state.is_object() ? module->state : json(),
+                                             patch::ShapeLibrary(libraryFolder(tableFolder(type_)), tableKind(type_)), direction))
+        context_.check(context_.editor().setState(module_id_, *state));
       return;
     }
     // An LFO: the shapes in its shape's library folder, wrapping (from a drawn one, the classics).
@@ -1399,6 +1415,10 @@ namespace modulith::ui2 {
   }
 
   void ModulePanel::showShapeMenu() {
+    if (isTableEffect(type_)) {
+      showTableMenu();
+      return;
+    }
     juce::PopupMenu menu;
     menu.addItem(101, "Browse Shapes...");
     menu.addItem(100, "Edit Shape...");
@@ -1444,18 +1464,48 @@ namespace modulith::ui2 {
     if (!context_.callOut)
       return;
     juce::Component::SafePointer<ModulePanel> safe(this);
-    bool tables = type_ == "gen.wavetable";
-    auto browser = std::make_unique<ShapeBrowser>(context_, module_id_, libraryFolder(tables ? "Wavetables" : "Shapes"),
-                                                  tables ? patch::LibraryKind::kWavetables : patch::LibraryKind::kShapes,
-                                                  skin::sectionColour(type_), [safe, tables] {
-                                                    if (!safe)
-                                                      return;
-                                                    if (!tables)
-                                                      safe->editShape();
-                                                    else if (safe->context_.openWavetableEditor)
-                                                      safe->context_.openWavetableEditor(safe->module_id_);
-                                                  });
+    // An oscillator's wavetables, a table effect's tables (edited in the wavetable editor too),
+    // or an LFO's shapes.
+    bool tables = type_ == "gen.wavetable" || isTableEffect(type_);
+    patch::LibraryKind kind = type_ == "gen.wavetable" ? patch::LibraryKind::kWavetables
+                              : isTableEffect(type_)    ? tableKind(type_)
+                                                        : patch::LibraryKind::kShapes;
+    juce::String folder = type_ == "gen.wavetable" ? "Wavetables" : isTableEffect(type_) ? tableFolder(type_) : "Shapes";
+    auto browser = std::make_unique<ShapeBrowser>(context_, module_id_, libraryFolder(folder), kind, skin::sectionColour(type_), [safe, tables] {
+      if (!safe)
+        return;
+      if (!tables)
+        safe->editShape();
+      else if (safe->context_.openWavetableEditor)
+        safe->context_.openWavetableEditor(safe->module_id_);
+    });
     context_.callOut(std::move(browser), anchor);
+  }
+
+  void ModulePanel::showTableMenu() {
+    juce::PopupMenu menu;
+    bool filter = tableKind(type_) == patch::LibraryKind::kFilters;
+    menu.addItem(1, filter ? "Browse Filters..." : "Browse Curves...");
+    menu.addItem(2, "Edit Table...");
+    menu.addSeparator();
+    menu.addItem(3, filter ? "Back to Lowpass" : "Back to Soft Clip");
+    menu.addItem(4, "Show Folder");
+    juce::Component::SafePointer<ModulePanel> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe](int result) {
+      if (!safe || result == 0)
+        return;
+      if (result == 1)
+        safe->showShapeBrowser(*safe);
+      else if (result == 2 && safe->context_.openWavetableEditor)
+        safe->context_.openWavetableEditor(safe->module_id_);
+      else if (result == 3)
+        safe->context_.check(safe->context_.editor().setState(safe->module_id_, json()));
+      else if (result == 4) {
+        juce::File folder = safe->libraryFolder(tableFolder(safe->type_));
+        folder.createDirectory();
+        folder.revealToUser();
+      }
+    });
   }
 
   void ModulePanel::loadWavetableAudio(int style) {

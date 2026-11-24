@@ -62,7 +62,7 @@ namespace modulith::ui2 {
     private:
       class Grid;
       struct Place {
-          enum Kind { kAll, kFavorites, kUser, kFolder, kLocation, kSearch } kind = kAll;
+          enum Kind { kAll, kFavorites, kUser, kFolder, kLocation, kSearch, kTables } kind = kAll;
           int index = 0;
           std::string folder; // User or an added folder: a subfolder of it ("" for all of it)
           bool operator==(const Place& other) const { return kind == other.kind && index == other.index && folder == other.folder; }
@@ -75,7 +75,17 @@ namespace modulith::ui2 {
       enum Action { kNoAction, kBack, kForward, kSave, kEdit, kLayout, kClose, kKeep, kAddLocation, kGoPlace };
 
       bool compact() const { return library_.compact(); }
-      bool tables() const { return library_.kind() == patch::LibraryKind::kWavetables; }
+      // Any of the wavetable kinds (an oscillator's, or a table effect's).
+      bool tables() const { return library_.kind() != patch::LibraryKind::kShapes; }
+      // The one word for what is browsed, singular or plural ("curve", "filters").
+      juce::String noun(bool plural) const;
+      // What plays it: "the LFO", "the oscillator", "the effect".
+      juce::String player() const;
+      // A table effect's browser also lists every wavetable ("wavetables:<id>" entries).
+      static constexpr const char* kTablePrefix = "wavetables:";
+      bool fromTables(const patch::ShapeEntry& entry) const { return entry.id.rfind(kTablePrefix, 0) == 0; }
+      std::optional<patch::ShapeEntry> findEntry(const std::string& id) const;
+      std::optional<patch::json> stateOfEntry(const patch::ShapeEntry& entry) const;
       // An entry's picture; false while a wavetable's is still to be drawn (a later paint).
       bool drawThumb(juce::Graphics& g, const patch::ShapeEntry& entry, juce::Rectangle<float> area, juce::Colour colour, bool may_render);
       void put(const patch::ShapeEntry& entry);
@@ -105,6 +115,8 @@ namespace modulith::ui2 {
       juce::Colour colour_;
       std::function<void()> edit_;
       patch::ShapeLibrary library_;
+      std::unique_ptr<patch::ShapeLibrary> wavetables_; // a table effect's: the wavetable library
+      size_t tables_count_ = 0;
       patch::json original_; // the LFO's shape as the browser opened
       bool kept_ = false;
       Place place_, before_search_;

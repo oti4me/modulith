@@ -16,6 +16,8 @@
 
 #include "wavetable_editor.h"
 
+#include "shape_library.h"
+
 #include "file_source.h"
 #include "frequency_filter_modifier.h"
 #include "line_generator.h"
@@ -881,7 +883,8 @@ namespace modulith::ui2 {
 
   bool WavetableEditor::patchChanged() {
     const patch::Module* module = context_.patch().findModule(oscillator_id_);
-    if (!module || module->type != "gen.wavetable")
+    // An oscillator's wavetable, or a Table Shaper's or Table Filter's table.
+    if (!module || (module->type != "gen.wavetable" && module->type.find(".table") == std::string::npos))
       return false;
     if (!pending_ && module->state != committed_)
       loadFromPatch();
@@ -895,7 +898,15 @@ namespace modulith::ui2 {
       return;
     title_.setText(juce::String(module->name), juce::dontSendNotification);
     try {
-      if (module->state.is_null())
+      // A table effect with no table of its own plays our default curves or responses.
+      std::optional<patch::json> fallback;
+      if (module->state.is_null() && module->type.find(".table") != std::string::npos) {
+        patch::LibraryKind kind = module->type.find("tablefilter") != std::string::npos ? patch::LibraryKind::kFilters : patch::LibraryKind::kCurves;
+        fallback = patch::factoryTableState(kind, patch::defaultTableId(kind));
+      }
+      if (fallback && fallback->is_object())
+        creator_.jsonToState(*fallback);
+      else if (module->state.is_null())
         creator_.init();
       else
         creator_.jsonToState(module->state);

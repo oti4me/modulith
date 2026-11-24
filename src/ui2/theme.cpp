@@ -249,8 +249,10 @@ namespace modulith::ui2 {
   std::string accentKind(const std::string& type) {
     if (type.rfind("gen.", 0) == 0 || type == "mix.gain" || type == "mix.amp")
       return "generator";
-    if (type.rfind("fx.filter.", 0) == 0)
+    if (type.rfind("fx.filter.", 0) == 0 || type.find("tablefilter") != std::string::npos)
       return "fx.filter";
+    if (type.find("tableshaper") != std::string::npos)
+      return "fx.distortion";
     if (type.rfind("filter.", 0) == 0 || type == "insert.filters")
       return "filter";
     if (type == "mod.envelope")

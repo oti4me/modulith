@@ -114,6 +114,9 @@ int main(int argc, char* argv[]) {
   // A limiter (pushed, so it works) and an Airwindows effect in the first lane.
   bool limiter = args.contains("--limiter");
   args.removeString("--limiter");
+  // A Table Shaper and a Table Filter in the first lane, and a Table Shaper on the first generator.
+  bool table_effects = args.contains("--tablefx");
+  args.removeString("--tablefx");
   // The sequencer page, with three lanes of different lengths; one modulates the level.
   bool sequencer = args.contains("--sequencer");
   args.removeString("--sequencer");
@@ -379,6 +382,27 @@ int main(int argc, char* argv[]) {
     for (int i = 0; i < static_cast<int>(all.size()); ++i)
       if (all[static_cast<size_t>(i)].name == "Block Party")
         editor.setAirwindows(air, i);
+  }
+  if (table_effects && !editor.patch().lanes.empty()) {
+    using modulith::patch::LibraryKind;
+    std::string lane = editor.patch().lanes[0].id;
+    modulith::patch::Patch before = editor.patch();
+    for (const modulith::patch::Module& effect : before.lanes[0].effects)
+      editor.removeModule(effect.id);
+    std::string shaper = editor.addEffect(lane, "fx.tableshaper");
+    editor.setParam(shaper, "frame", 0.38f);
+    editor.setParam(shaper, "drive", 9.0f);
+    auto fold = modulith::patch::factoryTableState(LibraryKind::kCurves, "factory/Fold/Foldback");
+    (*fold)["library"] = "factory/Fold/Foldback";
+    editor.setState(shaper, *fold);
+    std::string filter = editor.addEffect(lane, "fx.tablefilter");
+    editor.setParam(filter, "frame", 0.45f);
+    editor.setParam(filter, "cutoff", 86.2f);
+    editor.setParam(filter, "reso", 0.3f);
+    auto formant = modulith::patch::factoryTableState(LibraryKind::kFilters, "factory/Formants/Formant Morph");
+    (*formant)["library"] = "factory/Formants/Formant Morph";
+    editor.setState(filter, *formant);
+    editor.addInsert(editor.patch().chains[0].id, "insert.tablefilter");
   }
   if (sequencer) {
     const float kSteps[] = { 16.0f, 12.0f, 5.0f };
@@ -751,6 +775,49 @@ int main(int argc, char* argv[]) {
         std::cerr << "tables: no wavetable oscillator in the patch\n";
         return 1;
       }
+      juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("modulith_snapshot_tables");
+      root.deleteRecursively();
+      // MODULITH_SNAPSHOT_KIND: "curves" or "filters" for a table effect's browser instead.
+      const char* kind_name = std::getenv("MODULITH_SNAPSHOT_KIND");
+      modulith::patch::LibraryKind kind = kind_name && std::string(kind_name) == "curves" ? modulith::patch::LibraryKind::kCurves
+                                          : kind_name && std::string(kind_name) == "filters" ? modulith::patch::LibraryKind::kFilters
+                                                                                             : modulith::patch::LibraryKind::kWavetables;
+      if (kind != modulith::patch::LibraryKind::kWavetables) {
+        std::string type = kind == modulith::patch::LibraryKind::kCurves ? "fx.tableshaper" : "fx.tablefilter";
+        osc = editor.addEffect(editor.patch().lanes[0].id, type);
+        juce::File tables_root = root.getChildFile("Tables");
+        modulith::patch::ShapeLibrary library(tables_root, kind);
+        library.setCompact(true);
+        const auto& factory = modulith::patch::factoryEntries(kind);
+        modulith::patch::ShapeLibrary(tables_root, kind).setFavorite(factory[1].id, true);
+        modulith::patch::ShapeLibrary opened(tables_root, kind);
+        auto start = opened.find(factory[kind == modulith::patch::LibraryKind::kCurves ? 8 : 11].id);
+        editor.setState(osc, *modulith::ui2::ShapeBrowser::stateFor(opened, *start));
+        juce::Image both(juce::Image::ARGB, 1420, 580, true);
+        juce::Graphics g(both);
+        g.fillAll(juce::Colour(0xff111214));
+        int x = 10;
+        for (int pass = 0; pass < 2; ++pass) {
+          modulith::ui2::ShapeBrowser browser(context, osc, tables_root, kind, modulith::ui2::skin::sectionColour(type), nullptr);
+          browser.setLookAndFeel(&main.getLookAndFeel());
+          for (int i = 0; i < 20; ++i)
+            (void)browser.createComponentSnapshot(browser.getLocalBounds(), true, 1.0f);
+          g.drawImageAt(browser.createComponentSnapshot(browser.getLocalBounds(), true, 1.0f), x, 10);
+          x += browser.getWidth() + 20;
+          browser.setLookAndFeel(nullptr);
+          modulith::patch::ShapeLibrary(tables_root, kind).setCompact(false);
+        }
+        root.deleteRecursively();
+        image = both;
+        tables = false;
+      }
+    }
+    if (tables) {
+      std::string osc;
+      for (const auto& chain : editor.patch().chains)
+        for (const auto& module : chain.sources)
+          if (module.type == "gen.wavetable" && osc.empty())
+            osc = module.id;
       juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("modulith_snapshot_tables");
       root.deleteRecursively();
       {

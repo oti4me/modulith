@@ -61,6 +61,10 @@ namespace modulith::graph {
           &ampType(),
           &airwindowsType(),
           &limiterType(),
+          &tableShaperType(Polyphony::kPoly),
+          &tableShaperType(Polyphony::kMono),
+          &tableFilterType(Polyphony::kPoly),
+          &tableFilterType(Polyphony::kMono),
           &stepsType(),
           &filterBlockType(),
         };

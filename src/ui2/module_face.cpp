@@ -42,7 +42,8 @@ namespace modulith::ui2 {
     kVoices, // "16v"
     kNote, // a key's name: "C3"
     kRatio, // a modulator's ratio to the note: "x2", "x0.5"
-    kFixedHertz // the FM generator's fixed modulator: "110 Hz"
+    kFixedHertz, // the FM generator's fixed modulator: "110 Hz"
+    kMidiHertz // a MIDI note as its frequency: "1.2 kHz"
   };
 
   enum class Part {
@@ -67,6 +68,8 @@ namespace modulith::ui2 {
     kKeyDots, // the octave of pitch-snap keys under PITCH
     kUnison, // a line per unison voice, spread by the detune (over the detune power bar)
     kLimiter, // level in and out against the ceiling, and the gain reduction, scrolling
+    kTableShaper, // the Table Shaper's curves, the one playing in front, where the signal is on it
+    kTableFilter, // the Table Filter's response from the frame playing, others behind
     kAirwindows, // the chosen Airwindows effect: its name, its kind, arrows and a menu
     kAnalogWave, // the classic oscillator's wave, as it sounds
     kNoise, // the noise generator's spectrum or trace
@@ -563,6 +566,40 @@ namespace modulith::ui2 {
                          },
                          { { Part::kLimiter, 322, 10, 738, 250 } },
                          { { "LOOK-AHEAD", 182, 214, 130, 28 } },
+                         {} });
+
+        // Table Shaper: the table's name over its curves at the left (a click opens the curve
+        // browser), Drive, Frame, Bias and Mix, then Smooth, Phase, Overflow, DC and HQ.
+        list.push_back({ { "fx.tableshaper", "insert.tableshaper" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                         {
+                           { "drive", Style::kKnob, 430, 2, 120, 128, "Drive" },
+                           { "frame", Style::kKnob, 580, 2, 120, 128, "Frame" },
+                           { "bias", Style::kKnob, 730, 2, 120, 128, "Bias" },
+                           { "mix", Style::kKnob, 880, 2, 120, 128, "Mix" },
+                           { "smooth", Style::kKnob, 430, 133, 120, 132, "Smooth" },
+                           { "phase", Style::kKnob, 580, 133, 120, 132, "Phase" },
+                           { "overflow", Style::kSelector, 725, 150, 200, 44 },
+                           { "dc", Style::kTextToggle, 725, 224, 150, 34, "DC Filter" },
+                           { "quality", Style::kTextToggle, 885, 224, 90, 34, "HQ" },
+                         },
+                         { { Part::kShapeName, 70, 10, 330, 44 }, { Part::kTableShaper, 70, 60, 330, 202 } },
+                         { { "OVERFLOW", 765, 196, 120, 26 } },
+                         {} });
+
+        // Table Filter: the table's name over its response at the left (a click opens the
+        // filter browser), Cutoff, Frame, Reso and Mix, then Key Trk, Drive and Phase.
+        list.push_back({ { "fx.tablefilter", "insert.tablefilter" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
+                         {
+                           { "cutoff", Style::kKnob, 430, 2, 120, 128, "Cutoff", Format::kMidiHertz },
+                           { "frame", Style::kKnob, 580, 2, 120, 128, "Frame" },
+                           { "reso", Style::kKnob, 730, 2, 120, 128, "Reso" },
+                           { "mix", Style::kKnob, 880, 2, 120, 128, "Mix" },
+                           { "keytrack", Style::kKnob, 430, 133, 120, 132, "Key Trk" },
+                           { "drive", Style::kKnob, 580, 133, 120, 132, "Drive" },
+                           { "phase", Style::kSelector, 725, 150, 230, 44 },
+                         },
+                         { { Part::kShapeName, 70, 10, 330, 44 }, { Part::kTableFilter, 70, 60, 330, 202 } },
+                         { { "PHASE", 780, 196, 120, 26 } },
                          {} });
 
         // Airwindows: the effect's name and Mix on the left; its controls (as many as it
@@ -1958,6 +1995,234 @@ namespace modulith::ui2 {
         int dragging_ = -1;
     };
 
+    // A table effect's table, from its node (drawn on the message thread, where it is filled).
+    Wavetable* effectTable(UiContext& context, const std::string& id) {
+      graph::Node* node = context.host().builder().node(id);
+      return node ? graph::nodeEffectTable(*node) : nullptr;
+    }
+
+    // The Table Shaper's display: some frames of the table behind, faint, and the curve playing
+    // in front (input along the bottom, output up the side), the span the signal swings over lit
+    // and a dot where it reached; a dashed line where nothing would change.
+    class TableShaperPart : public PartBase {
+      public:
+        TableShaperPart(UiContext& context, std::string id, juce::Colour colour) : PartBase(context, std::move(id), colour) { }
+
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(theme_.widget);
+          g.fillRoundedRectangle(bounds, 7.0f);
+          Wavetable* table = effectTable(context_, module_id_);
+          if (!table)
+            return;
+          int frames = std::max(1, table->numFrames());
+          float frame = param("frame", 0.0f), phase = param("phase", 0.0f);
+          int shift = ((juce::roundToInt(phase * Wavetable::kWaveformSize) % Wavetable::kWaveformSize) + Wavetable::kWaveformSize) %
+              Wavetable::kWaveformSize;
+          auto area = bounds.reduced(10.0f, 10.0f);
+          int back = std::min(frames, 6);
+          float depth_x = frames > 1 ? area.getWidth() * 0.2f : 0.0f, depth_y = frames > 1 ? area.getHeight() * 0.3f : 0.0f;
+          auto front = juce::Rectangle<float>(area.getX(), area.getY() + depth_y, area.getWidth() - depth_x, area.getHeight() - depth_y);
+          auto curveIn = [&](juce::Rectangle<float> box, auto&& valueAt) {
+            juce::Path path;
+            int points = std::max(48, juce::roundToInt(box.getWidth()));
+            for (int i = 0; i <= points; ++i) {
+              float u = static_cast<float>(i) / points;
+              float y = box.getCentreY() - juce::jlimit(-1.2f, 1.2f, valueAt(u)) * box.getHeight() * 0.45f;
+              float x = box.getX() + box.getWidth() * u;
+              if (i == 0)
+                path.startNewSubPath(x, y);
+              else
+                path.lineTo(x, y);
+            }
+            return path;
+          };
+          auto sampleOf = [&](int index, float u) {
+            const float* wave = table->getBuffer(index);
+            int at = juce::jlimit(0, Wavetable::kWaveformSize - 1, juce::roundToInt(u * (Wavetable::kWaveformSize - 1)));
+            return wave[(at + shift) % Wavetable::kWaveformSize];
+          };
+          // The table behind, back to front.
+          for (int k = back - 1; k >= 1; --k) {
+            float t = static_cast<float>(k) / static_cast<float>(back - 1);
+            int index = juce::roundToInt(t * (frames - 1));
+            auto box = front.translated(depth_x * t, -depth_y * t);
+            g.setColour(colours::kBrightText.withAlpha(0.06f + 0.12f * (1.0f - t)));
+            g.strokePath(curveIn(box, [&](float u) { return sampleOf(index, u); }), juce::PathStrokeType(1.0f));
+          }
+          // Axes and the line of no change.
+          g.setColour(colours::kBrightText.withAlpha(0.1f));
+          g.drawHorizontalLine(juce::roundToInt(front.getCentreY()), front.getX(), front.getRight());
+          g.drawVerticalLine(juce::roundToInt(front.getCentreX()), front.getY(), front.getBottom());
+          g.setColour(colours::kBrightText.withAlpha(0.16f));
+          const float dashes[] = { 3.0f, 3.0f };
+          g.drawDashedLine({ front.getX(), front.getCentreY() + front.getHeight() * 0.45f, front.getRight(), front.getCentreY() - front.getHeight() * 0.45f },
+                           dashes, 2, 1.0f);
+          // The curve playing: between the frames either side of Frame.
+          float position = juce::jlimit(0.0f, 1.0f, frame) * (frames - 1);
+          int first = std::min(frames - 1, static_cast<int>(position));
+          int second = std::min(frames - 1, first + 1);
+          float blend = position - first;
+          auto playing = [&](float u) { return sampleOf(first, u) + (sampleOf(second, u) - sampleOf(first, u)) * blend; };
+          juce::Path curve = curveIn(front, playing);
+          g.setColour(colour_);
+          g.strokePath(curve, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+          // Where the signal is on it: the span it swung over this moment, and the top of it.
+          float low = 0.0f, high = 0.0f;
+          if (context_.liveOutput(module_id_, 0, low) && context_.liveOutput(module_id_, 1, high) && high - low > 1e-3f) {
+            float from = juce::jlimit(0.0f, 1.0f, (low + 1.0f) * 0.5f), to = juce::jlimit(0.0f, 1.0f, (high + 1.0f) * 0.5f);
+            juce::Path span;
+            int points = std::max(8, juce::roundToInt((to - from) * front.getWidth()));
+            for (int i = 0; i <= points; ++i) {
+              float u = from + (to - from) * static_cast<float>(i) / points;
+              juce::Point<float> at(front.getX() + front.getWidth() * u, front.getCentreY() - juce::jlimit(-1.2f, 1.2f, playing(u)) * front.getHeight() * 0.45f);
+              if (i == 0)
+                span.startNewSubPath(at);
+              else
+                span.lineTo(at);
+            }
+            g.setColour(colour_.brighter(0.8f).withAlpha(0.6f));
+            g.strokePath(span, juce::PathStrokeType(3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            juce::Point<float> dot(front.getX() + front.getWidth() * to, front.getCentreY() - juce::jlimit(-1.2f, 1.2f, playing(to)) * front.getHeight() * 0.45f);
+            g.setColour(colours::kBrightText);
+            g.fillEllipse(juce::Rectangle<float>(7.0f, 7.0f).withCentre(dot));
+          }
+          g.setColour(colours::kDimText);
+          g.setFont(fonts::label(juce::jlimit(9.0f, 11.0f, bounds.getHeight() * 0.06f)));
+          g.drawText("IN", front.withTrimmedTop(front.getHeight() * 0.5f + 2.0f).removeFromTop(14.0f).withTrimmedRight(2.0f), juce::Justification::topRight);
+          g.drawText("OUT", front.withTrimmedLeft(front.getWidth() * 0.5f + 4.0f).removeFromTop(14.0f), juce::Justification::topLeft);
+        }
+
+        void animate() override {
+          float low = 0.0f, high = 0.0f;
+          bool live = context_.liveOutput(module_id_, 0, low) && context_.liveOutput(module_id_, 1, high);
+          if (live && (std::abs(low - shown_low_) > 1e-3f || std::abs(high - shown_high_) > 1e-3f)) {
+            shown_low_ = low;
+            shown_high_ = high;
+            repaint();
+            return;
+          }
+          PartBase::animate();
+        }
+
+      private:
+        float shown_low_ = 0.0f, shown_high_ = 0.0f;
+    };
+
+    // The Table Filter's display: the response the frame playing gives at the cutoff, over 20 Hz
+    // to 20 kHz (0 dB at the top), the rest of the table behind it, the cutoff marked.
+    class TableFilterPart : public PartBase {
+      public:
+        TableFilterPart(UiContext& context, std::string id, juce::Colour colour) : PartBase(context, std::move(id), colour) { }
+
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(theme_.widget);
+          g.fillRoundedRectangle(bounds, 7.0f);
+          Wavetable* table = effectTable(context_, module_id_);
+          if (!table)
+            return;
+          int frames = std::max(1, table->numFrames());
+          float cutoff_note = param("cutoff", 83.21f);
+          float hz = 440.0f * std::pow(2.0f, (cutoff_note - 69.0f) / 12.0f);
+          float live_hz = 0.0f;
+          if (context_.liveOutput(module_id_, 1, live_hz) && live_hz > 1.0f)
+            hz = live_hz;
+          float sharpen = 1.0f + 4.0f * juce::jlimit(0.0f, 1.0f, param("reso", 0.0f));
+          auto area = bounds.reduced(10.0f, 8.0f).withTrimmedBottom(14.0f);
+          int back = std::min(frames, 6);
+          float depth_x = frames > 1 ? area.getWidth() * 0.16f : 0.0f, depth_y = frames > 1 ? area.getHeight() * 0.3f : 0.0f;
+          auto front = juce::Rectangle<float>(area.getX(), area.getY() + depth_y, area.getWidth() - depth_x, area.getHeight() - depth_y);
+          auto xOf = [&](float f, const juce::Rectangle<float>& box) { return box.getX() + box.getWidth() * std::log10(f / 20.0f) / 3.0f; };
+          constexpr int kTop = Wavetable::kNumHarmonics - 1;
+          auto amplitude = [&](int index, float h) {
+            const float* levels = reinterpret_cast<const float*>(table->getFrequencyAmplitudes(index));
+            float hh = juce::jlimit(1.0f, static_cast<float>(kTop), h);
+            int below = static_cast<int>(hh);
+            float f = hh - below;
+            return levels[2 * below] + (levels[2 * std::min(kTop, below + 1)] - levels[2 * below]) * f;
+          };
+          auto response = [&](auto&& level, const juce::Rectangle<float>& box, bool fill) {
+            int points = std::max(64, juce::roundToInt(box.getWidth()));
+            std::vector<float> values(static_cast<size_t>(points + 1));
+            float peak = 1e-9f;
+            for (int i = 0; i <= points; ++i) {
+              float f = 20.0f * std::pow(1000.0f, static_cast<float>(i) / points);
+              values[static_cast<size_t>(i)] = std::max(0.0f, level(24.0f * f / hz));
+              peak = std::max(peak, values[static_cast<size_t>(i)]);
+            }
+            juce::Path path;
+            for (int i = 0; i <= points; ++i) {
+              float m = std::pow(std::max(values[static_cast<size_t>(i)] / peak, 1e-6f), sharpen);
+              float db = 20.0f * std::log10(m);
+              float y = box.getY() + juce::jlimit(0.0f, 1.0f, -db / 48.0f) * box.getHeight();
+              float x = box.getX() + box.getWidth() * static_cast<float>(i) / points;
+              if (i == 0)
+                path.startNewSubPath(x, y);
+              else
+                path.lineTo(x, y);
+            }
+            if (fill) {
+              juce::Path area_path = path;
+              area_path.lineTo(box.getRight(), box.getBottom());
+              area_path.lineTo(box.getX(), box.getBottom());
+              area_path.closeSubPath();
+              g.setColour(colour_.withAlpha(0.16f));
+              g.fillPath(area_path);
+            }
+            return path;
+          };
+          // The frequency grid.
+          g.setFont(fonts::label(juce::jlimit(9.0f, 11.0f, bounds.getHeight() * 0.06f)));
+          for (auto [f, label] : { std::pair<float, const char*>{ 100.0f, "100" }, { 1000.0f, "1k" }, { 10000.0f, "10k" } }) {
+            float x = xOf(f, front);
+            g.setColour(colours::kBrightText.withAlpha(0.07f));
+            g.drawVerticalLine(juce::roundToInt(x), area.getY(), front.getBottom());
+            g.setColour(colours::kDimText);
+            g.drawText(label, juce::Rectangle<float>(x - 20.0f, front.getBottom() + 1.0f, 40.0f, 13.0f), juce::Justification::centred);
+          }
+          for (int k = back - 1; k >= 1; --k) {
+            float t = static_cast<float>(k) / static_cast<float>(back - 1);
+            int index = juce::roundToInt(t * (frames - 1));
+            auto box = front.translated(depth_x * t, -depth_y * t);
+            g.setColour(colours::kBrightText.withAlpha(0.06f + 0.12f * (1.0f - t)));
+            g.strokePath(response([&](float h) { return amplitude(index, h); }, box, false), juce::PathStrokeType(1.0f));
+          }
+          float position = juce::jlimit(0.0f, 1.0f, param("frame", 0.0f)) * (frames - 1);
+          int first = std::min(frames - 1, static_cast<int>(position));
+          int second = std::min(frames - 1, first + 1);
+          float blend = position - first;
+          juce::Path playing = response([&](float h) { return amplitude(first, h) + (amplitude(second, h) - amplitude(first, h)) * blend; }, front, true);
+          g.setColour(colour_);
+          g.strokePath(playing, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+          // The cutoff (where the frame's 24th harmonic lands).
+          if (hz > 20.0f && hz < 20000.0f) {
+            float x = xOf(hz, front);
+            g.setColour(colours::kBrightText.withAlpha(0.55f));
+            const float dashes[] = { 3.0f, 3.0f };
+            g.drawDashedLine({ x, area.getY(), x, front.getBottom() }, dashes, 2, 1.0f);
+            g.setColour(colours::kText);
+            juce::String text = hz < 1000.0f ? juce::String(juce::roundToInt(hz)) + " Hz" : juce::String(hz / 1000.0f, hz < 10000.0f ? 1 : 0) + " kHz";
+            g.drawText(text, juce::Rectangle<float>(x + 4.0f, area.getY(), 70.0f, 13.0f), juce::Justification::centredLeft);
+          }
+        }
+
+        void animate() override {
+          float hz = 0.0f;
+          if (context_.liveOutput(module_id_, 1, hz) && std::abs(hz - shown_hz_) > 0.5f) {
+            shown_hz_ = hz;
+            repaint();
+            return;
+          }
+          PartBase::animate();
+        }
+
+      private:
+        float shown_hz_ = 0.0f;
+    };
+
     class ShapeNamePart : public PartBase {
       public:
         ShapeNamePart(UiContext& context, std::string id, juce::Colour colour, FaceHost host) :
@@ -1968,7 +2233,12 @@ namespace modulith::ui2 {
           g.setColour(colours::kInset.withAlpha(0.6f));
           g.fillRoundedRectangle(bounds, 3.0f);
           const patch::Module* module = context_.patch().findModule(module_id_);
+          // What it plays with no state: an LFO's triangle, a Table Shaper's or Filter's default.
           juce::String name = "Triangle";
+          if (module && module->type.find("tableshaper") != std::string::npos)
+            name = "Soft Clip";
+          else if (module && module->type.find("tablefilter") != std::string::npos)
+            name = "Lowpass";
           if (module && module->state.is_object()) {
             name = "Custom";
             if (module->state.count("name") && module->state["name"].is_string() &&
@@ -3515,6 +3785,11 @@ namespace modulith::ui2 {
           juce::String number = whole ? juce::String(juce::roundToInt(value)) : juce::String(value, 2);
           return juce::String(juce::CharPointer_UTF8("\xc3\x97")) + number;
         });
+      else if (item.format == Format::kMidiHertz)
+        control->setFormatter([](float value) {
+          float hz = 440.0f * std::pow(2.0f, (value - 69.0f) / 12.0f);
+          return hz < 1000.0f ? juce::String(juce::roundToInt(hz)) + " Hz" : juce::String(hz / 1000.0f, hz < 10000.0f ? 1 : 0) + " kHz";
+        });
       else if (item.format == Format::kFixedHertz)
         control->setFormatter([](float value) {
           float hertz = FmGenerator::fixedFrequency(value);
@@ -3565,6 +3840,8 @@ namespace modulith::ui2 {
           break;
         case Part::kUnison: component = std::make_unique<UnisonPart>(context, module.id, colour_); break;
         case Part::kLimiter: component = std::make_unique<LimiterPart>(context, module.id, colour_); break;
+        case Part::kTableShaper: component = std::make_unique<TableShaperPart>(context, module.id, colour_); break;
+        case Part::kTableFilter: component = std::make_unique<TableFilterPart>(context, module.id, colour_); break;
         case Part::kAirwindows:
           component = std::make_unique<AirwindowsPart>(context, module.id, colour_);
           component->setMouseCursor(juce::MouseCursor::PointingHandCursor);

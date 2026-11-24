@@ -156,6 +156,10 @@ namespace modulith::ui2 {
       { "insert.distortion", "Distortion" },
       { "insert.eq", "EQ" },
       { "insert.filters", "Filter Block" },
+      { "insert.tableshaper", "Table Shaper" },
+      { "insert.tablefilter", "Table Filter" },
+      { "fx.tableshaper", "Table Shaper" },
+      { "fx.tablefilter", "Table Filter" },
       { "fx.chorus", "Chorus" },
       { "fx.compressor", "Compressor" },
       { "fx.delay", "Delay" },
@@ -748,8 +752,10 @@ namespace modulith::ui2 {
         return oscillator;
       if (type.rfind("filter.", 0) == 0 || type == "insert.filters")
         return filter;
-      if (type.rfind("fx.filter.", 0) == 0)
+      if (type.rfind("fx.filter.", 0) == 0 || type.find("tablefilter") != std::string::npos)
         return effects.at("fx.filter");
+      if (type.find("tableshaper") != std::string::npos)
+        return effects.at("fx.distortion");
       if (type == "mod.envelope")
         return envelope;
       if (type.rfind("mod.lfo", 0) == 0)

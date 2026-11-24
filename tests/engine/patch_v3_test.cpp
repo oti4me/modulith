@@ -4941,3 +4941,167 @@ TEST_CASE("Wavetables: the library lists files by name, saves, renames, steps an
   CHECK(ShapeLibrary(root, LibraryKind::kWavetables).find(ShapeLibrary(root, LibraryKind::kWavetables).last())->folder == "Pads");
   root.deleteRecursively();
 }
+
+namespace {
+  // A held saw (two voices) through a table effect on the generator's row, or on its lane;
+  // `state`: the effect's table (null: its default).
+  std::vector<float> playTableEffect(const std::string& type, const std::vector<std::pair<std::string, float>>& settings,
+                                     const json& state = json(), int note = 57, bool lane = false) {
+    EngineHost host(0);
+    Patch patch = initPatch();
+    patch.voice.oversampling = 1;
+    REQUIRE(host.editor().load(patch));
+    std::string chain = host.editor().patch().chains[0].id;
+    std::string old = host.editor().patch().chains[0].sources[0].id;
+    REQUIRE(!host.editor().addSource(chain, "gen.analog").empty());
+    REQUIRE(host.editor().removeModule(old));
+    std::string id = lane ? host.editor().addEffect(host.editor().patch().lanes[0].id, type) : host.editor().addInsert(chain, type);
+    REQUIRE(!id.empty());
+    for (const auto& [name, value] : settings)
+      REQUIRE(host.editor().setParam(id, name, value));
+    if (!state.is_null())
+      REQUIRE(host.editor().setState(id, state));
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::noteOn(1, note, 1.0f), 0);
+    midi.addEvent(MidiMessage::noteOn(1, note + 7, 1.0f), 0);
+    std::vector<float> left;
+    for (int b = 0; b < 60; ++b) {
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      if (b >= 20)
+        for (int i = 0; i < 256; ++i)
+          left.push_back(buffer.getSample(0, i));
+    }
+    return left;
+  }
+  float peakOf(const std::vector<float>& samples) {
+    float peak = 0.0f;
+    for (float s : samples)
+      peak = std::max(peak, std::abs(s));
+    return peak;
+  }
+} // namespace
+
+TEST_CASE("Table Shaper: shapes through its curve, every overflow and quality, held in range", "[tables]") {
+  for (bool lane : { false, true }) {
+    std::string type = lane ? "fx.tableshaper" : "insert.tableshaper";
+    INFO(type);
+    std::vector<float> dry = playTableEffect(type, { { "mix", 0.0f } }, json(), 57, lane);
+    REQUIRE(rms(dry) > 0.01f);
+    // Driven hard into a soft clip, the saw is squashed: louder on average, never past the curve.
+    std::vector<float> driven = playTableEffect(type, { { "drive", 24.0f }, { "frame", 1.0f } }, json(), 57, lane);
+    CHECK(finite(driven));
+    CHECK(rms(driven) > rms(dry) * 1.2f);
+    // Every overflow and quality, with a fold table, pushed far past the curve's ends.
+    auto fold = factoryTableState(LibraryKind::kCurves, "factory/Fold/Foldback");
+    REQUIRE(fold.has_value());
+    for (int overflow = 0; overflow < 3; ++overflow)
+      for (int quality = 0; quality < 2; ++quality) {
+        INFO("overflow " << overflow << " quality " << quality);
+        std::vector<float> out = playTableEffect(type, { { "drive", 30.0f }, { "bias", 0.3f }, { "overflow", static_cast<float>(overflow) },
+                                                          { "quality", static_cast<float>(quality) }, { "smooth", 0.4f }, { "phase", 0.2f } },
+                                                 *fold, 57, lane);
+        CHECK(finite(out));
+        CHECK(rms(out) > 0.01f);
+        CHECK(peakOf(out) < 8.0f);
+      }
+  }
+  // Hold and Wrap differ once the signal goes past the curve.
+  auto ramp = factoryTableState(LibraryKind::kCurves, "factory/Saturate/Hard Clip");
+  std::vector<float> held = playTableEffect("insert.tableshaper", { { "drive", 18.0f }, { "overflow", 0.0f } }, *ramp);
+  std::vector<float> wrapped = playTableEffect("insert.tableshaper", { { "drive", 18.0f }, { "overflow", 1.0f } }, *ramp);
+  double difference = 0.0;
+  for (size_t i = 0; i < held.size(); ++i)
+    difference += std::abs(held[i] - wrapped[i]);
+  CHECK(difference / held.size() > 0.01);
+}
+
+TEST_CASE("Table Filter: filters by its table's response, every phase, reports its delay", "[tables]") {
+  auto lowpass = factoryTableState(LibraryKind::kFilters, "factory/Classic/Lowpass");
+  auto highpass = factoryTableState(LibraryKind::kFilters, "factory/Classic/Highpass");
+  REQUIRE(lowpass.has_value());
+  REQUIRE(highpass.has_value());
+  for (bool lane : { false, true }) {
+    std::string type = lane ? "fx.tablefilter" : "insert.tablefilter";
+    for (int phase = 0; phase < 3; ++phase) {
+      INFO(type << " phase " << phase);
+      // A low pass at 150 Hz takes most of a saw away; opened to 15 kHz it lets it through.
+      std::vector<float> closed = playTableEffect(type, { { "cutoff", 50.35f }, { "phase", static_cast<float>(phase) } }, *lowpass, 57, lane);
+      std::vector<float> open = playTableEffect(type, { { "cutoff", 130.0f }, { "phase", static_cast<float>(phase) } }, *lowpass, 57, lane);
+      CHECK(finite(closed));
+      CHECK(finite(open));
+      CHECK(rms(open) > 0.01f);
+      CHECK(rms(closed) < rms(open) * 0.5f);
+      CHECK(peakOf(open) < 8.0f);
+      // Wide open it passes the saw at about its own level, lined up with the dry signal: half
+      // and half sounds the same (no combing from a late or early filtered signal).
+      std::vector<float> dry = playTableEffect(type, { { "mix", 0.0f }, { "phase", static_cast<float>(phase) } }, *lowpass, 57, lane);
+      std::vector<float> half = playTableEffect(type, { { "cutoff", 130.0f }, { "mix", 0.5f }, { "phase", static_cast<float>(phase) } }, *lowpass, 57, lane);
+      CHECK(rms(open) > rms(dry) * 0.7f);
+      CHECK(rms(open) < rms(dry) * 1.3f);
+      if (phase != 2) { // (Original keeps the frame's own phases: it is not meant to line up)
+        CHECK(rms(half) > rms(dry) * 0.85f);
+        CHECK(rms(half) < rms(dry) * 1.15f);
+      }
+      // A high pass at the same low cutoff keeps most of it.
+      std::vector<float> high = playTableEffect(type, { { "cutoff", 50.35f }, { "phase", static_cast<float>(phase) } }, *highpass, 57, lane);
+      CHECK(rms(high) > rms(closed) * 1.5f);
+    }
+    // Morphing and sharpening, driven: still finite.
+    std::vector<float> busy = playTableEffect(type, { { "frame", 0.6f }, { "reso", 1.0f }, { "drive", 18.0f }, { "keytrack", 1.0f } },
+                                              *factoryTableState(LibraryKind::kFilters, "factory/Formants/Vowels"), 57, lane);
+    CHECK(finite(busy));
+    CHECK(rms(busy) > 0.001f);
+  }
+  // With Mix at 0 it is the dry signal, as late as the filtered one would be.
+  std::vector<float> through = playTableEffect("insert.tablefilter", { { "mix", 0.0f } });
+  CHECK(rms(through) > 0.01f);
+
+  // Its delay, told to the host: a block, and half the kernel in Linear and Original.
+  CHECK(modulith::graph::tableFilterLatencySamples(0.0f, 48000.0) == 64);
+  CHECK(modulith::graph::tableFilterLatencySamples(1.0f, 48000.0) == 576);
+  CHECK(modulith::graph::tableFilterLatencySamples(2.0f, 96000.0) == 1152);
+  Patch patch = initPatch();
+  Module filter;
+  filter.id = "tf";
+  filter.type = "fx.tablefilter";
+  filter.params["phase"] = 1.0f;
+  patch.master.effects.push_back(filter);
+  CHECK(std::abs(outputLatencyMs(patch, 48000.0) - 12.0) < 0.01);
+  patch.master.effects.clear();
+  filter.type = "insert.tablefilter";
+  filter.params["phase"] = 0.0f;
+  patch.chains[0].inserts.push_back(filter);
+  CHECK(std::abs(outputLatencyMs(patch, 48000.0) - 64000.0 / 48000.0) < 0.01);
+}
+
+TEST_CASE("Table effects: our curves and responses build and load", "[tables]") {
+  for (LibraryKind kind : { LibraryKind::kCurves, LibraryKind::kFilters }) {
+    const std::vector<ShapeEntry>& entries = factoryEntries(kind);
+    CHECK(entries.size() == 40);
+    for (const ShapeEntry& entry : entries) {
+      INFO(entry.id);
+      auto state = factoryTableState(kind, entry.id);
+      REQUIRE(state.has_value());
+      REQUIRE(WavetableCreator::isValidJson(*state));
+      modulith::Wavetable wavetable(modulith::kNumOscillatorWaveFrames);
+      WavetableCreator creator(&wavetable);
+      creator.jsonToState(*state);
+      creator.render();
+      for (int frame = 0; frame < wavetable.numFrames(); ++frame) {
+        const float* wave = wavetable.getBuffer(frame);
+        for (int i = 0; i < modulith::Wavetable::kWaveformSize; ++i) {
+          volatile float v = wave[i];
+          REQUIRE(v == v);
+        }
+      }
+    }
+    CHECK(factoryTableState(kind, defaultTableId(kind)).has_value());
+  }
+  CHECK(factoryFoldersOf(LibraryKind::kCurves) == std::vector<std::string>{ "Saturate", "Fold", "Rectify", "Asymmetric", "Crush", "Creative" });
+  CHECK(factoryFoldersOf(LibraryKind::kFilters) == std::vector<std::string>{ "Classic", "Formants", "Combs", "Peaks", "Spectral", "Morphs" });
+}
