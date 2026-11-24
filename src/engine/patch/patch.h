@@ -142,8 +142,38 @@ namespace modulith::patch {
       std::array<float, 8> levels = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
       // A note's level (1 past the eight).
       float level(int note) const { return note >= 0 && note < 8 ? std::clamp(levels[static_cast<size_t>(note)], 0.0f, 1.0f) : 1.0f; }
+      // Each note's own timing within the chord, in steps (lowest first, as voiced, like the
+      // levels): where it starts after the chord does, and how long it lasts (0: to the
+      // chord's end). A strum, an arpeggio or a passing note is written in these.
+      std::array<float, 8> starts = {};
+      std::array<float, 8> lengths = {};
+      // How likely each note is to play when the chord is struck, 0 .. 1.
+      std::array<float, 8> chances = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+      // How the chord is struck over its length: 0 once, held; else one of sequenceRhythms().
+      int rhythm = 0;
+      float noteStart(int note) const { return note >= 0 && note < 8 ? std::max(0.0f, starts[static_cast<size_t>(note)]) : 0.0f; }
+      float noteLength(int note) const { return note >= 0 && note < 8 ? std::max(0.0f, lengths[static_cast<size_t>(note)]) : 0.0f; }
+      float noteChance(int note) const { return note >= 0 && note < 8 ? std::clamp(chances[static_cast<size_t>(note)], 0.0f, 1.0f) : 1.0f; }
+      // Whether anything of the notes' timing, chance or the rhythm is set (written to the file then).
+      bool shaped() const {
+        for (size_t i = 0; i < 8; ++i)
+          if (starts[i] > 0.0f || lengths[i] > 0.0f || chances[i] < 0.9999f)
+            return true;
+        return rhythm != 0;
+      }
       bool operator==(const SequenceChord&) const = default;
   };
+  // A way of striking a chord over its length: hits (start and length, in steps from the
+  // chord's start) going round every `cycle` steps; those past the chord's end are dropped.
+  struct SequenceRhythm {
+      const char* name;
+      float cycle;
+      std::vector<std::pair<float, float>> hits;
+  };
+  // Index 0 is "Held" (struck once, held for the length).
+  const std::vector<SequenceRhythm>& sequenceRhythms();
+  // The hits a chord of `steps` steps is struck with by `rhythm`, in steps from its start.
+  std::vector<std::pair<double, double>> sequenceRhythmHits(int rhythm, int steps);
   constexpr int kNumChordColours = 7;
   constexpr int kNumChordQualities = 4;
   // A new pattern's chords: i, VI, III, VII of the scale, four steps each.

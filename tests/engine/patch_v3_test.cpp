@@ -2553,6 +2553,10 @@ TEST_CASE("Limiter: nothing leaves above the ceiling, and its delay is reported"
   std::string limiter = limited.editor->addEffect(std::string(kMasterId), "fx.limiter");
   REQUIRE(limited.editor->setParam(limiter, "ceiling", 0.0f));
   REQUIRE(limited.editor->setParam(limiter, "lookahead", 0.0f));
+  // Each oscillator draws its own random start phase: none, so the two are the same sound
+  // whatever ran before (the seeds come from a count every generator made adds to).
+  for (Host* host : { &plain, &limited })
+    REQUIRE(host->editor->setParam(host->editor->patch().chains[0].sources[0].id, "random_phase", 0.0f));
   plain.engine.voices().noteOn(60, 0.5f, 0, 0);
   limited.engine.voices().noteOn(60, 0.5f, 0, 0);
   std::vector<float> a = plain.render(40), b = limited.render(40);
@@ -3984,4 +3988,617 @@ TEST_CASE("patch v3: multisample round robin takes turns across voices", "[patch
     CHECK(std::abs(heard - expected) < expected * 0.05);
   }
   CHECK(folder.deleteRecursively());
+}
+
+// ---------------------------------------------------------------- chord editing (the advanced roll)
+#include "chord_edit.h"
+#include "note_sequencer.h"
+
+namespace {
+  // Chords mode in C major from middle C, root position, no chords yet.
+  Sequencer chordSequencer(int scale = 0) {
+    Sequencer seq;
+    seq.enabled = true;
+    seq.mode = 2;
+    seq.root = 60;
+    seq.scale = scale;
+    seq.voicing = 0;
+    seq.humanise = 0.0f;
+    seq.smooth = false;
+    seq.current().chords = {};
+    seq.current().length = 16;
+    return seq;
+  }
+  // A chord at `start` of `length` steps with these notes placed by hand.
+  void placeChord(Sequencer& seq, int start, int length, std::vector<int> notes) {
+    seq.current().chords[static_cast<size_t>(start)] = { length, 0, -1, 0 };
+    std::vector<ChordNote> list;
+    for (int note : notes)
+      list.push_back({ note });
+    setChordNoteList(seq, start, list);
+  }
+  std::vector<int> chordNotesAt(const Sequencer& seq, int start) {
+    std::vector<int> out;
+    for (const ChordNote& n : chordNoteList(seq, start))
+      out.push_back(n.note);
+    return out;
+  }
+  const ChordNote* noteOf(const std::vector<ChordNote>& list, int note) {
+    for (const ChordNote& n : list)
+      if (n.note == note)
+        return &n;
+    return nullptr;
+  }
+} // namespace
+
+TEST_CASE("Chord editing: notes placed by hand are sorted, merged, capped and kept in the chord", "[chords][edit]") {
+  Sequencer seq = chordSequencer();
+  placeChord(seq, 0, 4, { 7, 0, 4, 4 });
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 0, 4, 7 });
+  CHECK(seq.current().chords[0].note_count == 3);
+  // At most eight: the lowest kept.
+  placeChord(seq, 4, 4, { 0, 2, 4, 5, 7, 9, 11, 12, 14 });
+  CHECK(chordNotesAt(seq, 4) == std::vector<int>{ 0, 2, 4, 5, 7, 9, 11, 12 });
+  // Timing kept inside the chord: a start past it to its last quarter step, a length past it to the end.
+  setChordNoteList(seq, 0, { { 0, 1.0f, 10.0f, 10.0f, 1.0f }, { 4 } });
+  CHECK(chordNoteList(seq, 0)[0].start == Catch::Approx(4.0f - kShortestChordNote));
+  CHECK(chordNoteList(seq, 0)[0].length == 0.0f);
+  // None: the chord goes.
+  setChordNoteList(seq, 0, {});
+  CHECK(seq.current().chords[0].length == 0);
+  // A chord gives way where the next starts.
+  seq = chordSequencer();
+  placeChord(seq, 0, 8, { 0, 4, 7 });
+  placeChord(seq, 4, 4, { 5, 9, 12 });
+  CHECK(chordSpan(seq, 0) == 4);
+  CHECK(chordSpan(seq, 4) == 4);
+  CHECK(chordSpan(seq, 2) == 0);
+  CHECK(chordStarts(seq) == std::vector<int>{ 0, 4 });
+  // A chord left to work out its notes is edited as it sounds.
+  seq = chordSequencer();
+  seq.current().chords[0] = { 4, 0, -1, 0 };
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 0, 4, 7 });
+  CHECK(allChordNotes(seq).size() == 3);
+  // Picked notes that no longer exist drop out.
+  CHECK(validNotes(seq, { { 0, 4 }, { 0, 5 }, { 3, 0 }, { 0, 4 } }) == NoteSelection{ { 0, 4 } });
+  // A box picks what it covers.
+  placeChord(seq, 8, 4, { 2, 5, 9 });
+  CHECK(notesInBox(seq, 0.0f, 16.0f, 4, 5) == NoteSelection{ { 0, 4 }, { 8, 5 } });
+  CHECK(notesInBox(seq, 9.0f, 3.0f, 0, 23).size() == 6); // the box drawn either way
+}
+
+TEST_CASE("Chord editing: transposing by scale step, semitone and octave", "[chords][edit]") {
+  Sequencer seq = chordSequencer();
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  NoteSelection moved;
+  REQUIRE(transposeNotes(seq, { { 0, 0 }, { 0, 4 } }, Transpose::kScaleStep, 1, moved));
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 2, 5, 7 });
+  CHECK(moved == NoteSelection{ { 0, 2 }, { 0, 5 } });
+  // A note off the scale steps to the scale's next.
+  placeChord(seq, 4, 4, { 1 });
+  REQUIRE(transposeNotes(seq, { { 4, 1 } }, Transpose::kScaleStep, 1, moved));
+  CHECK(chordNotesAt(seq, 4) == std::vector<int>{ 2 });
+  placeChord(seq, 4, 4, { 1 });
+  REQUIRE(transposeNotes(seq, { { 4, 1 } }, Transpose::kScaleStep, -1, moved));
+  CHECK(chordNotesAt(seq, 4) == std::vector<int>{ 0 });
+  REQUIRE(transposeNotes(seq, { { 4, 0 } }, Transpose::kSemitone, 1, moved));
+  CHECK(chordNotesAt(seq, 4) == std::vector<int>{ 1 });
+  REQUIRE(transposeNotes(seq, { { 4, 1 } }, Transpose::kOctave, 1, moved));
+  CHECK(chordNotesAt(seq, 4) == std::vector<int>{ 13 });
+  // At the roll's edge nothing moves, not even the notes that could.
+  placeChord(seq, 8, 4, { 0, kChordNoteHighest });
+  CHECK_FALSE(transposeNotes(seq, { { 8, 0 }, { 8, kChordNoteHighest } }, Transpose::kOctave, 1, moved));
+  CHECK(chordNotesAt(seq, 8) == std::vector<int>{ 0, kChordNoteHighest });
+  // Onto a note the chord has: the two become one.
+  placeChord(seq, 12, 4, { 0, 2 });
+  REQUIRE(transposeNotes(seq, { { 12, 0 } }, Transpose::kScaleStep, 1, moved));
+  CHECK(chordNotesAt(seq, 12) == std::vector<int>{ 2 });
+  CHECK(moved == NoteSelection{ { 12, 2 } });
+  // Nothing picked, or no direction: nothing.
+  CHECK_FALSE(transposeNotes(seq, {}, Transpose::kOctave, 1, moved));
+  CHECK_FALSE(transposeNotes(seq, { { 12, 2 } }, Transpose::kOctave, 0, moved));
+  // A chromatic scale steps a semitone.
+  Sequencer chromatic = chordSequencer(10);
+  placeChord(chromatic, 0, 4, { 0 });
+  REQUIRE(transposeNotes(chromatic, { { 0, 0 } }, Transpose::kScaleStep, 1, moved));
+  CHECK(chordNotesAt(chromatic, 0) == std::vector<int>{ 1 });
+  // A note keeps its level and timing as it moves.
+  setChordNoteList(seq, 0, { { 2, 0.5f, 1.0f, 2.0f, 0.75f } });
+  REQUIRE(transposeNotes(seq, { { 0, 2 } }, Transpose::kOctave, 1, moved));
+  ChordNote kept = chordNoteList(seq, 0)[0];
+  CHECK(kept == ChordNote{ 14, 0.5f, 1.0f, 2.0f, 0.75f });
+}
+
+TEST_CASE("Chord editing: dragging, copying, deleting, pasting and duplicating", "[chords][edit]") {
+  Sequencer seq = chordSequencer();
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  NoteSelection out;
+  // A drag of three semitones, snapped: a tie goes down.
+  REQUIRE(shiftNotes(seq, { { 0, 0 } }, 3, true, out));
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 2, 4, 7 });
+  REQUIRE(shiftNotes(seq, { { 0, 2 } }, -1, false, out));
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 1, 4, 7 });
+  CHECK_FALSE(shiftNotes(seq, { { 0, 7 } }, 30, false, out));
+  // Alt-drag: a copy, the original stays.
+  REQUIRE(copyNotesBy(seq, { { 0, 1 } }, 12, out));
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 1, 4, 7, 13 });
+  CHECK(out == NoteSelection{ { 0, 13 } });
+  // Deleting: some notes; all of them takes the chord.
+  deleteNotes(seq, { { 0, 1 }, { 0, 13 } });
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 4, 7 });
+  deleteNotes(seq, { { 0, 4 }, { 0, 7 } });
+  CHECK(seq.current().chords[0].length == 0);
+
+  // Copy and paste: a chord's picked notes into the chord chosen and those after it.
+  seq = chordSequencer();
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  placeChord(seq, 4, 4, { 2, 5, 9 });
+  placeChord(seq, 8, 4, { 4, 7, 11 });
+  ChordClipboard clip = copyNotes(seq, { { 0, 0 }, { 4, 9 } });
+  REQUIRE(clip.size() == 2);
+  NoteSelection pasted = pasteNotes(seq, clip, 8);
+  CHECK(chordNotesAt(seq, 8) == std::vector<int>{ 0, 4, 7, 11 });
+  CHECK(pasted == NoteSelection{ { 8, 0 } }); // no chord after it for the second
+  pasted = pasteNotes(seq, clip, 4);
+  CHECK(chordNotesAt(seq, 4) == std::vector<int>{ 0, 2, 5, 9 });
+  CHECK(chordNotesAt(seq, 8) == std::vector<int>{ 0, 4, 7, 9, 11 });
+  CHECK(pasteNotes(seq, {}, 0).empty());
+  CHECK(pasteNotes(seq, clip, 15).empty()); // no chord there or after
+
+  // Duplicate: right after, replacing what was there, the pattern lengthened to hold it.
+  seq = chordSequencer();
+  seq.current().length = 8;
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  placeChord(seq, 4, 4, { 2, 5, 9 });
+  CHECK(duplicateChords(seq, { 0 }) == std::vector<int>{ 4 });
+  CHECK(chordNotesAt(seq, 4) == std::vector<int>{ 0, 4, 7 });
+  CHECK(seq.current().length == 8);
+  CHECK(duplicateChords(seq, { 0, 4 }) == std::vector<int>{ 8, 12 });
+  CHECK(seq.current().length == 16);
+  CHECK(duplicateChords(seq, { 12 }).empty()); // at the end: no room
+  CHECK(duplicateChords(seq, { 3 }).empty()); // no chord there
+}
+
+TEST_CASE("Chord editing: inversions, fitting to the scale and the notes' levels", "[chords][edit]") {
+  Sequencer seq = chordSequencer();
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  REQUIRE(invertChords(seq, { 0 }, 1));
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 4, 7, 12 });
+  REQUIRE(invertChords(seq, { 0 }, -1));
+  REQUIRE(invertChords(seq, { 0 }, -1));
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ -5, 0, 4 });
+  placeChord(seq, 4, 4, { 20, 22 });
+  CHECK_FALSE(invertChords(seq, { 4 }, 1)); // would leave the roll
+  CHECK(chordNotesAt(seq, 4) == std::vector<int>{ 20, 22 });
+
+  placeChord(seq, 8, 4, { 1, 4, 6 });
+  REQUIRE(fitToScale(seq, { { 8, 1 }, { 8, 4 }, { 8, 6 } }));
+  CHECK(chordNotesAt(seq, 8) == std::vector<int>{ 0, 4, 5 });
+  placeChord(seq, 8, 4, { 0, 1 });
+  REQUIRE(fitToScale(seq, { { 8, 1 } }));
+  CHECK(chordNotesAt(seq, 8) == std::vector<int>{ 0 });
+  CHECK_FALSE(fitToScale(seq, { { 8, 0 } })); // already in it
+
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  setNoteLevels(seq, { { 0, 0 }, { 0, 4 }, { 0, 7 } }, 1.0f, 0.2f);
+  std::vector<ChordNote> levelled = chordNoteList(seq, 0);
+  CHECK(levelled[0].level == Catch::Approx(0.2f));
+  CHECK(levelled[1].level == Catch::Approx(0.6f));
+  CHECK(levelled[2].level == Catch::Approx(1.0f));
+  Sequencer before = seq;
+  offsetNoteLevels(seq, before, { { 0, 0 }, { 0, 7 } }, 0.5f);
+  CHECK(chordNoteList(seq, 0)[0].level == Catch::Approx(0.7f));
+  CHECK(chordNoteList(seq, 0)[1].level == Catch::Approx(0.6f));
+  CHECK(chordNoteList(seq, 0)[2].level == Catch::Approx(1.0f)); // held at full
+  setNoteLevels(seq, { { 0, 4 } }, 0.3f);
+  CHECK(chordNoteList(seq, 0)[1].level == Catch::Approx(0.3f));
+}
+
+TEST_CASE("Chord editing: voicings, voice leading and chord tones", "[chords][edit]") {
+  Sequencer seq = chordSequencer();
+  auto voiced = [&](Voicing voicing) {
+    placeChord(seq, 0, 4, { 0, 4, 7, 11 });
+    voiceChords(seq, { 0 }, voicing);
+    return chordNotesAt(seq, 0);
+  };
+  CHECK(voiced(Voicing::kClose) == std::vector<int>{ 0, 4, 7, 11 });
+  CHECK(voiced(Voicing::kDrop2) == std::vector<int>{ -5, 0, 4, 11 });
+  CHECK(voiced(Voicing::kDrop3) == std::vector<int>{ -8, 0, 7, 11 });
+  CHECK(voiced(Voicing::kDrop24) == std::vector<int>{ -12, -5, 4, 11 });
+  CHECK(voiced(Voicing::kOpen) == std::vector<int>{ 0, 7, 16, 23 });
+  CHECK(voiced(Voicing::kSpread) == std::vector<int>{ -12, 7, 16, 23 });
+  // Close again from an open voicing.
+  placeChord(seq, 0, 4, { 0, 7, 16, 23 });
+  REQUIRE(voiceChords(seq, { 0 }, Voicing::kClose));
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 0, 4, 7, 11 });
+  // Too few notes for a drop: left alone. A voicing that would leave the roll moves by octaves.
+  placeChord(seq, 0, 4, { 0, 4 });
+  CHECK_FALSE(voiceChords(seq, { 0 }, Voicing::kDrop2));
+  placeChord(seq, 0, 4, { 12, 16, 19, 23 });
+  voiceChords(seq, { 0 }, Voicing::kOpen);
+  for (int note : chordNotesAt(seq, 0))
+    CHECK((note >= kChordNoteLowest && note <= kChordNoteHighest));
+  CHECK(chordNotesAt(seq, 0).size() == 4);
+
+  // Voice leading: A minor after C moves least as C E A.
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  placeChord(seq, 4, 4, { 9, 12, 16 });
+  REQUIRE(voiceLeadChords(seq, { 0, 4 }));
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 0, 4, 7 }); // the first leads
+  CHECK(chordNotesAt(seq, 4) == std::vector<int>{ 0, 4, 9 });
+  CHECK_FALSE(voiceLeadChords(seq, { 4 })); // already as near as it gets
+
+  // Chord tones, from the scale.
+  auto toned = [&](std::vector<int> notes, ChordTone tone) {
+    placeChord(seq, 0, 4, notes);
+    setChordTone(seq, { 0 }, tone);
+    return chordNotesAt(seq, 0);
+  };
+  CHECK(toned({ 0, 4, 7 }, ChordTone::kSeventh) == std::vector<int>{ 0, 4, 7, 11 });
+  CHECK(toned({ 0, 4, 7 }, ChordTone::kNinth) == std::vector<int>{ 0, 4, 7, 14 });
+  CHECK(toned({ 0, 4, 7 }, ChordTone::kSixth) == std::vector<int>{ 0, 4, 7, 9 });
+  CHECK(toned({ 0, 4, 7 }, ChordTone::kSus2) == std::vector<int>{ 0, 2, 7 });
+  CHECK(toned({ 0, 4, 7 }, ChordTone::kSus4) == std::vector<int>{ 0, 5, 7 });
+  CHECK(toned({ 0, 4, 7, 11, 14 }, ChordTone::kTriad) == std::vector<int>{ 0, 4, 7 });
+  CHECK(toned({ 0, 4, 7, 11 }, ChordTone::kSeventh) == std::vector<int>{ 0, 4, 7, 11 }); // already there
+  // A minor key's seventh on its tonic is minor.
+  Sequencer minor = chordSequencer(1);
+  placeChord(minor, 0, 4, { 0, 3, 7 });
+  REQUIRE(setChordTone(minor, { 0 }, ChordTone::kSeventh));
+  CHECK(chordNotesAt(minor, 0) == std::vector<int>{ 0, 3, 7, 10 });
+  // A full chord takes no more.
+  placeChord(seq, 0, 4, { 0, 2, 4, 5, 7, 9, 12, 14 });
+  CHECK_FALSE(setChordTone(seq, { 0 }, ChordTone::kSeventh));
+}
+
+TEST_CASE("Chord editing: intervals, substitutions, a new scale and names from notes", "[chords][edit]") {
+  Sequencer seq = chordSequencer();
+  placeChord(seq, 0, 4, { 0 });
+  NoteSelection added;
+  REQUIRE(addInterval(seq, { { 0, 0 } }, Interval::kOctaveUp, added));
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 0, 12 });
+  REQUIRE(addInterval(seq, { { 0, 0 } }, Interval::kThirdUp, added));
+  REQUIRE(addInterval(seq, { { 0, 0 } }, Interval::kFifthUp, added));
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 0, 4, 7, 12 });
+  placeChord(seq, 4, 4, { -5 });
+  CHECK_FALSE(addInterval(seq, { { 4, -5 } }, Interval::kOctaveDown, added)); // off the roll
+  placeChord(seq, 4, 4, { 0, 2, 4, 5, 7, 9, 11, 12 });
+  CHECK_FALSE(addInterval(seq, { { 4, 12 } }, Interval::kOctaveUp, added)); // full
+
+  // What C could be swapped for, before G.
+  seq = chordSequencer();
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  placeChord(seq, 4, 4, { 7, 11, 14 });
+  std::vector<ChordSubstitute> swaps = chordSubstitutes(seq, 0);
+  std::set<std::string> names;
+  for (const ChordSubstitute& swap : swaps) {
+    names.insert(swap.name);
+    REQUIRE_FALSE(swap.notes.empty());
+    std::set<int> classes;
+    for (int note : swap.notes) {
+      CHECK((note >= kChordNoteLowest && note <= kChordNoteHighest));
+      classes.insert(((note % 12) + 12) % 12);
+    }
+    CHECK(classes != std::set<int>{ 0, 4, 7 }); // never the chord itself
+  }
+  for (const char* wanted : { "Am", "Em", "Cm", "D7", "Ab7", "Fm", "Ab", "Bb", "Csus2", "Csus4" })
+    CHECK(names.count(wanted) == 1);
+  for (const ChordSubstitute& swap : swaps)
+    if (swap.name == "Am") {
+      applySubstitute(seq, 0, swap);
+      std::set<int> classes;
+      for (int note : chordNotesAt(seq, 0))
+        classes.insert(((note % 12) + 12) % 12);
+      CHECK(classes == std::set<int>{ 9, 0, 4 });
+      CHECK(seq.current().chords[0].degree == 5);
+      CHECK(placedChordName(seq, seq.current().chords[0]).rfind("Am", 0) == 0);
+    }
+  CHECK(chordSubstitutes(seq, 3).empty());
+
+  // Minor to major: notes placed by hand keep their places in the scale.
+  Sequencer minor = chordSequencer(1);
+  placeChord(minor, 0, 4, { 3, 8, 10 });
+  minor.scale = 0;
+  refitPlacedNotes(minor, 1);
+  CHECK(chordNotesAt(minor, 0) == std::vector<int>{ 4, 9, 11 });
+  // Out of a chromatic scale: each to the nearest note.
+  Sequencer chromatic = chordSequencer(10);
+  placeChord(chromatic, 0, 4, { 1, 6 });
+  chromatic.scale = 0;
+  refitPlacedNotes(chromatic, 10);
+  CHECK(chordNotesAt(chromatic, 0) == std::vector<int>{ 0, 5 });
+
+  // Names and numerals from the notes.
+  auto named = [&](std::vector<int> notes) {
+    placeChord(seq, 0, 4, notes);
+    return placedChordName(seq, seq.current().chords[0]);
+  };
+  auto numeral = [&](std::vector<int> notes) {
+    placeChord(seq, 0, 4, notes);
+    return placedChordNumeral(seq, seq.current().chords[0]);
+  };
+  CHECK(named({ 0, 4, 7 }) == "C");
+  CHECK(named({ 4, 7, 12 }) == "C/E");
+  CHECK(named({ 9, 12, 16 }) == "Am");
+  CHECK(named({ 0, 4, 7, 9 }) == "C6"); // over C: C6, not Am7
+  CHECK(named({ 9, 12, 16, 19 }) == "Am7");
+  CHECK(named({ 0, 4, 7, 10 }) == "C7");
+  CHECK(named({ 0, 4, 10 }) == "C7"); // the fifth left out
+  CHECK(named({ 11, 14, 17 }) == "Bdim");
+  CHECK(named({ 0, 1, 2 }) == "C Db D");
+  CHECK(numeral({ 9, 12, 16 }) == "vi");
+  CHECK(numeral({ 11, 14, 17 }) == "vii\xc2\xb0");
+  CHECK(numeral({ 8, 12, 15 }) == "bVI");
+  CHECK(numeral({ 0, 4, 7, 11 }) == "Imaj7");
+  CHECK(numeral({ 2, 5, 9, 12 }) == "ii7");
+  CHECK(numeral({ 9, 12, 16, 19 }) == "vi7");
+  // Left to work out its notes: the degree's name.
+  seq.current().chords[0] = { 4, 4, -1, 0 };
+  CHECK(placedChordName(seq, seq.current().chords[0]) == sequenceChordName(seq, seq.current().chords[0]));
+}
+
+TEST_CASE("Chord editing: each note's start and length", "[chords][edit]") {
+  Sequencer seq = chordSequencer();
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  REQUIRE(moveNoteStarts(seq, { { 0, 4 } }, 1.0f));
+  std::vector<ChordNote> list = chordNoteList(seq, 0);
+  CHECK(noteOf(list, 4)->start == Catch::Approx(1.0f));
+  CHECK(noteOf(list, 4)->length == 0.0f); // still to the end
+  REQUIRE(moveNoteStarts(seq, { { 0, 4 } }, -0.5f));
+  list = chordNoteList(seq, 0);
+  CHECK(noteOf(list, 4)->start == Catch::Approx(0.5f));
+  CHECK(noteOf(list, 4)->length == Catch::Approx(3.0f)); // earlier, it keeps its length
+  REQUIRE(moveNoteStarts(seq, { { 0, 0 } }, 10.0f));
+  CHECK(noteOf(chordNoteList(seq, 0), 0)->start == Catch::Approx(4.0f - kShortestChordNote));
+  CHECK_FALSE(moveNoteStarts(seq, { { 0, 0 } }, 1.0f)); // already at the end
+  REQUIRE(resizeNotes(seq, { { 0, 7 } }, -1.0f));
+  CHECK(noteOf(chordNoteList(seq, 0), 7)->length == Catch::Approx(3.0f));
+  REQUIRE(resizeNotes(seq, { { 0, 7 } }, 5.0f));
+  CHECK(noteOf(chordNoteList(seq, 0), 7)->length == 0.0f); // to the end again
+  REQUIRE(resizeNotes(seq, { { 0, 7 } }, -10.0f));
+  CHECK(noteOf(chordNoteList(seq, 0), 7)->length == Catch::Approx(kShortestChordNote));
+
+  // A drag of one picked note moves the others with it, from where they were.
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  Sequencer before = seq;
+  REQUIRE(setNoteTiming(seq, before, { { 0, 0 }, { 0, 4 } }, { 0, 0 }, 1.0f, 0.0f));
+  list = chordNoteList(seq, 0);
+  CHECK(noteOf(list, 0)->start == Catch::Approx(1.0f));
+  CHECK(noteOf(list, 4)->start == Catch::Approx(1.0f));
+  CHECK(noteOf(list, 7)->start == 0.0f);
+  // A note not picked is dragged on its own.
+  seq = before;
+  REQUIRE(setNoteTiming(seq, before, { { 0, 0 } }, { 0, 7 }, 0.0f, -2.0f));
+  list = chordNoteList(seq, 0);
+  CHECK(noteOf(list, 7)->length == Catch::Approx(2.0f));
+  CHECK(noteOf(list, 0)->length == 0.0f);
+}
+
+TEST_CASE("Chord editing: strums, humanising, splitting, joining and legato", "[chords][edit]") {
+  Sequencer seq = chordSequencer();
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  placeChord(seq, 4, 4, { 2, 5, 9 });
+  REQUIRE(strumChords(seq, { 0 }, Strum::kUp, 0.5f));
+  std::vector<ChordNote> list = chordNoteList(seq, 0);
+  CHECK(list[0].start == 0.0f);
+  CHECK(list[1].start == Catch::Approx(0.5f));
+  CHECK(list[2].start == Catch::Approx(1.0f));
+  REQUIRE(strumChords(seq, { 0 }, Strum::kDown, 0.5f));
+  list = chordNoteList(seq, 0);
+  CHECK(list[0].start == Catch::Approx(1.0f));
+  CHECK(list[2].start == 0.0f);
+  REQUIRE(strumChords(seq, { 0 }, Strum::kUp, 3.0f)); // fitted inside the chord
+  CHECK(chordNoteList(seq, 0)[2].start == Catch::Approx(4.0f - kShortestChordNote));
+  REQUIRE(strumChords(seq, { 0, 4 }, Strum::kAlternate, 0.25f));
+  CHECK(chordNoteList(seq, 0)[2].start == Catch::Approx(0.5f)); // up
+  CHECK(chordNoteList(seq, 4)[0].start == Catch::Approx(0.5f)); // then down
+  REQUIRE(strumChords(seq, { 0 }, Strum::kUp, 0.0f));
+  for (const ChordNote& n : chordNoteList(seq, 0))
+    CHECK(n.start == 0.0f);
+
+  // Humanised: the same every time for a seed, inside the chord, levels kept sensible.
+  Sequencer a = seq, b = seq, c = seq;
+  REQUIRE(humaniseChords(a, { 0, 4 }, 1.0f, 7));
+  REQUIRE(humaniseChords(b, { 0, 4 }, 1.0f, 7));
+  REQUIRE(humaniseChords(c, { 0, 4 }, 1.0f, 8));
+  CHECK(a == b);
+  CHECK_FALSE(a == c);
+  for (int start : { 0, 4 })
+    for (const ChordNote& n : chordNoteList(a, start)) {
+      CHECK((n.start >= 0.0f && n.start <= 4.0f - kShortestChordNote));
+      CHECK((n.level >= 0.05f && n.level <= 1.0f));
+    }
+  CHECK_FALSE(humaniseChords(a, { 0 }, 0.0f, 7));
+  REQUIRE(resetTiming(a, { 0, 4 }));
+  for (const ChordNote& n : chordNoteList(a, 0))
+    CHECK((n.start == 0.0f && n.length == 0.0f));
+  CHECK_FALSE(resetTiming(a, { 0, 4 }));
+
+  // Split at the middle, joined again.
+  seq = chordSequencer();
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  placeChord(seq, 4, 1, { 2 });
+  CHECK(splitChord(seq, 0) == 2);
+  CHECK(chordSpan(seq, 0) == 2);
+  CHECK(chordSpan(seq, 2) == 2);
+  CHECK(chordNotesAt(seq, 2) == std::vector<int>{ 0, 4, 7 });
+  CHECK(splitChord(seq, 4) == -1); // a step long
+  REQUIRE(joinChords(seq, { 0 }));
+  CHECK(chordSpan(seq, 0) == 4);
+  CHECK(seq.current().chords[2].length == 0);
+  // Several picked: each run of neighbours becomes one.
+  seq = chordSequencer();
+  for (int start : { 0, 4, 8, 12 })
+    placeChord(seq, start, 4, { start / 2 });
+  REQUIRE(joinChords(seq, { 0, 4, 12 }));
+  CHECK(chordSpan(seq, 0) == 8);
+  CHECK(chordSpan(seq, 8) == 4);
+  CHECK(chordSpan(seq, 12) == 4);
+  CHECK_FALSE(joinChords(seq, { 12 })); // nothing after the last
+  // Legato: each to the next, the last to the pattern's end; notes to their chord's end.
+  seq = chordSequencer();
+  placeChord(seq, 0, 2, { 0, 4, 7 });
+  placeChord(seq, 8, 2, { 2, 5 });
+  setChordNoteList(seq, 0, { { 0, 1.0f, 0.0f, 1.0f, 1.0f }, { 4 }, { 7 } });
+  REQUIRE(legatoChords(seq, { 0, 8 }));
+  CHECK(chordSpan(seq, 0) == 8);
+  CHECK(chordSpan(seq, 8) == 8);
+  CHECK(chordNoteList(seq, 0)[0].length == 0.0f);
+}
+
+TEST_CASE("Chord editing: chance, rhythms, arpeggios, passing notes, bass and a top line", "[chords][edit]") {
+  Sequencer seq = chordSequencer();
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  setNoteChances(seq, { { 0, 4 } }, 0.25f);
+  CHECK(noteOf(chordNoteList(seq, 0), 4)->chance == Catch::Approx(0.25f));
+  setNoteChances(seq, { { 0, 4 } }, 3.0f);
+  CHECK(noteOf(chordNoteList(seq, 0), 4)->chance == 1.0f);
+  REQUIRE(setChordRhythm(seq, { 0 }, 99));
+  CHECK(seq.current().chords[0].rhythm == static_cast<int>(sequenceRhythms().size()) - 1);
+  CHECK_FALSE(setChordRhythm(seq, { 0 }, 99));
+  CHECK(sequenceRhythmHits(1, 16).size() == 4); // quarters
+  CHECK(sequenceRhythmHits(1, 2).size() == 1); // shorter than a quarter: struck once
+  CHECK(sequenceRhythmHits(0, 7) == std::vector<std::pair<double, double>>{ { 0.0, 7.0 } });
+  // The audio thread's own count of the hits (it may not allocate) agrees with the list.
+  for (int rhythm = 0; rhythm < static_cast<int>(sequenceRhythms().size()); ++rhythm)
+    for (int steps = 1; steps <= 16; ++steps) {
+      std::pair<double, double> strikes[NoteSequencer::kMaxStrikes];
+      int count = NoteSequencer::chordStrikes(rhythm, steps, 1, strikes);
+      std::vector<std::pair<double, double>> listed = sequenceRhythmHits(rhythm, steps);
+      REQUIRE(count == static_cast<int>(listed.size()));
+      for (int i = 0; i < count; ++i) {
+        CHECK(strikes[i].first == Catch::Approx(listed[static_cast<size_t>(i)].first));
+        CHECK(strikes[i].second == Catch::Approx(listed[static_cast<size_t>(i)].second));
+      }
+    }
+  for (int rhythm = 0; rhythm < static_cast<int>(sequenceRhythms().size()); ++rhythm)
+    for (int steps = 1; steps <= 16; ++steps)
+      for (const auto& [at, length] : sequenceRhythmHits(rhythm, steps)) {
+        CHECK((at >= 0.0 && at < steps));
+        CHECK((length > 0.0 && at + length <= steps + 1e-9));
+      }
+
+  // Arpeggios over the chord's length.
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  REQUIRE(arpeggiateChords(seq, { 0 }, Arpeggio::kUp, 1));
+  std::vector<ChordNote> list = chordNoteList(seq, 0);
+  CHECK(list[0].start == 0.0f);
+  CHECK(list[1].start == Catch::Approx(4.0f / 3.0f));
+  CHECK(list[2].start == Catch::Approx(8.0f / 3.0f));
+  CHECK(list[0].length == Catch::Approx(4.0f / 3.0f));
+  REQUIRE(arpeggiateChords(seq, { 0 }, Arpeggio::kDownHeld, 1));
+  list = chordNoteList(seq, 0);
+  CHECK(list[2].start == 0.0f);
+  CHECK(list[0].start == Catch::Approx(8.0f / 3.0f));
+  CHECK(list[0].length == 0.0f);
+  Sequencer r1 = seq, r2 = seq;
+  arpeggiateChords(r1, { 0 }, Arpeggio::kRandom, 5);
+  arpeggiateChords(r2, { 0 }, Arpeggio::kRandom, 5);
+  CHECK(r1 == r2);
+
+  // A passing note from C's top (G) to F major's (C): A, on the last step.
+  seq = chordSequencer();
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  placeChord(seq, 4, 4, { 5, 9, 12 });
+  REQUIRE(connectChords(seq, { 0 }));
+  list = chordNoteList(seq, 0);
+  REQUIRE(noteOf(list, 9) != nullptr);
+  CHECK(noteOf(list, 9)->start == Catch::Approx(3.0f));
+  CHECK_FALSE(connectChords(seq, { 4 })); // nothing after it
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  placeChord(seq, 4, 4, { 5, 9 });
+  CHECK_FALSE(connectChords(seq, { 0 })); // G to A: a step already
+
+  // The root under it.
+  seq = chordSequencer();
+  placeChord(seq, 0, 4, { 4, 7, 12 });
+  REQUIRE(addBass(seq, { 0 }));
+  CHECK(chordNotesAt(seq, 0) == std::vector<int>{ 0, 4, 7, 12 });
+  placeChord(seq, 0, 4, { -12, -8, -5 });
+  CHECK_FALSE(addBass(seq, { 0 })); // no room under it
+
+  // A top line: over the chord, inside the roll, the same for a seed.
+  seq = chordSequencer();
+  placeChord(seq, 0, 8, { 0, 4, 7 });
+  Sequencer t1 = seq, t2 = seq;
+  REQUIRE(addTopLine(t1, { 0 }, 3));
+  REQUIRE(addTopLine(t2, { 0 }, 3));
+  CHECK(t1 == t2);
+  list = chordNoteList(t1, 0);
+  CHECK(list.size() > 3);
+  CHECK(list.size() <= static_cast<size_t>(kMaxChordNotes));
+  for (const ChordNote& n : list)
+    if (n.note > 7) {
+      CHECK(n.note <= kChordNoteHighest);
+      CHECK(n.start > 0.0f);
+      CHECK(n.length > 0.0f);
+    }
+}
+
+TEST_CASE("Chord editing: the notes' timing, chance and rhythm are saved and played", "[chords][edit]") {
+  Sequencer seq = chordSequencer();
+  placeChord(seq, 0, 16, { 0, 4, 7 });
+  setChordNoteList(seq, 0, { { 0 }, { 4, 1.0f, 4.0f, 0.0f, 1.0f }, { 7, 0.8f, 8.0f, 2.0f, 0.5f } });
+  // Saved and read back; a plain chord writes no shape.
+  Patch patch = initPatch();
+  patch.sequencer = seq;
+  patch.sequencer.current().chords[0].rhythm = 2;
+  Patch back;
+  REQUIRE(fromJson(toJson(patch), back));
+  CHECK(back.sequencer.current().chords[0] == patch.sequencer.current().chords[0]);
+  patch.sequencer = chordSequencer();
+  placeChord(patch.sequencer, 0, 4, { 7, 0, 4 });
+  CHECK(toJson(patch)["sequencer"]["patterns"][0]["chords"][0].size() == 7);
+  // Notes placed by hand out of order (an older file) come back lowest first.
+  json written = toJson(patch);
+  written["sequencer"]["patterns"][0]["chords"][0][6] = { 7, 0, 4 };
+  REQUIRE(fromJson(written, back));
+  CHECK(back.sequencer.current().chords[0].notes[0] == 0);
+  CHECK(back.sequencer.current().chords[0].notes[2] == 7);
+
+  // Written out: each note where it starts, for its length; chance is not rolled.
+  double step = graph::sequenceRateBeats(static_cast<float>(seq.rate));
+  RenderedSequence pass = renderSequence(seq, 2.0, 1);
+  std::map<int, SequenceNote> by_note;
+  for (const SequenceNote& note : pass.notes)
+    by_note[note.note] = note;
+  REQUIRE(by_note.size() == 3);
+  CHECK(by_note[60].on == Catch::Approx(0.0));
+  CHECK(by_note[64].on == Catch::Approx(4.0 * step));
+  CHECK(by_note[67].on == Catch::Approx(8.0 * step));
+  CHECK(by_note[67].length == Catch::Approx(2.0 * step));
+  CHECK(by_note[60].length > by_note[67].length);
+  // A rhythm strikes the chord's shape on each of its hits.
+  seq.current().chords[0].rhythm = 1; // quarters
+  pass = renderSequence(seq, 2.0, 1);
+  CHECK(pass.notes.size() == 12);
+  // The shape fitted to each hit (three steps of a quarter's four): E four sixteenths in the
+  // chord's shape, so three sixteenths' worth of the hit's three steps... 4 x 3 / 16.
+  std::vector<double> e_starts;
+  for (const SequenceNote& note : pass.notes)
+    if (note.note == 64)
+      e_starts.push_back(note.on);
+  REQUIRE(e_starts.size() == 4);
+  CHECK(e_starts[1] - e_starts[0] == Catch::Approx(4.0 * step));
+  CHECK(e_starts[0] == Catch::Approx(0.75 * step));
+}
+
+TEST_CASE("Chord editing: a note's chance and start as the sequencer plays", "[chords][edit][sequencer]") {
+  Sequencer seq = chordSequencer();
+  seq.keys = 1; // from the pattern's root, whatever key starts it
+  placeChord(seq, 0, 16, { 0, 4, 7 });
+  // E never plays; G comes in two steps late.
+  setChordNoteList(seq, 0, { { 0 }, { 4, 1.0f, 0.0f, 0.0f, 0.0f }, { 7, 1.0f, 2.0f, 0.0f, 1.0f } });
+  SequencerRig rig(seq);
+  rig.midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+  std::vector<std::vector<int>> seen = rig.run(60); // five steps
+  std::set<int> heard;
+  for (const auto& block : seen)
+    heard.insert(block.begin(), block.end());
+  CHECK(heard.count(60) == 1);
+  CHECK(heard.count(67) == 1);
+  CHECK(heard.count(64) == 0);
+  // G is not there in the first step, and is by the third.
+  CHECK(std::find(seen[2].begin(), seen[2].end(), 67) == seen[2].end());
+  CHECK(std::find(seen[36].begin(), seen[36].end(), 67) != seen[36].end());
 }

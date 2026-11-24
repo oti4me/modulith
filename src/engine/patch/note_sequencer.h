@@ -25,6 +25,7 @@
 
 #include <array>
 #include <atomic>
+#include <utility>
 #include <vector>
 
 namespace modulith::patch {
@@ -103,6 +104,10 @@ namespace modulith::patch {
       static double stepStart(float swing, long long count);
       // Which of `length` steps is played at `count`, going in `direction`.
       static int patternStep(int direction, int length, long long count);
+      // Where a chord of `length` steps is struck (start, length, in steps from its start):
+      // by its rhythm, or `repeat` times evenly. How many (at most kMaxStrikes).
+      static constexpr int kMaxStrikes = 64;
+      static int chordStrikes(int rhythm, int length, int repeat, std::pair<double, double>* out);
 
     private:
       // Writes what is sounding where the editor reads it.
@@ -128,7 +133,7 @@ namespace modulith::patch {
           bool used = false;
       };
       static constexpr int kMaxKeys = 16;
-      static constexpr int kMaxHits = 128;
+      static constexpr int kMaxHits = 384; // a chord of eight notes struck every sixteenth for a bar fits
 
       void start(double beat);
       void fire(long long count, double beat);

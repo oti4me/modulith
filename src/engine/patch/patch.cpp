@@ -437,6 +437,43 @@ namespace modulith::patch {
     return scales;
   }
 
+  const std::vector<SequenceRhythm>& sequenceRhythms() {
+    // In steps (sixteenths at the usual rate).
+    static const std::vector<SequenceRhythm> rhythms = {
+      { "Held", 16.0f, { { 0.0f, 16.0f } } },
+      { "Quarters", 4.0f, { { 0.0f, 3.0f } } },
+      { "Eighths", 2.0f, { { 0.0f, 1.5f } } },
+      { "Sixteenths", 1.0f, { { 0.0f, 0.75f } } },
+      { "Offbeats", 4.0f, { { 2.0f, 1.5f } } },
+      { "Stabs", 4.0f, { { 0.0f, 0.5f } } },
+      { "Gallop", 4.0f, { { 0.0f, 1.5f }, { 2.0f, 0.75f }, { 3.0f, 0.75f } } },
+      { "Tresillo", 8.0f, { { 0.0f, 2.5f }, { 3.0f, 2.5f }, { 6.0f, 1.5f } } },
+      { "Charleston", 8.0f, { { 0.0f, 2.0f }, { 3.0f, 1.0f } } },
+    };
+    return rhythms;
+  }
+
+  std::vector<std::pair<double, double>> sequenceRhythmHits(int rhythm, int steps) {
+    std::vector<std::pair<double, double>> hits;
+    steps = std::max(1, steps);
+    const std::vector<SequenceRhythm>& rhythms = sequenceRhythms();
+    if (rhythm <= 0 || rhythm >= static_cast<int>(rhythms.size())) {
+      hits.push_back({ 0.0, static_cast<double>(steps) });
+      return hits;
+    }
+    const SequenceRhythm& shape = rhythms[static_cast<size_t>(rhythm)];
+    for (double cycle = 0.0; cycle < steps; cycle += shape.cycle)
+      for (const auto& [start, length] : shape.hits) {
+        double at = cycle + start;
+        if (at >= steps - 1e-9)
+          continue;
+        hits.push_back({ at, std::min(static_cast<double>(length), steps - at) });
+      }
+    if (hits.empty())
+      hits.push_back({ 0.0, static_cast<double>(steps) }); // shorter than its first hit: struck once
+    return hits;
+  }
+
   int sequenceRowSemitones(int scale, int row) {
     const std::vector<SequenceScale>& scales = sequenceScales();
     const std::vector<int>& notes = scales[static_cast<size_t>(std::clamp(scale, 0, static_cast<int>(scales.size()) - 1))].semitones;
@@ -860,9 +897,16 @@ namespace modulith::patch {
             continue;
           json written = { step, chord.length, chord.degree, chord.colour, chord.inversion, chord.quality,
                            std::vector<int>(chord.notes.begin(), chord.notes.begin() + std::clamp(chord.note_count, 0, 8)) };
-          // The notes' levels, when any is not full.
-          if (std::any_of(chord.levels.begin(), chord.levels.end(), [](float level) { return level < 0.9999f; }))
+          // The notes' levels, when any is not full (or the shape after them is written).
+          bool shaped = chord.shaped();
+          if (shaped || std::any_of(chord.levels.begin(), chord.levels.end(), [](float level) { return level < 0.9999f; }))
             written.push_back(std::vector<float>(chord.levels.begin(), chord.levels.end()));
+          // Each note's timing and chance, and the rhythm, when any is set.
+          if (shaped)
+            written.push_back({ { "starts", std::vector<float>(chord.starts.begin(), chord.starts.end()) },
+                                { "lengths", std::vector<float>(chord.lengths.begin(), chord.lengths.end()) },
+                                { "chances", std::vector<float>(chord.chances.begin(), chord.chances.end()) },
+                                { "rhythm", chord.rhythm } });
           chords.push_back(written);
         }
         patterns.push_back({ { "length", pattern.length }, { "rows", pattern.row_length }, { "steps", steps }, { "chords", chords } });
@@ -1057,6 +1101,29 @@ namespace modulith::patch {
                   for (const json& level : chord[7])
                     if (level.is_number() && i < levelled.levels.size())
                       levelled.levels[i++] = std::clamp(level.get<float>(), 0.0f, 1.0f);
+                }
+                if (chord.size() >= 9 && chord[8].is_object()) {
+                  SequenceChord& shaped = pattern.chords[static_cast<size_t>(step)];
+                  const json& shape = chord[8];
+                  auto read = [&shape](const char* key, std::array<float, 8>& into, float low, float high) {
+                    if (shape.count(key) == 0 || !shape[key].is_array())
+                      return;
+                    size_t i = 0;
+                    for (const json& value : shape[key])
+                      if (value.is_number() && i < into.size())
+                        into[i++] = std::clamp(value.get<float>(), low, high);
+                  };
+                  read("starts", shaped.starts, 0.0f, static_cast<float>(kSequenceSteps));
+                  read("lengths", shaped.lengths, 0.0f, static_cast<float>(kSequenceSteps));
+                  read("chances", shaped.chances, 0.0f, 1.0f);
+                  if (shape.count("rhythm") > 0 && shape["rhythm"].is_number_integer())
+                    shaped.rhythm = std::clamp(shape["rhythm"].get<int>(), 0, static_cast<int>(sequenceRhythms().size()) - 1);
+                }
+                {
+                  // Notes placed by hand are kept lowest first, as they sound (their levels and
+                  // timing go by that order already).
+                  SequenceChord& placed = pattern.chords[static_cast<size_t>(step)];
+                  std::sort(placed.notes.begin(), placed.notes.begin() + placed.note_count);
                 }
               }
             }

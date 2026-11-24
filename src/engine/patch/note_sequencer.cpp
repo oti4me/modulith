@@ -117,13 +117,21 @@ namespace modulith::patch {
           }
           continue;
         }
-        double total = chord_length * step_beats;
-        double each = total / repeat;
         double strum = sequencer.chord_play == 1 ? std::clamp(sequencer.strum, 0.0f, 0.08f) * beats_per_second : 0.0;
-        for (int hit = 0; hit < repeat; ++hit) {
+        // As played (every note, chance not rolled): each strike plays the chord's shape.
+        std::pair<double, double> strikes[NoteSequencer::kMaxStrikes];
+        int count_strikes = NoteSequencer::chordStrikes(chord.rhythm, chord_length, repeat, strikes);
+        for (int hit = 0; hit < count_strikes; ++hit) {
+          double on = at + strikes[hit].first * step_beats;
+          double each = strikes[hit].second * step_beats;
+          double scale = strikes[hit].second / chord_length;
           double held = std::max(0.05 * step_beats, each - (1.0 - gate) * step_beats);
-          for (int i = 0; i < voicing.count; ++i)
-            add(at + hit * each + i * strum, std::max(0.05 * step_beats, held - i * strum), voicing.notes[static_cast<size_t>(i)] + 12 * octave, i);
+          for (int i = 0; i < voicing.count; ++i) {
+            double from = std::min(static_cast<double>(chord.noteStart(i)), chord_length - 0.25) * step_beats * scale;
+            double until = chord.noteLength(i) > 0.0f ? std::min(held, from + chord.noteLength(i) * step_beats * scale) : held;
+            double wait = from + i * strum;
+            add(on + wait, std::max(0.05 * step_beats, until - wait), voicing.notes[static_cast<size_t>(i)] + 12 * octave, i);
+          }
         }
       }
       return out;
@@ -184,6 +192,7 @@ namespace modulith::patch {
   }
 
   void NoteSequencer::setPattern(const Sequencer& pattern) {
+    (void)sequenceRhythms(); // built here, on the message thread, before the audio thread reads it
     version_.fetch_add(1, std::memory_order_acq_rel); // odd: being written
     shared_ = pattern;
     version_.fetch_add(1, std::memory_order_acq_rel);
@@ -499,25 +508,60 @@ namespace modulith::patch {
           case 3: at = static_cast<long long>(roll() * static_cast<float>(span)) % span; break;
           default: at = floorMod(within, span); break;
         }
-        add(on + late(), held, root + voicing.notes[static_cast<size_t>(at % voicing.count)] + 12 * (static_cast<int>(at / voicing.count) + octave),
-            touch(level * chord.level(static_cast<int>(at % voicing.count))), root_.channel);
+        int which = static_cast<int>(at % voicing.count);
+        if (chord.noteChance(which) < 1.0f && roll() >= chord.noteChance(which))
+          continue;
+        add(on + late(), held, root + voicing.notes[static_cast<size_t>(which)] + 12 * (static_cast<int>(at / voicing.count) + octave),
+            touch(level * chord.level(which)), root_.channel);
       }
       return;
     }
     // Held for the chord's length, less what the gate leaves of its last step (over a full
-    // step, it runs on into the next chord); a repeat strikes it again, evenly, in that time.
-    double total = length * step_beats_;
-    double each = total / repeat;
+    // step, it runs on into the next chord); a repeat strikes it again, evenly, in that time,
+    // or the chord's rhythm strikes it where it says. Each strike plays the chord's shape (its
+    // notes' own starts, lengths and chances) in the time it has.
     double strum = pattern_.chord_play == 1 ? std::clamp(pattern_.strum, 0.0f, 0.08f) * beats_per_second_ : 0.0;
-    for (int hit = 0; hit < repeat; ++hit) {
-      double on = beat + hit * each;
+    std::pair<double, double> strikes[kMaxStrikes];
+    int count_strikes = chordStrikes(chord.rhythm, length, repeat, strikes);
+    for (int hit = 0; hit < count_strikes; ++hit) {
+      double on = beat + strikes[hit].first * step_beats_;
+      double each = strikes[hit].second * step_beats_;
+      double scale = strikes[hit].second / length; // the shape, fitted to the strike
       double held = std::max(0.05 * step_beats_, each - (1.0 - gate) * step_beats_);
       for (int i = 0; i < voicing.count; ++i) {
-        double wait = i * strum + late();
-        add(on + wait, std::max(0.05 * step_beats_, held - wait), root + voicing.notes[static_cast<size_t>(i)] + 12 * octave,
+        if (chord.noteChance(i) < 1.0f && roll() >= chord.noteChance(i))
+          continue;
+        double from = std::min(static_cast<double>(chord.noteStart(i)), length - 0.25) * step_beats_ * scale;
+        double until = chord.noteLength(i) > 0.0f ? std::min(held, from + chord.noteLength(i) * step_beats_ * scale) : held;
+        double wait = from + i * strum + late();
+        add(on + wait, std::max(0.05 * step_beats_, until - wait), root + voicing.notes[static_cast<size_t>(i)] + 12 * octave,
             touch(level * chord.level(i)), root_.channel);
       }
     }
+  }
+
+  int NoteSequencer::chordStrikes(int rhythm, int length, int repeat, std::pair<double, double>* out) {
+    int count = 0;
+    length = std::max(1, length);
+    const std::vector<SequenceRhythm>& rhythms = sequenceRhythms(); // built once, read here (no allocation)
+    if (rhythm > 0 && rhythm < static_cast<int>(rhythms.size())) {
+      // As sequenceRhythmHits() lists them.
+      const SequenceRhythm& shape = rhythms[static_cast<size_t>(rhythm)];
+      for (double cycle = 0.0; cycle < length && count < kMaxStrikes; cycle += shape.cycle)
+        for (const auto& [start, held] : shape.hits) {
+          double at = cycle + start;
+          if (at >= length - 1e-9 || count >= kMaxStrikes)
+            continue;
+          out[count++] = { at, std::min(static_cast<double>(held), length - at) };
+        }
+      if (count == 0)
+        out[count++] = { 0.0, static_cast<double>(length) };
+      return count;
+    }
+    double each = static_cast<double>(length) / std::max(1, repeat);
+    for (int hit = 0; hit < std::max(1, repeat) && count < kMaxStrikes; ++hit)
+      out[count++] = { hit * each, each };
+    return count;
   }
 
   void NoteSequencer::fire(long long count, double beat) {
