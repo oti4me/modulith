@@ -756,18 +756,27 @@ int main(int argc, char* argv[]) {
       {
         modulith::patch::ShapeLibrary library(root, modulith::patch::LibraryKind::kWavetables);
         library.setFavorite("factory/Analog/PWM", true);
-        library.save("My Fold", "", *modulith::patch::factoryWavetableState("factory/Digital/Fold"));
+        library.save("My Saw", "", *modulith::patch::factoryWavetableState("factory/Analog/Sync Saw"));
+        library.save("My Fold", "", *modulith::patch::factoryWavetableState("factory/Digital/Fold"), "Complex");
+        library.save("My FM", "", *modulith::patch::factoryWavetableState("factory/Digital/FM 2:1"), "Complex");
+        juce::File vowels = library.save("Choir", "", *modulith::patch::factoryWavetableState("factory/Vocal/Vowels"), "Physical");
         library.setCompact(true);
+        // The last one picked: the oscillator, on its own saw, opens there.
+        library.setLast(root.getChildFile("Complex/My FM.modtable").getFullPathName().toStdString());
+        (void)vowels;
       }
       modulith::patch::ShapeLibrary library(root, modulith::patch::LibraryKind::kWavetables);
       // MODULITH_SNAPSHOT_TABLE: another table to open on (so each folder can be looked at).
-      const char* start = std::getenv("MODULITH_SNAPSHOT_TABLE");
-      auto opened = library.find(start ? start : "factory/Analog/Sync Saw");
-      if (!opened) {
-        std::cerr << "tables: no such table\n";
-        return 1;
+      if (const char* start = std::getenv("MODULITH_SNAPSHOT_TABLE")) {
+        auto opened = library.find(start);
+        if (!opened) {
+          std::cerr << "tables: no such table\n";
+          return 1;
+        }
+        editor.setState(osc, *modulith::ui2::ShapeBrowser::stateFor(library, *opened));
       }
-      editor.setState(osc, *modulith::ui2::ShapeBrowser::stateFor(library, *opened));
+      else
+        editor.setState(osc, modulith::patch::json());
       juce::Image both(juce::Image::ARGB, 1420, 580, true);
       juce::Graphics g(both);
       g.fillAll(juce::Colour(0xff111214));

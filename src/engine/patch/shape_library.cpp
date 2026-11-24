@@ -674,6 +674,8 @@ namespace modulith::patch {
             locations_.push_back(File(path.get<std::string>()));
       if (data.count("compact") && data["compact"].is_boolean())
         compact_ = data["compact"].get<bool>();
+      if (data.count("last") && data["last"].is_string())
+        last_ = data["last"].get<std::string>();
     }
     catch (const std::exception&) {
       // A damaged file is not worth failing over: start again.
@@ -684,7 +686,7 @@ namespace modulith::patch {
     json locations = json::array();
     for (const File& folder : locations_)
       locations.push_back(folder.getFullPathName().toStdString());
-    json data = { { "favorites", favorites_ }, { "locations", locations }, { "compact", compact_ } };
+    json data = { { "favorites", favorites_ }, { "locations", locations }, { "compact", compact_ }, { "last", last_ } };
     if (root_.createDirectory())
       root_.getChildFile(".browser.json").replaceWithText(data.dump(2));
   }
@@ -903,6 +905,8 @@ namespace modulith::patch {
       setFavorite(id, false);
       setFavorite(target.getFullPathName().toStdString(), true);
     }
+    if (last_ == id)
+      setLast(target.getFullPathName().toStdString());
     return true;
   }
 
@@ -912,6 +916,13 @@ namespace modulith::patch {
       return false;
     setFavorite(id, false);
     return File(id).moveToTrash() || File(id).deleteFile();
+  }
+
+  void ShapeLibrary::setLast(const std::string& id) {
+    if (id == last_)
+      return;
+    last_ = id;
+    store();
   }
 
   void ShapeLibrary::setCompact(bool compact) {

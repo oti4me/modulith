@@ -23,6 +23,7 @@
 #include "wavetable_creator.h"
 
 #include <chrono>
+#include <set>
 
 namespace modulith::ui2 {
   namespace {
@@ -228,6 +229,25 @@ namespace modulith::ui2 {
         return;
       }
       g.strokePath(p, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+  } // namespace
+
+  namespace {
+    // Every folder entries are in, with the folders those are in ("A/B" brings "A"), sorted.
+    std::vector<std::string> foldersOf(const std::vector<patch::ShapeEntry>& entries) {
+      std::set<std::string> found;
+      for (const patch::ShapeEntry& entry : entries) {
+        std::string folder = entry.folder;
+        while (!folder.empty()) {
+          found.insert(folder);
+          size_t cut = folder.find_last_of('/');
+          folder = cut == std::string::npos ? std::string() : folder.substr(0, cut);
+        }
+      }
+      return { found.begin(), found.end() };
+    }
+    bool inFolder(const patch::ShapeEntry& entry, const std::string& folder) {
+      return folder.empty() || entry.folder == folder || entry.folder.rfind(folder + "/", 0) == 0;
     }
   } // namespace
 
@@ -478,29 +498,69 @@ namespace modulith::ui2 {
     addAndMakeVisible(view_);
     // One undo step for the whole visit (and none if it goes back).
     context_.editor().beginGesture();
-    // Open on the folder of the shape the LFO has, that shape picked.
+    // Open on the folder of the one the module has, that one picked; else on the one last
+    // picked here (a module's own drawn or loaded one is not in the library).
+    rescan();
+    // A module still on its default (no state: Init, or an LFO's triangle) opens on the last
+    // one picked too, if there is one.
     std::string id = shapeIdOf(original_, library_);
-    Place start = { Place::kFolder, 0 };
-    if (!id.empty()) {
-      if (auto entry = library_.find(id)) {
-        if (entry->factory) {
-          const auto& folders = library_.factoryFolders();
-          start = { Place::kFolder, static_cast<int>(std::find(folders.begin(), folders.end(), entry->folder) - folders.begin()) };
-        }
-        else {
-          start = { Place::kUser, 0 };
-          for (size_t i = 0; i < library_.locations().size(); ++i)
-            if (juce::File(id).isAChildOf(library_.locations()[i]))
-              start = { Place::kLocation, static_cast<int>(i) };
-        }
-      }
-    }
-    place_ = start;
+    std::optional<patch::ShapeEntry> entry = id.empty() || !original_.is_object() ? std::nullopt : library_.find(id);
+    if (!entry && !library_.last().empty())
+      entry = library_.find(library_.last());
+    if (!entry && !id.empty())
+      entry = library_.find(id);
+    place_ = entry ? placeOf(*entry) : Place{ Place::kFolder, 0, {} };
     refresh();
-    for (size_t i = 0; i < entries_.size(); ++i)
-      if (entries_[i].id == id)
+    for (size_t i = 0; entry && i < entries_.size(); ++i)
+      if (entries_[i].id == entry->id)
         selected_ = static_cast<int>(i);
     setSize(compact() ? kCompactWidth : kFullWidth, compact() ? kCompactHeight : kFullHeight);
+    reveal(selected_);
+  }
+
+  ShapeBrowser::Place ShapeBrowser::placeOf(const patch::ShapeEntry& entry) const {
+    if (entry.factory) {
+      const auto& folders = library_.factoryFolders();
+      return { Place::kFolder, static_cast<int>(std::find(folders.begin(), folders.end(), entry.folder) - folders.begin()), {} };
+    }
+    for (size_t i = 0; i < library_.locations().size(); ++i)
+      if (juce::File(entry.id).isAChildOf(library_.locations()[i]))
+        return { Place::kLocation, static_cast<int>(i), entry.folder };
+    return { Place::kUser, 0, entry.folder };
+  }
+
+  void ShapeBrowser::rescan() {
+    std::vector<patch::ShapeEntry> user = library_.userShapes();
+    user_folders_ = foldersOf(user);
+    user_counts_.clear();
+    user_counts_[""] = user.size();
+    for (const std::string& folder : user_folders_)
+      user_counts_[folder] = static_cast<size_t>(std::count_if(user.begin(), user.end(), [&](const patch::ShapeEntry& e) { return inFolder(e, folder); }));
+    location_folders_.clear();
+    for (const juce::File& location : library_.locations())
+      location_folders_.push_back(foldersOf(library_.shapesIn(location)));
+    favorite_count_ = library_.favorites().size();
+  }
+
+  std::vector<std::string> ShapeBrowser::shownFolders(const Place& section) const {
+    // All of them when there are a few; else those of the section open.
+    const std::vector<std::string>* all = nullptr;
+    if (section.kind == Place::kUser)
+      all = &user_folders_;
+    else if (section.kind == Place::kLocation && section.index >= 0 && section.index < static_cast<int>(location_folders_.size()))
+      all = &location_folders_[static_cast<size_t>(section.index)];
+    if (!all)
+      return {};
+    bool open = place_.kind == section.kind && place_.index == section.index;
+    return all->size() <= 6 || open ? *all : std::vector<std::string>();
+  }
+
+  void ShapeBrowser::reveal(int index) {
+    if (index < 0 || index >= static_cast<int>(entries_.size()))
+      return;
+    auto tile = grid_->tile(index);
+    if (tile.getY() < view_.getViewPositionY() || tile.getBottom() > view_.getViewPositionY() + view_.getViewHeight())
+      view_.setViewPosition(0, std::max(0, tile.getY() - 8));
   }
 
   ShapeBrowser::~ShapeBrowser() {
@@ -523,18 +583,30 @@ namespace modulith::ui2 {
     switch (place.kind) {
       case Place::kAll: return "All";
       case Place::kFavorites: return "Favorites";
-      case Place::kUser: return "User";
+      case Place::kUser:
+        return place.folder.empty() ? juce::String("User") : juce::String(place.folder).fromLastOccurrenceOf("/", false, false);
       case Place::kFolder: {
         const auto& folders = library_.factoryFolders();
         return place.index >= 0 && place.index < static_cast<int>(folders.size()) ? juce::String(folders[static_cast<size_t>(place.index)]) : juce::String();
       }
       case Place::kLocation:
+        if (!place.folder.empty())
+          return juce::String(place.folder).fromLastOccurrenceOf("/", false, false);
         return place.index >= 0 && place.index < static_cast<int>(library_.locations().size())
                    ? library_.locations()[static_cast<size_t>(place.index)].getFileName()
                    : juce::String();
       case Place::kSearch: return "Search: " + search_.getText().trim();
     }
     return {};
+  }
+
+  // Over the grid: a subfolder with what it is in ("User / Complex").
+  juce::String ShapeBrowser::placeTitle(const Place& place) const {
+    if (place.folder.empty() || (place.kind != Place::kUser && place.kind != Place::kLocation))
+      return placeName(place);
+    Place section = place;
+    section.folder.clear();
+    return placeName(section) + " / " + juce::String(place.folder).replace("/", " / ");
   }
 
   void ShapeBrowser::show(Place place, bool remember) {
@@ -550,12 +622,18 @@ namespace modulith::ui2 {
   }
 
   void ShapeBrowser::refresh() {
+    if (place_.kind != Place::kSearch)
+      rescan();
     std::string current = selected_ >= 0 && selected_ < static_cast<int>(entries_.size()) ? entries_[static_cast<size_t>(selected_)].id : std::string();
     entries_.clear();
     switch (place_.kind) {
       case Place::kAll: entries_ = library_.all(); break;
       case Place::kFavorites: entries_ = library_.favorites(); break;
-      case Place::kUser: entries_ = library_.userShapes(); break;
+      case Place::kUser:
+        for (const patch::ShapeEntry& entry : library_.userShapes())
+          if (inFolder(entry, place_.folder))
+            entries_.push_back(entry);
+        break;
       case Place::kFolder: {
         const auto& folders = library_.factoryFolders();
         for (const patch::ShapeEntry& entry : library_.factory())
@@ -565,7 +643,9 @@ namespace modulith::ui2 {
       }
       case Place::kLocation:
         if (place_.index >= 0 && place_.index < static_cast<int>(library_.locations().size()))
-          entries_ = library_.shapesIn(library_.locations()[static_cast<size_t>(place_.index)]);
+          for (const patch::ShapeEntry& entry : library_.shapesIn(library_.locations()[static_cast<size_t>(place_.index)]))
+            if (inFolder(entry, place_.folder))
+              entries_.push_back(entry);
         break;
       case Place::kSearch: entries_ = library_.search(search_.getText().trim().toStdString()); break;
     }
@@ -582,11 +662,9 @@ namespace modulith::ui2 {
       return;
     selected_ = index;
     put(entries_[static_cast<size_t>(index)]);
+    library_.setLast(entries_[static_cast<size_t>(index)].id);
     grid_->repaint();
-    // In view.
-    auto tile = grid_->tile(index);
-    if (tile.getY() < view_.getViewPositionY() || tile.getBottom() > view_.getViewPositionY() + view_.getViewHeight())
-      view_.setViewPosition(0, std::max(0, tile.getY() - 8));
+    reveal(index);
   }
 
   void ShapeBrowser::keep() {
@@ -604,6 +682,8 @@ namespace modulith::ui2 {
       return;
     const std::string& id = entries_[static_cast<size_t>(index)].id;
     library_.setFavorite(id, !library_.isFavorite(id));
+    favorite_count_ = library_.favorites().size();
+    repaint();
     if (place_.kind == Place::kFavorites)
       refresh();
     else
@@ -718,7 +798,9 @@ namespace modulith::ui2 {
                                                                      window->getTextEditorContents("folder").trim().toStdString());
                               if (saved == juce::File())
                                 return;
-                              safe->show({ Place::kUser, 0 });
+                              // Shown in the folder it went to.
+                              auto entry = safe->library_.find(saved.getFullPathName().toStdString());
+                              safe->show(entry ? safe->placeOf(*entry) : Place{ Place::kUser, 0, {} });
                               for (size_t i = 0; i < safe->entries_.size(); ++i)
                                 if (safe->entries_[i].id == saved.getFullPathName().toStdString()) {
                                   safe->selected_ = static_cast<int>(i);
@@ -759,10 +841,20 @@ namespace modulith::ui2 {
       int y = kTopBar + 10;
       out.push_back({ { 6, y, kTree - 12, 24 }, kGoPlace, { Place::kFavorites, 0 } });
       y += 26;
-      out.push_back({ { 6, y, kTree - 12, 24 }, kGoPlace, { Place::kUser, 0 } });
+      out.push_back({ { 6, y, kTree - 12, 24 }, kGoPlace, { Place::kUser, 0, {} } });
       y += 26;
-      for (size_t i = 0; i < library_.locations().size(); ++i, y += 24)
-        out.push_back({ { 6, y, kTree - 12, 22 }, kGoPlace, { Place::kLocation, static_cast<int>(i) } });
+      for (const std::string& folder : shownFolders({ Place::kUser, 0, {} })) {
+        out.push_back({ { 6, y, kTree - 12, 22 }, kGoPlace, { Place::kUser, 0, folder } });
+        y += 24;
+      }
+      for (size_t i = 0; i < library_.locations().size(); ++i) {
+        out.push_back({ { 6, y, kTree - 12, 22 }, kGoPlace, { Place::kLocation, static_cast<int>(i), {} } });
+        y += 24;
+        for (const std::string& folder : shownFolders({ Place::kLocation, static_cast<int>(i), {} })) {
+          out.push_back({ { 6, y, kTree - 12, 22 }, kGoPlace, { Place::kLocation, static_cast<int>(i), folder } });
+          y += 24;
+        }
+      }
       out.push_back({ { 6, y, kTree - 12, 24 }, kGoPlace, { Place::kAll, 0 } }); // Factory: all of it
       y += 26;
       for (size_t i = 0; i < library_.factoryFolders().size(); ++i, y += 24)
@@ -774,15 +866,22 @@ namespace modulith::ui2 {
     }
     else {
       // Folders as chips.
-      std::vector<Place> chips = { { Place::kAll, 0 }, { Place::kFavorites, 0 }, { Place::kUser, 0 } };
+      std::vector<Place> chips = { { Place::kAll, 0, {} }, { Place::kFavorites, 0, {} }, { Place::kUser, 0, {} } };
+      for (const std::string& folder : shownFolders({ Place::kUser, 0, {} }))
+        chips.push_back({ Place::kUser, 0, folder });
       for (size_t i = 0; i < library_.factoryFolders().size(); ++i)
-        chips.push_back({ Place::kFolder, static_cast<int>(i) });
-      for (size_t i = 0; i < library_.locations().size(); ++i)
-        chips.push_back({ Place::kLocation, static_cast<int>(i) });
+        chips.push_back({ Place::kFolder, static_cast<int>(i), {} });
+      for (size_t i = 0; i < library_.locations().size(); ++i) {
+        chips.push_back({ Place::kLocation, static_cast<int>(i), {} });
+        for (const std::string& folder : shownFolders({ Place::kLocation, static_cast<int>(i), {} }))
+          chips.push_back({ Place::kLocation, static_cast<int>(i), folder });
+      }
       int x = 10, y = kTopBar + 2;
       juce::Font font = fonts::label(12.0f);
       for (const Place& place : chips) {
-        int chip = static_cast<int>(juce::GlyphArrangement::getStringWidth(font, placeName(place))) + (place.kind == Place::kFavorites ? 34 : 20);
+        // A subfolder's chip has a folder before its name (so User's Basic is not ours).
+        int chip = static_cast<int>(juce::GlyphArrangement::getStringWidth(font, placeName(place))) +
+                   (place.kind == Place::kFavorites || !place.folder.empty() ? 34 : 20);
         if (x + chip > w - 10) {
           x = 10;
           y += 30;
@@ -889,6 +988,12 @@ namespace modulith::ui2 {
               drawHeart(g, juce::Rectangle<float>(box.getX() + 8.0f, box.getCentreY() - 6.0f, 12.0f, 12.0f), true, false);
               g.drawText(name, box.withTrimmedLeft(24.0f), juce::Justification::centredLeft);
             }
+            else if (!hit.place.folder.empty()) {
+              drawIcon(g, juce::Rectangle<float>(box.getX() + 5.0f, box.getCentreY() - 8.0f, 16.0f, 16.0f), "folder",
+                       chosen ? juce::Colour(colours::kBrightText) : themed(0xff8c8f94));
+              g.setColour(chosen ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
+              g.drawText(name, box.withTrimmedLeft(24.0f), juce::Justification::centredLeft);
+            }
             else
               g.drawText(name, box, juce::Justification::centred);
             break;
@@ -901,14 +1006,16 @@ namespace modulith::ui2 {
             g.setColour(themed(0x10bbbbbb));
             g.fillRoundedRectangle(box, 5.0f);
           }
-          bool folder = hit.place.kind == Place::kFolder || hit.place.kind == Place::kLocation;
-          float indent = folder ? 18.0f : 0.0f;
+          bool folder = hit.place.kind == Place::kFolder || hit.place.kind == Place::kLocation || !hit.place.folder.empty();
+          int depth = hit.place.folder.empty() ? 0 : 1 + static_cast<int>(std::count(hit.place.folder.begin(), hit.place.folder.end(), '/')) +
+                                                         (hit.place.kind == Place::kLocation ? 1 : 0);
+          float indent = folder ? 18.0f + 12.0f * static_cast<float>(std::max(0, depth - 1)) : 0.0f;
           auto icon = juce::Rectangle<float>(box.getX() + 4.0f + indent, box.getY() + 3.0f, 18.0f, 18.0f);
           juce::Colour icon_ink = chosen ? juce::Colour(colours::kBrightText) : folder ? themed(0xff8c8f94) : colour_;
           if (hit.place.kind == Place::kFavorites)
             drawHeart(g, icon.reduced(1.5f), true, false);
           else
-            drawIcon(g, icon, hit.place.kind == Place::kUser ? "user" : hit.place.kind == Place::kAll ? "factory" : "folder", icon_ink);
+            drawIcon(g, icon, !hit.place.folder.empty() ? "folder" : hit.place.kind == Place::kUser ? "user" : hit.place.kind == Place::kAll ? "factory" : "folder", icon_ink);
           g.setColour(chosen ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
           g.setFont(fonts::label(folder ? 13.0f : 13.5f));
           g.drawText(hit.place.kind == Place::kAll ? juce::String("Factory") : name, box.withTrimmedLeft(28.0f + indent).withTrimmedRight(34.0f),
@@ -928,7 +1035,7 @@ namespace modulith::ui2 {
       drawIcon(g, header.withWidth(24.0f).withHeight(24.0f), "folder", themed(0xffc5c7cb));
       g.setColour(colours::kBrightText);
       g.setFont(fonts::light(19.0f));
-      g.drawText(placeName(place_), header.withTrimmedLeft(34.0f).withHeight(24.0f), juce::Justification::centredLeft, true);
+      g.drawText(placeTitle(place_), header.withTrimmedLeft(34.0f).withHeight(24.0f), juce::Justification::centredLeft, true);
       g.setColour(colours::kDimText);
       g.setFont(fonts::label(11.5f));
       bool factory = place_.kind == Place::kFolder || place_.kind == Place::kAll;
@@ -955,8 +1062,12 @@ namespace modulith::ui2 {
           continue;
         size_t count = 0;
         switch (hit.place.kind) {
-          case Place::kFavorites: count = library_.favorites().size(); break;
-          case Place::kUser: count = library_.userShapes().size(); break;
+          case Place::kFavorites: count = favorite_count_; break;
+          case Place::kUser: {
+            auto found = user_counts_.find(hit.place.folder);
+            count = found == user_counts_.end() ? 0 : found->second;
+            break;
+          }
           case Place::kAll: count = library_.factory().size(); break;
           case Place::kFolder:
             for (const patch::ShapeEntry& entry : library_.factory())

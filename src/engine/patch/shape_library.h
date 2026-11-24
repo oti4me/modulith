@@ -103,6 +103,10 @@ namespace modulith::patch {
       // The browser's last layout: compact (the default) or full.
       bool compact() const { return compact_; }
       void setCompact(bool compact);
+      // The entry last picked in the browser (it opens there when the module's own is not in
+      // the library).
+      const std::string& last() const { return last_; }
+      void setLast(const std::string& id);
 
       // A shape read from a file (none if it is not one).
       static std::optional<ShapeEntry> read(const juce::File& file, const juce::File& base);
@@ -117,5 +121,6 @@ namespace modulith::patch {
       std::vector<juce::File> locations_;
       std::vector<std::string> favorites_;
       bool compact_ = true;
+      std::string last_;
   };
 } // namespace modulith::patch

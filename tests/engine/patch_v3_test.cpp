@@ -4932,6 +4932,12 @@ TEST_CASE("Wavetables: the library lists files by name, saves, renames, steps an
     CHECK(library.siblings(pwm.getFullPathName().toStdString()).size() == 1);
     CHECK(library.search("puls").size() == 2); // the factory PWM's #pulse, and Pulse
     CHECK(!library.rename("factory/Basic/Sine", "No"));
+    // The last one picked is kept, and follows a rename.
+    library.setLast(pwm.getFullPathName().toStdString());
+    CHECK(library.rename(pwm.getFullPathName().toStdString(), "Pulse Two"));
+    CHECK(library.last() == root.getChildFile("Pads/Pulse Two.modtable").getFullPathName().toStdString());
   }
+  CHECK(ShapeLibrary(root, LibraryKind::kWavetables).last() == root.getChildFile("Pads/Pulse Two.modtable").getFullPathName().toStdString());
+  CHECK(ShapeLibrary(root, LibraryKind::kWavetables).find(ShapeLibrary(root, LibraryKind::kWavetables).last())->folder == "Pads");
   root.deleteRecursively();
 }

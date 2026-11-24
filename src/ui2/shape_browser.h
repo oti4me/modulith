@@ -64,7 +64,8 @@ namespace modulith::ui2 {
       struct Place {
           enum Kind { kAll, kFavorites, kUser, kFolder, kLocation, kSearch } kind = kAll;
           int index = 0;
-          bool operator==(const Place& other) const { return kind == other.kind && index == other.index; }
+          std::string folder; // User or an added folder: a subfolder of it ("" for all of it)
+          bool operator==(const Place& other) const { return kind == other.kind && index == other.index && folder == other.folder; }
       };
       struct Hit {
           juce::Rectangle<int> area;
@@ -80,7 +81,14 @@ namespace modulith::ui2 {
       void put(const patch::ShapeEntry& entry);
       void show(Place place, bool remember = true);
       void refresh();
+      // The user's files again: their subfolders and counts (a disk scan: not in paint).
+      void rescan();
       juce::String placeName(const Place& place) const;
+      juce::String placeTitle(const Place& place) const;
+      Place placeOf(const patch::ShapeEntry& entry) const;
+      // The subfolders listed under User (or an added folder) now.
+      std::vector<std::string> shownFolders(const Place& section) const;
+      void reveal(int index);
       void pick(int index);
       void keep();
       void close();
@@ -102,6 +110,10 @@ namespace modulith::ui2 {
       Place place_, before_search_;
       std::vector<Place> back_, forward_;
       std::vector<patch::ShapeEntry> entries_;
+      std::vector<std::string> user_folders_; // every subfolder of the user's files (and its parents)
+      std::vector<std::vector<std::string>> location_folders_;
+      std::map<std::string, size_t> user_counts_; // by subfolder, with what is under it; "" all
+      size_t favorite_count_ = 0;
       int selected_ = -1;
       int hover_action_ = kNoAction;
       Place hover_place_;
