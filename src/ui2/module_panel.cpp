@@ -739,16 +739,6 @@ namespace modulith::ui2 {
           face_->chrome() == Face::Chrome::kModulatorStrip;
       bool removable = role == PanelRole::kSource || role == PanelRole::kInsert || role == PanelRole::kEffect ||
           role == PanelRole::kModulator;
-      if (strip && role == PanelRole::kInsert) {
-        // An insert folds to its side strip in the row, as a modulator does in its strip.
-        collapse_ = std::make_unique<IconButton>(IconButton::Kind::kCollapse);
-        collapse_->setTooltip("Collapse");
-        collapse_->onClick = [this] {
-          if (onCollapse)
-            onCollapse();
-        };
-        addAndMakeVisible(*collapse_);
-      }
       if (strip && removable) {
         remove_ = std::make_unique<IconButton>(IconButton::Kind::kRemove);
         remove_->setTooltip("Remove");
@@ -761,7 +751,7 @@ namespace modulith::ui2 {
           });
         };
         addAndMakeVisible(*remove_);
-        face_->setStripFoot(role == PanelRole::kInsert ? 44.0f : 22.0f); // an insert's collapse sits above the x
+        face_->setStripFoot(22.0f);
       }
     }
   }
@@ -839,8 +829,6 @@ namespace modulith::ui2 {
         int size = juce::jlimit(12, 18, static_cast<int>(strip) - 4);
         remove_->setBounds(face_bounds.getX() + static_cast<int>(strip * 0.5f) - size / 2, face_bounds.getBottom() - size - 7,
                            size, size);
-        if (collapse_ && !handle_) // an insert's: over the x, centred on the strip
-          collapse_->setBounds(remove_->getBounds().getCentreX() - 7, remove_->getY() - 22, 14, 14);
       }
       return;
     }

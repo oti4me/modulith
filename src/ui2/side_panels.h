@@ -143,8 +143,8 @@ namespace modulith::ui2 {
       IconButton remove_{ IconButton::Kind::kRemove };
   };
 
-  // The narrow bar at the end of a row of panels: "+" to add one, then expand all, collapse
-  // all and remove all, stacked in the middle.
+  // The narrow bar at the end of a row of panels: a "+" to add one. A right-click on the bar
+  // (or the "+") offers expand all, collapse all and remove all.
   class StripTools : public juce::Component {
     public:
       StripTools(const juce::String& what);
@@ -153,12 +153,25 @@ namespace modulith::ui2 {
       // What can be done now: some folded, some open, any at all.
       void setState(bool any_collapsed, bool any_open, bool any);
       void resized() override;
+      void mouseDown(const juce::MouseEvent& event) override;
 
     private:
-      IconButton add_{ IconButton::Kind::kPlus };
-      IconButton expand_{ IconButton::Kind::kExpand };
-      IconButton collapse_{ IconButton::Kind::kCollapse };
-      IconButton remove_{ IconButton::Kind::kRemove };
+      // The "+": a right-click on it opens the bar's menu instead of adding.
+      class AddButton : public IconButton {
+        public:
+          AddButton() : IconButton(Kind::kPlus) { }
+          bool right_clicked = false;
+          std::function<void()> onContext;
+          void clicked(const juce::ModifierKeys& modifiers) override {
+            right_clicked = modifiers.isPopupMenu();
+            if (right_clicked && onContext)
+              onContext();
+          }
+      };
+      void showMenu();
+      juce::String what_;
+      AddButton add_;
+      bool any_collapsed_ = false, any_open_ = false, any_ = false;
   };
 
   // "Osc 1" style names for strips.

@@ -844,49 +844,49 @@ namespace modulith::ui2 {
 
   // ---------------------------------------------------------------- strip tools
 
-  StripTools::StripTools(const juce::String& what) {
-    add_.setTooltip("Add " + what.dropLastCharacters(1)); // "inserts" -> "Add insert"
-    expand_.setTooltip("Expand all " + what);
-    collapse_.setTooltip("Collapse all " + what);
-    remove_.setTooltip("Remove all " + what);
+  StripTools::StripTools(const juce::String& what) : what_(what) {
+    add_.setTooltip("Add " + what.dropLastCharacters(1) + " (right-click: expand, collapse or remove all)");
     add_.onClick = [this] {
-      if (onAdd)
+      if (!add_.right_clicked && onAdd)
         onAdd(&add_);
     };
-    expand_.onClick = [this] {
-      if (onExpandAll)
-        onExpandAll();
-    };
-    collapse_.onClick = [this] {
-      if (onCollapseAll)
-        onCollapseAll();
-    };
-    remove_.onClick = [this] {
-      // Removing rebuilds the editor, these buttons included: after the click has returned.
-      juce::Component::SafePointer<StripTools> safe(this);
-      juce::MessageManager::callAsync([safe] {
-        if (safe && safe->onRemoveAll)
-          safe->onRemoveAll();
-      });
-    };
-    for (IconButton* button : { &add_, &expand_, &collapse_, &remove_ })
-      addAndMakeVisible(*button);
+    add_.onContext = [this] { showMenu(); };
+    addAndMakeVisible(add_);
   }
 
   void StripTools::setState(bool any_collapsed, bool any_open, bool any) {
-    expand_.setEnabled(any_collapsed);
-    collapse_.setEnabled(any_open);
-    remove_.setEnabled(any);
+    any_collapsed_ = any_collapsed;
+    any_open_ = any_open;
+    any_ = any;
   }
 
   void StripTools::resized() {
-    // The four as one group in the middle of the bar, "+" at the top.
-    int step = juce::jlimit(18, 28, (getHeight() - 8) / 4);
-    int x = getWidth() / 2;
-    int top = getHeight() / 2 - (3 * step) / 2;
-    add_.setBounds(x - 8, top - 8, 16, 16);
-    expand_.setBounds(x - 7, top - 7 + step, 14, 14);
-    collapse_.setBounds(x - 7, top - 7 + 2 * step, 14, 14);
-    remove_.setBounds(x - 9, top - 9 + 3 * step, 18, 18);
+    add_.setBounds(getLocalBounds().withSizeKeepingCentre(16, 16));
+  }
+
+  void StripTools::mouseDown(const juce::MouseEvent& event) {
+    if (event.mods.isPopupMenu())
+      showMenu();
+  }
+
+  void StripTools::showMenu() {
+    juce::String all = what_.substring(0, 1).toUpperCase() + what_.substring(1); // "Inserts"
+    juce::PopupMenu menu;
+    menu.addItem(1, "Expand All " + all, any_collapsed_);
+    menu.addItem(2, "Collapse All " + all, any_open_);
+    menu.addSeparator();
+    menu.addItem(3, "Remove All " + all, any_);
+    juce::Component::SafePointer<StripTools> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe](int result) {
+      if (!safe)
+        return;
+      // Each rebuilds the editor, this bar included: the callbacks are copied out first.
+      if (result == 1 && safe->onExpandAll)
+        std::function<void()>(safe->onExpandAll)();
+      else if (result == 2 && safe->onCollapseAll)
+        std::function<void()>(safe->onCollapseAll)();
+      else if (result == 3 && safe->onRemoveAll)
+        std::function<void()>(safe->onRemoveAll)();
+    });
   }
 } // namespace modulith::ui2
