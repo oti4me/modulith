@@ -4748,3 +4748,108 @@ TEST_CASE("Chord editing: moving one note leaves the rest of the progression alo
   keepOtherVoicings(changed, before);
   CHECK(changed.current().chords[8].note_count == 0);
 }
+
+// ---------------------------------------------------------------- LFO shapes
+#include "shape_library.h"
+
+TEST_CASE("LFO shapes: our factory set is whole and every shape a valid line", "[shapes]") {
+  const std::vector<ShapeEntry>& shapes = factoryShapes();
+  CHECK(shapes.size() == 100);
+  CHECK(factoryShapeFolders() == std::vector<std::string>{ "Classic", "Gates", "Ducking", "One-Shots", "Steps", "Wobbles", "Complex", "Random" });
+  std::set<std::string> ids;
+  for (const ShapeEntry& shape : shapes) {
+    CAPTURE(shape.id);
+    CHECK(ids.insert(shape.id).second);
+    CHECK(shape.factory);
+    CHECK(shape.id == "factory/" + shape.folder + "/" + shape.name);
+    const json& line = shape.line;
+    int count = line["num_points"].get<int>();
+    REQUIRE((count >= 2 && count <= LineGenerator::kMaxPoints));
+    REQUIRE(line["points"].size() == static_cast<size_t>(count) * 2);
+    REQUIRE(line["powers"].size() == static_cast<size_t>(count));
+    CHECK(line["points"][0].get<float>() == 0.0f);
+    CHECK(line["points"][static_cast<size_t>(count - 1) * 2].get<float>() == Catch::Approx(1.0f));
+    float last_x = 0.0f;
+    for (int i = 0; i < count; ++i) {
+      float x = line["points"][static_cast<size_t>(i) * 2].get<float>(), y = line["points"][static_cast<size_t>(i) * 2 + 1].get<float>();
+      CHECK(x >= last_x - 1e-6f); // never back in time
+      CHECK((y >= 0.0f && y <= 1.0f));
+      last_x = x;
+    }
+    LineGenerator generator;
+    REQUIRE(LineGenerator::isValidJson(line));
+    generator.jsonToState(line);
+    CHECK(generator.getName() == shape.name);
+    CHECK(generator.getNumPoints() == count);
+  }
+}
+
+TEST_CASE("LFO shapes: the user's own, favourites, folders, search and stepping", "[shapes]") {
+  File root = File::getSpecialLocation(File::tempDirectory).getChildFile("modulith_shapes_" + String(Random::getSystemRandom().nextInt(1 << 30)));
+  File extra = root.getSiblingFile(root.getFileName() + "_extra");
+  {
+    ShapeLibrary library(root);
+    CHECK(library.compact()); // compact unless the user chose full
+    CHECK(library.userShapes().empty());
+    json pump = factoryShapes()[30].line;
+    File saved = library.save("Bass Pump", "my #pump for basses", pump);
+    REQUIRE(saved.existsAsFile());
+    CHECK(saved.getFileName() == "Bass Pump.modshape");
+    File nested = library.save("Verse Gate", "#gate", factoryShapes()[16].line, "Songs");
+    REQUIRE(nested.existsAsFile());
+    CHECK(library.save("", "", pump) == File()); // a shape needs a name
+    std::vector<ShapeEntry> mine = library.userShapes();
+    REQUIRE(mine.size() == 2);
+    auto bass = library.find(saved.getFullPathName().toStdString());
+    REQUIRE(bass);
+    CHECK(bass->name == "Bass Pump");
+    CHECK(bass->line["points"] == pump["points"]);
+    CHECK(library.find(nested.getFullPathName().toStdString())->folder == "Songs");
+    // Favourites, kept between sessions; the view kept too.
+    library.setFavorite("factory/Classic/Sine", true);
+    library.setFavorite(bass->id, true);
+    library.setCompact(false);
+    // A folder added.
+    REQUIRE(extra.createDirectory());
+    ShapeLibrary other(extra);
+    other.save("Elsewhere", "", pump);
+    library.addLocation(extra);
+    library.addLocation(extra); // once
+    CHECK(library.locations().size() == 1);
+    CHECK(library.all().size() == 100 + 2 + 1);
+  }
+  ShapeLibrary again(root);
+  CHECK_FALSE(again.compact());
+  CHECK(again.isFavorite("factory/Classic/Sine"));
+  CHECK(again.favorites().size() == 2);
+  CHECK(again.locations().size() == 1);
+  // Search: words in any order, #tags, by:author.
+  CHECK(again.search("pump bass").size() == 1);
+  CHECK(again.search("#pump").size() >= 5);
+  CHECK(again.search("by:modulith").size() >= 100);
+  CHECK(again.search("nothing like this").empty());
+  // Stepping goes through a shape's own folder.
+  std::vector<ShapeEntry> classic = again.siblings("factory/Classic/Triangle");
+  CHECK(classic.size() == 14);
+  CHECK(classic[1].name == "Triangle");
+  CHECK(again.siblings("factory/Nowhere/Nothing").empty());
+  std::string bass_id = root.getChildFile("Bass Pump.modshape").getFullPathName().toStdString();
+  CHECK(again.siblings(bass_id).size() == 1); // the Songs folder's shape is listed with its own
+  // Renamed and removed (a favourite follows its file); ours cannot be.
+  REQUIRE(again.rename(bass_id, "Sub Pump"));
+  std::string sub_id = root.getChildFile("Sub Pump.modshape").getFullPathName().toStdString();
+  CHECK(again.isFavorite(sub_id));
+  CHECK_FALSE(again.isFavorite(bass_id));
+  CHECK_FALSE(again.rename("factory/Classic/Sine", "Mine"));
+  CHECK_FALSE(again.remove("factory/Classic/Sine"));
+  REQUIRE(again.remove(sub_id));
+  CHECK_FALSE(again.isFavorite(sub_id));
+  again.removeLocation(extra);
+  CHECK(again.locations().empty());
+  // A damaged settings file is not fatal.
+  root.getChildFile(".browser.json").replaceWithText("{ not json");
+  ShapeLibrary damaged(root);
+  CHECK(damaged.compact());
+  root.deleteRecursively();
+  extra.deleteRecursively();
+}

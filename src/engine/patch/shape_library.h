@@ -1,0 +1,99 @@
+/* Copyright 2026 Modulith contributors
+ *
+ * Modulith is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Modulith is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// LFO shapes to pick from: ours (the factory set, built here, read-only), the user's own (one
+// .modshape file each, in the library's Shapes folder and its subfolders), and any other
+// folders of them the user adds. Favourites, the added folders and how the browser was last
+// shown are kept in the Shapes folder's .browser.json.
+//
+// A shape is a LineGenerator's state (its points, curves and name), as an LFO module keeps it.
+
+#pragma once
+
+#include "juce_engine.h"
+#include "json/json.h"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace modulith::patch {
+  using json = nlohmann::json;
+
+  struct ShapeEntry {
+      // "factory/<folder>/<name>" for ours; else the file's full path.
+      std::string id;
+      std::string folder; // the factory folder, or the folder the file is in (relative to its root)
+      std::string name;
+      std::string note; // with #tags in it, found by the search
+      std::string author;
+      bool factory = false;
+      json line; // the LineGenerator state
+  };
+
+  // The factory set: ours, in folders, in order.
+  const std::vector<ShapeEntry>& factoryShapes();
+  const std::vector<std::string>& factoryShapeFolders();
+
+  class ShapeLibrary {
+    public:
+      static constexpr const char* kExtension = ".modshape";
+      // `root`: the library's Shapes folder (made when a shape is first saved).
+      explicit ShapeLibrary(juce::File root);
+
+      const juce::File& root() const { return root_; }
+      // The user's own shapes: every .modshape under the Shapes folder.
+      std::vector<ShapeEntry> userShapes() const;
+      // Folders the user added, and the shapes in one.
+      const std::vector<juce::File>& locations() const { return locations_; }
+      void addLocation(const juce::File& folder);
+      void removeLocation(const juce::File& folder);
+      std::vector<ShapeEntry> shapesIn(const juce::File& folder) const;
+      // Everything: ours, the user's, the added folders'.
+      std::vector<ShapeEntry> all() const;
+      std::optional<ShapeEntry> find(const std::string& id) const;
+      // The shapes a shape is listed with (its folder, in order): what its arrows step through.
+      std::vector<ShapeEntry> siblings(const std::string& id) const;
+
+      bool isFavorite(const std::string& id) const;
+      void setFavorite(const std::string& id, bool favorite);
+      std::vector<ShapeEntry> favorites() const;
+
+      // Free text over names, notes and authors, words in any order; "#tag" matches a tag in a
+      // note, "by:name" the author.
+      std::vector<ShapeEntry> search(const std::string& query) const;
+
+      // Saves a shape to the user's folder (or a subfolder of it); the file, or none.
+      juce::File save(const std::string& name, const std::string& note, const json& line, const std::string& subfolder = {});
+      bool rename(const std::string& id, const std::string& name);
+      bool remove(const std::string& id);
+
+      // The browser's last layout: compact (the default) or full.
+      bool compact() const { return compact_; }
+      void setCompact(bool compact);
+
+      // A shape read from a file (none if it is not one).
+      static std::optional<ShapeEntry> read(const juce::File& file, const juce::File& base);
+
+    private:
+      void load();
+      void store() const;
+      juce::File root_;
+      std::vector<juce::File> locations_;
+      std::vector<std::string> favorites_;
+      bool compact_ = true;
+  };
+} // namespace modulith::patch
