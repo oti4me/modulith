@@ -352,6 +352,7 @@ namespace modulith::graph {
       protected:
         void build(const PrepareInfo& info) override {
           distortion_ = addKernel(std::make_unique<Distortion>());
+          distortion_->setPerVoice(poly());
           distortion_->useOutput(Node::audioOutput(0));
           distortion_->plug(paramOut(kDistType), Distortion::kType);
           distortion_->plug(paramOut(kDistDrive), Distortion::kDrive);

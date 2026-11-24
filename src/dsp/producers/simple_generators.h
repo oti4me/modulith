@@ -58,6 +58,10 @@ namespace modulith {
 
       // The source an unconnected drive input reads: lets a kernel skip the work.
       void setQuiet(const Output* quiet) { quiet_ = quiet; }
+      // A new noise seed for a voice pair's clone (message thread, when voices are made), so
+      // each pair's randomness is its own: a chord on fresh voices is not one noise burst
+      // played several times over.
+      static uint32_t freshSeed();
 
     protected:
       explicit GeneratorKernel(int num_inputs) : Processor(num_inputs, kNumOutputs), pan_amplitude_(0.0f) { }
@@ -121,7 +125,11 @@ namespace modulith {
 
       StringGenerator();
       void process(int num_samples) override;
-      Processor* clone() const override { return new StringGenerator(*this); }
+      Processor* clone() const override {
+        auto* copy = new StringGenerator(*this);
+        copy->noise_ = freshSeed();
+        return copy;
+      }
 
     private:
       struct String {
@@ -233,7 +241,11 @@ namespace modulith {
 
       AliasGenerator();
       void process(int num_samples) override;
-      Processor* clone() const override { return new AliasGenerator(*this); }
+      Processor* clone() const override {
+        auto* copy = new AliasGenerator(*this);
+        copy->noise_ = freshSeed();
+        return copy;
+      }
       // One mangled sample for phase `t` (also what the editor draws); `random` feeds the
       // noise shape.
       static mono_float sample(int shape, mono_float t, mono_float wrap, mono_float mask, mono_float threshold,
@@ -273,7 +285,11 @@ namespace modulith {
 
       ModalGenerator();
       void process(int num_samples) override;
-      Processor* clone() const override { return new ModalGenerator(*this); }
+      Processor* clone() const override {
+        auto* copy = new ModalGenerator(*this);
+        copy->noise_ = freshSeed();
+        return copy;
+      }
       // Mode `index`'s frequency as a multiple of the note, for a body.
       static mono_float ratio(int body, int index, mono_float inharmonic);
 
@@ -316,7 +332,11 @@ namespace modulith {
 
       SamplerKernel();
       void process(int num_samples) override;
-      Processor* clone() const override { return new SamplerKernel(*this); }
+      Processor* clone() const override {
+        auto* copy = new SamplerKernel(*this);
+        copy->noise_ = freshSeed();
+        return copy;
+      }
       Sample* getSample() { return sample_.get(); }
       // Engine v2 voice contexts: play another kernel's sample (shared, not copied).
       void shareSample(const SamplerKernel& other) { sample_ = other.sample_; }
@@ -411,7 +431,11 @@ namespace modulith {
 
       GrainGenerator();
       void process(int num_samples) override;
-      Processor* clone() const override { return new GrainGenerator(*this); }
+      Processor* clone() const override {
+        auto* copy = new GrainGenerator(*this);
+        copy->noise_ = freshSeed();
+        return copy;
+      }
       Sample* getSample(int slot = 0) { return samples_[slot].get(); }
       // Which slots hold a sample (a bit each; the first always does). Set only on a
       // generator that is not yet running.
@@ -562,6 +586,9 @@ namespace modulith {
       // What every clone and twin reads: set before the node goes live.
       struct Slot {
           std::shared_ptr<const MultisampleData> data;
+          // Notes started, by every voice: round robin takes turns across the keyboard, not
+          // within one voice pair (each pair is a clone of its own, run by any context).
+          std::atomic<unsigned> notes{ 0 };
       };
       // The fade after a key is let go, for the release knob: 5 ms up to 5 s; at full, none
       // (the patch's envelopes end the note).
@@ -586,7 +613,6 @@ namespace modulith {
           bool primed = false;
       };
       Voice voices_[2];
-      int note_counter_ = 0;
       std::shared_ptr<Slot> slot_;
   };
 
@@ -638,7 +664,11 @@ namespace modulith {
 
       SpectralGenerator();
       void process(int num_samples) override;
-      Processor* clone() const override { return new SpectralGenerator(*this); }
+      Processor* clone() const override {
+        auto* copy = new SpectralGenerator(*this);
+        copy->noise_ = freshSeed();
+        return copy;
+      }
       Sample* getSample() { return sample_.get(); }
       const std::shared_ptr<Slot>& slot() const { return slot_; }
       void share(const SpectralGenerator& other) {

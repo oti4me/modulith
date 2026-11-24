@@ -111,8 +111,13 @@ namespace modulith {
       current_samples += 1.0f;
 
       poly_float current_sample = audio_in[i];
-      poly_float current_downsample = current_sample & constants::kFirstMask;
-      current_downsample += utils::swapVoices(current_downsample);
+      // Packed, lanes 2 and 3 hold the next frame: hold the first frame's in both. Per voice,
+      // each voice holds its own.
+      poly_float current_downsample = current_sample;
+      if (!per_voice_) {
+        current_downsample = current_sample & constants::kFirstMask;
+        current_downsample += utils::swapVoices(current_downsample);
+      }
 
       poly_mask update = poly_float::greaterThanOrEqual(current_samples, current_period);
       last_distorted_value_ = utils::maskLoad(last_distorted_value_, current_downsample, update);
@@ -130,8 +135,16 @@ namespace modulith {
     poly_float* audio_out = output(kAudioOut)->buffer;
     poly_float* drive_out = output(kDriveOut)->buffer;
 
-    int compact_samples = compactAudio(audio_out, audio_in, num_samples);
-    compactAudio(drive_out, input(kDrive)->source->buffer, num_samples);
+    int compact_samples = num_samples;
+    if (per_voice_) {
+      if (audio_out != audio_in) // after the filter it works in place
+        utils::copyBuffer(audio_out, audio_in, num_samples);
+      utils::copyBuffer(drive_out, input(kDrive)->source->buffer, num_samples);
+    }
+    else {
+      compact_samples = compactAudio(audio_out, audio_in, num_samples);
+      compactAudio(drive_out, input(kDrive)->source->buffer, num_samples);
+    }
 
     if (type != type_) {
       type_ = type;
@@ -159,7 +172,8 @@ namespace modulith {
       default: utils::copyBuffer(audio_out, audio_in, num_samples); return;
     }
 
-    expandAudio(audio_out, audio_out, num_samples);
+    if (!per_voice_)
+      expandAudio(audio_out, audio_out, num_samples);
   }
 
   void Distortion::process(int num_samples) {

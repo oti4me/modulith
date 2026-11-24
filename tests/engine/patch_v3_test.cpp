@@ -3828,3 +3828,135 @@ TEST_CASE("patch v3: a drive reaches every voice, not only the first context's",
     CHECK(std::abs(driven[note] - driven[0]) < driven[0] * 0.05f);
   }
 }
+
+namespace {
+  // Notes played with `setup`, all at once (a chord) or one after another; what is heard, left
+  // plus half the right, for each go.
+  using VoiceSetup = std::function<void(PatchEditor&, const std::string& chain, const std::string& source)>;
+  std::vector<std::vector<float>> playNotes(const VoiceSetup& setup, const std::vector<int>& keys, bool together,
+                                            int held = 30) {
+    EngineHost host(0);
+    Patch init = initPatch();
+    init.voice.oversampling = 1;
+    REQUIRE(host.editor().load(init));
+    PatchEditor& editor = host.editor();
+    std::string chain = editor.patch().chains[0].id;
+    std::string old = editor.patch().chains[0].sources[0].id;
+    std::string source = editor.addSource(chain, "gen.sine");
+    REQUIRE(editor.removeModule(old));
+    setup(editor, chain, source);
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    std::vector<std::vector<float>> heard;
+    size_t goes = together ? 1 : keys.size();
+    for (size_t go = 0; go < goes; ++go) {
+      for (size_t k = 0; k < keys.size(); ++k)
+        if (together || k == go)
+          midi.addEvent(MidiMessage::noteOn(1, keys[k], 0.8f), 0);
+      std::vector<float> out;
+      for (int b = 0; b < held; ++b) {
+        buffer.clear();
+        host.processBlock(buffer, midi);
+        midi.clear();
+        for (int i = 0; i < 256; ++i)
+          out.push_back(buffer.getSample(0, i) + 0.5f * buffer.getSample(1, i));
+      }
+      heard.push_back(std::move(out));
+      for (int key : keys)
+        midi.addEvent(MidiMessage::noteOff(1, key), 0);
+      for (int b = 0; b < 120; ++b) {
+        buffer.clear();
+        host.processBlock(buffer, midi);
+        midi.clear();
+      }
+    }
+    return heard;
+  }
+} // namespace
+
+TEST_CASE("patch v3: the distortion insert keeps each voice of a pair its own", "[patch3]") {
+  // Per voice, two notes together are each note alone, added: the second voice of a pair is
+  // not the first one's audio (the stereo effect's packing of two frames into one).
+  for (int type = 0; type < 6; ++type) {
+    CAPTURE(type);
+    VoiceSetup setup = [type](PatchEditor& editor, const std::string& chain, const std::string&) {
+      std::string distortion = editor.addInsert(chain, "insert.distortion");
+      REQUIRE(editor.setParam(distortion, "type", static_cast<float>(type)));
+      REQUIRE(editor.setParam(distortion, "drive", 12.0f));
+    };
+    std::vector<float> low = playNotes(setup, { 57 }, true)[0];
+    std::vector<float> high = playNotes(setup, { 64 }, true)[0];
+    std::vector<float> both = playNotes(setup, { 57, 64 }, true)[0];
+    REQUIRE(rms(both) > 0.1f);
+    std::vector<float> rest(both.size());
+    for (size_t i = 0; i < both.size(); ++i)
+      rest[i] = both[i] - low[i] - high[i];
+    CHECK(rms(rest) < rms(both) * 1e-3f);
+  }
+}
+
+TEST_CASE("patch v3: a modal generator's first note on a voice is no louder than the next", "[patch3]") {
+  // The noise burst's level was worked out before a new note set its length: a voice's
+  // first note burst about thirty times too loud.
+  std::vector<std::vector<float>> notes = playNotes(
+      [](PatchEditor& editor, const std::string& chain, const std::string& source) {
+        REQUIRE(!editor.addSource(chain, "gen.modal").empty());
+        REQUIRE(editor.removeModule(source));
+      },
+      std::vector<int>(8, 57), false, 40);
+  float quietest = 1e9f, loudest = 0.0f;
+  for (const std::vector<float>& note : notes) {
+    quietest = std::min(quietest, rms(note));
+    loudest = std::max(loudest, rms(note));
+  }
+  REQUIRE(quietest > 0.01f);
+  CHECK(loudest < quietest * 1.6f);
+}
+
+TEST_CASE("patch v3: multisample round robin takes turns across voices", "[patch3]") {
+  // Three recordings of one key taking turns: each note after the last plays the next one,
+  // whichever voice (and voice pair, and context) it lands on.
+  juce::File folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                          .getChildFile("modulith_rr_test_" + juce::String(juce::Random::getSystemRandom().nextInt(1 << 30)));
+  REQUIRE(folder.createDirectory());
+  const float hertz[] = { 200.0f, 300.0f, 450.0f };
+  for (int r = 0; r < 3; ++r) {
+    juce::AudioBuffer<float> audio(1, kSampleRate);
+    for (int i = 0; i < kSampleRate; ++i)
+      audio.setSample(0, i, 0.8f * std::sin(6.2831853f * hertz[r] * i / kSampleRate));
+    std::unique_ptr<juce::FileOutputStream> stream = folder.getChildFile("rr" + juce::String(r) + ".wav").createOutputStream();
+    REQUIRE(stream);
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(stream.release(), kSampleRate, 1, 16, {}, 0));
+    REQUIRE(writer);
+    REQUIRE(writer->writeFromAudioSampleBuffer(audio, 0, kSampleRate));
+  }
+  juce::File sfz = folder.getChildFile("Turns.sfz");
+  REQUIRE(sfz.replaceWithText("<group> seq_length=3 pitch_keycenter=60\n"
+                              "<region> sample=rr0.wav seq_position=1\n"
+                              "<region> sample=rr1.wav seq_position=2\n"
+                              "<region> sample=rr2.wav seq_position=3\n"));
+  std::vector<std::vector<float>> notes = playNotes(
+      [&](PatchEditor& editor, const std::string& chain, const std::string& source) {
+        std::string multi = editor.addSource(chain, "gen.multi");
+        REQUIRE(editor.removeModule(source));
+        json state;
+        state["sfz"] = sfz.getFullPathName().toStdString();
+        REQUIRE(editor.setState(multi, state));
+      },
+      std::vector<int>(9, 60), false);
+  for (size_t n = 0; n < notes.size(); ++n) {
+    CAPTURE(n);
+    // The pitch, from the crossings of zero (after the start).
+    const std::vector<float>& note = notes[n];
+    int crossings = 0;
+    for (size_t i = 2049; i < note.size(); ++i)
+      crossings += (note[i - 1] <= 0.0f) != (note[i] <= 0.0f);
+    double heard = crossings * 0.5 * kSampleRate / static_cast<double>(note.size() - 2049);
+    double expected = hertz[n % 3];
+    CHECK(std::abs(heard - expected) < expected * 0.05);
+  }
+  CHECK(folder.deleteRecursively());
+}

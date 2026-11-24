@@ -60,6 +60,12 @@ namespace modulith {
 
   // ---------------------------------------------------------------- shared frame
 
+  uint32_t GeneratorKernel::freshSeed() {
+    static uint32_t next = 0x85ebca6bu;
+    next = next * 1664525u + 1013904223u;
+    return next | 1u; // xorshift never leaves zero
+  }
+
   poly_float GeneratorKernel::noteFrequency() const {
     poly_float midi = input(kMidi)->at(0);
     poly_float transpose = input(kTranspose)->at(0);
@@ -601,7 +607,6 @@ namespace modulith {
       // Noise builds up in a resonator the longer it rings: scale it by the lowest mode's
       // ring time so bursts and sustained noise land near the knock's level.
       mono_float ring_samples = std::max(64.0f, seconds * sample_rate / 6.9f);
-      block.burst_scale = 2.0f / std::sqrt(static_cast<mono_float>(std::max(2, voice.burst_total)));
       block.sustain_scale = 0.8f / std::sqrt(ring_samples);
 
       if (starting(reset_mask, v) || !voice.primed) {
@@ -615,6 +620,8 @@ namespace modulith {
         voice.burst_left = voice.burst_total;
         voice.primed = true;
       }
+      // After a new note has set the burst's length (a voice's first note found it unset).
+      block.burst_scale = 2.0f / std::sqrt(static_cast<mono_float>(std::max(2, voice.burst_total)));
     }
 
     for (int i = 0; i < num_samples; ++i) {
@@ -1357,12 +1364,15 @@ namespace modulith {
           bool round_robin = setting(kRoundRobin, v) != 0.0f;
           mono_float loudness = 1.0f - unit(kVelocityLevel, v) * (1.0f - struck);
           mono_float start = unit(kStart, v) * 0.5f;
+          // Only a note starting takes a turn (not a lane woken unused with its pair).
+          unsigned count = starting(reset_mask, v) ? slot_->notes.fetch_add(1, std::memory_order_relaxed)
+                                                   : slot_->notes.load(std::memory_order_relaxed);
           int used = 0;
           for (int z = 0; z < static_cast<int>(data->zones.size()) && used < kMaxLayers; ++z) {
             const MultisampleData::Zone& zone = data->zones[static_cast<size_t>(z)];
             if (key < zone.low_key || key > zone.high_key || level < zone.low_velocity || level > zone.high_velocity)
               continue;
-            int turn = round_robin ? note_counter_ % std::max(1, zone.sequence_length) + 1 : 1;
+            int turn = round_robin ? static_cast<int>(count % static_cast<unsigned>(std::max(1, zone.sequence_length))) + 1 : 1;
             if (zone.sequence_position != turn || zone.length < 8)
               continue;
             Layer& layer = voice.layers[used++];
@@ -1372,7 +1382,6 @@ namespace modulith {
             layer.left = 1.41421356237f * std::cos(angle) * zone.gain * loudness;
             layer.right = 1.41421356237f * std::sin(angle) * zone.gain * loudness;
           }
-          ++note_counter_;
         }
       }
       // A key let go starts the fade.

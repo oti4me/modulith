@@ -86,6 +86,9 @@ namespace modulith {
 
       // Engine v2 runs distortion per voice as a generator insert; the state is plain values.
       virtual Processor* clone() const override { return new Distortion(*this); }
+      // Per voice (an insert), every lane is a voice's own: no packing two frames of the
+      // stereo pair into one, which would play the first voice in the second's place.
+      void setPerVoice(bool per_voice) { per_voice_ = per_voice; }
 
       virtual void process(int num_samples) override;
       virtual void processWithInput(const poly_float* audio_in, int num_samples) override;
@@ -101,6 +104,7 @@ namespace modulith {
       poly_float last_distorted_value_;
       poly_float current_samples_;
       int type_;
+      bool per_voice_ = false;
 
       MODULITH_LEAK_DETECTOR(Distortion)
   };
