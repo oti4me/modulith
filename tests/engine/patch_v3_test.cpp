@@ -298,6 +298,31 @@ TEST_CASE("patch v3: the engine host plays MIDI in any block size and maps host 
   CHECK(buffer.getRMSLevel(0, 0, 512) < 1e-3f);
   host.setHostParameter(EngineHost::kMasterVolumeParameter, 0.5f);
 
+  // It is the output level, not the patch's: half the value halves what comes out, the
+  // master's own level is left alone, and loading a patch does not move it.
+  float master_gain = host.editor().patch().master.fader.params.count("gain") ? host.editor().patch().master.fader.params.at("gain") : 1.0f;
+  for (int i = 0; i < 4; ++i)
+    host.processBlock(buffer, midi);
+  float unity = buffer.getRMSLevel(0, 0, 512);
+  host.setHostParameter(EngineHost::kMasterVolumeParameter, 0.25f);
+  host.idle();
+  for (int i = 0; i < 2; ++i)
+    host.processBlock(buffer, midi);
+  CHECK(std::abs(buffer.getRMSLevel(0, 0, 512) - unity * 0.5f) < unity * 0.05f);
+  float after = host.editor().patch().master.fader.params.count("gain") ? host.editor().patch().master.fader.params.at("gain") : 1.0f;
+  CHECK(after == master_gain);
+  REQUIRE(host.editor().load(init));
+  host.idle();
+  CHECK(host.hostParameter(EngineHost::kMasterVolumeParameter) == 0.25f);
+  host.setHostParameter(EngineHost::kMasterVolumeParameter, 0.5f);
+  REQUIRE(host.editor().load(init));
+  host.idle();
+  midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 100);
+  host.processBlock(buffer, midi);
+  midi.clear();
+  for (int i = 0; i < 20; ++i)
+    host.processBlock(buffer, midi);
+
   // An automation slot drives the parameter it is assigned to.
   std::string osc = host.editor().patch().chains[0].sources[0].id;
   REQUIRE(host.editor().setAutomationSlot(5, osc + ".transpose"));

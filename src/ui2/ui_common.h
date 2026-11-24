@@ -168,6 +168,10 @@ namespace modulith::ui2 {
       juce::File themesFolder() { return library().root().getSiblingFile("Themes"); }
       // Loads the previous (-1) or next (+1) preset in the browser's order.
       std::function<void(int)> stepPreset;
+      // The master volume (0..1, 0.5 unity): set through the plugin so the host hears it, a drag
+      // bracketed as one gesture. Unset (tools), the footer sets the engine host's value itself.
+      std::function<void(float)> setMasterVolume;
+      std::function<void(bool starting)> masterVolumeGesture;
       // Opens the wavetable editor for an oscillator.
       std::function<void(const std::string&)> openWavetableEditor;
       // Shows a component in a call-out next to `anchor`.

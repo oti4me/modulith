@@ -14,6 +14,7 @@
  * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <cmath>
 #include "engine_host.h"
 
 #include "node_library.h"
@@ -42,6 +43,7 @@ namespace modulith::patch {
       binding.store(nullptr);
     for (auto& value : values_)
       value.store(0.0f);
+    values_[kMasterVolumeParameter].store(0.5f); // unity
     for (auto& dirty : dirty_)
       dirty.store(false);
     for (auto& binding : midi_bindings_)
@@ -153,7 +155,7 @@ namespace modulith::patch {
       publishBinding(index, std::move(binding));
     };
 
-    publish(kMasterVolumeParameter, kMasterId, "gain");
+    // (The master volume is bound to nothing in the patch: it scales the output itself.)
     for (int i = 0; i < kNumMacros; ++i)
       publish(kFirstMacroParameter + i, patch.macros[i].id, "value");
     for (int i = 0; i < kNumAutomationSlots; ++i) {
@@ -316,25 +318,30 @@ namespace modulith::patch {
         input_held_ = false;
       }
       engine_.process(samples);
-      // Lanes 0 and 1 of each sample are left and right; copy both in one pass.
+      // Lanes 0 and 1 of each sample are left and right; copy both in one pass, through the
+      // master volume (gliding over the block when it moved).
       const poly_float* __restrict out = engine_.output().buffer;
       float* __restrict left = channels > 0 ? buffer.getWritePointer(0, start) : nullptr;
       float* __restrict right = channels > 1 ? buffer.getWritePointer(1, start) : nullptr;
-      if (left && right) {
-        for (int i = 0; i < samples; ++i) {
-          left[i] = out[i][0];
-          right[i] = out[i][1];
-        }
-      } else if (left) {
-        for (int i = 0; i < samples; ++i)
-          left[i] = out[i][0];
+      float target = masterVolumeGain(values_[kMasterVolumeParameter].load(std::memory_order_relaxed));
+      float gain = output_gain_;
+      float step = (target - gain) / static_cast<float>(samples);
+      float loudest[2] = { 0.0f, 0.0f };
+      for (int i = 0; i < samples; ++i) {
+        gain += step;
+        float l = out[i][0] * gain;
+        float r = out[i][1] * gain;
+        loudest[0] = std::max(loudest[0], std::abs(l));
+        loudest[1] = std::max(loudest[1], std::abs(r));
+        if (left)
+          left[i] = l;
+        if (right)
+          right[i] = r;
       }
+      output_gain_ = target;
       for (int channel = 2; channel < channels; ++channel)
         buffer.copyFrom(channel, start, buffer, 1, start, samples);
-      // Peak meters: the editor takes (and clears) the running maximum.
-      poly_float loudest = 0.0f;
-      for (int i = 0; i < samples; ++i)
-        loudest = utils::max(loudest, poly_float::abs(out[i]));
+      // Peak meters (what leaves the plugin): the editor takes (and clears) the running maximum.
       for (int channel = 0; channel < 2; ++channel) {
         float held = peak_[channel].load(std::memory_order_relaxed);
         if (loudest[channel] > held)

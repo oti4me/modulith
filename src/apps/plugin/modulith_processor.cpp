@@ -112,6 +112,7 @@ void ModulithProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
 namespace {
   constexpr const char* kLayoutKey = "editor_layout";
+  constexpr const char* kMasterVolumeKey = "master_volume";
 }
 
 void ModulithProcessor::getStateInformation(juce::MemoryBlock& dest) {
@@ -134,6 +135,8 @@ void ModulithProcessor::getStateInformation(juce::MemoryBlock& dest) {
                         { "collapsed_generators", layout_.collapsed_generators },
                         { "open_envelopes", layout_.open_envelopes },
                         { "selected_lane", layout_.selected_lane } };
+  // The master volume belongs to the project, not the patch (presets never carry it).
+  patch[kMasterVolumeKey] = host_.hostParameter(modulith::patch::EngineHost::kMasterVolumeParameter);
   std::string state = patch.dump();
   dest.replaceAll(state.data(), state.size());
 }
@@ -145,6 +148,12 @@ void ModulithProcessor::setStateInformation(const void* data, int size) {
     if (state.is_object() && state.count(kLayoutKey) > 0) {
       saved_layout = state[kLayoutKey];
       state.erase(kLayoutKey);
+    }
+    if (state.is_object() && state.count(kMasterVolumeKey) > 0) {
+      if (state[kMasterVolumeKey].is_number())
+        host_.setHostParameter(modulith::patch::EngineHost::kMasterVolumeParameter,
+                               juce::jlimit(0.0f, 1.0f, state[kMasterVolumeKey].get<float>()));
+      state.erase(kMasterVolumeKey);
     }
     if (host_.editor().loadJson(state)) {
       host_.syncSequencer();
@@ -197,6 +206,19 @@ void ModulithProcessor::setOversampling(int oversample) {
   if (!host_.editor().setVoice(voice))
     return;
   reprepareIfNeeded();
+}
+
+void ModulithProcessor::setMasterVolume(float normalized) {
+  auto* parameter = parameters_[modulith::patch::EngineHost::kMasterVolumeParameter];
+  parameter->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, normalized));
+}
+
+void ModulithProcessor::masterVolumeGesture(bool starting) {
+  auto* parameter = parameters_[modulith::patch::EngineHost::kMasterVolumeParameter];
+  if (starting)
+    parameter->beginChangeGesture();
+  else
+    parameter->endChangeGesture();
 }
 
 void ModulithProcessor::timerCallback() {

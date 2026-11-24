@@ -20,6 +20,8 @@ ModulithEditor::ModulithEditor(ModulithProcessor& processor) :
     juce::AudioProcessorEditor(processor), processor_(processor),
     context_(processor.host(), [&processor](int oversample) { processor.setOversampling(oversample); }) {
   context_.setLayout(&processor.layout());
+  context_.setMasterVolume = [&processor](float normalized) { processor.setMasterVolume(normalized); };
+  context_.masterVolumeGesture = [&processor](bool starting) { processor.masterVolumeGesture(starting); };
   modulith::ui2::loadThemePreference(context_.themesFolder());
   main_ = std::make_unique<modulith::ui2::MainEditor>(context_);
   addAndMakeVisible(*main_);

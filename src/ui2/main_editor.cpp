@@ -988,8 +988,8 @@ namespace modulith::ui2 {
 
   // ---------------------------------------------------------------- footer
 
-  // A thin bar along the foot of the window, on every page: the master volume (the master's
-  // level, a patch parameter) and the CPU and voice readings.
+  // A thin bar along the foot of the window, on every page: the master volume (the plugin's
+  // output level: saved with the project, never with a preset) and the CPU and voice readings.
   class MainEditor::Footer : public juce::Component {
     public:
       static constexpr int kHeight = 20;
@@ -1004,17 +1004,34 @@ namespace modulith::ui2 {
         caption_.setJustificationType(juce::Justification::centredRight);
         level_.setJustificationType(juce::Justification::centredLeft);
         readout_.setJustificationType(juce::Justification::centredRight);
-      }
-      // The master's level control, made again with the editor's panels.
-      void setVolume(std::unique_ptr<ParamControl> volume) {
-        volume_ = std::move(volume);
-        if (volume_) {
-          volume_->setStyle(ParamControl::Style::kHSlider);
-          volume_->setTooltip("Master volume (the master's level)");
-          addAndMakeVisible(*volume_);
-        }
-        resized();
-        animate(); // the level and the readings show at once, not from the next tick
+
+        volume_.setSliderStyle(juce::Slider::LinearHorizontal);
+        volume_.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
+        volume_.setRange(0.0, 1.0);
+        volume_.setDoubleClickReturnValue(true, 0.5); // unity
+        volume_.setColour(juce::Slider::rotarySliderFillColourId, colours::kEffect);
+        volume_.getProperties().set("rest", 6.0);
+        volume_.setTooltip("Master volume: the output level, kept with the project (presets do not change it). "
+                           "Double-click for 0 dB.");
+        volume_.setValue(context_.host().hostParameter(patch::EngineHost::kMasterVolumeParameter), juce::dontSendNotification);
+        volume_.onDragStart = [this] {
+          if (context_.masterVolumeGesture)
+            context_.masterVolumeGesture(true);
+        };
+        volume_.onDragEnd = [this] {
+          if (context_.masterVolumeGesture)
+            context_.masterVolumeGesture(false);
+        };
+        volume_.onValueChange = [this] {
+          float value = static_cast<float>(volume_.getValue());
+          if (context_.setMasterVolume)
+            context_.setMasterVolume(value);
+          else
+            context_.host().setHostParameter(patch::EngineHost::kMasterVolumeParameter, value);
+          showLevel();
+        };
+        addAndMakeVisible(volume_);
+        showLevel();
         updateMeter();
       }
       void updateMeter() {
@@ -1023,29 +1040,20 @@ namespace modulith::ui2 {
                              juce::String(engine.numActiveVoices()),
                          juce::dontSendNotification);
       }
-      // The animation tick: the level in dB, as the fader moves.
+      // The animation tick: follows the host's automation of the volume.
       void animate() {
-        float gain = 1.0f;
-        const patch::Module& master = context_.patch().master.fader;
-        auto found = master.params.find("gain");
-        if (found != master.params.end())
-          gain = found->second;
-        juce::String text = gain <= 0.0001f ? juce::String::fromUTF8("\xe2\x88\x92\xe2\x88\x9e dB")
-                                            : juce::String(juce::Decibels::gainToDecibels(gain), 1) + " dB";
-        if (text.startsWithChar('-'))
-          text = juce::String::fromUTF8("\xe2\x88\x92") + text.substring(1); // a true minus
-        if (text != level_.getText())
-          level_.setText(text, juce::dontSendNotification);
-        if (volume_)
-          volume_->refresh();
+        float value = context_.host().hostParameter(patch::EngineHost::kMasterVolumeParameter);
+        if (!volume_.isMouseButtonDown() && std::abs(value - static_cast<float>(volume_.getValue())) > 1e-6f) {
+          volume_.setValue(value, juce::dontSendNotification);
+          showLevel();
+        }
       }
       void resized() override {
         auto bounds = getLocalBounds().reduced(10, 0);
         readout_.setBounds(bounds.removeFromRight(150));
         bounds.removeFromRight(18);
         level_.setBounds(bounds.removeFromRight(56));
-        if (volume_)
-          volume_->setBounds(bounds.removeFromRight(120).withSizeKeepingCentre(120, 10));
+        volume_.setBounds(bounds.removeFromRight(120).withSizeKeepingCentre(120, 14));
         bounds.removeFromRight(8);
         caption_.setBounds(bounds.removeFromRight(56));
       }
@@ -1057,9 +1065,18 @@ namespace modulith::ui2 {
       }
 
     private:
+      void showLevel() {
+        float gain = patch::EngineHost::masterVolumeGain(static_cast<float>(volume_.getValue()));
+        juce::String text = gain <= 0.0001f ? juce::String::fromUTF8("\xe2\x88\x92\xe2\x88\x9e dB")
+                                            : juce::String(juce::Decibels::gainToDecibels(gain), 1) + " dB";
+        if (text.startsWithChar('-'))
+          text = juce::String::fromUTF8("\xe2\x88\x92") + text.substring(1); // a true minus
+        level_.setText(text, juce::dontSendNotification);
+      }
+
       UiContext& context_;
       juce::Label caption_, level_, readout_;
-      std::unique_ptr<ParamControl> volume_;
+      juce::Slider volume_;
   };
 
   MainEditor::MainEditor(UiContext& context) : context_(context) {
@@ -1839,15 +1856,6 @@ namespace modulith::ui2 {
     }
     effects_canvas_.addAndMakeVisible(*effects);
     columns_.push_back(std::move(effects));
-    // The master volume in the footer: the master's level, whichever lane is shown.
-    {
-      std::unique_ptr<ParamControl> volume;
-      if (const graph::NodeType* type = graph::findNodeType(patch.master.fader.type))
-        for (const graph::ParamSpec& spec : type->params)
-          if (spec.name == "gain")
-            volume = std::make_unique<ParamControl>(context_, patch.master.fader.id, spec, themed(0x99bbbbbb));
-      footer_->setVolume(std::move(volume));
-    }
 
     // ---- Modulators (bottom): one height; each can collapse to its name strip ----
     // The sequencer's lanes first (narrow strips, always in reach without scrolling), then

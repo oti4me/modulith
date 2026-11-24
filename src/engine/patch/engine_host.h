@@ -28,6 +28,7 @@
 #include "patch_editor.h"
 #include "voice_worker_pool.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <memory>
@@ -36,7 +37,8 @@
 namespace modulith::patch {
   class EngineHost {
     public:
-      // Host parameter layout.
+      // Host parameter layout. The master volume is the plugin's output level, after
+      // everything (not part of the patch: a preset never changes it); 0.5 is unity, 1 is +6 dB.
       static constexpr int kMasterVolumeParameter = 0;
       static constexpr int kFirstMacroParameter = 1;
       static constexpr int kFirstSlotParameter = kFirstMacroParameter + kNumMacros;
@@ -92,6 +94,8 @@ namespace modulith::patch {
       // ---- Any thread ----
       float hostParameter(int index) const;
       void setHostParameter(int index, float normalized);
+      // The master volume as a gain (0 to 2; 1 at the default).
+      static float masterVolumeGain(float normalized) { return 2.0f * std::clamp(normalized, 0.0f, 1.0f); }
 
       // ---- Audio thread ----
       // `read_input`: the buffer arrives holding audio (the plugin's sidechain) for the audio
@@ -194,6 +198,7 @@ namespace modulith::patch {
       std::array<std::atomic<const Binding*>, kNumHostParameters> bindings_;
       std::array<std::unique_ptr<Binding>, kNumHostParameters> live_;
       std::array<std::atomic<float>, kNumHostParameters> values_;
+      float output_gain_ = 1.0f; // audio thread: the master volume as last applied
       std::array<std::atomic<bool>, kNumHostParameters> dirty_;
       // Replaced bindings, freed a couple of seconds later so a host thread that just read
       // one never sees it freed (setHostParameter holds the pointer for microseconds).

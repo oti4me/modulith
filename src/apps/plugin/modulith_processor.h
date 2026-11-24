@@ -61,6 +61,10 @@ class ModulithProcessor : public juce::AudioProcessor, private juce::Timer {
     modulith::ui2::EditorLayout& layout() { return layout_; }
     // Changing the oversampling prepares every node again, so audio is suspended briefly.
     void setOversampling(int oversample);
+    // The master volume (the output level, saved with the project, not the patch), from the
+    // editor: the host hears it, and a drag is one gesture for its automation.
+    void setMasterVolume(float normalized);
+    void masterVolumeGesture(bool starting);
 
   private:
     class HostParameter;
