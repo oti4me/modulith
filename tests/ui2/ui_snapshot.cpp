@@ -22,6 +22,7 @@
 
 #include "line_generator.h"
 #include "main_editor.h"
+#include "shape_browser.h"
 #include "chord_edit.h"
 #include "wavetable_component_factory.h"
 #include "wavetable_group.h"
@@ -118,6 +119,9 @@ int main(int argc, char* argv[]) {
   // "--dialog": a dialog, a tooltip and toggles as the editor's look draws them.
   bool dialog = args.contains("--dialog");
   args.removeString("--dialog");
+  // "--shapes": the first LFO's shape browser, compact and full, side by side.
+  bool shapes = args.contains("--shapes");
+  args.removeString("--shapes");
   // "--tall": a taller window, so a page that scrolls is seen whole.
   bool tall = args.contains("--tall");
   args.removeString("--tall");
@@ -698,6 +702,41 @@ int main(int argc, char* argv[]) {
         std::cerr << "control menu: no control for " << target << "\n";
     }
     image = main.createComponentSnapshot(main.getLocalBounds(), true, 1.0f);
+    if (shapes) {
+      std::string lfo;
+      for (const auto& module : editor.patch().modulators)
+        if (module.type.rfind("mod.lfo", 0) == 0 && lfo.empty())
+          lfo = module.id;
+      if (lfo.empty()) {
+        std::cerr << "shapes: no LFO in the patch\n";
+        return 1;
+      }
+      juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("modulith_snapshot_shapes");
+      root.deleteRecursively();
+      {
+        modulith::patch::ShapeLibrary library(root);
+        const auto& factory = modulith::patch::factoryShapes();
+        library.setFavorite(factory[1].id, true);
+        library.setFavorite(factory[20].id, true);
+        library.save("My Pump", "#sidechain", factory[30].line);
+        library.setCompact(true);
+      }
+      editor.setState(lfo, modulith::ui2::ShapeBrowser::stateFor(modulith::patch::factoryShapes()[1]));
+      juce::Image both(juce::Image::ARGB, 1420, 580, true);
+      juce::Graphics g(both);
+      g.fillAll(juce::Colour(0xff111214));
+      int x = 10;
+      for (int pass = 0; pass < 2; ++pass) {
+        modulith::ui2::ShapeBrowser browser(context, lfo, root, modulith::ui2::skin::sectionColour("mod.lfo"), nullptr);
+        browser.setLookAndFeel(&main.getLookAndFeel());
+        g.drawImageAt(browser.createComponentSnapshot(browser.getLocalBounds(), true, 1.0f), x, 10);
+        x += browser.getWidth() + 20;
+        browser.setLookAndFeel(nullptr);
+        modulith::patch::ShapeLibrary(root).setCompact(false);
+      }
+      root.deleteRecursively();
+      image = both;
+    }
     if (dialog) {
       // A rename dialog over the editor, with a tooltip and two toggles beside it.
       juce::AlertWindow window("Rename", "", juce::MessageBoxIconType::NoIcon, nullptr);

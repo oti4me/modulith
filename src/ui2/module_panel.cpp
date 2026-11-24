@@ -20,6 +20,7 @@
 #include "line_generator.h"
 #include "node_library.h"
 #include "sample_source.h"
+#include "shape_browser.h"
 #include "synth_constants.h"
 #include "wavetable.h"
 #include "wavetable_creator.h"
@@ -679,6 +680,7 @@ namespace modulith::ui2 {
       host.showWaveMenu = [safe] { if (safe) safe->showWaveMenu(); };
       host.showShapeMenu = [safe] { if (safe) safe->showShapeMenu(); };
       host.stepBasicShape = [safe](int direction) { if (safe) safe->stepBasicShape(direction); };
+      host.showShapeBrowser = [safe](juce::Component& anchor) { if (safe) safe->showShapeBrowser(anchor); };
       host.editWavetable = [safe] {
         if (safe && safe->context_.openWavetableEditor)
           safe->context_.openWavetableEditor(safe->module_id_);
@@ -1034,6 +1036,13 @@ namespace modulith::ui2 {
       stepWavetable(direction);
       return;
     }
+    // An LFO: the shapes in its shape's library folder, wrapping (from a drawn one, the classics).
+    if (const patch::Module* module = context_.patch().findModule(module_id_)) {
+      if (auto state = ShapeBrowser::stepped(module->state.is_object() ? module->state : json(), libraryFolder("Shapes"), direction)) {
+        context_.check(context_.editor().setState(module_id_, *state));
+        return;
+      }
+    }
     // The five basic shapes, wrapping; from a drawn shape, the first or the last.
     int shape = currentShape();
     shape = shape < 0 ? (direction > 0 ? 0 : 4) : (shape + direction + 5) % 5;
@@ -1388,6 +1397,7 @@ namespace modulith::ui2 {
 
   void ModulePanel::showShapeMenu() {
     juce::PopupMenu menu;
+    menu.addItem(101, "Browse Shapes...");
     menu.addItem(100, "Edit Shape...");
     menu.addSeparator();
     for (int shape = 0; shape < 5; ++shape)
@@ -1396,20 +1406,46 @@ namespace modulith::ui2 {
     menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe](int result) {
       if (!safe || result == 0)
         return;
-      UiContext& context = safe->context_;
-      std::string id = safe->module_id_;
-      if (result == 100) {
-        const patch::Module* module = context.patch().findModule(id);
-        if (!module || !context.callOut)
-          return;
-        auto editor = std::make_unique<ShapeEditor>(module->state, [&context, id](json state) {
-          context.check(context.editor().setState(id, std::move(state)));
-        });
-        context.callOut(std::move(editor), safe->extra_button_);
+      if (result == 101) {
+        safe->showShapeBrowser(safe->extra_button_);
         return;
       }
-      context.check(context.editor().setState(id, shapeState(result - 1)));
+      if (result == 100) {
+        safe->editShape();
+        return;
+      }
+      json state = shapeState(result - 1);
+      state["name"] = kShapeNames[result - 1];
+      safe->context_.check(safe->context_.editor().setState(safe->module_id_, state));
     });
+  }
+
+  void ModulePanel::editShape() {
+    const patch::Module* module = context_.patch().findModule(module_id_);
+    if (!module || !context_.callOut)
+      return;
+    UiContext& context = context_;
+    std::string id = module_id_;
+    json state = module->state;
+    if (state.is_object())
+      state.erase("library"); // drawn on: no longer the library's shape
+    auto editor = std::make_unique<ShapeEditor>(state, [&context, id](json edited) {
+      if (edited.is_object())
+        edited.erase("library");
+      context.check(context.editor().setState(id, std::move(edited)));
+    });
+    context_.callOut(std::move(editor), extra_button_);
+  }
+
+  void ModulePanel::showShapeBrowser(juce::Component& anchor) {
+    if (!context_.callOut)
+      return;
+    juce::Component::SafePointer<ModulePanel> safe(this);
+    auto browser = std::make_unique<ShapeBrowser>(context_, module_id_, libraryFolder("Shapes"), skin::sectionColour(type_), [safe] {
+      if (safe)
+        safe->editShape();
+    });
+    context_.callOut(std::move(browser), anchor);
   }
 
   void ModulePanel::loadWavetableAudio(int style) {

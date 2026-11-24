@@ -1975,10 +1975,19 @@ namespace modulith::ui2 {
           }
           paintNameHeader(g, bounds.reduced(4.0f, 0.0f), name);
         }
+        // Arrows step through the shape's folder; a click opens the shape browser; a
+        // right-click the shape menu.
         void mouseDown(const juce::MouseEvent& event) override {
+          if (event.mods.isPopupMenu()) {
+            if (host_.showShapeMenu)
+              host_.showShapeMenu();
+            return;
+          }
           int zone = headerZone(getLocalBounds().toFloat().reduced(4.0f, 0.0f), event.position.x);
           if (zone != 0 && host_.stepBasicShape)
             host_.stepBasicShape(zone);
+          else if (host_.showShapeBrowser)
+            host_.showShapeBrowser(*this);
           else if (host_.showShapeMenu)
             host_.showShapeMenu();
         }

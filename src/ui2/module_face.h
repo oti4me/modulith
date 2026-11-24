@@ -37,7 +37,8 @@ namespace modulith::ui2 {
       std::function<void()> showModuleMenu;
       std::function<void()> showWaveMenu;
       std::function<void()> showShapeMenu;
-      std::function<void(int)> stepBasicShape; // -1 / +1 through the preset shapes
+      std::function<void(int)> stepBasicShape; // -1 / +1 through the preset shapes (an LFO: its library folder)
+      std::function<void(juce::Component&)> showShapeBrowser; // an LFO's shape library, under `anchor`
       std::function<void()> editWavetable;
       std::function<void()> loadSample;
       std::function<void(int)> stepSample; // -1 / +1 through the sample library

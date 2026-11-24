@@ -1240,8 +1240,9 @@ namespace modulith::ui2 {
           safe->showWavetableEditor(id);
       });
     };
-    context_.callOut = [](std::unique_ptr<juce::Component> content, juce::Component& anchor) {
-      juce::CallOutBox::launchAsynchronously(std::move(content), anchor.getScreenBounds(), nullptr);
+    context_.callOut = [this](std::unique_ptr<juce::Component> content, juce::Component& anchor) {
+      call_outs_.erase(std::remove_if(call_outs_.begin(), call_outs_.end(), [](const auto& box) { return box == nullptr; }), call_outs_.end());
+      call_outs_.emplace_back(&juce::CallOutBox::launchAsynchronously(std::move(content), anchor.getScreenBounds(), nullptr));
     };
 
     setWantsKeyboardFocus(true);
@@ -1300,6 +1301,10 @@ namespace modulith::ui2 {
   }
 
   MainEditor::~MainEditor() {
+    // Open call-outs first (a shape browser goes back to the shape it opened on).
+    for (auto& box : call_outs_)
+      delete box.getComponent();
+    call_outs_.clear();
     wavetable_editor_ = nullptr;
     context_.openWavetableEditor = nullptr;
     context_.stepPreset = nullptr;

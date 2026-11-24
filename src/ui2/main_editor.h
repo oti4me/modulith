@@ -80,6 +80,8 @@ namespace modulith::ui2 {
       std::unique_ptr<TopBar> top_bar_;
       std::unique_ptr<Footer> footer_;
       std::unique_ptr<PresetBrowser> browser_;
+      // Call-outs open from this editor (desktop windows): closed with it, while what they use is here.
+      std::vector<juce::Component::SafePointer<juce::CallOutBox>> call_outs_;
       std::unique_ptr<WavetableEditor> wavetable_editor_;
       std::pair<int, int> wavetable_slot_{ -1, -1 }; // its oscillator's generator and position
       juce::Viewport main_view_;
