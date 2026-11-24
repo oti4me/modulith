@@ -104,6 +104,7 @@ namespace modulith::ui2 {
       void loadWavetableAudio(int style);
       void setFm(int slot, juce::ComboBox& box);
       void stepBasicShape(int direction);
+      int currentShape() const;
       void stepFilterModel(int direction);
       void showFilterModels(juce::Component& anchor, bool styles);
       void showAllParameters();
@@ -132,7 +133,6 @@ namespace modulith::ui2 {
       // An x at the foot of the side strip: removes the module.
       std::unique_ptr<IconButton> remove_;
       juce::String meter_text_;
-      int basic_shape_ = 0;
       int sample_slot_ = 0; // the granular generator's slot being shown and loaded into
       // Puts a sample (or none, for null) in the current slot, keeping the others.
       void setSlotSample(const json& sample);

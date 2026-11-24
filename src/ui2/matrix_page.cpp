@@ -317,7 +317,11 @@ namespace modulith::ui2 {
             menu.showMenuAsync(juce::PopupMenu::Options());
             break;
           }
-          case kRemove: context_.check(context_.editor().removeRouting(id)); break;
+          case kRemove:
+            // A double-click's second press would remove the routing that moved up into this row.
+            if (event.getNumberOfClicks() == 1)
+              context_.check(context_.editor().removeRouting(id));
+            break;
           case kPower:
           case kAmount:
             dragging_ = columnAt(event.position.x);
@@ -724,11 +728,18 @@ namespace modulith::ui2 {
   }
 
   void MatrixPage::animate() {
-    // The rows' live ticks move while anything sounds, and settle once after.
-    bool playing = context_.playing();
-    if (playing || was_playing_)
+    // The rows' live ticks: repainted when what they show changes. A source that runs with no
+    // voice (a global LFO, a macro) moves its tick with no note held, too.
+    std::vector<float> shown;
+    for (const patch::Routing& routing : context_.patch().routings) {
+      float source = -2.0f; // not live
+      if (!routing.bypass)
+        context_.liveOutput(routing.source, 0, source);
+      shown.push_back(source);
+    }
+    if (shown != live_shown_)
       table_->repaint();
-    was_playing_ = playing;
+    live_shown_ = std::move(shown);
   }
 
   void MatrixPage::resized() {

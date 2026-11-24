@@ -104,6 +104,9 @@ namespace modulith::ui2 {
       int group_ = 0;
       int component_ = 0;
       int keyframe_ = 0;
+      // The keyframe the controls were built for: a keyframe removed or added before the
+      // selected one leaves the index alone but changes what is there.
+      const WavetableKeyframe* controls_keyframe_ = nullptr;
       int frame_ = 0;
       bool pending_ = false;
       bool in_gesture_ = false;

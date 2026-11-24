@@ -23,6 +23,7 @@
 #include "ui_common.h"
 
 #include <memory>
+#include <vector>
 #include <string>
 
 namespace modulith::ui2 {
@@ -51,6 +52,6 @@ namespace modulith::ui2 {
       std::unique_ptr<Table> table_;
       std::unique_ptr<Remap> remap_;
       juce::Rectangle<int> table_box_, remap_box_;
-      bool was_playing_ = false;
+      std::vector<float> live_shown_; // each routing's source as its live tick last showed it
   };
 } // namespace modulith::ui2

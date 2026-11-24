@@ -863,7 +863,7 @@ namespace modulith::ui2 {
   }
 
   void WavetableEditor::selectKeyframe(int index) {
-    if (index == keyframe_)
+    if (index == keyframe_ && selectedKeyframe() == controls_keyframe_)
       return;
     keyframe_ = index;
     buildControls();
@@ -1056,6 +1056,7 @@ namespace modulith::ui2 {
     control_items_.clear();
     WavetableComponent* component = selectedComponent();
     WavetableKeyframe* keyframe = selectedKeyframe();
+    controls_keyframe_ = keyframe;
     if (!component) {
       resized();
       return;

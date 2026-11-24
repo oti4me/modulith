@@ -831,8 +831,15 @@ namespace modulith::ui2 {
     std::string moving = details.description.toString().fromFirstOccurrenceOf("module:", false, false).toStdString();
     std::string chain_id;
     int index = 0;
-    if (locateInsert(context_.patch(), id_, chain_id, index))
-      context_.check(context_.editor().moveModule(moving, chain_id, index));
+    if (!locateInsert(context_.patch(), id_, chain_id, index))
+      return;
+    // Take its place: from earlier in the same row, that is the place after it (the index is
+    // counted before the moving one is taken out).
+    std::string from_chain;
+    int from = 0;
+    if (locateInsert(context_.patch(), moving, from_chain, from) && from_chain == chain_id && from < index)
+      index++;
+    context_.check(context_.editor().moveModule(moving, chain_id, index));
   }
 
   // ---------------------------------------------------------------- strip tools

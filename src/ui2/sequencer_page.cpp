@@ -383,7 +383,9 @@ namespace modulith::ui2 {
       // The step in play.
       void animate() {
         float step = -1.0f;
-        int now = context_.liveOutput(id_, 1, step) && context_.playing() ? juce::roundToInt(step) : -1;
+        // A lane runs with the host's transport (it needs no voice): lit while that plays or a note sounds.
+        bool running = context_.playing() || context_.host().transportPlaying();
+        int now = context_.liveOutput(id_, 1, step) && running ? juce::roundToInt(step) : -1;
         if (now != playing_) {
           playing_ = now;
           repaint(grid());

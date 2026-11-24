@@ -967,7 +967,12 @@ namespace modulith::ui2 {
     int index = 0;
     if (!locate(context_.patch(), module_id_, container, index))
       return;
-    // Dropped on this panel: take its place (this one moves down).
+    // Dropped on this panel: take its place. The index is counted before the moving one is
+    // taken out, so from earlier in the same list it is the place after this one.
+    std::string from_container;
+    int from = 0;
+    if (locate(context_.patch(), moving, from_container, from) && from_container == container && from < index)
+      index++;
     context_.check(context_.editor().moveModule(moving, container, index));
   }
 
@@ -1021,34 +1026,32 @@ namespace modulith::ui2 {
       onCollapse();
   }
 
+  // The basic shape the module has now, from the patch (not a count kept on the panel, which
+  // a rebuild, a preset or an undo would leave behind): 0 to 4 for Sine to Square, -1 for none.
+  int ModulePanel::currentShape() const {
+    const patch::Module* module = context_.patch().findModule(module_id_);
+    if (!module || !module->state.is_object())
+      return type_ == "gen.wavetable" ? -1 : 1; // an untouched LFO is a triangle; a wavetable, Init
+    if (!module->state.count("name") || !module->state["name"].is_string())
+      return -1;
+    std::string name = module->state["name"].get<std::string>();
+    for (int shape = 0; shape < 5; ++shape)
+      if (name == kShapeNames[shape])
+        return shape;
+    return -1;
+  }
+
   void ModulePanel::stepBasicShape(int direction) {
-    // Init, then the five basic shapes, wrapping.
-    constexpr int kChoices = 6;
     if (type_ == "gen.wavetable") {
       stepWavetable(direction);
       return;
     }
-    basic_shape_ = (basic_shape_ + direction + kChoices) % kChoices;
-    if (type_ == "gen.wavetable") {
-      if (basic_shape_ == 0) {
-        context_.check(context_.editor().setState(module_id_, json()));
-        return;
-      }
-      LineGenerator line;
-      line.jsonToState(shapeState(basic_shape_ - 1));
-      line.render();
-      Wavetable wavetable(kNumOscillatorWaveFrames);
-      WavetableCreator creator(&wavetable);
-      creator.initFromLineGenerator(&line);
-      json state = creator.stateToJson();
-      state["name"] = kShapeNames[basic_shape_ - 1];
-      context_.check(context_.editor().setState(module_id_, state));
-    } else {
-      int shape = (basic_shape_ + kChoices - 1) % kChoices;
-      json state = shapeState(std::min(shape, 4));
-      state["name"] = kShapeNames[std::min(shape, 4)];
-      context_.check(context_.editor().setState(module_id_, state));
-    }
+    // The five basic shapes, wrapping; from a drawn shape, the first or the last.
+    int shape = currentShape();
+    shape = shape < 0 ? (direction > 0 ? 0 : 4) : (shape + direction + 5) % 5;
+    json state = shapeState(shape);
+    state["name"] = kShapeNames[shape];
+    context_.check(context_.editor().setState(module_id_, state));
   }
 
   namespace {
@@ -1698,8 +1701,8 @@ namespace modulith::ui2 {
     juce::String current;
     if (module && module->state.is_object() && module->state.count("name") && module->state["name"].is_string())
       current = module->state["name"].get<std::string>();
-    // Where we are: a library file by its name, else the last basic shape stepped to.
-    int index = juce::jlimit(0, 5, basic_shape_);
+    // Where we are: Init, a basic shape or a library file, by its name (else from Init).
+    int index = currentShape() + 1;
     for (int i = 0; i < files.size(); ++i)
       if (files[i].getFileNameWithoutExtension() == current)
         index = 6 + i;
@@ -1708,7 +1711,6 @@ namespace modulith::ui2 {
       loadWavetableFile(files[index - 6]);
       return;
     }
-    basic_shape_ = index;
     if (index == 0) {
       context_.check(context_.editor().setState(module_id_, json()));
       return;

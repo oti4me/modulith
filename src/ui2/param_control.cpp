@@ -718,6 +718,8 @@ namespace modulith::ui2 {
           std::vector<patch::Routing> list = routings();
           if (row >= 0 && row < static_cast<int>(list.size()) && button >= 0) {
             patch::Routing changed = list[static_cast<size_t>(row)];
+            if (button == 2 && event.getNumberOfClicks() > 1)
+              return; // a double-click's second click: the routing now in this row is another one
             if (button == 2)
               context_.check(context_.editor().removeRouting(changed.id));
             else {

@@ -1621,7 +1621,9 @@ namespace modulith::ui2 {
             context_.check(context_.editor().setChainInputs(chain_id, inputs));
             return;
           }
-          std::string lane = result == 1 ? std::string(patch::kMasterId) : now.lanes[result - 10].id;
+          if (result != 1 && (result < 10 || result - 10 >= static_cast<int>(now.lanes.size())))
+            return; // the lanes changed while the menu was open
+          std::string lane = result == 1 ? std::string(patch::kMasterId) : now.lanes[static_cast<size_t>(result - 10)].id;
           std::vector<std::string> lanes = chain->lanes;
           auto found = std::find(lanes.begin(), lanes.end(), lane);
           if (found == lanes.end())
@@ -1913,7 +1915,9 @@ namespace modulith::ui2 {
         return;
       }
       const patch::Patch& now = context_.patch();
-      std::string output = result == 1 ? std::string(patch::kMasterId) : now.lanes[result - 10].id;
+      if (result != 1 && (result < 10 || result - 10 >= static_cast<int>(now.lanes.size())))
+        return; // the lanes changed while the menu was open
+      std::string output = result == 1 ? std::string(patch::kMasterId) : now.lanes[static_cast<size_t>(result - 10)].id;
       context_.check(context_.editor().setLaneOutput(lane_id, output));
     });
   }
