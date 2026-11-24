@@ -106,6 +106,11 @@ namespace modulith::ui2 {
       // Bars: how thick the bar is drawn at rest, in pixels, when its bounds are wider than
       // that so it is easier to grab. Under the mouse it fills (nearly) the whole bounds.
       void setRestThickness(float pixels) { slider_.getProperties().set("rest", pixels); }
+      // Horizontal bars: drawn as a level fader (a thin filled track and a slim bright line).
+      void setFaderLook() {
+        slider_.getProperties().set("fader", "1");
+        repaint();
+      }
       // Bars: the faint track alone (something else draws what it shows).
       void setBare() {
         slider_.getProperties().set("tick", "bare");

@@ -498,6 +498,24 @@ namespace modulith::ui2 {
       return;
     }
     bool vertical = style == juce::Slider::LinearVertical || style == juce::Slider::LinearBarVertical;
+    if (!vertical && slider.getProperties()["fader"].toString() == "1") {
+      // A level fader (the master's design): a thin track filled in the section colour up to
+      // a slim bright line, the track a little thicker under the mouse.
+      double span = slider.getMaximum() - slider.getMinimum();
+      float at = span > 0.0 ? static_cast<float>((slider.getValue() - slider.getMinimum()) / span) : 0.0f;
+      float track = slider.isMouseOverOrDragging() ? 4.0f : 3.0f;
+      auto line = bounds.withSizeKeepingCentre(bounds.getWidth(), track);
+      g.setColour(themed(0x24bbbbbb));
+      g.fillRoundedRectangle(line, track * 0.5f);
+      constexpr float kHandle = 2.5f;
+      float x = bounds.getX() + at * (bounds.getWidth() - kHandle);
+      g.setColour(colour);
+      g.fillRoundedRectangle(line.withRight(x + kHandle * 0.5f), track * 0.5f);
+      float tall = std::min(bounds.getHeight(), 12.0f);
+      g.setColour(colours::kBrightText);
+      g.fillRoundedRectangle(x, bounds.getCentreY() - tall * 0.5f, kHandle, tall, 1.0f);
+      return;
+    }
     bool bare = slider.getProperties()["tick"].toString() == "bare";
     bool tick = bare || slider.getProperties()["tick"].toString() == "1";
     // A bar given room to grow: thin at rest, thicker under the mouse or while dragged.

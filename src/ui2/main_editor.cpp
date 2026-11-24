@@ -272,6 +272,7 @@ namespace modulith::ui2 {
               if (spec.name == "gain") {
                 level = std::make_unique<ParamControl>(context, fader.id, spec, skin::theme(fader.type).arc);
                 level->setStyle(ParamControl::Style::kHSlider);
+                level->setFaderLook();
                 addAndMakeVisible(*level);
               }
             }
@@ -312,7 +313,7 @@ namespace modulith::ui2 {
           }
           bounds.removeFromRight(14);
           if (level)
-            level->setBounds(bounds.removeFromRight(90).withSizeKeepingCentre(90, 6));
+            level->setBounds(bounds.removeFromRight(90).withSizeKeepingCentre(90, 12));
         }
         // Right-click on the caption: collapse or expand, and what "+" adds.
         void mouseDown(const juce::MouseEvent& event) override {
@@ -496,6 +497,153 @@ namespace modulith::ui2 {
         bool horizontal_;
         int last_ = 0;
     };
+
+    // The master volume in the header (the plugin's output level, kept with the project, never
+    // with a preset): "MASTER", a fader whose track is the output's level meter, left over
+    // right, with a bright line for the volume, and the volume in dB.
+    class MasterFader : public juce::Component, public juce::SettableTooltipClient {
+      public:
+        explicit MasterFader(UiContext& context) : context_(context) {
+          setTooltip("Master volume: the output level, kept with the project (presets do not change it). "
+                     "The track shows the output's level. Double-click for 0 dB.");
+          setRepaintsOnMouseActivity(true);
+          value_ = context_.host().hostParameter(patch::EngineHost::kMasterVolumeParameter);
+        }
+
+        // The animation tick: the meter (squared over -80 to +6 dB, a held marker that falls
+        // back after about a second, red for a moment over 0 dB), and the host's automation.
+        void animate() {
+          bool moved = false;
+          for (int channel = 0; channel < 2; ++channel) {
+            float peak = context_.host().takePeak(channel);
+            float db = 20.0f * std::log10(std::max(1e-4f, peak));
+            float t = juce::jlimit(0.0f, 1.0f, (db + 80.0f) / 86.0f);
+            float level = std::max(t * t, shown_[channel] * 0.82f);
+            if (level < 0.002f)
+              level = 0.0f;
+            moved = moved || std::abs(level - shown_[channel]) > 0.001f;
+            shown_[channel] = level;
+            if (level >= held_[channel]) {
+              held_[channel] = level;
+              hold_ticks_[channel] = 30;
+            } else if (--hold_ticks_[channel] < 0) {
+              held_[channel] = std::max(level, held_[channel] * 0.9f);
+              moved = moved || held_[channel] > 0.002f;
+            }
+            if (peak > 1.0f)
+              clipped_ = 1.0f;
+          }
+          if (clipped_ > 0.0f) {
+            clipped_ = std::max(0.0f, clipped_ - 0.028f);
+            moved = true;
+          }
+          float value = context_.host().hostParameter(patch::EngineHost::kMasterVolumeParameter);
+          if (!dragging_ && std::abs(value - value_) > 1e-6f) {
+            value_ = value;
+            moved = true;
+          }
+          if (moved)
+            repaint();
+        }
+
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          g.setFont(fonts::label(11.0f));
+          g.setColour(colours::kDimText);
+          g.drawText("MASTER", bounds.removeFromLeft(kCaption), juce::Justification::centredLeft);
+          g.setColour(skin::kBodyText);
+          g.drawText(levelText(), bounds.removeFromRight(kValue), juce::Justification::centredLeft);
+          auto track = trackArea().toFloat();
+          bool hot = isMouseOverOrDragging();
+          g.setColour(themed(hot ? 0x24bbbbbb : 0x18bbbbbb));
+          g.fillRoundedRectangle(track, 2.5f);
+          // The meter, inside the track: left over right.
+          auto inner = track.reduced(2.0f, 2.0f);
+          float each = (inner.getHeight() - 1.0f) * 0.5f;
+          float zero = (80.0f / 86.0f) * (80.0f / 86.0f); // where 0 dB falls
+          for (int channel = 0; channel < 2; ++channel) {
+            auto bar = inner.withHeight(each).translated(0.0f, channel * (each + 1.0f));
+            auto lit = bar.withWidth(bar.getWidth() * shown_[channel]);
+            if (lit.getWidth() > 0.5f) {
+              g.setColour(clipped_ > 0.0f ? themed(0xffd23a2a) : juce::Colour(colours::kEffect));
+              g.fillRoundedRectangle(lit.withRight(std::min(lit.getRight(), bar.getX() + bar.getWidth() * zero)), 1.0f);
+              if (lit.getRight() > bar.getX() + bar.getWidth() * zero) {
+                g.setColour(themed(0xffe0a020)); // over 0 dB
+                g.fillRoundedRectangle(lit.withLeft(bar.getX() + bar.getWidth() * zero), 1.0f);
+              }
+            }
+            if (held_[channel] > 0.002f) {
+              g.setColour(colours::kBrightText.withAlpha(0.55f));
+              g.fillRect(bar.getX() + bar.getWidth() * held_[channel] - 0.5f, bar.getY(), 1.0f, bar.getHeight());
+            }
+          }
+          // The volume: a bright line across the track.
+          constexpr float kHandle = 3.0f;
+          float x = track.getX() + value_ * (track.getWidth() - kHandle);
+          g.setColour(colours::kBrightText);
+          g.fillRoundedRectangle(x, track.getY() - 3.0f, kHandle, track.getHeight() + 6.0f, 1.0f);
+        }
+
+        void mouseDown(const juce::MouseEvent& event) override {
+          if (event.mods.isPopupMenu() || !trackArea().expanded(4, 6).contains(event.getPosition()))
+            return;
+          dragging_ = true;
+          if (context_.masterVolumeGesture)
+            context_.masterVolumeGesture(true);
+          setFromX(event.position.x);
+        }
+        void mouseDrag(const juce::MouseEvent& event) override {
+          if (dragging_)
+            setFromX(event.position.x);
+        }
+        void mouseUp(const juce::MouseEvent&) override {
+          if (!dragging_)
+            return;
+          dragging_ = false;
+          if (context_.masterVolumeGesture)
+            context_.masterVolumeGesture(false);
+        }
+        void mouseDoubleClick(const juce::MouseEvent& event) override {
+          if (!event.mods.isPopupMenu() && trackArea().expanded(4, 6).contains(event.getPosition()))
+            set(0.5f); // 0 dB
+        }
+
+      private:
+        static constexpr int kCaption = 50, kValue = 50, kTrackHeight = 12;
+        juce::Rectangle<int> trackArea() const {
+          auto bounds = getLocalBounds();
+          bounds.removeFromLeft(kCaption);
+          bounds.removeFromRight(kValue + 8);
+          return bounds.withSizeKeepingCentre(bounds.getWidth(), kTrackHeight);
+        }
+        void setFromX(float x) {
+          auto track = trackArea().toFloat();
+          set(juce::jlimit(0.0f, 1.0f, (x - track.getX()) / std::max(1.0f, track.getWidth())));
+        }
+        void set(float value) {
+          value_ = value;
+          if (context_.setMasterVolume)
+            context_.setMasterVolume(value);
+          else
+            context_.host().setHostParameter(patch::EngineHost::kMasterVolumeParameter, value);
+          repaint();
+        }
+        juce::String levelText() const {
+          float gain = patch::EngineHost::masterVolumeGain(value_);
+          if (gain <= 0.0001f)
+            return juce::String::fromUTF8("\xe2\x88\x92\xe2\x88\x9e dB");
+          juce::String text = juce::String(juce::Decibels::gainToDecibels(gain), 1) + " dB";
+          return text.startsWithChar('-') ? juce::String::fromUTF8("\xe2\x88\x92") + text.substring(1) : text; // a true minus
+        }
+
+        UiContext& context_;
+        float value_ = 0.5f;
+        bool dragging_ = false;
+        float shown_[2] = { 0.0f, 0.0f };
+        float held_[2] = { 0.0f, 0.0f };
+        int hold_ticks_[2] = { 0, 0 };
+        float clipped_ = 0.0f;
+    };
   } // namespace
 
   // ---------------------------------------------------------------- top bar
@@ -522,6 +670,8 @@ namespace modulith::ui2 {
         status_.setJustificationType(juce::Justification::centred);
         status_.setColour(juce::Label::textColourId, colours::kModulation);
         addAndMakeVisible(status_);
+        master_ = std::make_unique<MasterFader>(context_);
+        addAndMakeVisible(*master_);
 
         browse_.setTooltip("Preset browser: folders, tags and search");
         browse_.onClick = [this] {
@@ -719,39 +869,8 @@ namespace modulith::ui2 {
             onPage(i);
       }
 
-      // The animation tick: output peak meters, left over right, beside the CPU reading.
-      // Level is squared over -80 to +6 dB; a held marker falls back after about a second;
-      // over 0 dB the bar turns red for a moment.
-      void animate() {
-        bool moved = false;
-        for (int channel = 0; channel < 2; ++channel) {
-          float peak = context_.host().takePeak(channel);
-          float db = 20.0f * std::log10(std::max(1e-4f, peak));
-          float t = juce::jlimit(0.0f, 1.0f, (db + 80.0f) / 86.0f);
-          float level = std::max(t * t, peak_shown_[channel] * 0.82f);
-          if (level < 0.002f)
-            level = 0.0f;
-          moved = moved || std::abs(level - peak_shown_[channel]) > 0.001f;
-          peak_shown_[channel] = level;
-          if (level >= peak_held_[channel]) {
-            peak_held_[channel] = level;
-            peak_hold_ticks_[channel] = 30;
-          } else if (--peak_hold_ticks_[channel] < 0) {
-            peak_held_[channel] = std::max(level, peak_held_[channel] * 0.9f);
-            moved = moved || peak_held_[channel] > 0.002f;
-          }
-          if (peak > 1.0f)
-            clipped_ = 1.0f;
-        }
-        if (clipped_ > 0.0f) {
-          clipped_ = std::max(0.0f, clipped_ - 0.028f);
-          moved = true;
-        }
-        if (moved)
-          repaint(peakArea().expanded(2));
-      }
-      // The peak meters, at the bar's right end (the CPU and voice readings are in the footer).
-      juce::Rectangle<int> peakArea() const { return { getWidth() - 8 - 92, 15, 84, 14 }; }
+      // The animation tick: the master fader's meter.
+      void animate() { master_->animate(); }
 
       void refresh() {
         const patch::Patch& patch = context_.patch();
@@ -771,9 +890,10 @@ namespace modulith::ui2 {
         auto bounds = getLocalBounds();
         title_.setBounds(8, 6, 124, bounds.getHeight() - 12);
         int right = bounds.getWidth() - 8;
-        // Undo, redo, then the peak meters.
-        redo_icon_.setBounds(juce::Rectangle<int>(right - 126, 12, 20, 20).withSizeKeepingCentre(15, 15));
-        undo_icon_.setBounds(juce::Rectangle<int>(right - 158, 12, 20, 20).withSizeKeepingCentre(15, 15));
+        // Undo, redo, then the master volume at the right end.
+        master_->setBounds(right - kMasterWidth, 6, kMasterWidth, bounds.getHeight() - 12);
+        redo_icon_.setBounds(juce::Rectangle<int>(master_->getX() - 36, 12, 20, 20).withSizeKeepingCentre(15, 15));
+        undo_icon_.setBounds(juce::Rectangle<int>(master_->getX() - 68, 12, 20, 20).withSizeKeepingCentre(15, 15));
         // The preset group is centred in the window when there is room, else it sits after the tabs.
         int tabs_end = tab(kTabs - 1).getRight() + 16;
         int group_right = undo_icon_.getX() - 16;
@@ -821,26 +941,6 @@ namespace modulith::ui2 {
           g.setColour(i == page ? colours::kModulation : themed(0xff9a9ca0));
           g.drawText(kNames[i], area.withTrimmedTop(3), juce::Justification::centred);
         }
-        // Peak meters.
-        auto meters = peakArea().toFloat();
-        float zero = (80.0f / 86.0f) * (80.0f / 86.0f);
-        for (int channel = 0; channel < 2; ++channel) {
-          auto bar = meters.withHeight(5.0f).translated(0.0f, channel * 8.0f);
-          g.setColour(themed(0x18bbbbbb));
-          g.fillRoundedRectangle(bar, 2.0f);
-          auto lit = bar.withWidth(bar.getWidth() * peak_shown_[channel]);
-          juce::Colour from = clipped_ > 0.0f ? themed(0xff64001c) : themed(0xffc43901);
-          juce::Colour to = clipped_ > 0.0f ? themed(0xffcd0000) : themed(0xffffc800);
-          g.setGradientFill(juce::ColourGradient(from, bar.getX(), 0.0f, to, bar.getRight(), 0.0f, false));
-          if (lit.getWidth() > 0.5f)
-            g.fillRoundedRectangle(lit, 2.0f);
-          if (peak_held_[channel] > 0.002f) {
-            g.setColour(colours::kBrightText.withAlpha(0.8f));
-            g.fillRect(bar.getX() + bar.getWidth() * peak_held_[channel] - 0.5f, bar.getY(), 1.0f, bar.getHeight());
-          }
-        }
-        g.setColour(themed(0x50bbbbbb));
-        g.fillRect(meters.getX() + meters.getWidth() * zero, meters.getY() - 1.0f, 1.0f, 15.0f);
       }
 
       // Steps through the browser's list (or the whole library, sorted), loading each.
@@ -964,10 +1064,8 @@ namespace modulith::ui2 {
       FlatButton redo_{ "Redo" };
       FlatButton voice_{ "Voice" };
       bool browsing_ = false;
-      float peak_shown_[2] = { 0.0f, 0.0f };
-      float peak_held_[2] = { 0.0f, 0.0f };
-      int peak_hold_ticks_[2] = { 0, 0 };
-      float clipped_ = 0.0f;
+      static constexpr int kMasterWidth = 250;
+      std::unique_ptr<MasterFader> master_;
       IconButton more_{ IconButton::Kind::kMenu };
       IconButton save_icon_{ IconButton::Kind::kSave };
       IconButton undo_icon_{ IconButton::Kind::kUndo };
@@ -988,50 +1086,16 @@ namespace modulith::ui2 {
 
   // ---------------------------------------------------------------- footer
 
-  // A thin bar along the foot of the window, on every page: the master volume (the plugin's
-  // output level: saved with the project, never with a preset) and the CPU and voice readings.
+  // A thin bar along the foot of the window, on every page: the CPU and voice readings.
   class MainEditor::Footer : public juce::Component {
     public:
       static constexpr int kHeight = 20;
       explicit Footer(UiContext& context) : context_(context) {
-        for (juce::Label* label : { &caption_, &level_, &readout_ }) {
-          label->setFont(fonts::label(11.0f));
-          label->setColour(juce::Label::textColourId, colours::kDimText);
-          label->setInterceptsMouseClicks(false, false);
-          addAndMakeVisible(*label);
-        }
-        caption_.setText("MASTER", juce::dontSendNotification);
-        caption_.setJustificationType(juce::Justification::centredRight);
-        level_.setJustificationType(juce::Justification::centredLeft);
+        readout_.setFont(fonts::label(11.0f));
+        readout_.setColour(juce::Label::textColourId, colours::kDimText);
         readout_.setJustificationType(juce::Justification::centredRight);
-
-        volume_.setSliderStyle(juce::Slider::LinearHorizontal);
-        volume_.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
-        volume_.setRange(0.0, 1.0);
-        volume_.setDoubleClickReturnValue(true, 0.5); // unity
-        volume_.setColour(juce::Slider::rotarySliderFillColourId, colours::kEffect);
-        volume_.getProperties().set("rest", 6.0);
-        volume_.setTooltip("Master volume: the output level, kept with the project (presets do not change it). "
-                           "Double-click for 0 dB.");
-        volume_.setValue(context_.host().hostParameter(patch::EngineHost::kMasterVolumeParameter), juce::dontSendNotification);
-        volume_.onDragStart = [this] {
-          if (context_.masterVolumeGesture)
-            context_.masterVolumeGesture(true);
-        };
-        volume_.onDragEnd = [this] {
-          if (context_.masterVolumeGesture)
-            context_.masterVolumeGesture(false);
-        };
-        volume_.onValueChange = [this] {
-          float value = static_cast<float>(volume_.getValue());
-          if (context_.setMasterVolume)
-            context_.setMasterVolume(value);
-          else
-            context_.host().setHostParameter(patch::EngineHost::kMasterVolumeParameter, value);
-          showLevel();
-        };
-        addAndMakeVisible(volume_);
-        showLevel();
+        readout_.setInterceptsMouseClicks(false, false);
+        addAndMakeVisible(readout_);
         updateMeter();
       }
       void updateMeter() {
@@ -1040,23 +1104,7 @@ namespace modulith::ui2 {
                              juce::String(engine.numActiveVoices()),
                          juce::dontSendNotification);
       }
-      // The animation tick: follows the host's automation of the volume.
-      void animate() {
-        float value = context_.host().hostParameter(patch::EngineHost::kMasterVolumeParameter);
-        if (!volume_.isMouseButtonDown() && std::abs(value - static_cast<float>(volume_.getValue())) > 1e-6f) {
-          volume_.setValue(value, juce::dontSendNotification);
-          showLevel();
-        }
-      }
-      void resized() override {
-        auto bounds = getLocalBounds().reduced(10, 0);
-        readout_.setBounds(bounds.removeFromRight(150));
-        bounds.removeFromRight(18);
-        level_.setBounds(bounds.removeFromRight(56));
-        volume_.setBounds(bounds.removeFromRight(120).withSizeKeepingCentre(120, 14));
-        bounds.removeFromRight(8);
-        caption_.setBounds(bounds.removeFromRight(56));
-      }
+      void resized() override { readout_.setBounds(getLocalBounds().reduced(10, 0).removeFromRight(170)); }
       void paint(juce::Graphics& g) override {
         g.setColour(skin::kBody);
         g.fillRect(getLocalBounds());
@@ -1065,18 +1113,8 @@ namespace modulith::ui2 {
       }
 
     private:
-      void showLevel() {
-        float gain = patch::EngineHost::masterVolumeGain(static_cast<float>(volume_.getValue()));
-        juce::String text = gain <= 0.0001f ? juce::String::fromUTF8("\xe2\x88\x92\xe2\x88\x9e dB")
-                                            : juce::String(juce::Decibels::gainToDecibels(gain), 1) + " dB";
-        if (text.startsWithChar('-'))
-          text = juce::String::fromUTF8("\xe2\x88\x92") + text.substring(1); // a true minus
-        level_.setText(text, juce::dontSendNotification);
-      }
-
       UiContext& context_;
-      juce::Label caption_, level_, readout_;
-      juce::Slider volume_;
+      juce::Label readout_;
   };
 
   MainEditor::MainEditor(UiContext& context) : context_(context) {
@@ -1842,6 +1880,7 @@ namespace modulith::ui2 {
           if (spec.name == "gain") {
             lane_level_ = std::make_unique<ParamControl>(context_, fader->id, spec, themed(0x99bbbbbb));
             lane_level_->setStyle(ParamControl::Style::kHSlider);
+            lane_level_->setFaderLook();
             addAndMakeVisible(*lane_level_);
           }
         }
@@ -2171,7 +2210,7 @@ namespace modulith::ui2 {
       row.removeFromRight(22);
     row.removeFromRight(8);
     if (lane_level_)
-      lane_level_->setBounds(row.removeFromRight(76).withSizeKeepingCentre(76, 6));
+      lane_level_->setBounds(row.removeFromRight(76).withSizeKeepingCentre(76, 12));
     row.removeFromRight(8);
     lane_route_.setBounds(row.removeFromRight(170));
     if (lane_tabs_)
@@ -2304,7 +2343,6 @@ namespace modulith::ui2 {
       cell->animate();
     keys_->animate();
     top_bar_->animate();
-    footer_->animate();
     if (++meter_ticks_ >= 10) {
       meter_ticks_ = 0;
       footer_->updateMeter();
