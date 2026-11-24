@@ -70,6 +70,10 @@ namespace modulith::patch {
   NoteSelection allChordNotes(const Sequencer& seq);
   // The picked notes that still exist, sorted and once each.
   NoteSelection validNotes(const Sequencer& seq, const NoteSelection& picked);
+  // The picked notes in time order (then by pitch).
+  NoteSelection orderedByTime(const Sequencer& seq, const NoteSelection& picked);
+  // A chord back to working out its notes: those placed by hand, and their timing and chance, gone.
+  void makeAutomatic(SequenceChord& chord);
   // The chords the picked notes are in, in order.
   std::vector<int> chordsOf(const NoteSelection& picked);
   // The notes inside a box of steps [from, to) and notes [low, high].

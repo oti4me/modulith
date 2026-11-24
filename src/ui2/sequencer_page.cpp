@@ -1154,9 +1154,13 @@ namespace modulith::ui2 {
         if (chord < 0)
           return {};
         int note = rollNoteAt(at.y);
+        int span = patch::chordSpan(sequencer(), chord);
         for (const patch::ChordNote& n : patch::chordNoteList(sequencer(), chord))
-          if (n.note == note)
-            return { chord, note };
+          if (n.note == note) {
+            auto bar = noteBar(chord, span, n);
+            if (at.x >= bar.getX() - 3.0f && at.x <= bar.getRight() + 3.0f)
+              return { chord, note };
+          }
         return {};
       }
       // Whether a point is on the end of a note's bar (dragged for its length).
@@ -1185,7 +1189,8 @@ namespace modulith::ui2 {
         if (picked.empty())
           for (int chord : toolChords())
             for (const patch::ChordNote& n : patch::chordNoteList(sequencer(), chord))
-              picked.push_back({ chord, n.note });
+              if (n.note >= kRollLowest && n.note < kRollLowest + kRollRows)
+                picked.push_back({ chord, n.note });
         return picked;
       }
       // Every note of these chords picked (after a tool reshaped them).
@@ -1193,7 +1198,8 @@ namespace modulith::ui2 {
         patch::NoteSelection picked;
         for (int chord : chords)
           for (const patch::ChordNote& n : patch::chordNoteList(sequencer(), chord))
-            picked.push_back({ chord, n.note });
+            if (n.note >= kRollLowest && n.note < kRollLowest + kRollRows)
+              picked.push_back({ chord, n.note });
         selection_ = picked;
         if (!chords.empty())
           selected_chord_ = chords.front();
@@ -2963,9 +2969,17 @@ namespace modulith::ui2 {
             // The roll's tools, for the notes picked (a note right-clicked is picked first).
             grabKeyboardFocus();
             patch::NoteRef ref = rollNoteUnder(event.position);
+            int hit = chordAt(event.position.x);
             if (ref.chord >= 0 && !isPicked(ref))
               selection_ = { ref };
-            int hit = chordAt(event.position.x);
+            else if (ref.chord < 0 && hit >= 0) {
+              // Bare space over a chord none of the picked notes are in: the tools are for it.
+              bool in_it = false;
+              for (const patch::NoteRef& picked : patch::validNotes(sequencer(), selection_))
+                in_it = in_it || picked.chord == hit;
+              if (!in_it)
+                selection_.clear();
+            }
             if (hit >= 0)
               selected_chord_ = hit;
             repaint();
@@ -3016,6 +3030,7 @@ namespace modulith::ui2 {
               drag_level_ = lane_chance_ ? under.chance : under.level;
               // A picked note's stem moves every picked note's with it (shift: a ramp to it).
               lane_group_ = isPicked(drag_ref_) && patch::validNotes(sequencer(), selection_).size() > 1;
+              drag_picked_ = patch::validNotes(sequencer(), selection_);
               if (!lane_group_ && !event.mods.isShiftDown())
                 selection_ = { drag_ref_ };
               context_.editor().beginGesture();
@@ -3059,6 +3074,9 @@ namespace modulith::ui2 {
             mode_ = kNoteDrag;
             drag_ref_ = drag_now_ = ref;
             drag_before_ = sequencer();
+            drag_picked_ = patch::validNotes(drag_before_, selection_);
+            if (std::find(drag_picked_.begin(), drag_picked_.end(), ref) == drag_picked_.end())
+              drag_picked_ = { ref };
             drag_resize_ = onNoteEnd(event.position, ref);
             drag_copy_ = event.mods.isAltDown() && !drag_resize_;
             drag_moved_ = false;
@@ -3372,7 +3390,7 @@ namespace modulith::ui2 {
       void setLaneAt(float y, bool ramp) {
         auto area = levelArea().toFloat();
         float value = juce::jlimit(0.0f, 1.0f, (area.getBottom() - 5.0f - y) / std::max(1.0f, area.getHeight() - 14.0f));
-        patch::NoteSelection picked = lane_group_ || ramp ? patch::validNotes(drag_before_, selection_) : patch::NoteSelection{ drag_ref_ };
+        patch::NoteSelection picked = lane_group_ || ramp ? drag_picked_ : patch::NoteSelection{ drag_ref_ };
         if (ramp && std::find(picked.begin(), picked.end(), drag_ref_) == picked.end())
           picked.push_back(drag_ref_);
         patch::Sequencer before = drag_before_;
@@ -3392,7 +3410,7 @@ namespace modulith::ui2 {
           }
           if (ramp) {
             // From the first picked note's level (as it was) to this one.
-            patch::NoteSelection ordered = picked;
+            patch::NoteSelection ordered = patch::orderedByTime(before, picked);
             float first = 1.0f;
             if (!ordered.empty())
               for (const patch::ChordNote& n : patch::chordNoteList(before, ordered.front().chord))
@@ -3416,9 +3434,7 @@ namespace modulith::ui2 {
         int rows = static_cast<int>(std::lround((event.mouseDownPosition.y - event.position.y) / kRollCell));
         bool snap = context_.layout().sequencer_snap;
         patch::Sequencer before = drag_before_;
-        patch::NoteSelection picked = patch::validNotes(before, selection_);
-        if (std::find(picked.begin(), picked.end(), drag_ref_) == picked.end())
-          picked = { drag_ref_ };
+        patch::NoteSelection picked = drag_picked_; // as they were when the drag began, every move
         patch::NoteRef dragged = drag_ref_;
         patch::NoteSelection now = picked;
         patch::NoteRef dragged_now = dragged;
@@ -3497,7 +3513,8 @@ namespace modulith::ui2 {
         if (was == now)
           return;
         const std::vector<int>& notes = patch::sequenceScales()[static_cast<size_t>(seq.scale)].semitones;
-        for (patch::SequenceChord& chord : seq.current().chords) {
+        for (patch::SequencePattern& every : seq.patterns)
+        for (patch::SequenceChord& chord : every.chords) {
           if (chord.length <= 0)
             continue;
           if (now) {
@@ -3769,8 +3786,7 @@ namespace modulith::ui2 {
             reshaped = true;
           }
           else if (result == 80 && chord >= 0) {
-            seq.current().chords[static_cast<size_t>(chord)].note_count = 0;
-            seq.current().chords[static_cast<size_t>(chord)].notes = {};
+            patch::makeAutomatic(seq.current().chords[static_cast<size_t>(chord)]);
             which = { chord };
             reshaped = true;
           }
@@ -3847,8 +3863,7 @@ namespace modulith::ui2 {
           else
             change([start, result](patch::Sequencer& seq) {
               if (result == 4) {
-                seq.current().chords[static_cast<size_t>(start)].note_count = 0;
-                seq.current().chords[static_cast<size_t>(start)].notes = {};
+                patch::makeAutomatic(seq.current().chords[static_cast<size_t>(start)]);
               }
               else if (result == 2)
                 seq.current().chords[static_cast<size_t>(start)] = {};
@@ -4229,6 +4244,7 @@ namespace modulith::ui2 {
       patch::ChordClipboard clipboard_;
       patch::Sequencer drag_before_; // the pattern as a drag began
       patch::NoteRef drag_ref_, drag_now_; // the note dragged, and where it is now
+      patch::NoteSelection drag_picked_; // the notes being dragged, as they were when it began
       bool drag_resize_ = false, drag_copy_ = false, drag_moved_ = false, lane_group_ = false;
       float drag_level_ = 1.0f; // the dragged stem's value as the drag began
       juce::Point<float> press_at_;
@@ -4374,11 +4390,11 @@ namespace modulith::ui2 {
           if (chromatic)
             out.chips.push_back({ box, juce::String(patch::sequenceNoteName(seq.root + i)),
                                   juce::String::fromUTF8(patch::sequenceChordNumeral(seq, as).c_str()), chord.degree % 12 == i, false,
-                                  [set, i] { set([i](patch::SequenceChord& c) { c.degree = i; c.note_count = 0; }); } });
+                                  [set, i] { set([i](patch::SequenceChord& c) { c.degree = i; patch::makeAutomatic(c); }); } });
           else
             out.chips.push_back({ box, juce::String::fromUTF8(patch::sequenceChordNumeral(seq, as).c_str()),
                                   juce::String(patch::sequenceChordName(seq, as)), chord.degree % 7 == i, false,
-                                  [set, i] { set([i](patch::SequenceChord& c) { c.degree = i; c.note_count = 0; }); } });
+                                  [set, i] { set([i](patch::SequenceChord& c) { c.degree = i; patch::makeAutomatic(c); }); } });
         }
         y += ((places + 3) / 4) * 46 + 6;
         if (chromatic) {
@@ -4389,7 +4405,7 @@ namespace modulith::ui2 {
           for (int i = 0; i < 5; ++i) {
             int quality = i - 1;
             out.chips.push_back({ { x0 + i * (each + 5), y, each, 24 }, kQualities[i], {}, chord.quality == quality, false,
-                                  [set, quality] { set([quality](patch::SequenceChord& c) { c.quality = quality; c.note_count = 0; }); } });
+                                  [set, quality] { set([quality](patch::SequenceChord& c) { c.quality = quality; patch::makeAutomatic(c); }); } });
           }
           y += 34;
         }
@@ -4406,7 +4422,7 @@ namespace modulith::ui2 {
           }
           int colour = i - 1;
           out.chips.push_back({ { x, y, kWidths[i], 24 }, kColours[i], {}, chord.colour == colour, false,
-                                [set, colour] { set([colour](patch::SequenceChord& c) { c.colour = colour; c.note_count = 0; }); } });
+                                [set, colour] { set([colour](patch::SequenceChord& c) { c.colour = colour; patch::makeAutomatic(c); }); } });
           x += kWidths[i] + 5;
         }
         y += 34;
@@ -4420,7 +4436,7 @@ namespace modulith::ui2 {
         for (int i = 0; i < inversions; ++i) {
           int inversion = i - 1;
           out.chips.push_back({ { x0 + i * (each + 5), y, each, 24 }, kInversions[i], {}, chord.inversion == inversion, false,
-                                [set, inversion] { set([inversion](patch::SequenceChord& c) { c.inversion = inversion; c.note_count = 0; }); } });
+                                [set, inversion] { set([inversion](patch::SequenceChord& c) { c.inversion = inversion; patch::makeAutomatic(c); }); } });
         }
         y += 34;
         // Its length, as far as the next chord allows.
@@ -4680,7 +4696,7 @@ namespace modulith::ui2 {
         notes_.change([start, degree, quality, chromatic](patch::Sequencer& next) {
           patch::SequenceChord& c = next.current().chords[static_cast<size_t>(start)];
           c.degree = degree;
-          c.note_count = 0;
+          patch::makeAutomatic(c);
           c.quality = chromatic ? quality : -1;
         });
         repaint();
@@ -4696,7 +4712,7 @@ namespace modulith::ui2 {
           patch::SequenceChord& c = next.current().chords[static_cast<size_t>(start)];
           c.degree = 0;
           c.quality = -1;
-          c.note_count = 0;
+          patch::makeAutomatic(c);
         });
         repaint();
       }

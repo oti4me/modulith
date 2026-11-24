@@ -120,7 +120,16 @@ namespace modulith::patch {
         double strum = sequencer.chord_play == 1 ? std::clamp(sequencer.strum, 0.0f, 0.08f) * beats_per_second : 0.0;
         // As played (every note, chance not rolled): each strike plays the chord's shape.
         std::pair<double, double> strikes[NoteSequencer::kMaxStrikes];
-        int count_strikes = NoteSequencer::chordStrikes(chord.rhythm, chord_length, repeat, strikes);
+        int lasting = chord_length;
+        if (chord.rhythm > 0) {
+          int span = 0;
+          for (int step_at = voicing.start; step_at < kSequenceSteps && voiced[static_cast<size_t>(step_at)].start == voicing.start; ++step_at)
+            span++;
+          if (voicing.start < pattern.length)
+            span = std::min(span, pattern.length - voicing.start);
+          lasting = std::clamp(span, 1, chord_length);
+        }
+        int count_strikes = NoteSequencer::chordStrikes(chord.rhythm, lasting, repeat, strikes);
         for (int hit = 0; hit < count_strikes; ++hit) {
           double on = at + strikes[hit].first * step_beats;
           double each = strikes[hit].second * step_beats;
@@ -128,6 +137,8 @@ namespace modulith::patch {
           double held = std::max(0.05 * step_beats, each - (1.0 - gate) * step_beats);
           for (int i = 0; i < voicing.count; ++i) {
             double from = std::min(static_cast<double>(chord.noteStart(i)), chord_length - 0.25) * step_beats * scale;
+            if (from > 0.0 && from >= held)
+              continue;
             double until = chord.noteLength(i) > 0.0f ? std::min(held, from + chord.noteLength(i) * step_beats * scale) : held;
             double wait = from + i * strum;
             add(on + wait, std::max(0.05 * step_beats, until - wait), voicing.notes[static_cast<size_t>(i)] + 12 * octave, i);
@@ -522,7 +533,17 @@ namespace modulith::patch {
     // notes' own starts, lengths and chances) in the time it has.
     double strum = pattern_.chord_play == 1 ? std::clamp(pattern_.strum, 0.0f, 0.08f) * beats_per_second_ : 0.0;
     std::pair<double, double> strikes[kMaxStrikes];
-    int count_strikes = chordStrikes(chord.rhythm, length, repeat, strikes);
+    // A rhythm strikes only while the chord lasts: to where the next one starts, or the pattern ends.
+    int lasting = length;
+    if (chord.rhythm > 0) {
+      int span = 0;
+      for (int at = voicing.start; at < kSequenceSteps && voiced_[static_cast<size_t>(at)].start == voicing.start; ++at)
+        span++;
+      if (voicing.start < pattern.length)
+        span = std::min(span, pattern.length - voicing.start);
+      lasting = std::clamp(span, 1, length);
+    }
+    int count_strikes = chordStrikes(chord.rhythm, lasting, repeat, strikes);
     for (int hit = 0; hit < count_strikes; ++hit) {
       double on = beat + strikes[hit].first * step_beats_;
       double each = strikes[hit].second * step_beats_;
@@ -532,6 +553,8 @@ namespace modulith::patch {
         if (chord.noteChance(i) < 1.0f && roll() >= chord.noteChance(i))
           continue;
         double from = std::min(static_cast<double>(chord.noteStart(i)), length - 0.25) * step_beats_ * scale;
+        if (from > 0.0 && from >= held)
+          continue; // it would start after the chord has let go
         double until = chord.noteLength(i) > 0.0f ? std::min(held, from + chord.noteLength(i) * step_beats_ * scale) : held;
         double wait = from + i * strum + late();
         add(on + wait, std::max(0.05 * step_beats_, until - wait), root + voicing.notes[static_cast<size_t>(i)] + 12 * octave,

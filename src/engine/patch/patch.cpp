@@ -18,6 +18,7 @@
 
 #include "node_library.h"
 
+#include <cmath>
 #include <functional>
 #include <set>
 #include <utility>
@@ -1109,9 +1110,15 @@ namespace modulith::patch {
                     if (shape.count(key) == 0 || !shape[key].is_array())
                       return;
                     size_t i = 0;
-                    for (const json& value : shape[key])
-                      if (value.is_number() && i < into.size())
-                        into[i++] = std::clamp(value.get<float>(), low, high);
+                    for (const json& value : shape[key]) {
+                      if (i >= into.size())
+                        break;
+                      // A value that is not a number (written as null) keeps its note's default,
+                      // and the rest stay with their own notes.
+                      if (value.is_number())
+                        into[i] = std::clamp(value.get<float>(), low, high);
+                      i++;
+                    }
                   };
                   read("starts", shaped.starts, 0.0f, static_cast<float>(kSequenceSteps));
                   read("lengths", shaped.lengths, 0.0f, static_cast<float>(kSequenceSteps));

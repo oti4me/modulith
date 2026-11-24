@@ -18,6 +18,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <map>
 #include <numeric>
 #include <random>
@@ -26,6 +28,17 @@
 namespace modulith::patch {
   namespace {
     int pitchClass(int note) { return ((note % 12) + 12) % 12; }
+    // Whether a value is a number (not infinite, not NaN), by its bits: fast-math lets the
+    // compiler assume std::isfinite always is.
+    bool isNumber(float value) {
+      // Read through a volatile, so the compiler cannot reason the bits away either.
+      volatile float held = value;
+      float copy = held;
+      uint32_t bits = 0;
+      std::memcpy(&bits, &copy, sizeof(bits));
+      volatile uint32_t exponent = bits & 0x7f800000u;
+      return exponent != 0x7f800000u;
+    }
     bool inRange(int note) { return note >= kChordNoteLowest && note <= kChordNoteHighest; }
     bool validChord(const Sequencer& seq, int start) {
       return start >= 0 && start < kSequenceSteps && seq.current().chords[static_cast<size_t>(start)].length > 0;
@@ -54,6 +67,17 @@ namespace modulith::patch {
       out.erase(std::unique(out.begin(), out.end()), out.end());
       return out;
     }
+    // Fixes these chords' notes as they sound now, every one read before any is written: an
+    // automatic chord leads on from the one before it, so writing one would move the next.
+    void freeze(Sequencer& seq, const std::vector<int>& starts) {
+      std::vector<std::pair<int, std::vector<ChordNote>>> lists;
+      for (int start : starts)
+        if (validChord(seq, start) && seq.current().chords[static_cast<size_t>(start)].note_count == 0)
+          lists.push_back({ start, chordNoteList(seq, start) });
+      for (auto& [start, list] : lists)
+        setChordNoteList(seq, start, list);
+    }
+    void freezeNotes(Sequencer& seq, const NoteSelection& picked) { freeze(seq, chordsOf(picked)); }
     // Writes a chord's notes, those in `first` given before the rest (so they win a merge).
     void writeNotes(Sequencer& seq, int start, const std::vector<ChordNote>& first, const std::vector<ChordNote>& rest) {
       std::vector<ChordNote> all = first;
@@ -364,7 +388,16 @@ namespace modulith::patch {
     shaped.lengths.fill(0.0f);
     shaped.chances.fill(1.0f);
     for (size_t i = 0; i < notes.size(); ++i) {
-      const ChordNote& n = notes[i];
+      ChordNote n = notes[i];
+      // Nothing that is not a number gets in.
+      if (!isNumber(n.level))
+        n.level = 1.0f;
+      if (!isNumber(n.start))
+        n.start = 0.0f;
+      if (!isNumber(n.length))
+        n.length = 0.0f;
+      if (!isNumber(n.chance))
+        n.chance = 1.0f;
       shaped.notes[i] = std::clamp(n.note, -36, 48);
       shaped.levels[i] = std::clamp(n.level, 0.0f, 1.0f);
       float from = std::clamp(n.start, 0.0f, std::max(0.0f, span - kShortestChordNote));
@@ -383,8 +416,30 @@ namespace modulith::patch {
     NoteSelection out;
     for (int start : chordStarts(seq))
       for (const ChordNote& n : chordNoteList(seq, start))
-        out.push_back({ start, n.note });
+        if (inRange(n.note)) // a note an automatic voicing put off the roll cannot be seen to be picked
+          out.push_back({ start, n.note });
     return out;
+  }
+
+  NoteSelection orderedByTime(const Sequencer& seq, const NoteSelection& picked) {
+    std::vector<std::pair<float, NoteRef>> ordered;
+    for (const NoteRef& ref : validNotes(seq, picked))
+      for (const ChordNote& n : chordNoteList(seq, ref.chord))
+        if (n.note == ref.note)
+          ordered.push_back({ ref.chord + n.start + ref.note * 1e-4f, ref });
+    std::stable_sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    NoteSelection out;
+    for (const auto& [at, ref] : ordered)
+      out.push_back(ref);
+    return out;
+  }
+
+  void makeAutomatic(SequenceChord& chord) {
+    chord.note_count = 0;
+    chord.notes = {};
+    chord.starts.fill(0.0f);
+    chord.lengths.fill(0.0f);
+    chord.chances.fill(1.0f);
   }
 
   NoteSelection validNotes(const Sequencer& seq, const NoteSelection& picked) {
@@ -423,7 +478,7 @@ namespace modulith::patch {
       int span = chordSpan(seq, start);
       for (const ChordNote& n : chordNoteList(seq, start)) {
         float on = start + n.start, off = on + effectiveLength(n, span);
-        if (n.note >= low && n.note <= high && off > from && on < to)
+        if (n.note >= low && n.note <= high && inRange(n.note) && off > from && on < to)
           out.push_back({ start, n.note });
       }
     }
@@ -468,6 +523,7 @@ namespace modulith::patch {
   // ---------------------------------------------------------------- phase 1
 
   bool transposeNotes(Sequencer& seq, const NoteSelection& picked, Transpose how, int direction, NoteSelection& moved) {
+    freezeNotes(seq, picked);
     moved.clear();
     auto groups = byChord(seq, picked);
     if (groups.empty() || direction == 0)
@@ -501,6 +557,7 @@ namespace modulith::patch {
   }
 
   bool shiftNotes(Sequencer& seq, const NoteSelection& picked, int delta, bool snap, NoteSelection& moved) {
+    freezeNotes(seq, picked);
     moved.clear();
     auto groups = byChord(seq, picked);
     if (groups.empty())
@@ -528,6 +585,7 @@ namespace modulith::patch {
   }
 
   bool copyNotesBy(Sequencer& seq, const NoteSelection& picked, int delta, NoteSelection& added) {
+    freezeNotes(seq, picked);
     added.clear();
     auto groups = byChord(seq, picked);
     if (groups.empty() || delta == 0)
@@ -548,6 +606,7 @@ namespace modulith::patch {
   }
 
   void deleteNotes(Sequencer& seq, const NoteSelection& picked) {
+    freezeNotes(seq, picked);
     for (const auto& [start, notes] : byChord(seq, picked)) {
       std::vector<ChordNote> kept;
       for (const ChordNote& n : chordNoteList(seq, start))
@@ -576,6 +635,7 @@ namespace modulith::patch {
     for (int start : chordStarts(seq))
       if (start >= target || (start < target && start + chordSpan(seq, start) > target))
         into.push_back(start);
+    freeze(seq, std::vector<int>(into.begin(), into.begin() + static_cast<long>(std::min(into.size(), clipboard.size()))));
     for (size_t k = 0; k < clipboard.size() && k < into.size(); ++k) {
       int start = into[k];
       std::vector<ChordNote> list = chordNoteList(seq, start);
@@ -598,10 +658,12 @@ namespace modulith::patch {
     SequencePattern& pattern = seq.current();
     // What the copies are, before anything is replaced.
     std::vector<std::pair<int, SequenceChord>> copies;
+    std::vector<std::vector<ChordNote>> sounding; // each copy's notes as its chord sounds them
     for (int start : chosen) {
       SequenceChord copy = pattern.chords[static_cast<size_t>(start)];
       copy.length = chordSpan(seq, start);
       copies.push_back({ start - first + end, copy });
+      sounding.push_back(chordNoteList(seq, start));
     }
     for (int at = end; at < std::min(kSequenceSteps, end + block); ++at)
       pattern.chords[static_cast<size_t>(at)] = {};
@@ -612,11 +674,15 @@ namespace modulith::patch {
       pattern.chords[static_cast<size_t>(at)] = copy;
       placed.push_back(at);
     }
+    for (size_t i = 0; i < copies.size(); ++i)
+      if (copies[i].first < kSequenceSteps)
+        setChordNoteList(seq, copies[i].first, sounding[i]);
     pattern.length = std::clamp(std::max(pattern.length, end + block), 1, kSequenceSteps);
     return placed;
   }
 
   bool invertChords(Sequencer& seq, const std::vector<int>& starts, int direction) {
+    freeze(seq, starts);
     bool changed = false;
     for (int start : validStarts(seq, starts)) {
       std::vector<ChordNote> list = chordNoteList(seq, start);
@@ -635,6 +701,7 @@ namespace modulith::patch {
   }
 
   bool fitToScale(Sequencer& seq, const NoteSelection& picked) {
+    freezeNotes(seq, picked);
     bool changed = false;
     for (const auto& [start, notes] : byChord(seq, picked)) {
       std::vector<ChordNote> fitted, rest;
@@ -656,20 +723,16 @@ namespace modulith::patch {
   }
 
   void setNoteLevels(Sequencer& seq, const NoteSelection& picked, float level, float ramp_from) {
+    freezeNotes(seq, picked);
     NoteSelection notes = validNotes(seq, picked);
     // In order: by when they start, then by pitch.
-    std::vector<std::pair<float, NoteRef>> ordered;
-    for (const NoteRef& ref : notes)
-      for (const ChordNote& n : chordNoteList(seq, ref.chord))
-        if (n.note == ref.note)
-          ordered.push_back({ ref.chord + n.start + ref.note * 1e-4f, ref });
-    std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    NoteSelection ordered = orderedByTime(seq, notes);
     std::map<NoteRef, float> wanted;
     for (size_t i = 0; i < ordered.size(); ++i) {
       float value = level;
       if (ramp_from >= 0.0f && ordered.size() > 1)
         value = ramp_from + (level - ramp_from) * static_cast<float>(i) / static_cast<float>(ordered.size() - 1);
-      wanted[ordered[i].second] = std::clamp(value, 0.0f, 1.0f);
+      wanted[ordered[i]] = std::clamp(value, 0.0f, 1.0f);
     }
     for (int start : chordsOf(notes)) {
       std::vector<ChordNote> list = chordNoteList(seq, start);
@@ -696,6 +759,7 @@ namespace modulith::patch {
   // ---------------------------------------------------------------- phase 2
 
   bool voiceChords(Sequencer& seq, const std::vector<int>& starts, Voicing voicing) {
+    freeze(seq, starts);
     bool changed = false;
     for (int start : validStarts(seq, starts)) {
       std::vector<ChordNote> notes = closeVoiced(chordNoteList(seq, start));
@@ -740,6 +804,7 @@ namespace modulith::patch {
   }
 
   bool voiceLeadChords(Sequencer& seq, const std::vector<int>& starts) {
+    freeze(seq, starts);
     bool changed = false;
     for (int start : validStarts(seq, starts)) {
       int before = chordBefore(seq, start);
@@ -767,6 +832,7 @@ namespace modulith::patch {
   }
 
   bool setChordTone(Sequencer& seq, const std::vector<int>& starts, ChordTone tone) {
+    freeze(seq, starts);
     bool changed = false;
     for (int start : validStarts(seq, starts)) {
       int root = 0, quality = 0;
@@ -827,6 +893,7 @@ namespace modulith::patch {
   }
 
   bool addInterval(Sequencer& seq, const NoteSelection& picked, Interval interval, NoteSelection& added) {
+    freezeNotes(seq, picked);
     added.clear();
     bool chromatic = sequenceChromatic(seq);
     auto target = [&](int note) {
@@ -963,6 +1030,9 @@ namespace modulith::patch {
     bool to_chromatic = now.size() == 12, from_chromatic = was.size() == 12;
     if (to_chromatic)
       return; // every note is in a chromatic scale
+    int shown = seq.pattern;
+    for (int pattern = 0; pattern < kSequencePatterns; ++pattern) {
+    seq.pattern = pattern; // every pattern's notes, not only the one shown
     for (int start : chordStarts(seq)) {
       if (seq.current().chords[static_cast<size_t>(start)].note_count == 0)
         continue;
@@ -985,6 +1055,8 @@ namespace modulith::patch {
       }
       setChordNoteList(seq, start, list);
     }
+    }
+    seq.pattern = shown;
   }
 
   std::string placedChordName(const Sequencer& seq, const SequenceChord& chord) {
@@ -1054,6 +1126,7 @@ namespace modulith::patch {
   // ---------------------------------------------------------------- phase 3
 
   bool moveNoteStarts(Sequencer& seq, const NoteSelection& picked, float delta) {
+    freezeNotes(seq, picked);
     bool changed = false;
     for (const auto& [start, notes] : byChord(seq, picked)) {
       int span = chordSpan(seq, start);
@@ -1079,6 +1152,7 @@ namespace modulith::patch {
   }
 
   bool resizeNotes(Sequencer& seq, const NoteSelection& picked, float delta) {
+    freezeNotes(seq, picked);
     bool changed = false;
     for (const auto& [start, notes] : byChord(seq, picked)) {
       int span = chordSpan(seq, start);
@@ -1127,6 +1201,7 @@ namespace modulith::patch {
   }
 
   bool strumChords(Sequencer& seq, const std::vector<int>& starts, Strum direction, float amount) {
+    freeze(seq, starts);
     bool changed = false;
     int order = 0;
     for (int start : validStarts(seq, starts)) {
@@ -1149,6 +1224,7 @@ namespace modulith::patch {
   }
 
   bool humaniseChords(Sequencer& seq, const std::vector<int>& starts, float amount, unsigned seed) {
+    freeze(seq, starts);
     amount = std::clamp(amount, 0.0f, 1.0f);
     if (amount <= 0.0f)
       return false;
@@ -1171,6 +1247,7 @@ namespace modulith::patch {
   }
 
   bool resetTiming(Sequencer& seq, const std::vector<int>& starts) {
+    freeze(seq, starts);
     bool changed = false;
     for (int start : validStarts(seq, starts)) {
       std::vector<ChordNote> list = chordNoteList(seq, start);
@@ -1238,6 +1315,7 @@ namespace modulith::patch {
   }
 
   bool legatoChords(Sequencer& seq, const std::vector<int>& starts) {
+    freeze(seq, starts);
     bool changed = false;
     SequencePattern& pattern = seq.current();
     for (int start : validStarts(seq, starts)) {
@@ -1262,6 +1340,7 @@ namespace modulith::patch {
   // ---------------------------------------------------------------- phase 4
 
   void setNoteChances(Sequencer& seq, const NoteSelection& picked, float chance) {
+    freezeNotes(seq, picked);
     for (const auto& [start, notes] : byChord(seq, picked)) {
       std::vector<ChordNote> list = chordNoteList(seq, start);
       for (ChordNote& n : list)
@@ -1283,6 +1362,7 @@ namespace modulith::patch {
   }
 
   bool arpeggiateChords(Sequencer& seq, const std::vector<int>& starts, Arpeggio style, unsigned seed) {
+    freeze(seq, starts);
     bool changed = false;
     for (int start : validStarts(seq, starts)) {
       std::vector<ChordNote> list = chordNoteList(seq, start); // lowest first
@@ -1313,12 +1393,18 @@ namespace modulith::patch {
 
   bool connectChords(Sequencer& seq, const std::vector<int>& starts) {
     bool changed = false;
+    std::map<int, std::vector<int>> next_of;
     for (int start : validStarts(seq, starts)) {
       int next = chordAfter(seq, start);
-      if (next < 0)
+      if (next >= 0)
+        next_of[start] = notesOnly(chordNoteList(seq, next));
+    }
+    freeze(seq, starts);
+    for (int start : validStarts(seq, starts)) {
+      if (!next_of.count(start))
         continue;
       std::vector<ChordNote> list = chordNoteList(seq, start);
-      std::vector<int> next_notes = notesOnly(chordNoteList(seq, next));
+      std::vector<int> next_notes = next_of[start];
       if (list.empty() || next_notes.empty() || static_cast<int>(list.size()) >= kMaxChordNotes)
         continue;
       int from = notesOnly(list).back(), to = next_notes.back();
@@ -1351,6 +1437,7 @@ namespace modulith::patch {
   }
 
   bool addBass(Sequencer& seq, const std::vector<int>& starts) {
+    freeze(seq, starts);
     bool changed = false;
     for (int start : validStarts(seq, starts)) {
       std::vector<ChordNote> list = chordNoteList(seq, start);
@@ -1372,6 +1459,7 @@ namespace modulith::patch {
   }
 
   bool addTopLine(Sequencer& seq, const std::vector<int>& starts, unsigned seed) {
+    freeze(seq, starts);
     bool changed = false;
     for (int start : validStarts(seq, starts)) {
       std::vector<ChordNote> list = chordNoteList(seq, start);

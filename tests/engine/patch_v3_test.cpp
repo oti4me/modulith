@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <set>
 #include <vector>
@@ -4601,4 +4602,122 @@ TEST_CASE("Chord editing: a note's chance and start as the sequencer plays", "[c
   // G is not there in the first step, and is by the third.
   CHECK(std::find(seen[2].begin(), seen[2].end(), 67) == seen[2].end());
   CHECK(std::find(seen[36].begin(), seen[36].end(), 67) != seen[36].end());
+}
+
+TEST_CASE("Chord editing: automatic chords edited together keep the notes picked", "[chords][edit]") {
+  // Led smoothly, an automatic chord's notes come from the chord before: writing one chord
+  // must not move the notes of the next before they are edited.
+  Sequencer seq = chordSequencer(1);
+  seq.smooth = true;
+  seq.voicing = 1;
+  seq.current().chords = defaultSequenceChords();
+  std::map<int, std::vector<int>> before;
+  NoteSelection tops;
+  for (int start : chordStarts(seq)) {
+    before[start] = chordNotesAt(seq, start);
+    tops.push_back({ start, before[start].back() });
+  }
+  Sequencer deleted = seq;
+  deleteNotes(deleted, tops);
+  for (const auto& [start, notes] : before) {
+    std::vector<int> wanted(notes.begin(), notes.end() - 1);
+    CHECK(chordNotesAt(deleted, start) == wanted);
+  }
+  // Everything picked, up a scale step: every note moves, each by one.
+  Sequencer moved = seq;
+  NoteSelection all = allChordNotes(moved), out;
+  REQUIRE(transposeNotes(moved, all, Transpose::kScaleStep, 1, out));
+  CHECK(out.size() == all.size());
+  for (const auto& [start, notes] : before) {
+    std::vector<int> wanted;
+    for (int note : notes)
+      if (note >= kChordNoteLowest && note <= kChordNoteHighest)
+        wanted.push_back(scaleStep(moved, note, 1));
+      else
+        wanted.push_back(note); // off the roll: not picked, left where it was
+    std::sort(wanted.begin(), wanted.end());
+    CHECK(chordNotesAt(moved, start) == wanted);
+  }
+  // A duplicate takes the notes as they sound, wherever it lands.
+  Sequencer copied = seq;
+  copied.current().length = 8;
+  std::vector<int> first = chordNotesAt(copied, 0);
+  REQUIRE(duplicateChords(copied, { 0 }) == std::vector<int>{ 4 });
+  CHECK(chordNotesAt(copied, 4) == first);
+}
+
+TEST_CASE("Chord editing: the roll's edges, automatic notes and odd files", "[chords][edit]") {
+  // Notes an automatic voicing puts off the roll cannot be picked.
+  Sequencer seq = chordSequencer();
+  seq.current().chords[0] = { 4, 0, -1, 0 };
+  placeChord(seq, 4, 4, { -20, 0, 4 });
+  for (const NoteRef& ref : allChordNotes(seq))
+    CHECK(ref.note >= kChordNoteLowest);
+  CHECK(notesInBox(seq, 0.0f, 16.0f, -36, 48).size() == 5);
+  // Back to automatic: the notes' timing and chance go with the notes placed by hand.
+  setChordNoteList(seq, 4, { { 0, 0.5f, 1.0f, 2.0f, 0.25f } });
+  makeAutomatic(seq.current().chords[4]);
+  const SequenceChord& automatic = seq.current().chords[4];
+  CHECK(automatic.note_count == 0);
+  CHECK_FALSE(automatic.shaped());
+  // In time order for ramps: a strummed chord's top note first when it is strummed down.
+  placeChord(seq, 0, 4, { 0, 4, 7 });
+  strumChords(seq, { 0 }, Strum::kDown, 0.5f);
+  CHECK(orderedByTime(seq, { { 0, 0 }, { 0, 4 }, { 0, 7 } }).front() == NoteRef{ 0, 7 });
+  // A new scale reaches notes placed by hand in every pattern, not only the one shown.
+  Sequencer minor = chordSequencer(1);
+  placeChord(minor, 0, 4, { 3 });
+  minor.pattern = 1;
+  minor.current().chords = {};
+  placeChord(minor, 0, 4, { 8 });
+  minor.scale = 0;
+  refitPlacedNotes(minor, 1);
+  CHECK(chordNotesAt(minor, 0) == std::vector<int>{ 9 });
+  minor.pattern = 0;
+  CHECK(chordNotesAt(minor, 0) == std::vector<int>{ 4 });
+  CHECK(minor.pattern == 0);
+  // Not a number: kept out.
+  // (Built from its bits: fast-math may fold std::nanf away.)
+  float nan = 0.0f;
+  uint32_t nan_bits = 0x7fc00000u;
+  std::memcpy(&nan, &nan_bits, sizeof(nan));
+  setChordNoteList(seq, 0, { { 0, nan, nan, nan, nan } });
+  ChordNote clean = chordNoteList(seq, 0)[0];
+  CHECK(clean == ChordNote{ 0, 1.0f, 0.0f, 0.0f, 1.0f });
+  // A file with a value that is not a number: the values after it stay with their notes.
+  Patch patch = initPatch();
+  patch.sequencer = chordSequencer();
+  placeChord(patch.sequencer, 0, 4, { 0, 4, 7 });
+  setChordNoteList(patch.sequencer, 0, { { 0 }, { 4, 1.0f, 1.0f, 0.0f, 1.0f }, { 7, 1.0f, 2.0f, 0.0f, 1.0f } });
+  json written = toJson(patch);
+  written["sequencer"]["patterns"][0]["chords"][0][8]["starts"][0] = nullptr;
+  Patch back;
+  REQUIRE(fromJson(written, back));
+  CHECK(back.sequencer.current().chords[0].starts[1] == Catch::Approx(1.0f));
+  CHECK(back.sequencer.current().chords[0].starts[2] == Catch::Approx(2.0f));
+}
+
+TEST_CASE("Chord editing: a note after the gate is silent; a rhythm stops at the next chord", "[chords][edit]") {
+  Sequencer seq = chordSequencer();
+  for (SequenceStep& step : seq.current().steps)
+    step.gate = 0.1f;
+  placeChord(seq, 0, 1, { 0, 4 });
+  setChordNoteList(seq, 0, { { 0 }, { 4, 1.0f, 0.5f, 0.0f, 1.0f } });
+  RenderedSequence pass = renderSequence(seq, 2.0, 1);
+  std::set<int> written;
+  for (const SequenceNote& note : pass.notes)
+    written.insert(note.note);
+  CHECK(written.count(60) == 1);
+  CHECK(written.count(64) == 0); // it would start after the chord let go
+  // Sixteenths on a chord of eight steps the next chord cuts to four: four strikes.
+  seq = chordSequencer();
+  placeChord(seq, 0, 4, { 0 });
+  seq.current().chords[0].length = 8; // as an older file might have it
+  seq.current().chords[0].rhythm = 3;
+  placeChord(seq, 4, 4, { 7 });
+  pass = renderSequence(seq, 2.0, 1);
+  int strikes = 0;
+  for (const SequenceNote& note : pass.notes)
+    strikes += note.note == 60 ? 1 : 0;
+  CHECK(strikes == 4);
 }
