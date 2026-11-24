@@ -26,6 +26,7 @@
 
 #include "json/json.h"
 
+#include <algorithm>
 #include <array>
 #include <map>
 #include <optional>
@@ -136,6 +137,11 @@ namespace modulith::patch {
       // voicing worked out from the rest; none (note_count 0) leaves it to work them out.
       std::array<int, 8> notes = {};
       int note_count = 0;
+      // How loud each of its notes is (lowest first, as voiced), 0 .. 1: the step's velocity
+      // is scaled by it, so a voicing can lean on its top or its bottom note.
+      std::array<float, 8> levels = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+      // A note's level (1 past the eight).
+      float level(int note) const { return note >= 0 && note < 8 ? std::clamp(levels[static_cast<size_t>(note)], 0.0f, 1.0f) : 1.0f; }
       bool operator==(const SequenceChord&) const = default;
   };
   constexpr int kNumChordColours = 7;

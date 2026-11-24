@@ -623,12 +623,13 @@ namespace modulith::ui2 {
       // octave under the root.
       static constexpr int kRollRows = 36, kRollCell = 12, kRollLowest = -12;
       static constexpr int kRollTiles = 40; // the chords' tiles over the roll
+      static constexpr int kRollLevels = 70; // and under it, each note's velocity
       bool advancedView() const { return chords() && context_.layout().sequencer_advanced; }
       // (The chords as tiles need only their numeral, name and notes.)
       static constexpr int kChordsHeight = 120;
       static constexpr int kArpHeight = 240; // the keys as chips, then the path
       int gridHeight() const {
-        return advancedView() ? kRollTiles + kRollRows * kRollCell : chords() ? kChordsHeight : arpeggio() ? kArpHeight : kCell * patch::kSequenceRows;
+        return advancedView() ? kRollTiles + kRollRows * kRollCell + kRollLevels : chords() ? kChordsHeight : arpeggio() ? kArpHeight : kCell * patch::kSequenceRows;
       }
       int rowHeight(int row) const {
         switch (row) {
@@ -947,9 +948,25 @@ namespace modulith::ui2 {
       juce::Rectangle<int> resetButton() const { return layout().at[kResetTool]; }
       juce::Rectangle<int> patternButton(int index) const { return layout().at[static_cast<size_t>(kPatternTab + index)]; }
       // The piano roll's row for a y, in semitones from the root; and a row's top.
+      // The foot of the roll (the notes' velocities are under it).
+      int rollBottom() const { return rowArea(kGrid).getBottom() - kRollLevels; }
       int rollNoteAt(float y) const {
-        auto grid = rowArea(kGrid);
-        return kRollLowest + juce::jlimit(0, kRollRows - 1, static_cast<int>((static_cast<float>(grid.getBottom()) - y) / kRollCell));
+        return kRollLowest + juce::jlimit(0, kRollRows - 1, static_cast<int>((static_cast<float>(rollBottom()) - y) / kRollCell));
+      }
+      // Each note's velocity, under the roll: a stem and a head for each note of a chord.
+      juce::Rectangle<int> levelArea() const {
+        if (!advancedView())
+          return {};
+        return { left(), rollBottom() + 14, right() - left(), kRollLevels - 14 };
+      }
+      // The note of chord `start` (lowest first) whose stem is nearest x, of `count`.
+      int levelNoteAt(int start, int count, float x) const {
+        int end = start + 1;
+        for (const ChordSpan& span : chordSpans())
+          if (span.start == start)
+            end = span.end;
+        float from = left() + start * stepWidth() + 2.0f, to = left() + end * stepWidth() - 2.0f;
+        return juce::jlimit(0, std::max(0, count - 1), static_cast<int>((x - from) / std::max(1.0f, (to - from) / std::max(1, count))));
       }
       // The chords' tiles over the roll; whether a point is on them.
       bool onRollTiles(juce::Point<float> at) const {
@@ -983,7 +1000,7 @@ namespace modulith::ui2 {
             return true;
         return false;
       }
-      float rollY(int note) const { return static_cast<float>(rowArea(kGrid).getBottom() - (note - kRollLowest + 1) * kRollCell); }
+      float rollY(int note) const { return static_cast<float>(rollBottom() - (note - kRollLowest + 1) * kRollCell); }
       float stepWidth() const { return static_cast<float>(right() - left()) / patch::kSequenceSteps; }
       int stepAt(float x) const {
         return juce::jlimit(0, patch::kSequenceSteps - 1, static_cast<int>((x - left()) / stepWidth()));
@@ -1279,7 +1296,18 @@ namespace modulith::ui2 {
         std::array<patch::ChordVoicing, patch::kSequenceSteps> voiced;
         patch::sequenceChordVoicings(seq, voiced);
         auto grid = rowArea(kGrid).toFloat();
-        auto roll = grid.withTrimmedTop(static_cast<float>(kRollTiles));
+        auto roll = grid.withTrimmedTop(static_cast<float>(kRollTiles)).withTrimmedBottom(static_cast<float>(kRollLevels));
+        // The notes' velocities, under the roll.
+        auto levels = levelArea().toFloat();
+        g.setColour(colours::kText);
+        g.setFont(fonts::label(10.5f));
+        g.drawText("NOTE VELOCITY", juce::Rectangle<float>(static_cast<float>(labelX()), levels.getY() + 2.0f, 140.0f, 14.0f), juce::Justification::centredLeft);
+        g.setColour(colours::kDimText);
+        g.setFont(fonts::label(10.0f));
+        g.drawFittedText("each note's share of the step's velocity", juce::Rectangle<int>(labelX(), static_cast<int>(levels.getY()) + 18, kLabels - 30, 28),
+                         juce::Justification::topLeft, 2, 0.9f);
+        g.setColour(colours::kDisplay);
+        g.fillRoundedRectangle(levels, 4.0f);
         float width = stepWidth();
         // Notes named as the chords are (with flats), and their octave.
         auto rollName = [](int midi) { return juce::String(patch::sequenceNoteName(midi)) + juce::String(midi / 12 - 2); };
@@ -1387,6 +1415,23 @@ namespace modulith::ui2 {
               g.setColour(juce::Colours::black.withAlpha(0.7f));
               g.setFont(fonts::label(8.5f));
               g.drawText(rollName(seq.root + note), bar.withTrimmedLeft(5.0f), juce::Justification::centredLeft);
+            }
+          }
+          // Its notes' velocities: a stem and a head each, lowest note first.
+          if (voicing.count > 0) {
+            float each = column.getWidth() / static_cast<float>(voicing.count);
+            for (int i = 0; i < voicing.count; ++i) {
+              float level = chord.level(i);
+              float cx = column.getX() + (static_cast<float>(i) + 0.5f) * each;
+              float top = levels.getBottom() - 5.0f - level * (levels.getHeight() - 14.0f);
+              juce::Colour head = (chosen ? ink.interpolatedWith(juce::Colours::white, 0.75f) : ink).withMultipliedAlpha(alpha);
+              g.setColour(head.withMultipliedAlpha(0.55f));
+              g.fillRect(cx - 1.0f, top, 2.0f, levels.getBottom() - 3.0f - top);
+              bool over = hover_level_chord_ == span.start && hover_level_note_ == i;
+              g.setColour(head.withMultipliedAlpha(over ? 0.35f : 0.18f));
+              g.fillEllipse(juce::Rectangle<float>(15.0f, 15.0f).withCentre({ cx, top }));
+              g.setColour(head);
+              g.fillEllipse(juce::Rectangle<float>(9.0f, 9.0f).withCentre({ cx, top }));
             }
           }
           // Under the mouse: the row in this chord, with the note it is.
@@ -2414,8 +2459,20 @@ namespace modulith::ui2 {
           if (advancedView() || !onChordEdge(event.position, over_edge))
             over_edge = -1;
           over_chord = chordAt(event.position.x);
-          if (advancedView() && !onRollTiles(event.position))
+          if (advancedView() && !onRollTiles(event.position) && !levelArea().contains(at))
             over_roll = rollNoteAt(event.position.y);
+        }
+        int over_level_chord = -1, over_level_note = -1;
+        if (levelArea().contains(at) && over_chord >= 0) {
+          std::array<patch::ChordVoicing, patch::kSequenceSteps> voiced;
+          patch::sequenceChordVoicings(sequencer(), voiced);
+          over_level_chord = over_chord;
+          over_level_note = levelNoteAt(over_chord, voiced[static_cast<size_t>(over_chord)].count, event.position.x);
+        }
+        if (over_level_chord != hover_level_chord_ || over_level_note != hover_level_note_) {
+          hover_level_chord_ = over_level_chord;
+          hover_level_note_ = over_level_note;
+          repaint();
         }
         if (over_chord != hover_chord_ || over_edge != hover_edge_ || over_roll != hover_roll_note_ || control != hover_control_ ||
             row != hover_row_ || step != hover_step_ || note != hover_note_) {
@@ -2439,6 +2496,16 @@ namespace modulith::ui2 {
           juce::String where = "Step " + juce::String(step + 1) + ": ";
           switch (row) {
             case kGrid:
+              if (advancedView() && over_level_chord >= 0) {
+                std::array<patch::ChordVoicing, patch::kSequenceSteps> voiced;
+                patch::sequenceChordVoicings(seq, voiced);
+                const patch::ChordVoicing& voicing = voiced[static_cast<size_t>(over_level_chord)];
+                int midi = seq.root + voicing.notes[static_cast<size_t>(juce::jlimit(0, 7, over_level_note))];
+                tip = juce::String(patch::sequenceNoteName(midi)) + juce::String(midi / 12 - 2) + ": " +
+                      juce::String(juce::roundToInt(seq.current().chords[static_cast<size_t>(over_level_chord)].level(over_level_note) * 100.0f)) +
+                      "% of the step's velocity  (drag up or down)";
+                break;
+              }
               if (advancedView()) {
                 if (over_chord < 0) {
                   tip = where + "click to start a chord here";
@@ -2487,6 +2554,7 @@ namespace modulith::ui2 {
 
       void mouseExit(const juce::MouseEvent&) override {
         hover_row_ = hover_step_ = hover_note_ = hover_chord_ = hover_edge_ = hover_control_ = -1;
+        hover_level_chord_ = hover_level_note_ = -1;
         hover_roll_note_ = std::numeric_limits<int>::min();
         repaint();
       }
@@ -2664,6 +2732,22 @@ namespace modulith::ui2 {
           press(control);
           return;
         }
+        if (levelArea().contains(at)) {
+          int hit = chordAt(event.position.x);
+          if (hit >= 0) {
+            std::array<patch::ChordVoicing, patch::kSequenceSteps> voiced;
+            patch::sequenceChordVoicings(sequencer(), voiced);
+            int count = voiced[static_cast<size_t>(hit)].count;
+            if (count > 0) {
+              mode_ = kLevelDrag;
+              drag_chord_ = selected_chord_ = hit;
+              drag_note_from_ = levelNoteAt(hit, count, event.position.x);
+              context_.editor().beginGesture();
+              setLevelAt(event.position.y);
+            }
+          }
+          return;
+        }
         if (advancedView() && rowArea(kGrid).contains(at)) {
           int hit = chordAt(event.position.x);
           if (onRollTiles(event.position)) {
@@ -2769,6 +2853,10 @@ namespace modulith::ui2 {
         }
         if (mode_ == kMidiDragged)
           return;
+        if (mode_ == kLevelDrag) {
+          setLevelAt(event.position.y);
+          return;
+        }
         if (mode_ == kNoteMove) {
           int note = snapped(rollNoteAt(event.position.y));
           if (note != drag_note_to_) {
@@ -2943,7 +3031,14 @@ namespace modulith::ui2 {
       }
 
     private:
-      static constexpr int kMidiDrag = 200, kMidiDragged = 201, kChordEdge = 300, kChordMove = 301, kNoteMove = 302;
+      static constexpr int kMidiDrag = 200, kMidiDragged = 201, kChordEdge = 300, kChordMove = 301, kNoteMove = 302, kLevelDrag = 303;
+      // The note being levelled (drag_note_from_ of drag_chord_) to the height of y.
+      void setLevelAt(float y) {
+        auto area = levelArea().toFloat();
+        float level = juce::jlimit(0.0f, 1.0f, (area.getBottom() - 5.0f - y) / std::max(1.0f, area.getHeight() - 14.0f));
+        int start = drag_chord_, note = juce::jlimit(0, 7, drag_note_from_);
+        change([start, note, level](patch::Sequencer& seq) { seq.current().chords[static_cast<size_t>(start)].levels[static_cast<size_t>(note)] = level; });
+      }
 
       // A chord's notes as they sound (placed by hand, or worked out), from the root.
       std::vector<int> chordNotes(int start) const {
@@ -3453,6 +3548,7 @@ namespace modulith::ui2 {
       int generate_style_ = 0;
       bool keep_rhythm_ = false;
       bool drawer_closed_ = false;
+      int hover_level_chord_ = -1, hover_level_note_ = -1;
       std::vector<int> shown_arp_;
       int shown_offset_ = 0;
       std::unique_ptr<juce::FileChooser> chooser_;

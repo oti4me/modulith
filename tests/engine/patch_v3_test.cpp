@@ -3741,3 +3741,37 @@ TEST_CASE("Arpeggiator: the keys it goes by, for the editor; new each pass is sa
   REQUIRE(fromJson(toJson(patch), back));
   CHECK(back.sequencer.fresh);
 }
+
+TEST_CASE("Chords: each note's own velocity", "[sequencer][chords]") {
+  Sequencer seq;
+  seq.enabled = true;
+  seq.mode = 2;
+  seq.root = 60;
+  seq.scale = 0;
+  seq.voicing = 0;
+  seq.humanise = 0.0f;
+  auto& chords = seq.current().chords;
+  chords = {};
+  chords[0] = { 16, 0, -1, 0 }; // C major, root position, the whole pattern
+  for (SequenceStep& step : seq.current().steps)
+    step.velocity = 0.8f;
+  chords[0].levels[2] = 0.5f; // the top note, G, half as loud
+  RenderedSequence pass = renderSequence(seq, 2.0, 1);
+  std::map<int, float> loudness;
+  for (const SequenceNote& note : pass.notes)
+    loudness[note.note] = note.velocity;
+  REQUIRE(loudness.count(60) == 1);
+  REQUIRE(loudness.count(67) == 1);
+  CHECK(loudness[60] == Catch::Approx(0.8f));
+  CHECK(loudness[64] == Catch::Approx(0.8f));
+  CHECK(loudness[67] == Catch::Approx(0.4f));
+  // Saved, and read back; a chord at full level writes none.
+  Patch patch = initPatch();
+  patch.sequencer = seq;
+  Patch back;
+  REQUIRE(fromJson(toJson(patch), back));
+  CHECK(back.sequencer.current().chords[0].levels[2] == Catch::Approx(0.5f));
+  CHECK(back.sequencer.current().chords[0].levels[0] == Catch::Approx(1.0f));
+  patch.sequencer.current().chords[0].levels[2] = 1.0f;
+  CHECK(toJson(patch)["sequencer"]["patterns"][0]["chords"][0].size() == 7);
+}

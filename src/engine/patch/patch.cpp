@@ -856,9 +856,14 @@ namespace modulith::patch {
         json chords = json::array();
         for (int step = 0; step < kSequenceSteps; ++step) {
           const SequenceChord& chord = pattern.chords[static_cast<size_t>(step)];
-          if (chord.length > 0)
-            chords.push_back({ step, chord.length, chord.degree, chord.colour, chord.inversion, chord.quality,
-                               std::vector<int>(chord.notes.begin(), chord.notes.begin() + std::clamp(chord.note_count, 0, 8)) });
+          if (chord.length <= 0)
+            continue;
+          json written = { step, chord.length, chord.degree, chord.colour, chord.inversion, chord.quality,
+                           std::vector<int>(chord.notes.begin(), chord.notes.begin() + std::clamp(chord.note_count, 0, 8)) };
+          // The notes' levels, when any is not full.
+          if (std::any_of(chord.levels.begin(), chord.levels.end(), [](float level) { return level < 0.9999f; }))
+            written.push_back(std::vector<float>(chord.levels.begin(), chord.levels.end()));
+          chords.push_back(written);
         }
         patterns.push_back({ { "length", pattern.length }, { "rows", pattern.row_length }, { "steps", steps }, { "chords", chords } });
       }
@@ -1045,6 +1050,13 @@ namespace modulith::patch {
                   for (const json& note : chord[6])
                     if (note.is_number_integer() && placed.note_count < 8)
                       placed.notes[static_cast<size_t>(placed.note_count++)] = std::clamp(note.get<int>(), -36, 48);
+                }
+                if (chord.size() >= 8 && chord[7].is_array()) {
+                  SequenceChord& levelled = pattern.chords[static_cast<size_t>(step)];
+                  size_t i = 0;
+                  for (const json& level : chord[7])
+                    if (level.is_number() && i < levelled.levels.size())
+                      levelled.levels[i++] = std::clamp(level.get<float>(), 0.0f, 1.0f);
                 }
               }
             }

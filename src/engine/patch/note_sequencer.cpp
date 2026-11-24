@@ -88,11 +88,12 @@ namespace modulith::patch {
         float velocity = std::clamp(row(kSequenceVelocity).velocity, 0.01f, 1.0f);
         int repeat = std::clamp(row(kSequenceRepeat).repeat, 1, 4);
         double gate = std::max(0.05, static_cast<double>(row(kSequenceGate).gate) * sequencer.gate);
-        auto add = [&](double on, double held, int semitones) {
+        // `which`: the note of the chord (lowest first), for its own level.
+        auto add = [&](double on, double held, int semitones, int which) {
           int note = sequencer.root + semitones;
           double wait = late();
           if (note >= 0 && note <= 127)
-            out.notes.push_back({ on + wait, std::max(0.01, held - wait), note, touch(velocity) });
+            out.notes.push_back({ on + wait, std::max(0.01, held - wait), note, touch(velocity * chord.level(which)) });
         };
         if (as_arpeggio) {
           double each = step_beats / repeat;
@@ -102,7 +103,7 @@ namespace modulith::patch {
             double held = hit + 1 < repeat ? std::min(gate, 0.9) * each : gate * each;
             if (sequencer.arp_style == 5) {
               for (int i = 0; i < voicing.count; ++i)
-                add(at + hit * each, held, voicing.notes[static_cast<size_t>(i)] + 12 * (static_cast<int>(floorMod(within, octaves)) + octave));
+                add(at + hit * each, held, voicing.notes[static_cast<size_t>(i)] + 12 * (static_cast<int>(floorMod(within, octaves)) + octave), i);
               continue;
             }
             long long place = sequencer.arp_style == 1 ? span - 1 - floorMod(within, span) : floorMod(within, span);
@@ -111,7 +112,8 @@ namespace modulith::patch {
               long long along = floorMod(within, period);
               place = along < span ? along : period - along;
             }
-            add(at + hit * each, held, voicing.notes[static_cast<size_t>(place % voicing.count)] + 12 * (static_cast<int>(place / voicing.count) + octave));
+            add(at + hit * each, held, voicing.notes[static_cast<size_t>(place % voicing.count)] + 12 * (static_cast<int>(place / voicing.count) + octave),
+                static_cast<int>(place % voicing.count));
           }
           continue;
         }
@@ -121,7 +123,7 @@ namespace modulith::patch {
         for (int hit = 0; hit < repeat; ++hit) {
           double held = std::max(0.05 * step_beats, each - (1.0 - gate) * step_beats);
           for (int i = 0; i < voicing.count; ++i)
-            add(at + hit * each + i * strum, std::max(0.05 * step_beats, held - i * strum), voicing.notes[static_cast<size_t>(i)] + 12 * octave);
+            add(at + hit * each + i * strum, std::max(0.05 * step_beats, held - i * strum), voicing.notes[static_cast<size_t>(i)] + 12 * octave, i);
         }
       }
       return out;
@@ -482,7 +484,7 @@ namespace modulith::patch {
         if (pattern_.arp_style == 5) {
           int lift = static_cast<int>(floorMod(within, octaves));
           for (int i = 0; i < voicing.count; ++i)
-            add(on + late(), held, root + voicing.notes[static_cast<size_t>(i)] + 12 * (lift + octave), touch(level), root_.channel);
+            add(on + late(), held, root + voicing.notes[static_cast<size_t>(i)] + 12 * (lift + octave), touch(level * chord.level(i)), root_.channel);
           continue;
         }
         long long at = 0;
@@ -498,7 +500,7 @@ namespace modulith::patch {
           default: at = floorMod(within, span); break;
         }
         add(on + late(), held, root + voicing.notes[static_cast<size_t>(at % voicing.count)] + 12 * (static_cast<int>(at / voicing.count) + octave),
-            touch(level), root_.channel);
+            touch(level * chord.level(static_cast<int>(at % voicing.count))), root_.channel);
       }
       return;
     }
@@ -512,8 +514,8 @@ namespace modulith::patch {
       double held = std::max(0.05 * step_beats_, each - (1.0 - gate) * step_beats_);
       for (int i = 0; i < voicing.count; ++i) {
         double wait = i * strum + late();
-        add(on + wait, std::max(0.05 * step_beats_, held - wait), root + voicing.notes[static_cast<size_t>(i)] + 12 * octave, touch(level),
-            root_.channel);
+        add(on + wait, std::max(0.05 * step_beats_, held - wait), root + voicing.notes[static_cast<size_t>(i)] + 12 * octave,
+            touch(level * chord.level(i)), root_.channel);
       }
     }
   }
