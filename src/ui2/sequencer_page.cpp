@@ -1846,25 +1846,19 @@ namespace modulith::ui2 {
         thumb(mainRegion(), main_scroll_, mainMost(), static_cast<float>(mainRight() - 4));
       }
 
-      // Two chevrons: pointing left to fold the settings away, right to bring them back.
+      // The panel icon the editor's other sections fold with (a panel with a side bar).
       void drawFoldButton(juce::Graphics& g, juce::Rectangle<int> box) const {
         if (box.isEmpty())
           return;
         bool over = hover_control_ == kSettingsFold;
-        if (over) {
-          g.setColour(themed(0x18bbbbbb));
-          g.fillRoundedRectangle(box.toFloat(), 4.0f);
-        }
-        g.setColour(over ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kDimText));
-        auto c = box.toFloat().getCentre();
-        float d = settingsFolded() ? 1.0f : -1.0f;
-        for (float off : { -3.0f, 3.0f }) {
-          juce::Path p;
-          p.startNewSubPath(c.x + off - 2.5f * d, c.y - 4.0f);
-          p.lineTo(c.x + off + 2.5f * d, c.y);
-          p.lineTo(c.x + off - 2.5f * d, c.y + 4.0f);
-          g.strokePath(p, juce::PathStrokeType(1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
+        auto icon = box.toFloat().withSizeKeepingCentre(12.0f, 12.0f);
+        float x = icon.getX(), y = icon.getY(), w = icon.getWidth(), h = icon.getHeight();
+        juce::Path path;
+        path.addRoundedRectangle(x, y + h * 0.1f, w, h * 0.8f, 2.0f);
+        path.startNewSubPath(x + w * 0.68f, y + h * 0.1f);
+        path.lineTo(x + w * 0.68f, y + h * 0.9f);
+        g.setColour(over ? juce::Colour(colours::kBrightText) : themed(0xff9a9ca0));
+        g.strokePath(path, juce::PathStrokeType(1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
       }
 
       void paintTop(juce::Graphics& g, const Layout& lay) {
