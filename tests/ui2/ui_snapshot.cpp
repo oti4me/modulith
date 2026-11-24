@@ -22,6 +22,7 @@
 
 #include "line_generator.h"
 #include "main_editor.h"
+#include "chord_edit.h"
 #include "wavetable_component_factory.h"
 #include "wavetable_group.h"
 
@@ -144,6 +145,12 @@ int main(int argc, char* argv[]) {
   // With --chords: the piano roll (Advanced), the second chord's notes placed by hand.
   bool roll = args.contains("--roll");
   args.removeString("--roll");
+  // With --roll: the roll's editing shown: a strum, an arpeggio, a rhythm, a note less
+  // likely, the third chord's notes picked and the lane showing chance.
+  bool roll_edit = args.contains("--rolledit");
+  args.removeString("--rolledit");
+  if (roll_edit)
+    roll = true;
   // With --sequencer: stay on the Synth page (the lanes as strips in the modulator row).
   bool lanes_on_synth = args.contains("--synth");
   args.removeString("--synth");
@@ -404,6 +411,14 @@ int main(int argc, char* argv[]) {
           pattern.current().chords[4].note_count = 4;
           context.layout().sequencer_advanced = true;
         }
+        if (roll_edit) {
+          pattern.current().chords[4].notes = { -4, 8, 15, 20 };
+          modulith::patch::strumChords(pattern, { 0 }, modulith::patch::Strum::kUp, 0.5f);
+          modulith::patch::arpeggiateChords(pattern, { 8 }, modulith::patch::Arpeggio::kUp, 1);
+          modulith::patch::setChordRhythm(pattern, { 12 }, 2);
+          modulith::patch::setNoteChances(pattern, { { 4, 15 } }, 0.4f);
+          modulith::patch::addBass(pattern, { 14 });
+        }
         if (chromatic) {
           pattern.scale = static_cast<int>(modulith::patch::sequenceScales().size()) - 1;
           pattern.current().chords[4] = { 4, 9, -1, -1 };
@@ -631,6 +646,11 @@ int main(int argc, char* argv[]) {
       for (juce::Component* child : main.getChildren())
         if (auto* page = dynamic_cast<modulith::ui2::SequencerPage*>(child))
           page->scrollSections(220.0f, 160.0f);
+    }
+    if (roll_edit) {
+      for (juce::Component* child : main.getChildren())
+        if (auto* page = dynamic_cast<modulith::ui2::SequencerPage*>(child))
+          page->pickRollChords({ 4 }, true);
     }
     if (chord_mode && !roll) {
       for (juce::Component* child : main.getChildren())

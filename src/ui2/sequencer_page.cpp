@@ -16,6 +16,7 @@
 
 #include "sequencer_page.h"
 
+#include "chord_edit.h"
 #include "node_library.h"
 #include "note_sequencer.h"
 #include "param_control.h"
@@ -606,7 +607,12 @@ namespace modulith::ui2 {
       };
       static constexpr const char* kGenerateStyles[] = { "Random", "Rising", "Falling", "Arch", "Pedal", "Leaps" };
 
-      explicit Notes(UiContext& context) : context_(context) { }
+      explicit Notes(UiContext& context) : context_(context) { setWantsKeyboardFocus(true); }
+      // The advanced roll with these chords' notes picked and the lane on velocity or chance.
+      void showPicked(const std::vector<int>& chords, bool chance) {
+        lane_chance_ = chance;
+        pickChords(chords);
+      }
       // The expand tool: the page large, over the whole editor. A right-click on it chooses
       // how large.
       std::function<void()> onExpand;
@@ -926,6 +932,136 @@ namespace modulith::ui2 {
       }
       void mouseDrag(const juce::MouseEvent& event) override { dragIn(inSection(event, drag_region_)); }
       void mouseUp(const juce::MouseEvent& event) override { upIn(inSection(event, drag_region_)); }
+      // The advanced roll: a double-click on a note takes it out.
+      void mouseDoubleClick(const juce::MouseEvent& raw) override {
+        juce::MouseEvent event = inSection(raw, regionAt(raw.position));
+        if (event.mods.isPopupMenu() || !advancedView())
+          return;
+        patch::NoteRef ref = rollNoteUnder(event.position);
+        if (ref.chord < 0)
+          return;
+        change([ref](patch::Sequencer& seq) { patch::deleteNotes(seq, { ref }); });
+        selection_ = patch::validNotes(sequencer(), selection_);
+        repaint();
+      }
+      // The advanced roll's keys, for the notes picked (the chosen chord's when none are).
+      bool keyPressed(const juce::KeyPress& key) override {
+        if (!advancedView() || !isShowing())
+          return false;
+        auto mods = key.getModifiers();
+        int code = key.getKeyCode();
+        bool command = mods.isCommandDown();
+        const patch::Sequencer& seq = sequencer();
+        patch::NoteSelection picked = patch::validNotes(seq, selection_);
+        selection_ = picked;
+        if (code == juce::KeyPress::escapeKey) {
+          if (picked.empty())
+            return false; // nothing picked: Escape goes on to close what is open
+          selection_.clear();
+          repaint();
+          return true;
+        }
+        if (command && code == 'A') {
+          selection_ = patch::allChordNotes(seq);
+          repaint();
+          return true;
+        }
+        if (command && (code == 'C' || code == 'X')) {
+          patch::NoteSelection notes = toolNotes();
+          if (notes.empty())
+            return true;
+          clipboard_ = patch::copyNotes(seq, notes);
+          if (code == 'X') {
+            change([notes](patch::Sequencer& next) { patch::deleteNotes(next, notes); });
+            selection_.clear();
+          }
+          return true;
+        }
+        if (command && code == 'V') {
+          int target = patch::chordSpan(seq, selected_chord_) > 0 ? selected_chord_ : (patch::chordStarts(seq).empty() ? -1 : patch::chordStarts(seq).front());
+          if (target < 0 || clipboard_.empty())
+            return true;
+          patch::NoteSelection pasted;
+          patch::ChordClipboard clip = clipboard_;
+          change([&pasted, clip, target](patch::Sequencer& next) { pasted = patch::pasteNotes(next, clip, target); });
+          selection_ = pasted;
+          repaint();
+          return true;
+        }
+        if (command && code == 'D') {
+          std::vector<int> chords = toolChords(), placed;
+          change([&placed, chords](patch::Sequencer& next) { placed = patch::duplicateChords(next, chords); });
+          if (!placed.empty())
+            pickChords(placed);
+          return true;
+        }
+        if (command && (code == 'E' || code == 'J' || code == 'L')) {
+          std::vector<int> chords = toolChords();
+          change([chords, code](patch::Sequencer& next) {
+            if (code == 'E') {
+              for (auto it = chords.rbegin(); it != chords.rend(); ++it)
+                patch::splitChord(next, *it);
+            }
+            else if (code == 'J')
+              patch::joinChords(next, chords);
+            else
+              patch::legatoChords(next, chords);
+          });
+          selection_ = patch::validNotes(sequencer(), selection_);
+          repaint();
+          return true;
+        }
+        if (command)
+          return false; // the rest (undo, redo) is the editor's
+        if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) {
+          if (picked.empty())
+            return false;
+          change([picked](patch::Sequencer& next) { patch::deleteNotes(next, picked); });
+          selection_.clear();
+          repaint();
+          return true;
+        }
+        if (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey) {
+          if (picked.empty())
+            return false;
+          int direction = code == juce::KeyPress::upKey ? 1 : -1;
+          patch::Transpose how = mods.isShiftDown() ? patch::Transpose::kOctave
+                                 : mods.isAltDown() ? patch::Transpose::kSemitone
+                                                    : patch::Transpose::kScaleStep;
+          patch::NoteSelection moved;
+          change([&moved, picked, how, direction](patch::Sequencer& next) {
+            if (!patch::transposeNotes(next, picked, how, direction, moved))
+              moved = picked; // at the roll's edge: nothing moved
+          });
+          selection_ = moved;
+          repaint();
+          return true;
+        }
+        if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey) {
+          if (picked.empty())
+            return false;
+          float delta = (code == juce::KeyPress::rightKey ? 1.0f : -1.0f) * (mods.isAltDown() ? 0.25f : 1.0f);
+          bool resize = mods.isShiftDown();
+          change([picked, delta, resize](patch::Sequencer& next) {
+            if (resize)
+              patch::resizeNotes(next, picked, delta);
+            else
+              patch::moveNoteStarts(next, picked, delta);
+          });
+          repaint();
+          return true;
+        }
+        if (code == 'I' || code == 'i') {
+          std::vector<int> chords = toolChords();
+          if (chords.empty())
+            return false;
+          int direction = mods.isShiftDown() ? -1 : 1;
+          change([chords, direction](patch::Sequencer& next) { patch::invertChords(next, chords, direction); });
+          pickChords(chords);
+          return true;
+        }
+        return false;
+      }
       void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override {
         scrollBy(regionAt(event.position), -wheel.deltaY * 260.0f);
         moveIn(inSection(event, regionAt(event.position)));
@@ -1003,6 +1139,71 @@ namespace modulith::ui2 {
         return false;
       }
       float rollY(int note) const { return static_cast<float>(rollBottom() - (note - kRollLowest + 1) * kRollCell); }
+      // A note's bar in the roll: from where it starts in its chord, for as long as it lasts.
+      juce::Rectangle<float> noteBar(int start, int span, const patch::ChordNote& note) const {
+        float width = stepWidth();
+        float length = note.length > 0.0f ? note.length : static_cast<float>(span) - note.start;
+        return { left() + (static_cast<float>(start) + note.start) * width + 1.0f, rollY(note.note) + 1.0f,
+                 std::max(5.0f, length * width - 2.0f), kRollCell - 3.0f };
+      }
+      // The note in the roll under a point: on its row inside its chord (chord -1: none).
+      patch::NoteRef rollNoteUnder(juce::Point<float> at) const {
+        if (!advancedView() || onRollTiles(at) || levelArea().toFloat().contains(at) || !rowArea(kGrid).toFloat().contains(at))
+          return {};
+        int chord = chordAt(at.x);
+        if (chord < 0)
+          return {};
+        int note = rollNoteAt(at.y);
+        for (const patch::ChordNote& n : patch::chordNoteList(sequencer(), chord))
+          if (n.note == note)
+            return { chord, note };
+        return {};
+      }
+      // Whether a point is on the end of a note's bar (dragged for its length).
+      bool onNoteEnd(juce::Point<float> at, patch::NoteRef ref) const {
+        if (ref.chord < 0)
+          return false;
+        int span = patch::chordSpan(sequencer(), ref.chord);
+        for (const patch::ChordNote& n : patch::chordNoteList(sequencer(), ref.chord))
+          if (n.note == ref.note) {
+            auto bar = noteBar(ref.chord, span, n);
+            return at.x >= bar.getRight() - 6.0f && at.x <= bar.getRight() + 3.0f;
+          }
+        return false;
+      }
+      bool isPicked(patch::NoteRef ref) const { return std::find(selection_.begin(), selection_.end(), ref) != selection_.end(); }
+      // The chords the tools act on: those with notes picked, else the chosen one.
+      std::vector<int> toolChords() const {
+        std::vector<int> chosen = patch::chordsOf(patch::validNotes(sequencer(), selection_));
+        if (chosen.empty() && patch::chordSpan(sequencer(), selected_chord_) > 0)
+          chosen.push_back(selected_chord_);
+        return chosen;
+      }
+      // The notes the tools act on: those picked, else the chosen chord's.
+      patch::NoteSelection toolNotes() const {
+        patch::NoteSelection picked = patch::validNotes(sequencer(), selection_);
+        if (picked.empty())
+          for (int chord : toolChords())
+            for (const patch::ChordNote& n : patch::chordNoteList(sequencer(), chord))
+              picked.push_back({ chord, n.note });
+        return picked;
+      }
+      // Every note of these chords picked (after a tool reshaped them).
+      void pickChords(const std::vector<int>& chords) {
+        patch::NoteSelection picked;
+        for (int chord : chords)
+          for (const patch::ChordNote& n : patch::chordNoteList(sequencer(), chord))
+            picked.push_back({ chord, n.note });
+        selection_ = picked;
+        if (!chords.empty())
+          selected_chord_ = chords.front();
+        repaint();
+      }
+      // The words over the lane under the roll: velocity or chance.
+      juce::Rectangle<int> laneTab(bool chance) const {
+        auto levels = levelArea();
+        return { labelX() + (chance ? 74 : 0), levels.getY() + 1, chance ? 62 : 70, 16 };
+      }
       float stepWidth() const { return static_cast<float>(right() - left()) / patch::kSequenceSteps; }
       int stepAt(float x) const {
         return juce::jlimit(0, patch::kSequenceSteps - 1, static_cast<int>((x - left()) / stepWidth()));
@@ -1140,11 +1341,11 @@ namespace modulith::ui2 {
           float big = juce::jlimit(14.0f, 26.0f, std::min(box.getHeight() * 0.24f, box.getWidth() * 0.3f));
           g.setColour(colours::kBrightText.withAlpha(alpha));
           g.setFont(fonts::light(big));
-          g.drawFittedText(juce::String::fromUTF8(patch::sequenceChordNumeral(seq, chord).c_str()),
+          g.drawFittedText(juce::String::fromUTF8(patch::placedChordNumeral(seq, chord).c_str()),
                            text.removeFromTop(big * 1.35f).toNearestInt(), juce::Justification::centredLeft, 1, 0.6f);
           g.setColour(ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.6f).withAlpha(alpha));
           g.setFont(fonts::light(juce::jlimit(11.0f, 15.0f, big * 0.6f)));
-          g.drawFittedText(juce::String(patch::sequenceChordName(seq, chord)), text.removeFromTop(20.0f).toNearestInt(),
+          g.drawFittedText(juce::String(patch::placedChordName(seq, chord)), text.removeFromTop(20.0f).toNearestInt(),
                            juce::Justification::centredLeft, 1, 0.6f);
           const patch::ChordVoicing& voicing = voiced[static_cast<size_t>(span.start)];
           juce::String names;
@@ -1294,6 +1495,13 @@ namespace modulith::ui2 {
       // Advanced: every chord's notes on a piano roll, to be moved, added and taken away.
       void paintChordRoll(juce::Graphics& g, juce::Colour ink) {
         const patch::Sequencer& seq = sequencer();
+        // Another pattern shown: what was picked was in the last one.
+        if (seq.pattern != picked_pattern_) {
+          if (picked_pattern_ >= 0)
+            selection_.clear();
+          picked_pattern_ = seq.pattern;
+        }
+        selection_ = patch::validNotes(seq, selection_);
         const auto& chords = seq.current().chords;
         std::array<patch::ChordVoicing, patch::kSequenceSteps> voiced;
         patch::sequenceChordVoicings(seq, voiced);
@@ -1301,13 +1509,20 @@ namespace modulith::ui2 {
         auto roll = grid.withTrimmedTop(static_cast<float>(kRollTiles)).withTrimmedBottom(static_cast<float>(kRollLevels));
         // The notes' velocities, under the roll.
         auto levels = levelArea().toFloat();
-        g.setColour(colours::kText);
-        g.setFont(fonts::label(10.5f));
-        g.drawText("NOTE VELOCITY", juce::Rectangle<float>(static_cast<float>(labelX()), levels.getY() + 2.0f, 140.0f, 14.0f), juce::Justification::centredLeft);
+        // Velocity or chance: the words to choose which the lane shows, the chosen one lit.
+        for (bool chance : { false, true }) {
+          bool on = lane_chance_ == chance;
+          auto tab = laneTab(chance);
+          g.setColour(on ? accent() : juce::Colour(colours::kDimText));
+          g.setFont(fonts::label(10.5f));
+          g.drawText(chance ? "CHANCE" : "VELOCITY", tab, juce::Justification::centredLeft);
+          if (on)
+            g.fillRect(tab.getX(), tab.getBottom(), static_cast<int>(juce::GlyphArrangement::getStringWidth(fonts::label(10.5f), chance ? "CHANCE" : "VELOCITY")), 1);
+        }
         g.setColour(colours::kDimText);
         g.setFont(fonts::label(10.0f));
-        g.drawFittedText("each note's share of the step's velocity", juce::Rectangle<int>(labelX(), static_cast<int>(levels.getY()) + 18, kLabels - 30, 28),
-                         juce::Justification::topLeft, 2, 0.9f);
+        g.drawFittedText(lane_chance_ ? "how likely each note is to play" : "each note's share of the step's velocity",
+                         juce::Rectangle<int>(labelX(), static_cast<int>(levels.getY()) + 20, kLabels - 30, 28), juce::Justification::topLeft, 2, 0.9f);
         g.setColour(colours::kDisplay);
         g.fillRoundedRectangle(levels, 4.0f);
         float width = stepWidth();
@@ -1363,14 +1578,17 @@ namespace modulith::ui2 {
           g.setColour(ink.withMultipliedBrightness(chosen ? 0.68f : hover_chord_ == span.start ? 0.58f : 0.5f).withMultipliedAlpha(alpha));
           g.fillRoundedRectangle(tile, 5.0f);
           auto words = tile.reduced(10.0f, 0.0f);
-          juce::String numeral = juce::String::fromUTF8(patch::sequenceChordNumeral(seq, chord).c_str());
+          juce::String numeral = juce::String::fromUTF8(patch::placedChordNumeral(seq, chord).c_str());
           g.setColour(colours::kBrightText.withAlpha(alpha));
           g.setFont(fonts::light(14.0f));
           float numeral_width = juce::GlyphArrangement::getStringWidth(fonts::light(14.0f), numeral);
           g.drawText(numeral, words, juce::Justification::centredLeft);
           g.setColour(ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.7f).withAlpha(alpha));
           g.setFont(fonts::light(12.0f));
-          g.drawFittedText(juce::String(patch::sequenceChordName(seq, chord)) + (chord.note_count > 0 ? juce::String::fromUTF8("  \xe2\x80\xa2 edited") : juce::String()),
+          juce::String rhythm = chord.rhythm > 0 && chord.rhythm < static_cast<int>(patch::sequenceRhythms().size())
+                                    ? juce::String::fromUTF8("  \xc2\xb7  ") + patch::sequenceRhythms()[static_cast<size_t>(chord.rhythm)].name
+                                    : juce::String();
+          g.drawFittedText(juce::String(patch::placedChordName(seq, chord)) + (chord.note_count > 0 ? juce::String::fromUTF8("  \xe2\x80\xa2 edited") : juce::String()) + rhythm,
                            words.withTrimmedLeft(numeral_width + 10.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
           auto column = juce::Rectangle<float>(tile.getX(), roll.getY(), tile.getWidth(), roll.getHeight());
           if (hover_chord_ == span.start) {
@@ -1378,69 +1596,93 @@ namespace modulith::ui2 {
             g.fillRect(column);
           }
           const patch::ChordVoicing& voicing = voiced[static_cast<size_t>(span.start)];
-          for (int i = 0; i < voicing.count; ++i) {
-            int note = voicing.notes[static_cast<size_t>(i)];
-            bool moving = mode_ == kNoteMove && drag_chord_ == span.start && note == drag_note_from_ && moved_note_;
-            juce::Colour amber = themed(0xffe6a030);
-            if (moving) {
-              // Where it was, outlined; where it is going, amber, with a tag saying so.
-              if (note >= kRollLowest && note < kRollLowest + kRollRows) {
-                g.setColour(amber.withAlpha(0.6f));
-                g.drawRoundedRectangle(juce::Rectangle<float>(column.getX() + 1.0f, rollY(note) + 1.0f, column.getWidth() - 2.0f, kRollCell - 3.0f), 3.0f, 1.0f);
-              }
-              int to = drag_note_to_;
-              auto bar = juce::Rectangle<float>(column.getX() + 1.0f, rollY(to) + 1.0f, column.getWidth() - 2.0f, kRollCell - 3.0f);
-              g.setColour(amber);
-              g.fillRoundedRectangle(bar, 3.0f);
-              g.setColour(juce::Colours::black.withAlpha(0.75f));
-              g.setFont(fonts::label(8.5f));
-              g.drawText(rollName(seq.root + to), bar.withTrimmedLeft(5.0f), juce::Justification::centredLeft);
-              juce::String tag = rollName(seq.root + note) + juce::String::fromUTF8(" \xe2\x86\x92 ") +
-                                 rollName(seq.root + to) + juce::String::fromUTF8("  \xc2\xb7  ") +
-                                 (inScale(to) ? "in " : "not in ") + key_name;
-              float tag_width = juce::GlyphArrangement::getStringWidth(fonts::label(10.5f), tag) + 16.0f;
-              auto box = juce::Rectangle<float>(tag_width, 18.0f).withCentre({ bar.getCentreX(), bar.getY() - 12.0f });
-              box.setX(juce::jlimit(roll.getX(), roll.getRight() - tag_width, box.getX()));
-              g.setColour(themed(0xff0c0d0f).withAlpha(0.95f));
-              g.fillRoundedRectangle(box, 4.0f);
-              g.setColour(amber);
-              g.setFont(fonts::label(10.5f));
-              g.drawText(tag, box, juce::Justification::centred);
+          std::vector<patch::ChordNote> notes = patch::chordNoteList(seq, span.start);
+          int chord_span = span.end - span.start;
+          // Its notes as bars: each from where it starts, for as long as it lasts; those picked
+          // bright and outlined; one less likely to play, fainter.
+          for (const patch::ChordNote& n : notes) {
+            if (n.note < kRollLowest || n.note >= kRollLowest + kRollRows)
               continue;
-            }
-            if (note < kRollLowest || note >= kRollLowest + kRollRows)
-              continue;
-            auto bar = juce::Rectangle<float>(column.getX() + 1.0f, rollY(note) + 1.0f, column.getWidth() - 2.0f, kRollCell - 3.0f);
-            g.setColour((chosen ? ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.75f) : ink).withMultipliedAlpha(alpha));
+            bool picked = isPicked({ span.start, n.note });
+            auto bar = noteBar(span.start, chord_span, n);
+            juce::Colour fill = picked ? ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.55f)
+                                : chosen ? ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.3f)
+                                         : ink;
+            g.setColour(fill.withMultipliedAlpha(alpha * (0.35f + 0.65f * n.chance)));
             g.fillRoundedRectangle(bar, 3.0f);
+            if (picked) {
+              g.setColour(colours::kBrightText);
+              g.drawRoundedRectangle(bar.reduced(0.5f), 3.0f, 1.2f);
+            }
             if (bar.getWidth() > 26.0f) {
               g.setColour(juce::Colours::black.withAlpha(0.7f));
               g.setFont(fonts::label(8.5f));
-              g.drawText(rollName(seq.root + note), bar.withTrimmedLeft(5.0f), juce::Justification::centredLeft);
+              g.drawText(rollName(seq.root + n.note) + (n.chance < 0.995f ? "  " + juce::String(juce::roundToInt(n.chance * 100.0f)) + "%" : juce::String()),
+                         bar.withTrimmedLeft(5.0f), juce::Justification::centredLeft);
             }
           }
-          // Its notes' velocities: a stem and a head each, lowest note first.
-          if (voicing.count > 0) {
-            float each = column.getWidth() / static_cast<float>(voicing.count);
-            for (int i = 0; i < voicing.count; ++i) {
-              float level = chord.level(i);
+          // Its notes' velocities (or chances): a stem and a head each, lowest note first.
+          if (!notes.empty()) {
+            float each = column.getWidth() / static_cast<float>(notes.size());
+            for (size_t i = 0; i < notes.size(); ++i) {
+              float value = lane_chance_ ? notes[i].chance : notes[i].level;
               float cx = column.getX() + (static_cast<float>(i) + 0.5f) * each;
-              float top = levels.getBottom() - 5.0f - level * (levels.getHeight() - 14.0f);
-              juce::Colour head = (chosen ? ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.75f) : ink).withMultipliedAlpha(alpha);
+              float top = levels.getBottom() - 5.0f - value * (levels.getHeight() - 14.0f);
+              bool picked = isPicked({ span.start, notes[i].note });
+              juce::Colour head = (picked ? juce::Colour(colours::kBrightText)
+                                   : chosen ? ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.75f)
+                                            : ink).withMultipliedAlpha(alpha);
               g.setColour(head.withMultipliedAlpha(0.55f));
               g.fillRect(cx - 1.0f, top, 2.0f, levels.getBottom() - 3.0f - top);
-              bool over = hover_level_chord_ == span.start && hover_level_note_ == i;
+              bool over = hover_level_chord_ == span.start && hover_level_note_ == static_cast<int>(i);
               g.setColour(head.withMultipliedAlpha(over ? 0.35f : 0.18f));
               g.fillEllipse(juce::Rectangle<float>(15.0f, 15.0f).withCentre({ cx, top }));
               g.setColour(head);
               g.fillEllipse(juce::Rectangle<float>(9.0f, 9.0f).withCentre({ cx, top }));
             }
           }
+          (void)voicing;
           // Under the mouse: the row in this chord, with the note it is.
-          if (hover_chord_ == span.start && hover_roll_note_ != std::numeric_limits<int>::min() && mode_ != kNoteMove) {
+          if (hover_chord_ == span.start && hover_roll_note_ != std::numeric_limits<int>::min() && mode_ != kNoteDrag && mode_ != kMarquee) {
             auto cell = juce::Rectangle<float>(column.getX() + 1.0f, rollY(hover_roll_note_) + 1.0f, column.getWidth() - 2.0f, kRollCell - 3.0f);
             g.setColour(colours::kBrightText.withAlpha(0.5f));
             g.drawRoundedRectangle(cell, 3.0f, 1.0f);
+          }
+        }
+        // The box being drawn round notes.
+        if (mode_ == kMarquee && !marquee_.isEmpty()) {
+          g.setColour(accent().withAlpha(0.12f));
+          g.fillRect(marquee_);
+          g.setColour(accent().withAlpha(0.8f));
+          g.drawRect(marquee_, 1.0f);
+        }
+        // A note being dragged: where from, where to, and whether that is in the key.
+        if (mode_ == kNoteDrag && drag_moved_ && drag_now_.chord >= 0) {
+          int span = patch::chordSpan(seq, drag_now_.chord);
+          for (const patch::ChordNote& n : patch::chordNoteList(seq, drag_now_.chord)) {
+            if (n.note != drag_now_.note)
+              continue;
+            auto bar = noteBar(drag_now_.chord, span, n);
+            juce::String tag;
+            if (drag_resize_)
+              tag = "length " + juce::String(n.length > 0.0f ? n.length : span - n.start, 2) + " steps";
+            else {
+              tag = rollName(seq.root + drag_ref_.note) + juce::String::fromUTF8(" \xe2\x86\x92 ") + rollName(seq.root + n.note) +
+                    juce::String::fromUTF8("  \xc2\xb7  ") + (inScale(n.note) ? "in " : "not in ") + key_name;
+              if (n.start > 0.0f)
+                tag << juce::String::fromUTF8("  \xc2\xb7  +") << juce::String(n.start, 2) << " steps";
+              if (drag_copy_)
+                tag = "copy  " + tag;
+            }
+            juce::Colour amber = themed(0xffe6a030);
+            float tag_width = juce::GlyphArrangement::getStringWidth(fonts::label(10.5f), tag) + 16.0f;
+            auto box = juce::Rectangle<float>(tag_width, 18.0f).withCentre({ bar.getCentreX(), bar.getY() - 12.0f });
+            box.setX(juce::jlimit(roll.getX(), std::max(roll.getX(), roll.getRight() - tag_width), box.getX()));
+            g.setColour(themed(0xff0c0d0f).withAlpha(0.95f));
+            g.fillRoundedRectangle(box, 4.0f);
+            g.setColour(amber);
+            g.setFont(fonts::label(10.5f));
+            g.drawText(tag, box, juce::Justification::centred);
           }
         }
         if (chordSpans().empty()) {
@@ -2488,7 +2730,8 @@ namespace modulith::ui2 {
           repaint();
         }
         // The end of a note is dragged for its length.
-        bool edge = (row == kGrid && !chords() && onNoteEdge(event.position, step, note)) || over_edge >= 0;
+        bool edge = (row == kGrid && !chords() && onNoteEdge(event.position, step, note)) || over_edge >= 0 ||
+                    (advancedView() && onNoteEnd(event.position, rollNoteUnder(event.position)));
         setMouseCursor(edge ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
         if (control != kNone)
           tip = controlTip(control);
@@ -2503,9 +2746,11 @@ namespace modulith::ui2 {
                 patch::sequenceChordVoicings(seq, voiced);
                 const patch::ChordVoicing& voicing = voiced[static_cast<size_t>(over_level_chord)];
                 int midi = seq.root + voicing.notes[static_cast<size_t>(juce::jlimit(0, 7, over_level_note))];
+                const patch::SequenceChord& chord = seq.current().chords[static_cast<size_t>(over_level_chord)];
                 tip = juce::String(patch::sequenceNoteName(midi)) + juce::String(midi / 12 - 2) + ": " +
-                      juce::String(juce::roundToInt(seq.current().chords[static_cast<size_t>(over_level_chord)].level(over_level_note) * 100.0f)) +
-                      "% of the step's velocity  (drag up or down)";
+                      (lane_chance_ ? juce::String(juce::roundToInt(chord.noteChance(over_level_note) * 100.0f)) + "% likely to play"
+                                    : juce::String(juce::roundToInt(chord.level(over_level_note) * 100.0f)) + "% of the step's velocity") +
+                      "  (drag; a picked note's moves all picked; shift: a ramp)";
                 break;
               }
               if (advancedView()) {
@@ -2520,8 +2765,9 @@ namespace modulith::ui2 {
                 for (int i = 0; i < voicing.count; ++i)
                   sounding = sounding || voicing.notes[static_cast<size_t>(i)] == over_roll;
                 tip = juce::String(patch::sequenceNoteName(seq.root + over_roll)) + juce::String((seq.root + over_roll) / 12 - 2) +
-                    (sounding ? "  (drag to move it, click to take it out)" : "  (click to add it to this chord)") +
-                    "  -  right-click for automatic notes";
+                    (sounding ? "  (click to pick, shift to add; drag to move, Alt copies, its end for length; double-click removes)"
+                              : "  (click to add it; drag for a box round notes)") +
+                    juce::String::fromUTF8("  -  arrows transpose, right-click for the tools");
                 break;
               }
               if (chords()) {
@@ -2535,7 +2781,7 @@ namespace modulith::ui2 {
                   if (span.start == over_chord)
                     end = span.end;
                 tip = "Steps " + juce::String(over_chord + 1) + (end - over_chord > 1 ? " to " + juce::String(end) : juce::String()) + ": " +
-                    juce::String::fromUTF8(patch::sequenceChordNumeral(seq, chord).c_str()) + "  " + juce::String(patch::sequenceChordName(seq, chord)) +
+                    juce::String::fromUTF8(patch::placedChordNumeral(seq, chord).c_str()) + "  " + juce::String(patch::placedChordName(seq, chord)) +
                     (over_edge >= 0 ? "  (drag for its length)" : "  (click to change it, drag to move it, right-click to remove it)");
                 break;
               }
@@ -2713,6 +2959,19 @@ namespace modulith::ui2 {
         Layout lay = layout();
         int control = controlAt(at, lay);
         if (event.mods.isPopupMenu()) {
+          if (advancedView() && rowArea(kGrid).contains(at)) {
+            // The roll's tools, for the notes picked (a note right-clicked is picked first).
+            grabKeyboardFocus();
+            patch::NoteRef ref = rollNoteUnder(event.position);
+            if (ref.chord >= 0 && !isPicked(ref))
+              selection_ = { ref };
+            int hit = chordAt(event.position.x);
+            if (hit >= 0)
+              selected_chord_ = hit;
+            repaint();
+            rollMenu(hit, event.position);
+            return;
+          }
           if (chords() && rowArea(kGrid).contains(at)) {
             int hit = chordAt(event.position.x);
             if (hit >= 0)
@@ -2734,52 +2993,83 @@ namespace modulith::ui2 {
           press(control);
           return;
         }
+        if (advancedView()) {
+          for (bool chance : { false, true })
+            if (laneTab(chance).contains(at)) {
+              lane_chance_ = chance;
+              repaint();
+              return;
+            }
+        }
         if (levelArea().contains(at)) {
           int hit = chordAt(event.position.x);
           if (hit >= 0) {
-            std::array<patch::ChordVoicing, patch::kSequenceSteps> voiced;
-            patch::sequenceChordVoicings(sequencer(), voiced);
-            int count = voiced[static_cast<size_t>(hit)].count;
+            std::vector<patch::ChordNote> notes = patch::chordNoteList(sequencer(), hit);
+            int count = static_cast<int>(notes.size());
             if (count > 0) {
               mode_ = kLevelDrag;
               drag_chord_ = selected_chord_ = hit;
               drag_note_from_ = levelNoteAt(hit, count, event.position.x);
+              const patch::ChordNote& under = notes[static_cast<size_t>(juce::jlimit(0, count - 1, drag_note_from_))];
+              drag_ref_ = { hit, under.note };
+              drag_before_ = sequencer();
+              drag_level_ = lane_chance_ ? under.chance : under.level;
+              // A picked note's stem moves every picked note's with it (shift: a ramp to it).
+              lane_group_ = isPicked(drag_ref_) && patch::validNotes(sequencer(), selection_).size() > 1;
+              if (!lane_group_ && !event.mods.isShiftDown())
+                selection_ = { drag_ref_ };
               context_.editor().beginGesture();
-              setLevelAt(event.position.y);
+              setLaneAt(event.position.y, event.mods.isShiftDown());
             }
           }
           return;
         }
         if (advancedView() && rowArea(kGrid).contains(at)) {
+          grabKeyboardFocus();
           int hit = chordAt(event.position.x);
           if (onRollTiles(event.position)) {
-            // A tile: that chord chosen (its notes lit).
+            // A tile: that chord chosen, its notes picked (shift: added to those picked).
             if (hit >= 0) {
-              selected_chord_ = hit;
-              repaint();
+              patch::NoteSelection keep = event.mods.isShiftDown() ? selection_ : patch::NoteSelection();
+              pickChords({ hit });
+              if (event.mods.isShiftDown()) {
+                keep.insert(keep.end(), selection_.begin(), selection_.end());
+                selection_ = patch::validNotes(sequencer(), keep);
+              }
             }
             else
               addChord(stepAt(event.position.x), false);
             return;
           }
-          if (hit < 0) {
-            addChord(stepAt(event.position.x), false);
+          patch::NoteRef ref = rollNoteUnder(event.position);
+          if (ref.chord >= 0) {
+            selected_chord_ = ref.chord;
+            if (event.mods.isShiftDown()) {
+              // Shift: picked or unpicked, nothing moves.
+              if (isPicked(ref))
+                selection_.erase(std::find(selection_.begin(), selection_.end(), ref));
+              else
+                selection_.push_back(ref);
+              repaint();
+              return;
+            }
+            if (!isPicked(ref))
+              selection_ = { ref };
+            // Dragged: moved (its end: lengthened; Alt: copied), every picked note with it.
+            mode_ = kNoteDrag;
+            drag_ref_ = drag_now_ = ref;
+            drag_before_ = sequencer();
+            drag_resize_ = onNoteEnd(event.position, ref);
+            drag_copy_ = event.mods.isAltDown() && !drag_resize_;
+            drag_moved_ = false;
+            repaint();
             return;
           }
-          selected_chord_ = hit;
-          int note = rollNoteAt(event.position.y);
-          std::vector<int> notes = chordNotes(hit);
-          if (std::find(notes.begin(), notes.end(), note) != notes.end()) {
-            // On a note: dragged to move it, or clicked to take it out.
-            mode_ = kNoteMove;
-            drag_chord_ = hit;
-            drag_note_from_ = drag_note_to_ = note;
-            return;
-          }
-          if (notes.size() < 8) {
-            notes.push_back(note);
-            setChordNotes(hit, notes);
-          }
+          // Empty: a click adds a note (or starts a chord); a drag draws a box round notes.
+          mode_ = kRollPress;
+          press_at_ = event.position;
+          press_chord_ = hit;
+          marquee_base_ = event.mods.isShiftDown() ? selection_ : patch::NoteSelection();
           return;
         }
         if (chords() && rowArea(kGrid).contains(at)) {
@@ -2856,16 +3146,35 @@ namespace modulith::ui2 {
         if (mode_ == kMidiDragged)
           return;
         if (mode_ == kLevelDrag) {
-          setLevelAt(event.position.y);
+          setLaneAt(event.position.y, event.mods.isShiftDown());
           return;
         }
-        if (mode_ == kNoteMove) {
-          int note = snapped(rollNoteAt(event.position.y));
-          if (note != drag_note_to_) {
-            drag_note_to_ = note;
-            moved_note_ = true;
-            repaint();
+        if (mode_ == kRollPress) {
+          if (event.getDistanceFromDragStart() < 4)
+            return;
+          mode_ = kMarquee;
+        }
+        if (mode_ == kMarquee) {
+          // Everything the box covers (with what was picked before, shift held).
+          marquee_ = juce::Rectangle<float>(press_at_, event.position);
+          float width = stepWidth();
+          float from = (marquee_.getX() - left()) / width, to = (marquee_.getRight() - left()) / width;
+          int high = rollNoteAt(marquee_.getY()), low = rollNoteAt(marquee_.getBottom());
+          patch::NoteSelection picked = marquee_base_;
+          for (const patch::NoteRef& ref : patch::notesInBox(sequencer(), from, to, low, high))
+            picked.push_back(ref);
+          selection_ = patch::validNotes(sequencer(), picked);
+          repaint();
+          return;
+        }
+        if (mode_ == kNoteDrag) {
+          if (!drag_moved_ && event.getDistanceFromDragStart() < 3)
+            return;
+          if (!drag_moved_) {
+            drag_moved_ = true;
+            context_.editor().beginGesture();
           }
+          dragNotes(event);
           return;
         }
         if (mode_ == kChordMove) {
@@ -2914,22 +3223,45 @@ namespace modulith::ui2 {
           apply(event);
       }
       void upIn(const juce::MouseEvent& event) {
-        if (mode_ == kNoteMove) {
+        if (mode_ == kRollPress) {
+          // A click on the roll's bare space: a note added there (picked), or a chord started.
           mode_ = -1;
-          std::vector<int> notes = chordNotes(drag_chord_);
-          auto found = std::find(notes.begin(), notes.end(), drag_note_from_);
-          if (found != notes.end()) {
-            if (!moved_note_ || drag_note_to_ == drag_note_from_) {
-              if (!moved_note_ && notes.size() > 1)
-                notes.erase(found); // a click: taken out (the last note stays)
-            }
-            else if (std::find(notes.begin(), notes.end(), drag_note_to_) != notes.end())
-              notes.erase(found); // onto a note it already has: the two become one
-            else
-              *found = drag_note_to_;
-            setChordNotes(drag_chord_, notes);
+          int chord = press_chord_;
+          if (chord < 0) {
+            addChord(stepAt(press_at_.x), false);
+            return;
           }
-          moved_note_ = false;
+          int note = rollNoteAt(press_at_.y); // the row clicked: a note off the scale can be placed
+          std::vector<patch::ChordNote> notes = patch::chordNoteList(sequencer(), chord);
+          bool there = std::any_of(notes.begin(), notes.end(), [note](const patch::ChordNote& n) { return n.note == note; });
+          if (!there && static_cast<int>(notes.size()) < patch::kMaxChordNotes) {
+            change([chord, note](patch::Sequencer& seq) {
+              std::vector<patch::ChordNote> list = patch::chordNoteList(seq, chord);
+              list.push_back({ note });
+              patch::setChordNoteList(seq, chord, list);
+            });
+            if (event.mods.isShiftDown())
+              selection_.push_back({ chord, note });
+            else
+              selection_ = { { chord, note } };
+          }
+          else if (!event.mods.isShiftDown())
+            selection_.clear();
+          selected_chord_ = chord;
+          repaint();
+          return;
+        }
+        if (mode_ == kMarquee) {
+          mode_ = -1;
+          marquee_ = {};
+          repaint();
+          return;
+        }
+        if (mode_ == kNoteDrag) {
+          mode_ = -1;
+          if (drag_moved_)
+            context_.editor().endGesture();
+          drag_moved_ = false;
           repaint();
           return;
         }
@@ -3034,6 +3366,98 @@ namespace modulith::ui2 {
 
     private:
       static constexpr int kMidiDrag = 200, kMidiDragged = 201, kChordEdge = 300, kChordMove = 301, kNoteMove = 302, kLevelDrag = 303;
+      static constexpr int kRollPress = 304, kMarquee = 305, kNoteDrag = 306;
+      // The lane under the roll dragged to the height of y: the note's velocity (or chance),
+      // every picked note's moving with it, or (shift) a ramp from the first picked to it.
+      void setLaneAt(float y, bool ramp) {
+        auto area = levelArea().toFloat();
+        float value = juce::jlimit(0.0f, 1.0f, (area.getBottom() - 5.0f - y) / std::max(1.0f, area.getHeight() - 14.0f));
+        patch::NoteSelection picked = lane_group_ || ramp ? patch::validNotes(drag_before_, selection_) : patch::NoteSelection{ drag_ref_ };
+        if (ramp && std::find(picked.begin(), picked.end(), drag_ref_) == picked.end())
+          picked.push_back(drag_ref_);
+        patch::Sequencer before = drag_before_;
+        patch::NoteRef dragged = drag_ref_;
+        bool chance = lane_chance_;
+        float from = drag_level_;
+        change([=](patch::Sequencer& seq) {
+          seq = before;
+          if (chance) {
+            if (ramp) {
+              // Chance has no ramp of its own: the picked notes all take it.
+              patch::setNoteChances(seq, picked, value);
+              return;
+            }
+            patch::setNoteChances(seq, picked, value);
+            return;
+          }
+          if (ramp) {
+            // From the first picked note's level (as it was) to this one.
+            patch::NoteSelection ordered = picked;
+            float first = 1.0f;
+            if (!ordered.empty())
+              for (const patch::ChordNote& n : patch::chordNoteList(before, ordered.front().chord))
+                if (n.note == ordered.front().note)
+                  first = n.level;
+            patch::setNoteLevels(seq, picked, value, first);
+          }
+          else if (picked.size() > 1)
+            patch::offsetNoteLevels(seq, before, picked, value - from);
+          else
+            patch::setNoteLevels(seq, { dragged }, value);
+        });
+      }
+      // The picked notes dragged: up or down by rows (snapped to the scale when Snap is on;
+      // Alt copies them there), along by steps (Cmd: quarter steps), or by an end for length.
+      void dragNotes(const juce::MouseEvent& event) {
+        float width = stepWidth();
+        float along = (event.position.x - event.mouseDownPosition.x) / width;
+        bool fine = event.mods.isCommandDown();
+        float steps = fine ? std::round(along * 4.0f) / 4.0f : std::round(along);
+        int rows = static_cast<int>(std::lround((event.mouseDownPosition.y - event.position.y) / kRollCell));
+        bool snap = context_.layout().sequencer_snap;
+        patch::Sequencer before = drag_before_;
+        patch::NoteSelection picked = patch::validNotes(before, selection_);
+        if (std::find(picked.begin(), picked.end(), drag_ref_) == picked.end())
+          picked = { drag_ref_ };
+        patch::NoteRef dragged = drag_ref_;
+        patch::NoteSelection now = picked;
+        patch::NoteRef dragged_now = dragged;
+        bool resize = drag_resize_, copy = drag_copy_;
+        change([&](patch::Sequencer& seq) {
+          seq = before;
+          if (resize) {
+            patch::setNoteTiming(seq, before, picked, dragged, 0.0f, steps);
+            return;
+          }
+          if (copy) {
+            patch::NoteSelection added;
+            if (rows != 0 && patch::copyNotesBy(seq, picked, rows, added)) {
+              now = added;
+              dragged_now = { dragged.chord, dragged.note + rows };
+            }
+            return;
+          }
+          if (rows != 0) {
+            patch::NoteSelection moved;
+            patch::Sequencer shifted = seq;
+            if (patch::shiftNotes(shifted, picked, rows, snap, moved)) {
+              // Where the dragged note went: it is the moved note of its chord at the same place.
+              int target = snap ? patch::nearestInScale(seq, dragged.note + rows) : dragged.note + rows;
+              seq = shifted;
+              now = moved;
+              dragged_now = { dragged.chord, target };
+            }
+          }
+          if (steps != 0.0f) {
+            patch::Sequencer moved_in_pitch = seq;
+            patch::setNoteTiming(seq, moved_in_pitch, now, dragged_now, steps, 0.0f);
+          }
+        });
+        selection_ = patch::validNotes(sequencer(), now);
+        drag_now_ = dragged_now;
+        repaint();
+      }
+
       // The note being levelled (drag_note_from_ of drag_chord_) to the height of y.
       void setLevelAt(float y) {
         auto area = levelArea().toFloat();
@@ -3065,6 +3489,8 @@ namespace modulith::ui2 {
       // The scale went to or from Chromatic: chords are numbered differently there (by
       // semitone, with a quality) and are turned into the nearest of the new kind.
       static void keepChords(patch::Sequencer& seq, int old_scale) {
+        // Notes placed by hand keep their places in the scale.
+        patch::refitPlacedNotes(seq, old_scale);
         patch::Sequencer before = seq;
         before.scale = old_scale;
         bool was = patch::sequenceChromatic(before), now = patch::sequenceChromatic(seq);
@@ -3155,6 +3581,258 @@ namespace modulith::ui2 {
         change([step, length, degree](patch::Sequencer& seq) { seq.current().chords[static_cast<size_t>(step)] = { length, degree, -1, -1 }; });
         if (open)
           openPanel(step);
+      }
+      // The advanced roll's tools: for the notes picked, else the chord clicked (`hit`).
+      void rollMenu(int hit, juce::Point<float> at) {
+        const patch::Sequencer& seq = sequencer();
+        patch::NoteSelection notes = toolNotes();
+        std::vector<int> chords = toolChords();
+        bool any = !notes.empty();
+        bool has_chord = hit >= 0 || !chords.empty();
+        int chord = hit >= 0 ? hit : (chords.empty() ? -1 : chords.front());
+        juce::PopupMenu menu;
+        juce::String heading = !selection_.empty() ? juce::String(patch::validNotes(seq, selection_).size()) + " notes picked in " +
+                                                         juce::String(chords.size()) + (chords.size() == 1 ? " chord" : " chords")
+                               : chord >= 0 ? juce::String(patch::placedChordName(seq, seq.current().chords[static_cast<size_t>(chord)]))
+                                            : juce::String("Chords");
+        menu.addSectionHeader(heading);
+        menu.addItem(1, "Select All", true, false);
+        menu.addItem(2, "Copy", any);
+        menu.addItem(3, "Cut", any);
+        menu.addItem(4, "Paste", !clipboard_.empty() && has_chord);
+        menu.addItem(5, "Duplicate", has_chord);
+        menu.addItem(6, "Delete", any);
+        menu.addSeparator();
+        juce::PopupMenu transpose;
+        transpose.addItem(10, juce::String::fromUTF8("Up a Scale Step  (\xe2\x86\x91)"), any);
+        transpose.addItem(11, juce::String::fromUTF8("Down a Scale Step  (\xe2\x86\x93)"), any);
+        transpose.addItem(12, juce::String::fromUTF8("Up a Semitone  (Alt \xe2\x86\x91)"), any);
+        transpose.addItem(13, juce::String::fromUTF8("Down a Semitone  (Alt \xe2\x86\x93)"), any);
+        transpose.addItem(14, juce::String::fromUTF8("Up an Octave  (Shift \xe2\x86\x91)"), any);
+        transpose.addItem(15, juce::String::fromUTF8("Down an Octave  (Shift \xe2\x86\x93)"), any);
+        transpose.addItem(22, "Fit to Scale", any);
+        menu.addSubMenu("Transpose", transpose, any);
+        juce::PopupMenu harmony;
+        harmony.addItem(20, "Invert Up  (I)", has_chord);
+        harmony.addItem(21, "Invert Down  (Shift I)", has_chord);
+        harmony.addItem(23, "Voice-lead from the Chord Before", has_chord);
+        juce::PopupMenu voicings;
+        static const char* const kVoicings[] = { "Close", "Open", "Drop 2", "Drop 3", "Drop 2 + 4", "Spread" };
+        for (int i = 0; i < 6; ++i)
+          voicings.addItem(30 + i, kVoicings[i], has_chord);
+        harmony.addSubMenu("Voicing", voicings, has_chord);
+        juce::PopupMenu tones;
+        static const char* const kTones[] = { "Add 6th", "Add 7th", "Add 9th", "Sus2", "Sus4", "Triad Only" };
+        for (int i = 0; i < 6; ++i)
+          tones.addItem(40 + i, kTones[i], has_chord);
+        harmony.addSubMenu("Chord Tones", tones, has_chord);
+        juce::PopupMenu intervals;
+        static const char* const kIntervals[] = { "A Third Above", "A Fourth Above", "A Fifth Above", "An Octave Above", "An Octave Below" };
+        for (int i = 0; i < 5; ++i)
+          intervals.addItem(50 + i, kIntervals[i], any);
+        harmony.addSubMenu("Add Interval", intervals, any);
+        std::vector<patch::ChordSubstitute> swaps = chord >= 0 ? patch::chordSubstitutes(seq, chord) : std::vector<patch::ChordSubstitute>();
+        juce::PopupMenu substitutes;
+        for (size_t i = 0; i < swaps.size() && i < 20; ++i)
+          substitutes.addItem(60 + static_cast<int>(i), juce::String(swaps[i].name) + juce::String::fromUTF8("  \xe2\x80\x94  ") + juce::String(swaps[i].kind));
+        harmony.addSubMenu("Substitute", substitutes, !swaps.empty());
+        menu.addSubMenu("Chord", harmony, has_chord);
+        juce::PopupMenu timing;
+        static const float kStrums[] = { 0.125f, 0.25f, 0.5f };
+        static const char* const kStrumNames[] = { "Tight", "Medium", "Wide" };
+        static const char* const kDirections[] = { "Strum Up", "Strum Down", "Strum Alternating" };
+        for (int d = 0; d < 3; ++d) {
+          juce::PopupMenu strum;
+          for (int a = 0; a < 3; ++a)
+            strum.addItem(100 + d * 3 + a, kStrumNames[a], has_chord);
+          timing.addSubMenu(kDirections[d], strum, has_chord);
+        }
+        juce::PopupMenu humanise;
+        humanise.addItem(110, "Light", has_chord);
+        humanise.addItem(111, "Medium", has_chord);
+        humanise.addItem(112, "Heavy", has_chord);
+        timing.addSubMenu("Humanise", humanise, has_chord);
+        timing.addItem(113, "Reset Timing", has_chord);
+        timing.addSeparator();
+        timing.addItem(114, "Split Chord  (Cmd E)", has_chord);
+        timing.addItem(115, "Join with the Next  (Cmd J)", has_chord);
+        timing.addItem(116, "Legato  (Cmd L)", has_chord);
+        timing.addSeparator();
+        timing.addItem(0, juce::String::fromUTF8("\xe2\x86\x90 \xe2\x86\x92 move a step (Alt: a quarter), Shift: length"), false);
+        menu.addSubMenu("Timing", timing, has_chord);
+        juce::PopupMenu velocity;
+        velocity.addItem(120, "Ramp Up", any);
+        velocity.addItem(121, "Ramp Down", any);
+        velocity.addItem(122, "Full", any);
+        velocity.addItem(123, "Three Quarters", any);
+        velocity.addItem(124, "Half", any);
+        menu.addSubMenu("Velocity", velocity, any);
+        juce::PopupMenu chance;
+        static const int kChances[] = { 100, 75, 50, 25 };
+        for (int i = 0; i < 4; ++i)
+          chance.addItem(130 + i, juce::String(kChances[i]) + "%", any);
+        menu.addSubMenu("Chance", chance, any);
+        juce::PopupMenu rhythm;
+        int current_rhythm = chord >= 0 ? seq.current().chords[static_cast<size_t>(chord)].rhythm : 0;
+        for (size_t i = 0; i < patch::sequenceRhythms().size(); ++i)
+          rhythm.addItem(140 + static_cast<int>(i), patch::sequenceRhythms()[i].name, has_chord, static_cast<int>(i) == current_rhythm);
+        menu.addSubMenu("Rhythm", rhythm, has_chord);
+        juce::PopupMenu ideas;
+        static const char* const kArps[] = { "Arpeggiate Up", "Arpeggiate Down", "Arpeggiate Up, Held", "Arpeggiate Down, Held", "Arpeggiate at Random" };
+        for (int i = 0; i < 5; ++i)
+          ideas.addItem(160 + i, kArps[i], has_chord);
+        ideas.addSeparator();
+        ideas.addItem(170, "Passing Notes to the Next Chord", has_chord);
+        ideas.addItem(171, "Add the Bass", has_chord);
+        ideas.addItem(172, "Add a Top Line", has_chord);
+        menu.addSubMenu("Ideas", ideas, has_chord);
+        menu.addSeparator();
+        bool placed = chord >= 0 && seq.current().chords[static_cast<size_t>(chord)].note_count > 0;
+        menu.addItem(80, "Automatic Notes", placed);
+        menu.addItem(81, "Remove Chord", chord >= 0);
+        menu.addItem(82, "Remove All Chords", !patch::chordStarts(seq).empty());
+        show(menu, juce::Rectangle<int>(at.toInt(), at.toInt() + juce::Point<int>(1, 1)), [this, notes, chords, chord, swaps](int result) {
+          applyRollTool(result, notes, chords, chord, swaps);
+        });
+      }
+      void applyRollTool(int result, const patch::NoteSelection& notes, const std::vector<int>& chords, int chord,
+                         const std::vector<patch::ChordSubstitute>& swaps) {
+        unsigned seed = tool_seed_++;
+        patch::NoteSelection now = notes;
+        bool reshaped = false; // the chords' notes changed: pick them all again
+        if (result == 1) {
+          selection_ = patch::allChordNotes(sequencer());
+          repaint();
+          return;
+        }
+        if (result == 2 || result == 3) {
+          clipboard_ = patch::copyNotes(sequencer(), notes);
+          if (result == 2)
+            return;
+        }
+        if (result == 4) {
+          patch::ChordClipboard clip = clipboard_;
+          int target = chord;
+          change([&now, clip, target](patch::Sequencer& seq) { now = patch::pasteNotes(seq, clip, target); });
+          selection_ = now;
+          repaint();
+          return;
+        }
+        if (result == 5) {
+          std::vector<int> placed;
+          std::vector<int> which = chords.empty() && chord >= 0 ? std::vector<int>{ chord } : chords;
+          change([&placed, which](patch::Sequencer& seq) { placed = patch::duplicateChords(seq, which); });
+          pickChords(placed);
+          return;
+        }
+        std::vector<int> which = chords.empty() && chord >= 0 ? std::vector<int>{ chord } : chords;
+        change([&](patch::Sequencer& seq) {
+          if (result == 3 || result == 6) {
+            patch::deleteNotes(seq, notes);
+            now.clear();
+          }
+          else if (result >= 10 && result <= 15) {
+            patch::Transpose how = result <= 11 ? patch::Transpose::kScaleStep : result <= 13 ? patch::Transpose::kSemitone : patch::Transpose::kOctave;
+            if (!patch::transposeNotes(seq, notes, how, result % 2 == 0 ? 1 : -1, now))
+              now = notes;
+          }
+          else if (result == 20 || result == 21) {
+            patch::invertChords(seq, which, result == 20 ? 1 : -1);
+            reshaped = true;
+          }
+          else if (result == 22) {
+            patch::fitToScale(seq, notes);
+            reshaped = true;
+          }
+          else if (result == 23) {
+            patch::voiceLeadChords(seq, which);
+            reshaped = true;
+          }
+          else if (result >= 30 && result <= 35) {
+            patch::voiceChords(seq, which, static_cast<patch::Voicing>(result - 30));
+            reshaped = true;
+          }
+          else if (result >= 40 && result <= 45) {
+            patch::setChordTone(seq, which, static_cast<patch::ChordTone>(result - 40));
+            reshaped = true;
+          }
+          else if (result >= 50 && result <= 54) {
+            patch::NoteSelection added;
+            patch::addInterval(seq, notes, static_cast<patch::Interval>(result - 50), added);
+            now.insert(now.end(), added.begin(), added.end());
+          }
+          else if (result >= 60 && result < 80) {
+            size_t index = static_cast<size_t>(result - 60);
+            if (index < swaps.size() && chord >= 0)
+              patch::applySubstitute(seq, chord, swaps[index]);
+            which = { chord };
+            reshaped = true;
+          }
+          else if (result == 80 && chord >= 0) {
+            seq.current().chords[static_cast<size_t>(chord)].note_count = 0;
+            seq.current().chords[static_cast<size_t>(chord)].notes = {};
+            which = { chord };
+            reshaped = true;
+          }
+          else if (result == 81 && chord >= 0) {
+            seq.current().chords[static_cast<size_t>(chord)] = {};
+            now.clear();
+          }
+          else if (result == 82) {
+            seq.current().chords = {};
+            now.clear();
+          }
+          else if (result >= 100 && result <= 108) {
+            static const float kStrums[] = { 0.125f, 0.25f, 0.5f };
+            patch::strumChords(seq, which, static_cast<patch::Strum>((result - 100) / 3), kStrums[(result - 100) % 3]);
+          }
+          else if (result >= 110 && result <= 112) {
+            static const float kAmounts[] = { 0.3f, 0.6f, 1.0f };
+            patch::humaniseChords(seq, which, kAmounts[result - 110], seed);
+          }
+          else if (result == 113)
+            patch::resetTiming(seq, which);
+          else if (result == 114) {
+            for (auto it = which.rbegin(); it != which.rend(); ++it)
+              patch::splitChord(seq, *it);
+          }
+          else if (result == 115)
+            patch::joinChords(seq, which);
+          else if (result == 116)
+            patch::legatoChords(seq, which);
+          else if (result == 120 || result == 121)
+            patch::setNoteLevels(seq, notes, result == 120 ? 1.0f : 0.4f, result == 120 ? 0.4f : 1.0f);
+          else if (result >= 122 && result <= 124) {
+            static const float kLevels[] = { 1.0f, 0.75f, 0.5f };
+            patch::setNoteLevels(seq, notes, kLevels[result - 122]);
+          }
+          else if (result >= 130 && result <= 133) {
+            static const float kChances[] = { 1.0f, 0.75f, 0.5f, 0.25f };
+            patch::setNoteChances(seq, notes, kChances[result - 130]);
+          }
+          else if (result >= 140 && result < 160)
+            patch::setChordRhythm(seq, which, result - 140);
+          else if (result >= 160 && result <= 164)
+            patch::arpeggiateChords(seq, which, static_cast<patch::Arpeggio>(result - 160), seed);
+          else if (result == 170) {
+            patch::connectChords(seq, which);
+            reshaped = true;
+          }
+          else if (result == 171) {
+            patch::addBass(seq, which);
+            reshaped = true;
+          }
+          else if (result == 172) {
+            patch::addTopLine(seq, which, seed);
+            reshaped = true;
+          }
+        });
+        if (reshaped)
+          pickChords(which);
+        else {
+          selection_ = patch::validNotes(sequencer(), now);
+          repaint();
+        }
       }
       void chordMenu(int start) {
         juce::PopupMenu menu;
@@ -3546,6 +4224,20 @@ namespace modulith::ui2 {
       int drag_chord_ = -1;
       int move_target_ = -1; // where a chord being dragged would land
       int selected_chord_ = -1;
+      // ---- The advanced roll ----
+      patch::NoteSelection selection_; // the notes picked
+      patch::ChordClipboard clipboard_;
+      patch::Sequencer drag_before_; // the pattern as a drag began
+      patch::NoteRef drag_ref_, drag_now_; // the note dragged, and where it is now
+      bool drag_resize_ = false, drag_copy_ = false, drag_moved_ = false, lane_group_ = false;
+      float drag_level_ = 1.0f; // the dragged stem's value as the drag began
+      juce::Point<float> press_at_;
+      int press_chord_ = -1;
+      juce::Rectangle<float> marquee_; // the box being drawn, in pixels
+      patch::NoteSelection marquee_base_; // what was picked before it (shift held)
+      bool lane_chance_ = false; // the lane under the roll shows each note's chance, not its velocity
+      unsigned tool_seed_ = 1; // humanise, random arpeggios and top lines differ each time they are used
+      int picked_pattern_ = -1; // the pattern the notes were picked in
       bool listening_ = false;
       int generate_style_ = 0;
       bool keep_rhythm_ = false;
@@ -4239,6 +4931,7 @@ namespace modulith::ui2 {
     notes_->scrollBy(Notes::kMainRegion, centre);
   }
   void SequencerPage::openChordPanel(int start) { notes_->openPanel(start); }
+  void SequencerPage::pickRollChords(const std::vector<int>& chords, bool chance_lane) { notes_->showPicked(chords, chance_lane); }
 
   juce::File SequencerPage::writePatternMidi(const juce::File& folder) {
     return notes_->writeMidi(folder);

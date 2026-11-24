@@ -72,6 +72,8 @@ namespace modulith::ui2 {
       bool closePopups();
       // Opens the panel of the chord starting at `start` (Chords mode).
       void openChordPanel(int start);
+      // The advanced roll with these chords' notes picked, its lane on velocity or chance (snapshots).
+      void pickRollChords(const std::vector<int>& chords, bool chance_lane);
       // The notes to light on the keyboard: the chord chosen (Chords mode) or the keys the
       // arpeggiator goes by.
       std::vector<int> chosenNotes() const;
