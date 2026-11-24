@@ -58,6 +58,8 @@ namespace modulith::graph {
           &gainType(Polyphony::kPoly),
           &gainType(Polyphony::kMono),
           &sumType(),
+          &pluginInputType(),
+          &dryWetType(),
           &ampType(),
           &airwindowsType(),
           &limiterType(),

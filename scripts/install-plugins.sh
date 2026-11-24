@@ -12,6 +12,7 @@ case "${preset}" in
   *) config="Release" ;;
 esac
 artefacts="build/${preset}/src/modulith_plugin_artefacts/${config}"
+fx_artefacts="build/${preset}/src/modulith_fx_artefacts/${config}"
 [ -d "${artefacts}" ] || { echo "No plugin build found at ${artefacts}"; exit 1; }
 
 copy() {
@@ -27,11 +28,16 @@ case "$(uname -s)" in
   Darwin)
     copy "${artefacts}/VST3/Modulith.vst3" "${HOME}/Library/Audio/Plug-Ins/VST3"
     copy "${artefacts}/AU/Modulith.component" "${HOME}/Library/Audio/Plug-Ins/Components"
+    copy "${fx_artefacts}/VST3/Modulith FX.vst3" "${HOME}/Library/Audio/Plug-Ins/VST3"
+    copy "${fx_artefacts}/AU/Modulith FX.component" "${HOME}/Library/Audio/Plug-Ins/Components"
     # Make the AU visible to hosts without logging out.
     killall -9 AudioComponentRegistrar 2>/dev/null || true ;;
   Linux)
     copy "${artefacts}/VST3/Modulith.vst3" "${HOME}/.vst3"
-    copy "${artefacts}/LV2/Modulith.lv2" "${HOME}/.lv2" ;;
+    copy "${artefacts}/LV2/Modulith.lv2" "${HOME}/.lv2"
+    copy "${fx_artefacts}/VST3/Modulith FX.vst3" "${HOME}/.vst3"
+    copy "${fx_artefacts}/LV2/Modulith FX.lv2" "${HOME}/.lv2" ;;
   *)
-    copy "${artefacts}/VST3/Modulith.vst3" "${LOCALAPPDATA:-$HOME}/Programs/Common/VST3" ;;
+    copy "${artefacts}/VST3/Modulith.vst3" "${LOCALAPPDATA:-$HOME}/Programs/Common/VST3"
+    copy "${fx_artefacts}/VST3/Modulith FX.vst3" "${LOCALAPPDATA:-$HOME}/Programs/Common/VST3" ;;
 esac

@@ -22,6 +22,11 @@ ModulithEditor::ModulithEditor(ModulithProcessor& processor) :
   context_.setLayout(&processor.layout());
   context_.setMasterVolume = [&processor](float normalized) { processor.setMasterVolume(normalized); };
   context_.masterVolumeGesture = [&processor](bool starting) { processor.masterVolumeGesture(starting); };
+#if MODULITH_FX
+  // Modulith FX keeps its presets beside the synth's (and shares its tables and themes).
+  context_.setLibraryRoot(context_.library().root().getSiblingFile("FX Presets"));
+  context_.setEffectPlugin(true);
+#endif
   modulith::ui2::loadThemePreference(context_.themesFolder());
   main_ = std::make_unique<modulith::ui2::MainEditor>(context_);
   addAndMakeVisible(*main_);
@@ -42,7 +47,8 @@ ModulithEditor::ModulithEditor(ModulithProcessor& processor) :
   if (layout.width > 0 && layout.height > 0)
     setSize(juce::jlimit(900, 3000, layout.width), juce::jlimit(600, 2000, layout.height));
   else
-    setSize(modulith::ui2::MainEditor::kDefaultWidth, modulith::ui2::MainEditor::kDefaultHeight);
+    setSize(modulith::ui2::MainEditor::kDefaultWidth,
+            context_.effectPlugin() ? modulith::ui2::MainEditor::kDefaultFxHeight : modulith::ui2::MainEditor::kDefaultHeight);
   sized_ = true;
 }
 

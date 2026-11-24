@@ -287,7 +287,7 @@ namespace modulith::patch {
   }
 
   bool PatchBuilder::needsReprepare(const Patch& patch) const {
-    return engine_.requestedOversample() != patch.voice.oversampling;
+    return engine_.requestedOversample() != (patch.effect ? 1 : patch.voice.oversampling);
   }
 
   std::string PatchBuilder::build(const Patch& patch) {
@@ -483,12 +483,26 @@ namespace modulith::patch {
       }
       return previous;
     };
+    // An effect patch: the plugin's input into each lane through its send.
+    if (patch.effect) {
+      add(patch.input, {});
+      for (const Lane& lane : patch.lanes)
+        add(lane.send, { { kInputId, 0 } }, { { 0, busOf(lane.id) } });
+    }
     for (const Lane& lane : patch.lanes) {
       graph::GraphSpec::Source last = addEffects(lane.effects, busOf(lane.id));
       add(lane.fader, { last }, { { 0, busOf(lane.output) } });
     }
     graph::GraphSpec::Source master_last = addEffects(patch.master.effects, busOf(kMasterId));
-    add(patch.master.fader, { master_last }, { { 0, "out" } });
+    if (patch.effect) {
+      // The master into the dry/wet mix, the dry input as late as the lanes make it.
+      add(patch.master.fader, { master_last });
+      add(patch.mix, { { kMasterId, 0 }, { kInputId, 0 } }, { { 0, "out" } });
+      double rate = static_cast<double>(engine_.prepareInfo().sample_rate);
+      graph::setDryDelay(*nodes_.at(kMixId)->node, static_cast<int>(std::lround(outputLatencyMs(patch, rate) * 0.001 * rate)));
+    }
+    else
+      add(patch.master.fader, { master_last }, { { 0, "out" } });
 
     // ---- Routings ----
     std::set<std::string> live_routings;
@@ -568,7 +582,8 @@ namespace modulith::patch {
   }
 
   std::string PatchBuilder::reprepare(const Patch& patch) {
-    engine_.setOversample(patch.voice.oversampling);
+    // An effect patch runs at the host's rate: its input arrives at it.
+    engine_.setOversample(patch.effect ? 1 : patch.voice.oversampling);
     graph::PrepareInfo info = engine_.prepareInfo();
     for (auto& [id, entry] : nodes_)
       entry->node->prepare(info);

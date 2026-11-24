@@ -41,11 +41,15 @@ namespace modulith::patch {
       bool load(const Patch& patch);
       bool loadJson(const json& data);
       json saveJson() const { return toJson(patch_); }
-      bool reset() { return load(initPatch()); }
+      // A new patch: the synth's, or (an effect editor) the effect plugin's.
+      bool reset() { return load(effect_ ? initEffectPatch() : initPatch()); }
+      // Whether this editor holds effect patches (Modulith FX): set once, before the first reset.
+      void setEffect(bool effect) { effect_ = effect; }
+      bool effect() const { return effect_; }
       // The empty patch, chosen while playing: a sequencer that is switched on is kept, as a
       // preset chosen keeps it.
       bool resetSound() {
-        Patch patch = initPatch();
+        Patch patch = effect_ ? initEffectPatch() : initPatch();
         if (patch_.sequencer.enabled)
           patch.sequencer = patch_.sequencer;
         return load(patch);
@@ -138,6 +142,7 @@ namespace modulith::patch {
       void idle() { builder_.idle(); }
 
     private:
+      bool effect_ = false;
       // Validates and builds `next`; on success it becomes the patch and the previous one goes
       // on the undo stack.
       bool commit(Patch next);

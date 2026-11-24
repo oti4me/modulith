@@ -16,6 +16,9 @@
 
 // The Modulith plugin (VST3, AU, LV2, standalone) on engine v2. The host sees master volume,
 // 16 macros and 128 automation slots (D-005); the state is the format 3 patch.
+//
+// Built a second time with MODULITH_FX=1 it is Modulith FX: the same engine as an effect, its
+// lanes taking the plugin's input (an effect patch), with a window of its own.
 
 #pragma once
 
@@ -41,11 +44,20 @@ class ModulithProcessor : public juce::AudioProcessor, private juce::Timer {
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
+#if MODULITH_FX
+    const juce::String getName() const override { return "Modulith FX"; }
+    bool acceptsMidi() const override { return false; }
+    // Bypassed: the input, as late as the lanes would have made it.
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    // Reverbs and delays ring on after the input stops.
+    double getTailLengthSeconds() const override;
+#else
     const juce::String getName() const override { return "Modulith"; }
     bool acceptsMidi() const override { return true; }
+    double getTailLengthSeconds() const override { return 0.0; }
+#endif
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -77,6 +89,10 @@ class ModulithProcessor : public juce::AudioProcessor, private juce::Timer {
     std::vector<HostParameter*> parameters_;
     double sample_rate_ = 44100.0;
     bool prepared_ = false;
+#if MODULITH_FX
+    std::vector<float> bypass_[2]; // the input while bypassed, for its delay
+    int bypass_at_ = 0;
+#endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulithProcessor)
 };

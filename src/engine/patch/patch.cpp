@@ -110,6 +110,8 @@ namespace modulith::patch {
         { "mix.gain", "Output" },
         { "mix.amp", "Amp Envelope" },
         { "fx.gain", "Fader" },
+        { "fx.input", "Input" },
+        { "fx.mix", "Mix" },
       };
       auto found = names.find(type);
       if (found != names.end())
@@ -280,6 +282,8 @@ namespace modulith::patch {
   std::vector<const Module*> Patch::allModules() const {
     std::vector<const Module*> modules;
     modules.push_back(&voice.pitch);
+    if (effect)
+      modules.push_back(&input);
     for (const Module& macro : macros)
       modules.push_back(&macro);
     for (const Module& modulator : modulators)
@@ -293,15 +297,21 @@ namespace modulith::patch {
       modules.push_back(&chain.envelope);
     }
     for (const Lane& lane : lanes) {
-      for (const Module& effect : lane.effects)
-        modules.push_back(&effect);
+      if (effect)
+        modules.push_back(&lane.send);
+      for (const Module& module : lane.effects)
+        modules.push_back(&module);
       modules.push_back(&lane.fader);
     }
-    for (const Module& effect : master.effects)
-      modules.push_back(&effect);
+    for (const Module& module : master.effects)
+      modules.push_back(&module);
     modules.push_back(&master.fader);
+    if (effect)
+      modules.push_back(&mix);
     return modules;
   }
+
+  std::string sendId(const std::string& lane_id) { return "send_" + lane_id; }
 
   std::string Patch::newId(const std::string& prefix) {
     return prefix + std::to_string(next_id++);
@@ -427,6 +437,89 @@ namespace modulith::patch {
 
     patch.chains.push_back(std::move(chain));
     patch.lanes.push_back(std::move(lane));
+    return patch;
+  }
+
+  Patch initEffectPatch() {
+    Patch patch = initPatch();
+    patch.chains.clear();
+    patch.routings.clear();
+    patch.modulators.clear();
+    patch.effect = true;
+    patch.input.id = kInputId;
+    patch.input.type = "fx.input";
+    patch.input.name = "Input";
+    patch.mix.id = kMixId;
+    patch.mix.type = "fx.mix";
+    patch.mix.name = "Mix";
+    for (Lane& lane : patch.lanes) {
+      lane.send.id = sendId(lane.id);
+      lane.send.type = "fx.gain";
+      lane.send.name = lane.name + " Send";
+      lane.send.params["gain"] = 1.0f; // Lane A takes the whole input
+    }
+    return patch;
+  }
+
+  Patch convertPatch(const Patch& from, bool effect) {
+    Patch patch = from;
+    if (patch.effect == effect)
+      return patch;
+    if (effect) {
+      // Into the effect plugin: its lanes (three at most), the master and the modulators that
+      // run without notes; the generators stay behind.
+      Patch fresh = initEffectPatch();
+      patch.effect = true;
+      patch.chains.clear();
+      std::erase_if(patch.modulators, [](const Module& module) {
+        const graph::NodeType* type = graph::findNodeType(module.type);
+        return !type || type->polyphony == graph::Polyphony::kPoly;
+      });
+      if (static_cast<int>(patch.lanes.size()) > kMaxEffectLanes)
+        patch.lanes.resize(kMaxEffectLanes);
+      if (patch.lanes.empty()) {
+        Lane lane = fresh.lanes[0];
+        lane.id = patch.newId("lane");
+        lane.fader.id = lane.id;
+        patch.lanes.push_back(lane);
+      }
+      for (size_t i = 0; i < patch.lanes.size(); ++i) {
+        Lane& lane = patch.lanes[i];
+        lane.send = Module();
+        lane.send.id = sendId(lane.id);
+        lane.send.type = "fx.gain";
+        lane.send.name = lane.name + " Send";
+        lane.send.params["gain"] = i == 0 ? 1.0f : 0.0f;
+      }
+      patch.input = fresh.input;
+      patch.mix = fresh.mix;
+      return patch;
+    }
+    // Into the synth: the lanes and master as they were, and a generator into the first lane.
+    patch.effect = false;
+    patch.input = Module();
+    patch.mix = Module();
+    for (Lane& lane : patch.lanes)
+      lane.send = Module();
+    Module envelope = makeModule(patch, "mod.envelope", "Envelope 1");
+    Chain chain;
+    chain.id = patch.newId("chain");
+    chain.name = "Generator 1";
+    chain.sources.push_back(makeModule(patch, "gen.wavetable", "Oscillator 1"));
+    chain.output.id = chain.id;
+    chain.output.type = "mix.gain";
+    chain.output.name = chain.name;
+    chain.output.params["gain"] = 0.0f;
+    chain.envelope = makeAmp(chain.id, chain.name);
+    chain.lanes = { patch.lanes.empty() ? std::string(kMasterId) : patch.lanes[0].id };
+    Routing amp;
+    amp.id = patch.newId("r");
+    amp.source = envelope.id;
+    amp.target = chain.id + ".gain";
+    amp.amount = 0.5f;
+    patch.modulators.insert(patch.modulators.begin(), envelope);
+    patch.routings.push_back(amp);
+    patch.chains.push_back(std::move(chain));
     return patch;
   }
 
@@ -856,6 +949,8 @@ namespace modulith::patch {
       item["effects"] = modulesToJson(lane.effects);
       item["fader"] = moduleJson(lane.fader);
       item["output"] = lane.output;
+      if (patch.effect)
+        item["send"] = moduleJson(lane.send);
       lanes.push_back(item);
     }
     data["lanes"] = lanes;
@@ -864,6 +959,11 @@ namespace modulith::patch {
     master["effects"] = modulesToJson(patch.master.effects);
     master["fader"] = moduleJson(patch.master.fader);
     data["master"] = master;
+    if (patch.effect) {
+      data["effect"] = true;
+      data["input"] = moduleJson(patch.input);
+      data["mix"] = moduleJson(patch.mix);
+    }
 
     data["modulators"] = modulesToJson(patch.modulators);
     json macros = json::array();
@@ -1007,6 +1107,18 @@ namespace modulith::patch {
         if (!modulesFromJson(item, "effects", lane.effects, error) || !readModule(item.at("fader"), lane.fader, error))
           return false;
         lane.output = item.value("output", std::string(kMasterId));
+        if (data.value("effect", false)) {
+          if (item.count("send") && item["send"].is_object()) {
+            if (!readModule(item.at("send"), lane.send, error))
+              return false;
+          }
+          else {
+            lane.send.id = sendId(lane.id);
+            lane.send.type = "fx.gain";
+            lane.send.name = lane.name + " Send";
+            lane.send.params["gain"] = result.lanes.empty() ? 1.0f : 0.0f;
+          }
+        }
         result.lanes.push_back(std::move(lane));
       }
 
@@ -1014,6 +1126,11 @@ namespace modulith::patch {
       if (!modulesFromJson(master, "effects", result.master.effects, error) ||
           !readModule(master.at("fader"), result.master.fader, error))
         return false;
+      if (data.value("effect", false)) {
+        result.effect = true;
+        if (!readModule(data.at("input"), result.input, error) || !readModule(data.at("mix"), result.mix, error))
+          return false;
+      }
 
       if (!modulesFromJson(data, "modulators", result.modulators, error))
         return false;
@@ -1218,10 +1335,27 @@ namespace modulith::patch {
       return fail(error, "the voice module must be voice.pitch with id \"voice\"");
     if (patch.master.fader.id != kMasterId || patch.master.fader.type != "fx.gain")
       return fail(error, "the master fader must be fx.gain with id \"master\"");
+    if (patch.effect) {
+      if (patch.input.id != kInputId || patch.input.type != "fx.input")
+        return fail(error, "an effect patch's input must be fx.input with id \"input\"");
+      if (patch.mix.id != kMixId || patch.mix.type != "fx.mix")
+        return fail(error, "an effect patch's mix must be fx.mix with id \"mix\"");
+      if (!patch.chains.empty())
+        return fail(error, "an effect patch has no generators");
+      if (static_cast<int>(patch.lanes.size()) > kMaxEffectLanes)
+        return fail(error, "an effect patch has at most " + std::to_string(kMaxEffectLanes) + " lanes");
+      for (const Module& modulator : patch.modulators) {
+        const graph::NodeType* type = graph::findNodeType(modulator.type);
+        if (type && type->polyphony == graph::Polyphony::kPoly)
+          return fail(error, modulator.id + " needs notes, which an effect patch has none of");
+      }
+    }
     std::set<std::string> lane_ids;
     for (const Lane& lane : patch.lanes) {
       if (lane.fader.id != lane.id || lane.fader.type != "fx.gain")
         return fail(error, "lane " + lane.id + " needs an fx.gain fader with the lane's id");
+      if (patch.effect && (lane.send.id != sendId(lane.id) || lane.send.type != "fx.gain"))
+        return fail(error, "lane " + lane.id + " needs an fx.gain send");
       lane_ids.insert(lane.id);
       for (const Module& effect : lane.effects) {
         const graph::NodeType* type = typeOf(effect.id);

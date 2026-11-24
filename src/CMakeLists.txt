@@ -83,5 +83,39 @@ if(MODULITH_BUILD_PLUGIN)
   modulith_configure_target(modulith_plugin GUI
     EXTRA_INCLUDE_DIRS "${MODULITH_APPS}/plugin")
   target_link_libraries(modulith_plugin PRIVATE modulith_ui2 juce::juce_audio_plugin_client)
+
+  # Modulith FX: the same processor and editor built as an effect (MODULITH_FX=1): the lanes,
+  # the master and the modulators that need no notes, on the plugin's input.
+  juce_add_plugin(modulith_fx
+    PRODUCT_NAME "Modulith FX"
+    COMPANY_NAME "Modulith"
+    COMPANY_WEBSITE "https://github.com/oti4me/modulith"
+    COMPANY_COPYRIGHT "Copyright 2013-2019 Matt Tytel, 2026 Modulith contributors. GPLv3."
+    BUNDLE_ID "io.github.oti4me.modulith.fx"
+    VERSION "${PROJECT_VERSION}"
+    PLUGIN_MANUFACTURER_CODE Mdlt
+    PLUGIN_CODE MlFx
+    AU_EXPORT_PREFIX modulithfx
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    LV2URI "https://github.com/oti4me/modulith/fx"
+    VST3_CATEGORIES Fx
+    FORMATS ${MODULITH_PLUGIN_FORMATS}
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS TRUE
+    HARDENED_RUNTIME_ENABLED TRUE
+    COPY_PLUGIN_AFTER_BUILD ${MODULITH_COPY_PLUGIN_AFTER_BUILD})
+  target_sources(modulith_fx PRIVATE
+    "${MODULITH_APPS}/plugin/modulith_editor.cpp"
+    "${MODULITH_APPS}/plugin/modulith_processor.cpp")
+  if(APPLE)
+    target_sources(modulith_fx PRIVATE "${MODULITH_APPS}/plugin/mac_window.mm")
+  endif()
+  target_compile_definitions(modulith_fx PRIVATE MODULITH_FX=1)
+  modulith_configure_target(modulith_fx GUI
+    EXTRA_INCLUDE_DIRS "${MODULITH_APPS}/plugin")
+  target_link_libraries(modulith_fx PRIVATE modulith_ui2 juce::juce_audio_plugin_client)
 endif()
 

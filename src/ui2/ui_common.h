@@ -180,6 +180,9 @@ namespace modulith::ui2 {
 
       // ---- Presets ----
       patch::PresetLibrary& library() { return *library_; }
+      // Modulith FX: the editor shows the effect plugin's window (set before it is made).
+      bool effectPlugin() const { return effect_plugin_; }
+      void setEffectPlugin(bool effect) { effect_plugin_ = effect; }
       void setLibraryRoot(const juce::File& root) { library_ = std::make_unique<patch::PresetLibrary>(root); }
       // The file the patch was last loaded from or saved to.
       juce::File current_preset;
@@ -215,6 +218,7 @@ namespace modulith::ui2 {
       int modulated_revision_ = -1;
       EditorLayout* layout_ = &own_layout_;
       std::unique_ptr<patch::PresetLibrary> library_ = std::make_unique<patch::PresetLibrary>();
+      bool effect_plugin_ = false;
   };
 
   // Display text for a parameter value, using the upstream display rules.

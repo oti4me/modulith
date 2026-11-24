@@ -55,10 +55,20 @@ class ModulithProcessor::HostParameter : public juce::AudioProcessorParameter {
 };
 
 ModulithProcessor::ModulithProcessor() :
+#if MODULITH_FX
+    // The effect's input, always on.
+    juce::AudioProcessor(BusesProperties()
+                             .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                             .withOutput("Output", juce::AudioChannelSet::stereo(), true)) {
+  host_.editor().setEffect(true);
+  bypass_[0].assign(1 << 16, 0.0f);
+  bypass_[1].assign(1 << 16, 0.0f);
+#else
     juce::AudioProcessor(BusesProperties()
                              // Off unless the host connects it: audio for the Input generator.
                              .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)
                              .withOutput("Output", juce::AudioChannelSet::stereo(), true)) {
+#endif
   host_.editor().reset();
   host_.prepare(sample_rate_);
   host_.idle();
@@ -105,10 +115,47 @@ void ModulithProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
       }
     }
   }
-  buffer.clear();
-  host_.processBlock(buffer, midi, getTotalNumInputChannels() > 0);
+  // The input (the effect's, or the synth's sidechain) is read from the buffer before the
+  // output is written over it; with no input the buffer starts silent.
+  bool input = getTotalNumInputChannels() > 0;
+  if (!input)
+    buffer.clear();
+  else
+    for (int channel = getTotalNumInputChannels(); channel < buffer.getNumChannels(); ++channel)
+      buffer.clear(channel, 0, buffer.getNumSamples());
+  host_.processBlock(buffer, midi, input);
   midi.clear();
 }
+
+#if MODULITH_FX
+void ModulithProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
+  int delay = juce::jlimit(0, (1 << 16) - 1, getLatencySamples());
+  int channels = std::min(2, buffer.getNumChannels());
+  int at = bypass_at_;
+  for (int i = 0; i < buffer.getNumSamples(); ++i) {
+    for (int c = 0; c < channels; ++c) {
+      float* data = buffer.getWritePointer(c);
+      bypass_[c][static_cast<size_t>(at)] = data[i];
+      data[i] = bypass_[c][static_cast<size_t>((at - delay) & ((1 << 16) - 1))];
+    }
+    at = (at + 1) & ((1 << 16) - 1);
+  }
+  bypass_at_ = at;
+}
+
+double ModulithProcessor::getTailLengthSeconds() const {
+  // As long as the longest-ringing effect in the patch (a generous guess for each kind).
+  double tail = 0.1;
+  const modulith::patch::Patch& patch = const_cast<ModulithProcessor*>(this)->host_.editor().patch();
+  for (const modulith::patch::Module* module : patch.allModules()) {
+    if (module->type == "fx.reverb")
+      tail = std::max(tail, 12.0);
+    else if (module->type == "fx.delay" || module->type == "fx.combs" || module->type == "fx.resonator" || module->type == "fx.airwindows")
+      tail = std::max(tail, 6.0);
+  }
+  return tail;
+}
+#endif
 
 namespace {
   constexpr const char* kLayoutKey = "editor_layout";

@@ -44,6 +44,7 @@ namespace modulith::ui2 {
     public:
       static constexpr int kDefaultWidth = 1400; // the reference synth's default window
       static constexpr int kDefaultHeight = 820;
+      static constexpr int kDefaultFxHeight = 900; // Modulith FX: room for the overview and a chain
 
       explicit MainEditor(UiContext& context);
       ~MainEditor() override;
@@ -143,6 +144,12 @@ namespace modulith::ui2 {
       std::unique_ptr<ParamControl> lane_level_;
       std::unique_ptr<juce::Button> lane_options_;
       juce::Rectangle<int> macro_frame_, generator_frame_, lane_frame_, modulator_frame_, matrix_frame_;
+      // Modulith FX: the overview row (the input, the lanes, the master) over the chosen lane.
+      std::unique_ptr<juce::Component> fx_overview_;
+      std::unique_ptr<ParamControl> fx_mix_; // the overall Mix, in the top bar
+      juce::Label fx_mix_label_;
+      juce::Rectangle<int> overview_frame_;
+      std::string reveal_effect_; // scrolled into view by the next layout
       std::unique_ptr<MatrixPage> matrix_;
       std::unique_ptr<AdvancedPage> advanced_;
       std::unique_ptr<SequencerPage> sequencer_;

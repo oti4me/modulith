@@ -117,6 +117,9 @@ int main(int argc, char* argv[]) {
   // A Table Shaper and a Table Filter in the first lane, and a Table Shaper on the first generator.
   bool table_effects = args.contains("--tablefx");
   args.removeString("--tablefx");
+  // "--fx": Modulith FX's window, with two lanes and the master filled.
+  bool fx = args.contains("--fx");
+  args.removeString("--fx");
   // The sequencer page, with three lanes of different lengths; one modulates the level.
   bool sequencer = args.contains("--sequencer");
   args.removeString("--sequencer");
@@ -188,7 +191,24 @@ int main(int argc, char* argv[]) {
 
   modulith::patch::EngineHost host;
   modulith::patch::PatchEditor& editor = host.editor();
-  if (args.size() > 1) {
+  if (fx) {
+    editor.setEffect(true);
+    editor.reset();
+    std::string a = editor.patch().lanes[0].id;
+    for (const char* type : { "fx.compressor", "fx.distortion", "fx.delay", "fx.reverb" })
+      editor.addEffect(a, type);
+    std::string b = editor.addLane();
+    editor.setParam(modulith::patch::sendId(b), "gain", 0.35f);
+    editor.addEffect(b, "fx.tablefilter");
+    editor.addEffect(b, "fx.chorus");
+    editor.addEffect(modulith::patch::kMasterId, "fx.eq");
+    editor.addEffect(modulith::patch::kMasterId, "fx.limiter");
+    editor.setParam(modulith::patch::kMixId, "mix", 0.8f);
+    editor.addModulator("mod.lfo.global");
+    editor.addModulator("mod.random.global");
+    editor.setInfo("Pump & Haze", "", "", {});
+  }
+  else if (args.size() > 1) {
     juce::File file(juce::File::getCurrentWorkingDirectory().getChildFile(args[1]));
     if (!editor.loadJson(json::parse(file.loadFileAsString().toStdString()))) {
       std::cerr << "patch rejected: " << editor.lastError() << "\n";
@@ -276,6 +296,7 @@ int main(int argc, char* argv[]) {
   host.idle();
 
   modulith::ui2::UiContext context(host, [&host](int) { });
+  context.setEffectPlugin(fx);
   if (browser_root != juce::File())
     context.setLibraryRoot(browser_root);
   if (reopen) {
@@ -535,7 +556,7 @@ int main(int argc, char* argv[]) {
     context.layout().page = 1;
   }
   modulith::ui2::MainEditor main(context);
-  main.setSize(modulith::ui2::MainEditor::kDefaultWidth,
+  main.setSize(modulith::ui2::MainEditor::kDefaultWidth, fx ? modulith::ui2::MainEditor::kDefaultFxHeight :
                gallery || generators2 || generators3 ? 2300 : tall ? 1500 : modulith::ui2::MainEditor::kDefaultHeight);
   if (browser_root != juce::File()) {
     // A small library to look at, unless the folder already has one.

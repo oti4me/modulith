@@ -46,6 +46,11 @@ namespace modulith::patch {
   // Fixed module ids.
   inline constexpr const char* kVoiceId = "voice";
   inline constexpr const char* kMasterId = "master";
+  // An effect patch's (Modulith FX) input and dry/wet mix.
+  inline constexpr const char* kInputId = "input";
+  inline constexpr const char* kMixId = "mix";
+  // Lanes an effect patch can have.
+  constexpr int kMaxEffectLanes = 3;
   // Routing source names for voice values (no module behind them).
   // "voice.velocity", "voice.note", "voice.lift", "voice.aftertouch", "voice.slide",
   // "voice.mod_wheel", "voice.pitch_wheel", "voice.random", "voice.note_in_octave".
@@ -102,7 +107,11 @@ namespace modulith::patch {
       std::vector<Module> effects;
       Module fader; // type "fx.gain"
       std::string output = kMasterId; // a lane id or "master"
+      // Effect patches: how much of the plugin's input comes into this lane (type "fx.gain",
+      // id sendId(lane id)).
+      Module send;
   };
+  std::string sendId(const std::string& lane_id);
 
   struct Master {
       std::vector<Module> effects;
@@ -319,6 +328,11 @@ namespace modulith::patch {
       std::vector<MidiMapping> midi_map;
       Sequencer sequencer; // off, and not saved, until it is touched
       int next_id = 1;
+      // An effect patch (Modulith FX): no generators; the plugin's input comes in through
+      // `input` and each lane's send, and `mix` blends the dry input back in at the end.
+      bool effect = false;
+      Module input; // "fx.input", id kInputId
+      Module mix; // "fx.mix", id kMixId
 
       // ---- Lookup ----
       Module* findModule(const std::string& id);
@@ -344,6 +358,11 @@ namespace modulith::patch {
   // The patch a new instance starts with: one wavetable oscillator through a chain fader
   // shaped by an envelope, one empty lane, the master.
   Patch initPatch();
+  // The effect plugin's new patch: Lane A taking the whole input, the master, Mix at 100%.
+  Patch initEffectPatch();
+  // A patch made to fit the synth (effect false: a generator into its first lane) or the effect
+  // plugin (effect true: its lanes, master and the modulators that need no notes).
+  Patch convertPatch(const Patch& patch, bool effect);
   // The longest delay, in milliseconds, that the patch's effects put on the way to the
   // output (limiters' look-ahead, Table Filters' blocks), through a generator's inserts, a lane
   // and whatever it feeds, to the master. `rate`: the sample rate it runs at.

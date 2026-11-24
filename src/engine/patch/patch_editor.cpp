@@ -71,7 +71,11 @@ namespace modulith::patch {
     return false;
   }
 
-  bool PatchEditor::load(const Patch& patch) {
+  bool PatchEditor::load(const Patch& given) {
+    // A synth patch opened in the effect plugin (or the other way round) is made to fit.
+    Patch patch = convertPatch(given, effect_);
+    if (patch.effect != given.effect)
+      prune(patch);
     std::string error = builder_.build(patch);
     if (!error.empty())
       return fail(error);
@@ -254,8 +258,9 @@ namespace modulith::patch {
   }
 
   std::string PatchEditor::addLane() {
-    if (static_cast<int>(patch_.lanes.size()) >= kMaxLanes) {
-      fail("a patch has at most " + std::to_string(kMaxLanes) + " lanes");
+    int most = patch_.effect ? kMaxEffectLanes : kMaxLanes;
+    if (static_cast<int>(patch_.lanes.size()) >= most) {
+      fail("a patch has at most " + std::to_string(most) + " lanes");
       return {};
     }
     Patch next = patch_;
@@ -265,6 +270,13 @@ namespace modulith::patch {
     lane.fader.id = lane.id;
     lane.fader.type = "fx.gain";
     lane.fader.name = lane.name;
+    if (next.effect) {
+      // A new lane in an effect patch takes none of the input until its send is turned up.
+      lane.send.id = sendId(lane.id);
+      lane.send.type = "fx.gain";
+      lane.send.name = lane.name + " Send";
+      lane.send.params["gain"] = 0.0f;
+    }
     std::string id = lane.id;
     next.lanes.push_back(std::move(lane));
     return commit(std::move(next)) ? id : "";

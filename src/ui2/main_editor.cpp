@@ -344,6 +344,321 @@ namespace modulith::ui2 {
         juce::String route_;
     };
 
+
+    // ---------------------------------------------------------------- Modulith FX overview
+    // The colour each lane is shown in (A, B, C), and the master's.
+    juce::Colour laneColour(int index) {
+      static const juce::uint32 kColours[] = { 0xff4fb6c4, 0xff9b7be0, 0xffd9a441 };
+      return index < 0 ? juce::Colour(colours::kBrightText) : themed(kColours[index % 3]);
+    }
+
+    // A control for one of a module's parameters, by name (none if it has no such parameter).
+    std::unique_ptr<ParamControl> controlFor(UiContext& context, const patch::Module& module, const std::string& name, juce::Colour colour) {
+      if (const graph::NodeType* type = graph::findNodeType(module.type))
+        for (const graph::ParamSpec& spec : type->params)
+          if (spec.name == name)
+            return std::make_unique<ParamControl>(context, module.id, spec, colour);
+      return nullptr;
+    }
+
+    // The input: its gain, a meter of what comes in, and a send to each lane.
+    class FxInput : public juce::Component, private juce::Timer {
+      public:
+        explicit FxInput(UiContext& context) : context_(context) {
+          const patch::Patch& patch = context.patch();
+          gain_ = controlFor(context, patch.input, "gain", themed(0xff9a9ca0));
+          if (gain_) {
+            gain_->setStyle(ParamControl::Style::kKnob);
+            gain_->setLabel("Gain");
+            addAndMakeVisible(*gain_);
+          }
+          for (size_t i = 0; i < patch.lanes.size(); ++i) {
+            auto send = controlFor(context, patch.lanes[i].send, "gain", laneColour(static_cast<int>(i)));
+            if (!send)
+              continue;
+            send->setStyle(ParamControl::Style::kKnob);
+            send->setLabel("To " + juce::String::charToString(static_cast<juce::juce_wchar>('A' + i)));
+            addAndMakeVisible(*send);
+            sends_.push_back(std::move(send));
+          }
+          startTimerHz(30);
+        }
+        void resized() override {
+          auto area = getLocalBounds().withTrimmedLeft(kStrip).reduced(8, 6);
+          auto top = area.removeFromTop(area.getHeight() / 2);
+          if (gain_)
+            gain_->setBounds(top.removeFromLeft(64));
+          meter_ = top.reduced(6, 0).withSizeKeepingCentre(top.getWidth() - 12, 34);
+          int count = std::max<int>(1, static_cast<int>(sends_.size()));
+          int each = area.getWidth() / std::max(3, count);
+          for (size_t i = 0; i < sends_.size(); ++i)
+            sends_[i]->setBounds(area.getX() + static_cast<int>(i) * each, area.getY(), each, area.getHeight());
+        }
+        void paint(juce::Graphics& g) override {
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(themed(0xff2c2f33));
+          g.fillRoundedRectangle(bounds, 5.0f);
+          auto strip = bounds.removeFromLeft(static_cast<float>(kStrip));
+          g.setColour(themed(0xff292b30));
+          g.fillRoundedRectangle(strip, 5.0f);
+          g.setColour(colours::kBrightText.withAlpha(0.8f));
+          g.fillEllipse(strip.getCentreX() - 5.0f, strip.getY() + 9.0f, 10.0f, 10.0f);
+          skin::drawVerticalText(g, "INPUT", strip.withTrimmedTop(24.0f), fonts::light(13.0f), colours::kText);
+          // What comes in, left over right, with a line at full scale.
+          auto meter = meter_.toFloat();
+          g.setColour(colours::kDimText);
+          g.setFont(fonts::label(10.0f));
+          g.drawText("IN", meter.removeFromTop(13.0f), juce::Justification::centredLeft);
+          for (int side = 0; side < 2; ++side) {
+            auto bar = meter.removeFromTop(7.0f);
+            meter.removeFromTop(3.0f);
+            g.setColour(themed(0xff22252a));
+            g.fillRoundedRectangle(bar, 2.0f);
+            float db = 20.0f * std::log10(std::max(1e-4f, level_[side]));
+            float fill = juce::jlimit(0.0f, 1.0f, (db + 48.0f) / 54.0f);
+            g.setColour(db > -0.5f ? themed(0xffe0564a) : themed(0xff46c06a));
+            g.fillRoundedRectangle(bar.withWidth(bar.getWidth() * fill), 2.0f);
+          }
+        }
+
+      private:
+        static constexpr int kStrip = 24;
+        void timerCallback() override {
+          for (int side = 0; side < 2; ++side) {
+            float value = 0.0f;
+            context_.liveOutput(patch::kInputId, 0, value, side);
+            level_[side] = std::max(value, level_[side] * 0.85f);
+          }
+          repaint(meter_.expanded(2));
+        }
+        UiContext& context_;
+        std::unique_ptr<ParamControl> gain_;
+        std::vector<std::unique_ptr<ParamControl>> sends_;
+        juce::Rectangle<int> meter_;
+        float level_[2] = { 0.0f, 0.0f };
+    };
+
+    // A lane (or the master) in the overview: its name, mute, its effects as a list, + Effect,
+    // where it goes, and its level. A click picks it (its effects show full size below); a click
+    // on an effect picks it and scrolls to that effect.
+    class FxLaneColumn : public juce::Component {
+      public:
+        FxLaneColumn(UiContext& context, std::string lane_id, int index, bool selected) :
+            context_(context), lane_id_(std::move(lane_id)), index_(index), selected_(selected) {
+          const patch::Patch& patch = context.patch();
+          const patch::Module* fader = &patch.master.fader;
+          if (const patch::Lane* lane = patch.findLane(lane_id_))
+            fader = &lane->fader;
+          level_ = controlFor(context, *fader, "gain", themed(0x99bbbbbb));
+          if (level_) {
+            level_->setStyle(ParamControl::Style::kHSlider);
+            level_->setFaderLook();
+            addAndMakeVisible(*level_);
+          }
+          if (index_ >= 0) {
+            mute_ = controlFor(context, *fader, "mute", laneColour(index_));
+            if (mute_) {
+              mute_->setStyle(ParamControl::Style::kTextToggle);
+              mute_->setLabel("M");
+              mute_->setTooltip("Mute the lane");
+              addAndMakeVisible(*mute_);
+            }
+          }
+        }
+        std::function<void(const std::string& lane)> onSelect;
+        std::function<void(const std::string& lane, const std::string& effect)> onEffect;
+        std::function<void(const std::string& lane, juce::Component* anchor)> onAddEffect;
+        std::function<void(const std::string& lane)> onMenu;
+
+        void resized() override {
+          auto area = getLocalBounds().reduced(10, 8);
+          auto title = area.removeFromTop(22);
+          menu_ = title.removeFromRight(22);
+          if (mute_)
+            mute_->setBounds(title.removeFromRight(24).withSizeKeepingCentre(22, 18));
+          auto foot = area.removeFromBottom(22);
+          if (level_)
+            level_->setBounds(foot.withSizeKeepingCentre(foot.getWidth(), 14));
+          area.removeFromBottom(4);
+          route_ = area.removeFromBottom(22);
+          list_ = area.reduced(0, 4);
+        }
+
+        void paint(juce::Graphics& g) override {
+          const patch::Patch& patch = context_.patch();
+          const patch::Lane* lane = patch.findLane(lane_id_);
+          const std::vector<patch::Module>& effects = lane ? lane->effects : patch.master.effects;
+          juce::Colour colour = laneColour(index_);
+          auto bounds = getLocalBounds().toFloat().reduced(0.5f);
+          g.setColour(selected_ ? themed(0xff2c2f33) : themed(0xff27292d));
+          g.fillRoundedRectangle(bounds, 5.0f);
+          g.setColour(selected_ ? colour.withAlpha(0.8f) : themed(0xff2e3135));
+          g.drawRoundedRectangle(bounds, 5.0f, 1.0f);
+          auto area = getLocalBounds().reduced(10, 8);
+          g.setColour(index_ < 0 ? juce::Colour(colours::kBrightText) : colour);
+          g.setFont(fonts::label(13.0f).boldened());
+          g.drawText(juce::String(lane ? lane->name : std::string("Master")).toUpperCase(), area.removeFromTop(22), juce::Justification::centredLeft, true);
+          // The menu's dots.
+          g.setColour(colours::kDimText);
+          for (int i = 0; i < 3; ++i)
+            g.fillEllipse(static_cast<float>(menu_.getCentreX() - 6 + i * 5), static_cast<float>(menu_.getCentreY() - 1), 3.0f, 3.0f);
+          // The effects, in order.
+          rows_.clear();
+          int y = list_.getY();
+          for (const patch::Module& effect : effects) {
+            if (y + 22 > list_.getBottom() - 20)
+              break;
+            juce::Rectangle<int> row(list_.getX(), y, list_.getWidth(), 22);
+            rows_.push_back({ row, effect.id });
+            g.setColour(hover_ == effect.id ? themed(0xff383b41) : themed(0xff30333a));
+            g.fillRoundedRectangle(row.toFloat(), 4.0f);
+            juce::Colour dot = effect.enabled ? skin::sectionColour(effect.type) : juce::Colour(colours::kDisabled);
+            g.setColour(dot);
+            g.fillEllipse(static_cast<float>(row.getX() + 8), static_cast<float>(row.getCentreY() - 4), 8.0f, 8.0f);
+            g.setColour(effect.enabled ? juce::Colour(colours::kText) : juce::Colour(colours::kDimText));
+            g.setFont(fonts::label(12.0f));
+            g.drawText(effect.name, row.withTrimmedLeft(24).withTrimmedRight(6), juce::Justification::centredLeft, true);
+            y += 25;
+          }
+          if (effects.size() > rows_.size() && !effects.empty()) {
+            g.setColour(colours::kDimText);
+            g.setFont(fonts::label(11.0f));
+            g.drawText("+" + juce::String(static_cast<int>(effects.size() - rows_.size())) + " more", list_.getX(), y, list_.getWidth(), 16,
+                       juce::Justification::centredLeft);
+            y += 18;
+          }
+          add_ = juce::Rectangle<int>(list_.getX(), y + 2, 90, 18);
+          g.setColour(hover_ == "+" ? juce::Colour(colours::kBrightText) : themed(0xff9a9ca0));
+          g.setFont(fonts::label(11.0f));
+          g.drawText(effects.empty() ? "+ EFFECT  (empty)" : "+ EFFECT", add_.withWidth(160), juce::Justification::centredLeft);
+          // Where it goes.
+          g.setColour(colours::kDimText);
+          g.setFont(fonts::label(10.5f));
+          auto route = route_;
+          g.drawText("TO", route.removeFromLeft(24), juce::Justification::centredLeft);
+          auto box = route.removeFromLeft(130).toFloat();
+          g.setColour(themed(0xff30333a));
+          g.fillRoundedRectangle(box, 3.0f);
+          juce::String where = "Output";
+          if (lane) {
+            const patch::Lane* output = patch.findLane(lane->output);
+            where = output ? juce::String(output->name) : juce::String("Master");
+          }
+          g.setColour(colours::kText);
+          g.setFont(fonts::label(12.0f));
+          g.drawText(where, box.reduced(8.0f, 0.0f), juce::Justification::centredLeft);
+          if (lane)
+            skin::drawChevron(g, box.removeFromRight(18.0f), true, colours::kDimText);
+          route_box_ = box.toNearestInt();
+        }
+
+        void mouseMove(const juce::MouseEvent& event) override {
+          std::string over;
+          for (const auto& [row, id] : rows_)
+            if (row.contains(event.getPosition()))
+              over = id;
+          if (add_.contains(event.getPosition()))
+            over = "+";
+          if (over != hover_) {
+            hover_ = over;
+            repaint();
+          }
+        }
+        void mouseExit(const juce::MouseEvent&) override {
+          hover_.clear();
+          repaint();
+        }
+        void mouseUp(const juce::MouseEvent& event) override {
+          auto at = event.getPosition();
+          if (event.mods.isPopupMenu() || menu_.contains(at) || (route_.contains(at) && index_ >= 0)) {
+            if (onMenu)
+              onMenu(lane_id_);
+            return;
+          }
+          if (add_.contains(at)) {
+            if (onAddEffect)
+              onAddEffect(lane_id_, this);
+            return;
+          }
+          for (const auto& [row, id] : rows_)
+            if (row.contains(at)) {
+              if (onEffect)
+                onEffect(lane_id_, id);
+              return;
+            }
+          if (onSelect)
+            onSelect(lane_id_);
+        }
+
+      private:
+        UiContext& context_;
+        std::string lane_id_;
+        int index_;
+        bool selected_;
+        std::unique_ptr<ParamControl> level_, mute_;
+        juce::Rectangle<int> menu_, list_, route_, route_box_, add_;
+        std::vector<std::pair<juce::Rectangle<int>, std::string>> rows_;
+        std::string hover_;
+    };
+
+    // The overview row: the input, then the lanes and the master; "+ Lane" while there is room.
+    class FxOverview : public juce::Component {
+      public:
+        FxOverview(UiContext& context, const std::string& selected) : context_(context) {
+          input_ = std::make_unique<FxInput>(context);
+          addAndMakeVisible(*input_);
+          const patch::Patch& patch = context.patch();
+          for (size_t i = 0; i < patch.lanes.size(); ++i)
+            columns_.push_back(std::make_unique<FxLaneColumn>(context, patch.lanes[i].id, static_cast<int>(i), patch.lanes[i].id == selected));
+          columns_.push_back(std::make_unique<FxLaneColumn>(context, patch::kMasterId, -1, selected == patch::kMasterId));
+          for (auto& column : columns_)
+            addAndMakeVisible(*column);
+          can_add_ = static_cast<int>(patch.lanes.size()) < patch::kMaxEffectLanes;
+        }
+        std::vector<std::unique_ptr<FxLaneColumn>>& columns() { return columns_; }
+        std::function<void()> onAddLane;
+
+        void resized() override {
+          auto area = getLocalBounds().reduced(6);
+          input_->setBounds(area.removeFromLeft(196));
+          area.removeFromLeft(8);
+          // Room for four columns (three lanes and the master); an empty slot says + Lane.
+          int slots = patch::kMaxEffectLanes + 1;
+          int each = (area.getWidth() - (slots - 1) * 8) / slots;
+          int lanes = static_cast<int>(columns_.size()) - 1;
+          for (int i = 0; i < lanes; ++i)
+            columns_[static_cast<size_t>(i)]->setBounds(area.getX() + i * (each + 8), area.getY(), each, area.getHeight());
+          add_ = can_add_ ? juce::Rectangle<int>(area.getX() + lanes * (each + 8), area.getY(), each, area.getHeight()) : juce::Rectangle<int>();
+          columns_.back()->setBounds(area.getRight() - each, area.getY(), each, area.getHeight());
+        }
+        void paint(juce::Graphics& g) override {
+          if (add_.isEmpty())
+            return;
+          auto box = add_.toFloat().reduced(0.5f);
+          juce::Path outline;
+          outline.addRoundedRectangle(box, 5.0f);
+          juce::Path dashed;
+          const float dashes[] = { 4.0f, 4.0f };
+          juce::PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
+          g.setColour(themed(0xff3a3d42));
+          g.fillPath(dashed);
+          g.setColour(themed(0xff9a9ca0));
+          g.setFont(fonts::label(12.0f));
+          g.drawText("+ LANE", add_, juce::Justification::centred);
+        }
+        void mouseUp(const juce::MouseEvent& event) override {
+          if (add_.contains(event.getPosition()) && onAddLane)
+            onAddLane();
+        }
+
+      private:
+        UiContext& context_;
+        std::unique_ptr<FxInput> input_;
+        std::vector<std::unique_ptr<FxLaneColumn>> columns_;
+        bool can_add_ = false;
+        juce::Rectangle<int> add_;
+    };
+
     // Effect lane tabs: one per lane, then MASTER, then "+".
     class LaneTabs : public juce::Component {
       public:
@@ -654,7 +969,7 @@ namespace modulith::ui2 {
   class MainEditor::TopBar : public juce::Component {
     public:
       explicit TopBar(UiContext& context) : context_(context) {
-        title_.setText("MODULITH", juce::dontSendNotification);
+        title_.setText(context.effectPlugin() ? "MODULITH FX" : "MODULITH", juce::dontSendNotification);
         title_.setFont(fonts::light(19.0f));
         title_.setColour(juce::Label::textColourId, colours::kAccent);
         addAndMakeVisible(title_);
@@ -856,18 +1171,21 @@ namespace modulith::ui2 {
       // Page tabs: the page shown, and the request to show another.
       int page = 0;
       std::function<void(int)> onPage;
-      static constexpr int kTabs = 4;
+      // Modulith FX has two pages: its effects and the matrix.
+      int tabCount() const { return context_.effectPlugin() ? 2 : 4; }
       juce::Rectangle<int> tab(int index) const {
         static constexpr int kStart[] = { 140, 244, 356, 492, 620 };
-        return { kStart[index], 0, kStart[index + 1] - kStart[index], getHeight() };
+        static constexpr int kStartFx[] = { 156, 260, 364 };
+        const int* start = context_.effectPlugin() ? kStartFx : kStart;
+        return { start[index], 0, start[index + 1] - start[index], getHeight() };
       }
       void mouseDown(const juce::MouseEvent& event) override {
         if (browsing_) {
-          if (event.x >= tab(0).getX() && event.x < tab(kTabs - 1).getRight() && onBrowse)
+          if (event.x >= tab(0).getX() && event.x < tab(tabCount() - 1).getRight() && onBrowse)
             onBrowse(); // closes it
           return;
         }
-        for (int i = 0; i < kTabs; ++i)
+        for (int i = 0; i < tabCount(); ++i)
           if (tab(i).contains(event.getPosition()) && onPage)
             onPage(i);
       }
@@ -891,14 +1209,15 @@ namespace modulith::ui2 {
         // Left: wordmark and page tabs. Centre: the preset between < and >, then save and
         // the menu. Right: undo, redo and the meter. The status line sits under the name.
         auto bounds = getLocalBounds();
-        title_.setBounds(8, 6, 124, bounds.getHeight() - 12);
+        title_.setBounds(8, 6, context_.effectPlugin() ? 146 : 124, bounds.getHeight() - 12);
         int right = bounds.getWidth() - 8;
         // Undo, redo, then the master volume at the right end.
         master_->setBounds(right - kMasterWidth, 6, kMasterWidth, bounds.getHeight() - 12);
         redo_icon_.setBounds(juce::Rectangle<int>(master_->getX() - 36, 12, 20, 20).withSizeKeepingCentre(15, 15));
         undo_icon_.setBounds(juce::Rectangle<int>(master_->getX() - 68, 12, 20, 20).withSizeKeepingCentre(15, 15));
         // The preset group is centred in the window when there is room, else it sits after the tabs.
-        int tabs_end = tab(kTabs - 1).getRight() + 16;
+        // (Modulith FX keeps room after its tabs for the Mix fader.)
+        int tabs_end = tab(tabCount() - 1).getRight() + 16 + (context_.effectPlugin() ? 170 : 0);
         int group_right = undo_icon_.getX() - 16;
         int name_width = juce::jlimit(120, 340, group_right - tabs_end - 24 * 2 - 74);
         int group_width = 24 + name_width + 24 + 74;
@@ -920,7 +1239,9 @@ namespace modulith::ui2 {
         g.setColour(skin::kBody);
         g.fillRect(getLocalBounds());
         // Page tabs: a grey rail along the top edge, the active page in the accent colour.
-        static const char* kNames[] = { "SYNTH", "MATRIX", "SEQUENCER", "ADVANCED" };
+        static const char* kSynthNames[] = { "SYNTH", "MATRIX", "SEQUENCER", "ADVANCED" };
+        static const char* kFxNames[] = { "EFFECTS", "MATRIX" };
+        const char* const* kNames = context_.effectPlugin() ? kFxNames : kSynthNames;
         if (browsing_) {
           auto cross = juce::Rectangle<float>(tab(0).getX() + 4.0f, 0.0f, 24.0f, static_cast<float>(getHeight())).withSizeKeepingCentre(18.0f, 18.0f);
           g.setColour(skin::kBodyText);
@@ -933,9 +1254,9 @@ namespace modulith::ui2 {
         g.setColour(themed(0xff55585e));
         if (browsing_)
           g.setColour(juce::Colours::transparentBlack);
-        g.fillRect(tab(0).getX(), 0, tab(kTabs - 1).getRight() - tab(0).getX(), 3);
+        g.fillRect(tab(0).getX(), 0, tab(tabCount() - 1).getRight() - tab(0).getX(), 3);
         g.setFont(fonts::light(13.0f));
-        for (int i = 0; i < kTabs && !browsing_; ++i) {
+        for (int i = 0; i < tabCount() && !browsing_; ++i) {
           auto area = tab(i);
           if (i == page) {
             g.setColour(colours::kAccent);
@@ -1431,8 +1752,13 @@ namespace modulith::ui2 {
     juce::PopupMenu menu;
     if (!anchor)
       menu.addSectionHeader("Add Modulator");
-    for (size_t i = 0; i < kModulatorTypes.size(); ++i)
+    for (size_t i = 0; i < kModulatorTypes.size(); ++i) {
+      // Modulith FX has no notes: only the modulators that run without them.
+      const graph::NodeType* type = graph::findNodeType(kModulatorTypes[i].first);
+      if (context_.effectPlugin() && type && type->polyphony == graph::Polyphony::kPoly)
+        continue;
       menu.addItem(static_cast<int>(i) + 1, kModulatorTypes[i].second);
+    }
     const std::vector<patch::Module>& modulators = context_.patch().modulators;
     size_t collapsed = 0;
     // The sequencer's lanes are always strips here and are removed on their own page: not counted.
@@ -1538,6 +1864,8 @@ namespace modulith::ui2 {
     macro_group_ = nullptr;
     macro_group_owned_ = nullptr;
     lane_tabs_ = nullptr;
+    fx_overview_ = nullptr;
+    fx_mix_ = nullptr;
     lane_level_ = nullptr;
     lane_options_ = nullptr;
     macro_cells_.clear();
@@ -1839,27 +2167,64 @@ namespace modulith::ui2 {
     // ---- Effects (right): one tab per lane, then the master ----
     if (selected_lane_ != patch::kMasterId && !patch.findLane(selected_lane_))
       selected_lane_ = patch.lanes.empty() ? std::string(patch::kMasterId) : patch.lanes[0].id;
-    lane_tabs_ = std::make_unique<LaneTabs>();
-    auto* tabs = static_cast<LaneTabs*>(lane_tabs_.get());
-    for (const patch::Lane& lane : patch.lanes)
-      tabs->tabs.push_back({ lane.id, lane.name });
-    tabs->tabs.push_back({ patch::kMasterId, "Master" });
-    tabs->selected = selected_lane_;
-    tabs->can_add = static_cast<int>(patch.lanes.size()) < patch::kMaxLanes;
-    tabs->onSelect = [this](const std::string& id) {
-      selected_lane_ = id;
-      juce::MessageManager::callAsync([safe = juce::Component::SafePointer<MainEditor>(this)] {
-        if (safe)
-          safe->rebuild();
-      });
-    };
-    tabs->onAdd = [this] {
-      std::string id = context_.editor().addLane();
-      if (context_.check(!id.empty()))
+    if (context_.effectPlugin()) {
+      // Modulith FX: every lane at once; a click picks one (or one of its effects).
+      auto overview = std::make_unique<FxOverview>(context_, selected_lane_);
+      for (auto& column : overview->columns()) {
+        column->onSelect = [this](const std::string& lane) {
+          selected_lane_ = lane;
+          rebuildSoon();
+        };
+        column->onEffect = [this](const std::string& lane, const std::string& effect) {
+          selected_lane_ = lane;
+          reveal_effect_ = effect;
+          rebuildSoon();
+        };
+        column->onAddEffect = [this](const std::string& lane, juce::Component* anchor) { showEffectMenu(anchor, {}, lane); };
+        column->onMenu = [this](const std::string& lane) { showLaneMenu(lane); };
+      }
+      overview->onAddLane = [this] {
+        std::string id = context_.editor().addLane();
+        if (context_.check(!id.empty()))
+          selected_lane_ = id;
+      };
+      addAndMakeVisible(*overview);
+      fx_overview_ = std::move(overview);
+      fx_mix_ = controlFor(context_, patch.mix, "mix", themed(0xff4fb6c4));
+      if (fx_mix_) {
+        fx_mix_->setStyle(ParamControl::Style::kHSlider);
+        fx_mix_->setFaderLook();
+        fx_mix_->setTooltip("Mix: the lanes against the dry input (lined up with the lanes' delay)");
+        addAndMakeVisible(*fx_mix_);
+      }
+      fx_mix_label_.setText("MIX", juce::dontSendNotification);
+      fx_mix_label_.setFont(fonts::label(11.0f));
+      fx_mix_label_.setColour(juce::Label::textColourId, colours::kText);
+      addAndMakeVisible(fx_mix_label_);
+    }
+    else {
+      lane_tabs_ = std::make_unique<LaneTabs>();
+      auto* tabs = static_cast<LaneTabs*>(lane_tabs_.get());
+      for (const patch::Lane& lane : patch.lanes)
+        tabs->tabs.push_back({ lane.id, lane.name });
+      tabs->tabs.push_back({ patch::kMasterId, "Master" });
+      tabs->selected = selected_lane_;
+      tabs->can_add = static_cast<int>(patch.lanes.size()) < patch::kMaxLanes;
+      tabs->onSelect = [this](const std::string& id) {
         selected_lane_ = id;
-    };
-    tabs->onMenu = [this](const std::string& id) { showLaneMenu(id); };
-    addAndMakeVisible(*lane_tabs_);
+        juce::MessageManager::callAsync([safe = juce::Component::SafePointer<MainEditor>(this)] {
+          if (safe)
+            safe->rebuild();
+        });
+      };
+      tabs->onAdd = [this] {
+        std::string id = context_.editor().addLane();
+        if (context_.check(!id.empty()))
+          selected_lane_ = id;
+      };
+      tabs->onMenu = [this](const std::string& id) { showLaneMenu(id); };
+      addAndMakeVisible(*lane_tabs_);
+    }
 
     auto effects = std::make_unique<Column>();
     const std::vector<patch::Module>* list = &patch.master.effects;
@@ -1869,8 +2234,19 @@ namespace modulith::ui2 {
       fader = &lane->fader;
     }
     std::string lane_id = selected_lane_;
-    for (const patch::Module& effect : *list)
-      effects->addPanel(std::make_unique<ModulePanel>(context_, effect, PanelRole::kEffect));
+    if (context_.effectPlugin()) {
+      // Two to a row, in signal order.
+      for (size_t i = 0; i < list->size(); i += 2) {
+        std::vector<std::unique_ptr<ModulePanel>> row;
+        row.push_back(std::make_unique<ModulePanel>(context_, (*list)[i], PanelRole::kEffect));
+        if (i + 1 < list->size())
+          row.push_back(std::make_unique<ModulePanel>(context_, (*list)[i + 1], PanelRole::kEffect));
+        effects->addPanelRow(std::move(row), 2);
+      }
+    }
+    else
+      for (const patch::Module& effect : *list)
+        effects->addPanel(std::make_unique<ModulePanel>(context_, effect, PanelRole::kEffect));
     // "+ Effect" stays visible under the lane's effects (placed in resized()).
     add_effect_ = std::make_unique<FlatButton>("+ Effect");
     add_effect_->onClick = [this, lane_id] {
@@ -2136,12 +2512,15 @@ namespace modulith::ui2 {
     modulator_height_ = juce::jlimit(160, std::max(160, bounds.getHeight() - 240), modulator_height_);
     modulator_frame_ = bounds.removeFromBottom(modulators_collapsed_ ? 24 : modulator_height_);
     strip_resizer_->setBounds(bounds.removeFromBottom(6));
-    // The keyboard, under whichever page is shown.
-    keys_->setBounds(bounds.removeFromBottom(30).reduced(2, 0));
+    // The keyboard, under whichever page is shown (Modulith FX has no keys).
+    bool fx = context_.effectPlugin();
+    keys_->setVisible(!fx);
+    if (!fx)
+      keys_->setBounds(bounds.removeFromBottom(30).reduced(2, 0));
     bounds.removeFromBottom(kPad);
     strip_resizer_->setVisible(!modulators_collapsed_);
     modulator_view_.setVisible(!modulators_collapsed_);
-    voice_bar_->setVisible(!modulators_collapsed_);
+    voice_bar_->setVisible(!modulators_collapsed_ && !fx);
     if (add_modulator_)
       add_modulator_->setVisible(!modulators_collapsed_);
     modulator_toggle_->setVisible(!modulators_collapsed_);
@@ -2159,9 +2538,11 @@ namespace modulith::ui2 {
       modulation_power_.setBounds(modulation_strip_.getCentreX() - 7, modulation_strip_.getY() + 12, 14, 14);
       modulator_toggle_->setBounds(modulation_strip_.getCentreX() - 6, modulation_strip_.getBottom() - 26, 12, 12);
       auto strip = modulator_frame_.withTrimmedLeft(modulation_strip_.getWidth()).reduced(kPad);
-      int bar = voice_bar_->collapsed() ? VoiceBar::kCollapsedWidth : VoiceBar::kWidth;
-      voice_bar_->setBounds(strip.removeFromRight(bar));
-      strip.removeFromRight(kPad);
+      if (!fx) {
+        int bar = voice_bar_->collapsed() ? VoiceBar::kCollapsedWidth : VoiceBar::kWidth;
+        voice_bar_->setBounds(strip.removeFromRight(bar));
+        strip.removeFromRight(kPad);
+      }
       if (add_modulator_)
         add_modulator_->setBounds(strip.removeFromRight(26));
       modulator_view_.setBounds(strip);
@@ -2169,6 +2550,8 @@ namespace modulith::ui2 {
 
     // The matrix and advanced pages take the place of the generators and the lanes.
     int page = context_.layout().page;
+    if (fx && page > 1)
+      page = context_.layout().page = 0; // (its pages: the effects and the matrix)
     bool matrix = page != 0;
     matrix_frame_ = matrix ? bounds : juce::Rectangle<int>();
     matrix_->setVisible(page == 1);
@@ -2200,6 +2583,49 @@ namespace modulith::ui2 {
       if (part)
         part->setVisible(!matrix);
 
+    if (fx) {
+      // The overview along the top, the chosen lane's effects under it.
+      main_view_.setVisible(false);
+      column_resizer_->setVisible(false);
+      lane_route_.setVisible(false);
+      for (juce::Component* part : { static_cast<juce::Component*>(add_chain_.get()), static_cast<juce::Component*>(lane_level_.get()),
+                                     static_cast<juce::Component*>(lane_options_.get()) })
+        if (part)
+          part->setVisible(false);
+      generator_frame_ = {};
+      if (fx_mix_) {
+        fx_mix_label_.setBounds(384, 0, 34, kTopBarHeight);
+        fx_mix_->setBounds(418, (kTopBarHeight - 12) / 2, 104, 12);
+        fx_mix_->toFront(false);
+        fx_mix_label_.toFront(false);
+      }
+      overview_frame_ = matrix ? juce::Rectangle<int>() : bounds.removeFromTop(juce::jlimit(220, 300, bounds.getHeight() * 2 / 5));
+      if (fx_overview_) {
+        fx_overview_->setVisible(!matrix);
+        fx_overview_->setBounds(overview_frame_);
+      }
+      if (!matrix)
+        bounds.removeFromTop(6);
+      lane_frame_ = matrix ? juce::Rectangle<int>() : bounds;
+      auto lanes = bounds.reduced(kPad);
+      if (add_effect_)
+        add_effect_->setBounds(lanes.removeFromBottom(20));
+      effects_view_.setBounds(lanes);
+      layoutCanvas();
+      if (!reveal_effect_.empty() && columns_.size() > 1) {
+        for (int i = 0; i < columns_[1]->getNumChildComponents(); ++i)
+          if (auto* panel = dynamic_cast<ModulePanel*>(columns_[1]->getChildComponent(i)); panel && panel->moduleId() == reveal_effect_)
+            effects_view_.setViewPosition(0, std::max(0, panel->getY() - 4));
+        reveal_effect_.clear();
+      }
+      if (browser_ && browser_->isVisible())
+        browser_->toFront(false);
+      if (wavetable_editor_)
+        wavetable_editor_->toFront(false);
+      repaint();
+      return;
+    }
+    overview_frame_ = {};
     // Generators and lanes share the rest; the grip between them trades width.
     generator_frame_ = bounds.removeFromLeft(juce::roundToInt(bounds.getWidth() * split_));
     column_resizer_->setBounds(bounds.removeFromLeft(6));
@@ -2244,7 +2670,7 @@ namespace modulith::ui2 {
     g.fillAll(skin::kBody);
     bool matrix = !matrix_frame_.isEmpty();
     for (const auto& frame : { macro_frame_, matrix ? matrix_frame_ : generator_frame_,
-                               matrix ? juce::Rectangle<int>() : lane_frame_, modulator_frame_ }) {
+                               matrix ? juce::Rectangle<int>() : lane_frame_, modulator_frame_, overview_frame_ }) {
       if (frame.isEmpty())
         continue;
       auto box = frame.toFloat().reduced(0.5f);

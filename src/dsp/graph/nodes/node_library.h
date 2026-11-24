@@ -228,6 +228,12 @@ namespace modulith::graph {
   const NodeType& gainType(Polyphony polyphony);
   // Sums up to 8 per-voice inputs (a chain's sources). No parameters.
   const NodeType& sumType();
+  // The effect plugin's (Modulith FX) ends. fx.input: the plugin's input through a gain (no
+  // audio inputs; live output 0: its peaks). fx.mix: the lanes' output (input 0) and the dry
+  // input (input 1) blended by "mix", the dry signal delayed by setDryDelay (message thread).
+  const NodeType& pluginInputType();
+  const NodeType& dryWetType();
+  void setDryDelay(Node& node, int samples);
 
   // ---- Per-instance state ----
   Wavetable* nodeWavetable(Node& node); // wavetable oscillators

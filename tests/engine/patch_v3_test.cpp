@@ -5105,3 +5105,137 @@ TEST_CASE("Table effects: our curves and responses build and load", "[tables]") 
   CHECK(factoryFoldersOf(LibraryKind::kCurves) == std::vector<std::string>{ "Saturate", "Fold", "Rectify", "Asymmetric", "Crush", "Creative" });
   CHECK(factoryFoldersOf(LibraryKind::kFilters) == std::vector<std::string>{ "Classic", "Formants", "Combs", "Peaks", "Spectral", "Morphs" });
 }
+
+namespace {
+  // An effect plugin's engine: `setup` shapes its patch, then a 220 Hz sine goes in for a while.
+  std::vector<float> playEffect(const std::function<void(PatchEditor&)>& setup, std::vector<float>* input = nullptr) {
+    EngineHost host(0);
+    host.editor().setEffect(true);
+    REQUIRE(host.editor().reset());
+    REQUIRE(host.editor().patch().effect);
+    if (setup)
+      setup(host.editor());
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    std::vector<float> out;
+    double phase = 0.0;
+    for (int b = 0; b < 80; ++b) {
+      for (int i = 0; i < 256; ++i) {
+        float x = 0.5f * static_cast<float>(std::sin(phase));
+        phase += 2.0 * 3.14159265358979 * 220.0 / kSampleRate;
+        buffer.setSample(0, i, x);
+        buffer.setSample(1, i, x);
+        if (input && b >= 20)
+          input->push_back(x);
+      }
+      host.processBlock(buffer, midi, true);
+      if (b >= 20)
+        for (int i = 0; i < 256; ++i)
+          out.push_back(buffer.getSample(0, i));
+    }
+    return out;
+  }
+} // namespace
+
+TEST_CASE("Modulith FX: the input runs through the lanes, sends, routing and Mix", "[fxplugin]") {
+  // A new effect patch passes the input through Lane A untouched.
+  std::vector<float> input;
+  std::vector<float> through = playEffect(nullptr, &input);
+  REQUIRE(rms(input) > 0.1f);
+  CHECK(std::abs(rms(through) - rms(input)) < rms(input) * 0.02f);
+  for (size_t i = 0; i < input.size(); i += 97)
+    CHECK(std::abs(through[i] - input[i]) < 0.01f);
+
+  // Lane A's send down: nothing comes through the lanes; with Mix at 0 the dry input does.
+  std::vector<float> silent = playEffect([](PatchEditor& editor) { REQUIRE(editor.setParam(sendId(editor.patch().lanes[0].id), "gain", 0.0f)); });
+  CHECK(rms(silent) < 1e-4f);
+  std::vector<float> dry = playEffect([](PatchEditor& editor) {
+    REQUIRE(editor.setParam(sendId(editor.patch().lanes[0].id), "gain", 0.0f));
+    REQUIRE(editor.setParam(kMixId, "mix", 0.0f));
+  });
+  CHECK(std::abs(rms(dry) - rms(input)) < rms(input) * 0.02f);
+
+  // Two lanes in parallel, both taking the whole input: twice as loud.
+  std::vector<float> parallel = playEffect([](PatchEditor& editor) {
+    std::string b = editor.addLane();
+    REQUIRE(!b.empty());
+    REQUIRE(editor.setParam(sendId(b), "gain", 1.0f));
+  });
+  CHECK(std::abs(rms(parallel) - 2.0f * rms(input)) < rms(input) * 0.05f);
+  // Lane A into Lane B (which takes none of the input itself): the same as through.
+  std::vector<float> series = playEffect([](PatchEditor& editor) {
+    std::string b = editor.addLane();
+    REQUIRE(editor.setLaneOutput(editor.patch().lanes[0].id, b));
+  });
+  CHECK(std::abs(rms(series) - rms(input)) < rms(input) * 0.03f);
+
+  // A Table Filter in Linear delays the lanes; Mix at half lines the dry signal up with them,
+  // so wide open nothing combs and the level holds.
+  std::vector<float> lined = playEffect([](PatchEditor& editor) {
+    std::string filter = editor.addEffect(editor.patch().lanes[0].id, "fx.tablefilter");
+    REQUIRE(editor.setParam(filter, "cutoff", 130.0f));
+    REQUIRE(editor.setParam(filter, "phase", 1.0f));
+    REQUIRE(editor.setParam(kMixId, "mix", 0.5f));
+  });
+  CHECK(rms(lined) > rms(input) * 0.85f);
+  CHECK(rms(lined) < rms(input) * 1.15f);
+
+  // The input's gain.
+  std::vector<float> louder = playEffect([](PatchEditor& editor) { REQUIRE(editor.setParam(kInputId, "gain", 6.0f)); });
+  CHECK(std::abs(rms(louder) / rms(input) - 1.995f) < 0.05f);
+}
+
+TEST_CASE("Modulith FX: three lanes at most, saved and loaded, and synth patches made to fit", "[fxplugin]") {
+  EngineHost host(0);
+  host.editor().setEffect(true);
+  REQUIRE(host.editor().reset());
+  CHECK(!host.editor().addLane().empty());
+  CHECK(!host.editor().addLane().empty());
+  CHECK(host.editor().addLane().empty()); // a fourth
+  CHECK(host.editor().patch().lanes.size() == 3);
+  // A modulator that needs notes is refused; one that runs without them is fine.
+  CHECK(host.editor().addModulator("mod.envelope").empty());
+  CHECK(!host.editor().addModulator("mod.lfo.global").empty());
+  // Saved and loaded whole.
+  REQUIRE(host.editor().setParam(sendId(host.editor().patch().lanes[1].id), "gain", 0.4f));
+  REQUIRE(host.editor().setParam(kMixId, "mix", 0.7f));
+  json saved = toJson(host.editor().patch());
+  CHECK(saved["effect"] == true);
+  Patch back;
+  std::string error;
+  REQUIRE(fromJson(saved, back, &error));
+  CHECK(back.effect);
+  CHECK(back.lanes.size() == 3);
+  CHECK(back.mix.params["mix"] == Catch::Approx(0.7f));
+  CHECK(back.lanes[1].send.params["gain"] == Catch::Approx(0.4f));
+  CHECK(toJson(back) == saved);
+
+  // A synth patch opened in the effect plugin: its lanes and master, without its generators or
+  // the modulators that need notes.
+  Patch synth = initPatch();
+  synth.lanes[0].effects.push_back(makeModule(synth, "fx.reverb"));
+  REQUIRE(host.editor().load(synth));
+  const Patch& fitted = host.editor().patch();
+  CHECK(fitted.effect);
+  CHECK(fitted.chains.empty());
+  CHECK(fitted.modulators.empty()); // the envelope
+  CHECK(fitted.routings.empty()); // its amp routing went with it
+  CHECK(fitted.lanes[0].effects.size() == 1);
+  CHECK(fitted.lanes[0].send.params.at("gain") == Catch::Approx(1.0f));
+  // And the other way: an effect patch in the synth gets a generator into its first lane.
+  EngineHost synth_host(0);
+  REQUIRE(synth_host.editor().reset());
+  REQUIRE(synth_host.editor().load(back));
+  CHECK(!synth_host.editor().patch().effect);
+  REQUIRE(synth_host.editor().patch().chains.size() == 1);
+  CHECK(synth_host.editor().patch().chains[0].lanes[0] == back.lanes[0].id);
+  CHECK(synth_host.editor().patch().lanes.size() == 3);
+
+  // Its latency: the lanes' delay, through the master.
+  Patch fx = initEffectPatch();
+  Module limiter = makeModule(fx, "fx.limiter");
+  fx.lanes[0].effects.push_back(limiter);
+  CHECK(std::abs(outputLatencyMs(fx, 48000.0) - 5.0) < 0.01);
+}
