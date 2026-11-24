@@ -4853,3 +4853,85 @@ TEST_CASE("LFO shapes: the user's own, favourites, folders, search and stepping"
   root.deleteRecursively();
   extra.deleteRecursively();
 }
+
+TEST_CASE("Wavetables: our factory set builds, loads and renders clean frames that move", "[shapes]") {
+  const std::vector<ShapeEntry>& tables = factoryWavetables();
+  CHECK(tables.size() == 33);
+  CHECK(factoryWavetableFolders() == std::vector<std::string>{ "Basic", "Analog", "Harmonic", "Digital", "Vocal" });
+  std::set<std::string> ids;
+  for (const ShapeEntry& entry : tables) {
+    INFO(entry.id);
+    CHECK(ids.insert(entry.id).second);
+    auto state = factoryWavetableState(entry.id);
+    REQUIRE(state.has_value());
+    if (entry.name == "Init") {
+      CHECK(state->is_null()); // the oscillator's own saw
+      continue;
+    }
+    REQUIRE(WavetableCreator::isValidJson(*state));
+    CHECK((*state)["name"] == entry.name);
+    // Through the creator as an oscillator loads it: every frame finite, in range, not silent.
+    modulith::Wavetable wavetable(modulith::kNumOscillatorWaveFrames);
+    WavetableCreator creator(&wavetable);
+    creator.jsonToState(*state);
+    creator.render();
+    int frames = wavetable.numFrames();
+    CHECK(frames >= 1);
+    float first_last = 0.0f;
+    for (int frame = 0; frame < frames; ++frame) {
+      const float* wave = wavetable.getBuffer(frame);
+      float peak = 0.0f;
+      for (int i = 0; i < modulith::Wavetable::kWaveformSize; ++i) {
+        volatile float v = wave[i];
+        REQUIRE(v == v); // finite (fast-math folds std::isfinite away)
+        peak = std::max(peak, std::abs(wave[i]));
+      }
+      CHECK(peak > 0.05f);
+      CHECK(peak < 1.6f);
+    }
+    // A table of more than one frame changes across it (to its middle: Wah comes back).
+    if (frames > 1) {
+      const float* a = wavetable.getBuffer(0);
+      const float* b = wavetable.getBuffer(frames / 2);
+      for (int i = 0; i < modulith::Wavetable::kWaveformSize; ++i)
+        first_last = std::max(first_last, std::abs(a[i] - b[i]));
+      CHECK(first_last > 0.05f);
+    }
+  }
+  CHECK(!factoryWavetableState("factory/Basic/Nothing").has_value());
+}
+
+TEST_CASE("Wavetables: the library lists files by name, saves, renames, steps and keeps favourites", "[shapes]") {
+  juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("modulith_test_tables");
+  root.deleteRecursively();
+  {
+    ShapeLibrary library(root, LibraryKind::kWavetables);
+    CHECK(library.kind() == LibraryKind::kWavetables);
+    CHECK(library.factory().size() == factoryWavetables().size());
+    CHECK(library.userShapes().empty());
+    // Saving the oscillator's own saw (no state) writes a real table.
+    juce::File saved = library.save("Mine", "", json());
+    REQUIRE(saved.existsAsFile());
+    CHECK(saved.getFileExtension() == ".modtable");
+    juce::File pwm = library.save("Pulse", "", *factoryWavetableState("factory/Analog/PWM"), "Pads");
+    REQUIRE(pwm.existsAsFile());
+    std::vector<ShapeEntry> user = library.userShapes();
+    REQUIRE(user.size() == 2);
+    CHECK(user[0].line.is_null()); // listed by name only, read when asked
+    auto state = library.stateOf(user[1]);
+    REQUIRE(state.has_value());
+    CHECK(WavetableCreator::isValidJson(*state));
+    // Renaming moves the file; a favourite follows it.
+    library.setFavorite(saved.getFullPathName().toStdString(), true);
+    CHECK(library.rename(saved.getFullPathName().toStdString(), "Renamed"));
+    CHECK(!saved.existsAsFile());
+    REQUIRE(library.favorites().size() == 1);
+    CHECK(library.favorites()[0].name == "Renamed");
+    // Siblings: the factory folder, or the file's own folder.
+    CHECK(library.siblings("factory/Basic/Sine").size() == 6);
+    CHECK(library.siblings(pwm.getFullPathName().toStdString()).size() == 1);
+    CHECK(library.search("puls").size() == 2); // the factory PWM's #pulse, and Pulse
+    CHECK(!library.rename("factory/Basic/Sine", "No"));
+  }
+  root.deleteRecursively();
+}

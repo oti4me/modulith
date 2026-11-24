@@ -14,7 +14,8 @@
  * along with Modulith.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// The LFO shape browser, from the LFO's shape name: ours, the user's and any folders added, as a
+// The LFO shape browser (and, from an oscillator's wave name, the wavetable browser: the same
+// browser over the wavetable library), from the LFO's shape name: ours, the user's and any folders added, as a
 // grid of drawn shapes with hearts for favourites and a search. Compact (folders as chips, the
 // default) or full (a folder list beside the grid, back and forward); a button switches, and
 // the choice is kept. A click puts a shape on the LFO at once (heard as you look); a
@@ -35,8 +36,10 @@
 namespace modulith::ui2 {
   class ShapeBrowser : public juce::Component {
     public:
-      // `root`: the library's Shapes folder. `edit`: opens the shape editor on the LFO's shape.
-      ShapeBrowser(UiContext& context, std::string module_id, juce::File root, juce::Colour colour, std::function<void()> edit);
+      // `root`: the library's Shapes (or Wavetables) folder. `edit`: opens the shape (or
+      // wavetable) editor on the module's.
+      ShapeBrowser(UiContext& context, std::string module_id, juce::File root, patch::LibraryKind kind, juce::Colour colour,
+                   std::function<void()> edit);
       ~ShapeBrowser() override;
 
       void paint(juce::Graphics& g) override;
@@ -48,13 +51,13 @@ namespace modulith::ui2 {
       bool keyPressed(const juce::KeyPress& key) override;
       void parentHierarchyChanged() override;
 
-      // The id of the shape an LFO module has from the library (its state's "library"), or for
-      // a basic shape (or none: a triangle) the factory one of that name; empty if drawn.
-      static std::string shapeIdOf(const patch::json& state);
-      // The shape `direction` places on from the LFO's in its folder (wrapping); its state.
-      static std::optional<patch::json> stepped(const patch::json& state, const juce::File& root, int direction);
-      // An LFO's state for a library shape.
-      static patch::json stateFor(const patch::ShapeEntry& entry);
+      // The id of the entry a module has from the library (its state's "library"), or for a
+      // basic one (or none: the default) the factory one of that name; empty if drawn.
+      static std::string shapeIdOf(const patch::json& state, const patch::ShapeLibrary& library);
+      // The entry `direction` places on from the module's in its folder (wrapping); its state.
+      static std::optional<patch::json> stepped(const patch::json& state, const patch::ShapeLibrary& library, int direction);
+      // A module's state for a library entry (none if it cannot be read).
+      static std::optional<patch::json> stateFor(const patch::ShapeLibrary& library, const patch::ShapeEntry& entry);
 
     private:
       class Grid;
@@ -71,6 +74,10 @@ namespace modulith::ui2 {
       enum Action { kNoAction, kBack, kForward, kSave, kEdit, kLayout, kClose, kKeep, kAddLocation, kGoPlace };
 
       bool compact() const { return library_.compact(); }
+      bool tables() const { return library_.kind() == patch::LibraryKind::kWavetables; }
+      // An entry's picture; false while a wavetable's is still to be drawn (a later paint).
+      bool drawThumb(juce::Graphics& g, const patch::ShapeEntry& entry, juce::Rectangle<float> area, juce::Colour colour, bool may_render);
+      void put(const patch::ShapeEntry& entry);
       void show(Place place, bool remember = true);
       void refresh();
       juce::String placeName(const Place& place) const;

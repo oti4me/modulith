@@ -16,9 +16,21 @@
 
 #include "shape_library.h"
 
+#include "line_generator.h"
+#include "synth_constants.h"
+#include "vital_import.h"
+#include "wave_frame.h"
+#include "wave_line_source.h"
+#include "wave_source.h"
+#include "wavetable.h"
+#include "wavetable_creator.h"
+#include "wavetable_group.h"
+
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <map>
+#include <mutex>
 #include <random>
 
 namespace modulith::patch {
@@ -262,7 +274,389 @@ namespace modulith::patch {
     return folders;
   }
 
-  ShapeLibrary::ShapeLibrary(File root) : root_(std::move(root)) { load(); }
+  // ---------------------------------------------------------------- factory wavetables
+  namespace {
+    using Wave = std::function<float(float phase, float morph)>; // -1 to 1
+    using Partials = std::function<float(int harmonic, float morph)>; // a sine's amplitude
+
+    // A frame from a formula: its DC taken out and its peak brought to 0.99.
+    void fill(modulith::WaveFrame* frame, const std::function<float(float)>& f) {
+      constexpr int n = modulith::WaveFrame::kWaveformSize;
+      double mean = 0.0;
+      for (int i = 0; i < n; ++i) {
+        frame->time_domain[i] = f(static_cast<float>(i) / n);
+        mean += frame->time_domain[i];
+      }
+      mean /= n;
+      float peak = 1e-6f;
+      for (int i = 0; i < n; ++i) {
+        frame->time_domain[i] -= static_cast<float>(mean);
+        peak = std::max(peak, std::abs(frame->time_domain[i]));
+      }
+      for (int i = 0; i < n; ++i)
+        frame->time_domain[i] *= 0.99f / peak;
+      frame->toFrequencyDomain();
+    }
+
+    json finish(WavetableCreator& creator, const std::string& name) {
+      creator.setName(name);
+      creator.setAuthor("Modulith");
+      return creator.stateToJson();
+    }
+
+    // `keys` frames of a formula spread across the table, morphing in time or in frequency.
+    json waveTable(const std::string& name, int keys, const Wave& wave, WaveSource::InterpolationMode mode) {
+      modulith::Wavetable table(modulith::kNumOscillatorWaveFrames);
+      WavetableCreator creator(&table);
+      creator.clear();
+      auto* group = new WavetableGroup();
+      auto* source = new WaveSource();
+      source->setInterpolationMode(mode);
+      for (int k = 0; k < keys; ++k) {
+        float morph = keys > 1 ? static_cast<float>(k) / static_cast<float>(keys - 1) : 0.0f;
+        int position = juce::roundToInt(morph * (modulith::kNumOscillatorWaveFrames - 1));
+        auto* key = dynamic_cast<WaveSourceKeyframe*>(source->insertNewKeyframe(position));
+        if (key)
+          fill(key->wave_frame(), [&](float phase) { return wave(phase, morph); });
+      }
+      group->addComponent(source);
+      creator.addGroup(group);
+      return finish(creator, name);
+    }
+
+    // A sum of harmonics (sines in phase), morphing in frequency.
+    json partialTable(const std::string& name, int keys, int harmonics, const Partials& amplitude) {
+      return waveTable(name, keys, [harmonics, amplitude](float phase, float morph) {
+        float sum = 0.0f;
+        for (int h = 1; h <= harmonics; ++h) {
+          float a = amplitude(h, morph);
+          if (a != 0.0f)
+            sum += a * std::sin(kTwoPi * static_cast<float>(h) * phase);
+        }
+        return sum;
+      }, WaveSource::kFrequency);
+    }
+
+    // A line (x, value 0 at the bottom to 1 at the top) at each key, its points moving between
+    // them: every key has the same number of points.
+    json lineTable(const std::string& name, const std::vector<std::vector<std::pair<float, float>>>& keys) {
+      modulith::Wavetable table(modulith::kNumOscillatorWaveFrames);
+      WavetableCreator creator(&table);
+      creator.clear();
+      auto* group = new WavetableGroup();
+      auto* source = new WaveLineSource();
+      int points = static_cast<int>(keys.front().size());
+      source->setNumPoints(points);
+      for (size_t k = 0; k < keys.size(); ++k) {
+        float morph = keys.size() > 1 ? static_cast<float>(k) / static_cast<float>(keys.size() - 1) : 0.0f;
+        int position = juce::roundToInt(morph * (modulith::kNumOscillatorWaveFrames - 1));
+        source->insertNewKeyframe(position);
+        json xy = json::array(), powers = json::array();
+        for (const auto& [x, value] : keys[k]) {
+          xy.push_back(clamp01(x));
+          xy.push_back(1.0f - clamp01(value));
+          powers.push_back(0.0f);
+        }
+        json line = { { "num_points", points }, { "points", xy }, { "powers", powers }, { "name", name }, { "smooth", false } };
+        source->getKeyframe(static_cast<int>(k))->getLineGenerator()->jsonToState(line);
+      }
+      group->addComponent(source);
+      creator.addGroup(group);
+      return finish(creator, name);
+    }
+
+    // The basic shapes as the oscillator's menu has always made them (same names, same tables).
+    json basicTable(int shape) {
+      static const char* const names[] = { "Sine", "Triangle", "Saw Up", "Saw Down", "Square" };
+      LineGenerator line;
+      switch (shape) {
+        case 0: line.initSin(); break;
+        case 1: line.initTriangle(); break;
+        case 2: line.initSawUp(); break;
+        case 3: line.initSawDown(); break;
+        default: line.initSquare(); break;
+      }
+      line.render();
+      modulith::Wavetable table(modulith::kNumOscillatorWaveFrames);
+      WavetableCreator creator(&table);
+      creator.initFromLineGenerator(&line);
+      json state = creator.stateToJson();
+      state["name"] = names[shape];
+      return state;
+    }
+
+    float saw(float p) { return 1.0f - 2.0f * (p - std::floor(p)); }
+    float lerp(float a, float b, float t) { return a + (b - a) * t; }
+    // A vowel's three formants (Hz, relative level, width).
+    struct Formant {
+        float f, a, b;
+    };
+    const Formant kVowels[5][3] = {
+      { { 800, 1.0f, 90 }, { 1150, 0.5f, 100 }, { 2900, 0.25f, 130 } }, // A
+      { { 400, 1.0f, 70 }, { 1700, 0.45f, 100 }, { 2600, 0.3f, 120 } }, // E
+      { { 300, 1.0f, 60 }, { 2200, 0.35f, 100 }, { 3000, 0.3f, 120 } }, // I
+      { { 450, 1.0f, 80 }, { 800, 0.6f, 90 }, { 2830, 0.15f, 120 } }, // O
+      { { 325, 1.0f, 60 }, { 700, 0.4f, 80 }, { 2530, 0.1f, 120 } }, // U
+    };
+    float vowel(int which, float hz) {
+      float level = 0.0f;
+      for (const Formant& formant : kVowels[which]) {
+        float d = (hz - formant.f) / formant.b;
+        level += formant.a * std::exp(-d * d);
+      }
+      return level;
+    }
+    // A table of vowels: each key one vowel of `order`, on a fundamental of `f0` Hz.
+    json vowelTable(const std::string& name, std::vector<int> order, float f0, float tilt) {
+      int keys = static_cast<int>(order.size());
+      return partialTable(name, keys, 96, [order, f0, tilt, keys](int h, float morph) {
+        int key = juce::jlimit(0, keys - 1, juce::roundToInt(morph * (keys - 1)));
+        return vowel(order[static_cast<size_t>(key)], f0 * h) * std::pow(static_cast<float>(h), -tilt) + (h == 1 ? 0.15f : 0.0f);
+      });
+    }
+
+    struct FactoryTable {
+        ShapeEntry entry;
+        std::function<json()> build;
+    };
+
+    const std::vector<FactoryTable>& factoryTables() {
+      static const std::vector<FactoryTable> tables = [] {
+        std::vector<FactoryTable> out;
+        auto add = [&out](const std::string& folder, const std::string& name, const std::string& note, std::function<json()> build) {
+          FactoryTable table;
+          table.entry.id = "factory/" + folder + "/" + name;
+          table.entry.folder = folder;
+          table.entry.name = name;
+          table.entry.note = note;
+          table.entry.author = "Modulith";
+          table.entry.factory = true;
+          table.build = std::move(build);
+          out.push_back(std::move(table));
+        };
+        // ---- Basic: the oscillator's own saw, then the basic shapes.
+        std::string f = "Basic";
+        add(f, "Init", "#saw", [] { return json(); });
+        const char* const basics[] = { "Sine", "Triangle", "Saw Up", "Saw Down", "Square" };
+        for (int shape = 0; shape < 5; ++shape)
+          add(f, basics[shape], "", [shape] { return basicTable(shape); });
+
+        // ---- Analog: classic shapes that move.
+        f = "Analog";
+        add(f, "PWM", "#pulse #morph", [] {
+          auto pulse = [](float w) { return std::vector<std::pair<float, float>>{ { 0, 1 }, { w, 1 }, { w, 0 }, { 1, 0 } }; };
+          return lineTable("PWM", { pulse(0.5f), pulse(0.04f) });
+        });
+        add(f, "Saw to Square", "#morph", [] {
+          return lineTable("Saw to Square", { { { 0, 1 }, { 0.5f, 0.5f }, { 0.5f, 0.5f }, { 1, 0 } }, { { 0, 1 }, { 0.5f, 1 }, { 0.5f, 0 }, { 1, 0 } } });
+        });
+        add(f, "Triangle to Ramp", "#morph", [] {
+          return lineTable("Triangle to Ramp", { { { 0, 0.5f }, { 0.25f, 1 }, { 0.75f, 0 }, { 1, 0.5f } }, { { 0, 0.5f }, { 0.49f, 1 }, { 0.51f, 0 }, { 1, 0.5f } } });
+        });
+        add(f, "Square to Triangle", "#morph", [] {
+          auto trapezoid = [](float a) {
+            return std::vector<std::pair<float, float>>{ { 0, 0.5f }, { a, 1 }, { 0.5f - a, 1 }, { 0.5f + a, 0 }, { 1 - a, 0 }, { 1, 0.5f } };
+          };
+          return lineTable("Square to Triangle", { trapezoid(0.002f), trapezoid(0.25f) });
+        });
+        add(f, "Sync Saw", "#sync", [] {
+          return waveTable("Sync Saw", 16, [](float p, float m) { return saw(p * (1.0f + 7.0f * m)); }, WaveSource::kTime);
+        });
+        add(f, "Sync Square", "#sync", [] {
+          return waveTable("Sync Square", 16, [](float p, float m) { return std::sin(kTwoPi * p * (1.0f + 7.0f * m)) >= 0.0f ? 1.0f : -1.0f; },
+                           WaveSource::kTime);
+        });
+        add(f, "Soft Saw", "#filtered #warm", [] {
+          return partialTable("Soft Saw", 8, 128, [](int h, float m) {
+            float cutoff = 2.0f * std::pow(32.0f, m);
+            float r = static_cast<float>(h) / cutoff;
+            return (1.0f / h) / (1.0f + r * r * r * r);
+          });
+        });
+        add(f, "Sine to Saw", "#morph", [] {
+          return partialTable("Sine to Saw", 8, 96, [](int h, float m) { return h == 1 ? 1.0f : (1.0f / h) * std::pow(m, 1.0f + 0.12f * (h - 2)); });
+        });
+
+        // ---- Harmonic: spectra built up a partial at a time.
+        f = "Harmonic";
+        add(f, "Odd Harmonics", "#additive #hollow", [] {
+          return partialTable("Odd Harmonics", 8, 63, [](int h, float m) {
+            if (h % 2 == 0)
+              return 0.0f;
+            float count = 1.0f + m * 31.0f;
+            return (1.0f / h) * clamp01(count - static_cast<float>(h / 2));
+          });
+        });
+        add(f, "All Harmonics", "#additive #bright", [] {
+          return partialTable("All Harmonics", 8, 64, [](int h, float m) { return (1.0f / h) * clamp01(1.0f + m * 63.0f - static_cast<float>(h - 1)); });
+        });
+        add(f, "Even Harmonics", "#additive", [] {
+          return partialTable("Even Harmonics", 8, 64, [](int h, float m) { return h == 1 ? 1.0f : h % 2 == 0 ? m * 1.4f / h : 0.0f; });
+        });
+        add(f, "Organ", "#drawbars #keys", [] {
+          // Four registrations, each a level for the drawbar harmonics 1, 2, 3, 4, 6, 8.
+          static const float sets[4][6] = { { 1, 0.6f, 0, 0, 0, 0 }, { 1, 0.8f, 0.6f, 0.4f, 0, 0 }, { 1, 0.4f, 0.8f, 0.6f, 0.5f, 0 }, { 1, 1, 1, 0.8f, 0.7f, 0.6f } };
+          static const int bars[6] = { 1, 2, 3, 4, 6, 8 };
+          return partialTable("Organ", 4, 8, [](int h, float m) {
+            int set = juce::jlimit(0, 3, juce::roundToInt(m * 3.0f));
+            for (int b = 0; b < 6; ++b)
+              if (bars[b] == h)
+                return sets[set][b];
+            return 0.0f;
+          });
+        });
+        add(f, "Hollow", "#soft", [] {
+          return partialTable("Hollow", 6, 9, [](int h, float m) {
+            return h == 1 ? 1.0f : h == 3 ? 0.8f * m : h == 5 ? 0.5f * m * m : h == 7 ? 0.3f * m * m * m : 0.0f;
+          });
+        });
+        add(f, "Formant Sweep", "#formant #sweep", [] {
+          return partialTable("Formant Sweep", 12, 96, [](int h, float m) {
+            float centre = 2.0f + m * 46.0f;
+            float d = (static_cast<float>(h) - centre) / (1.5f + centre * 0.12f);
+            return 0.2f / std::sqrt(static_cast<float>(h)) + std::exp(-d * d) + (h == 1 ? 0.5f : 0.0f);
+          });
+        });
+        add(f, "Comb", "#phaser #notch", [] {
+          return partialTable("Comb", 8, 96, [](int h, float m) {
+            float spacing = 3.0f + m * 9.0f;
+            return (1.0f / h) * (0.5f + 0.5f * std::cos(kTwoPi * static_cast<float>(h) / spacing));
+          });
+        });
+        add(f, "Dark to Bright", "#sweep", [] {
+          return partialTable("Dark to Bright", 8, 128, [](int h, float m) { return std::pow(static_cast<float>(h), -(3.0f - 2.4f * m)); });
+        });
+
+        // ---- Digital: folding, distorting and crushing.
+        f = "Digital";
+        add(f, "Fold", "#wavefold", [] {
+          return waveTable("Fold", 12, [](float p, float m) {
+            float x = (1.0f + 5.0f * m) * std::sin(kTwoPi * p);
+            return std::asin(std::sin(x * 1.5707963f)) / 1.5707963f;
+          }, WaveSource::kTime);
+        });
+        add(f, "Phase Distort", "#pd #casio", [] {
+          return waveTable("Phase Distort", 8, [](float p, float m) {
+            float knee = 0.5f - 0.47f * m;
+            float bent = p < knee ? 0.5f * p / knee : 0.5f + 0.5f * (p - knee) / (1.0f - knee);
+            return -std::cos(kTwoPi * bent);
+          }, WaveSource::kFrequency);
+        });
+        add(f, "FM 1:1", "#fm", [] {
+          return waveTable("FM 1:1", 8, [](float p, float m) { return std::sin(kTwoPi * p + 5.0f * m * std::sin(kTwoPi * p)); }, WaveSource::kFrequency);
+        });
+        add(f, "FM 2:1", "#fm #bell", [] {
+          return waveTable("FM 2:1", 8, [](float p, float m) { return std::sin(kTwoPi * p + 4.0f * m * std::sin(kTwoPi * 2.0f * p)); }, WaveSource::kFrequency);
+        });
+        add(f, "FM 3:2", "#fm #metallic", [] {
+          return waveTable("FM 3:2", 8, [](float p, float m) { return std::sin(kTwoPi * 2.0f * p + 4.0f * m * std::sin(kTwoPi * 3.0f * p)); },
+                           WaveSource::kFrequency);
+        });
+        add(f, "Bitcrush", "#lofi", [] {
+          return waveTable("Bitcrush", 12, [](float p, float m) {
+            float levels = std::round(32.0f * std::pow(3.0f / 32.0f, m));
+            return std::round(std::sin(kTwoPi * p) * levels) / levels;
+          }, WaveSource::kTime);
+        });
+        add(f, "Downsample", "#lofi", [] {
+          return waveTable("Downsample", 12, [](float p, float m) {
+            float steps = std::round(64.0f * std::pow(4.0f / 64.0f, m));
+            return std::sin(kTwoPi * (std::floor(p * steps) + 0.5f) / steps);
+          }, WaveSource::kTime);
+        });
+        add(f, "Wrap", "#digital", [] {
+          return waveTable("Wrap", 12, [](float p, float m) {
+            float x = (2.0f * p - 1.0f) * (1.0f + 3.0f * m);
+            float u = (x + 1.0f) * 0.5f;
+            return (u - std::floor(u)) * 2.0f - 1.0f;
+          }, WaveSource::kTime);
+        });
+
+        // ---- Vocal: vowels from formants over a harmonic series.
+        f = "Vocal";
+        add(f, "Vowels", "#formant #voice", [] { return vowelTable("Vowels", { 0, 1, 2, 3, 4 }, 110.0f, 0.6f); });
+        add(f, "Vowels High", "#formant #voice", [] { return vowelTable("Vowels High", { 0, 1, 2, 3, 4 }, 220.0f, 0.3f); });
+        add(f, "Wah", "#formant", [] { return vowelTable("Wah", { 4, 3, 0, 3, 4 }, 130.0f, 0.5f); });
+        return out;
+      }();
+      return tables;
+    }
+  } // namespace
+
+  const std::vector<ShapeEntry>& factoryWavetables() {
+    static const std::vector<ShapeEntry> entries = [] {
+      std::vector<ShapeEntry> out;
+      for (const FactoryTable& table : factoryTables())
+        out.push_back(table.entry);
+      return out;
+    }();
+    return entries;
+  }
+
+  const std::vector<std::string>& factoryWavetableFolders() {
+    static const std::vector<std::string> folders = [] {
+      std::vector<std::string> out;
+      for (const ShapeEntry& entry : factoryWavetables())
+        if (std::find(out.begin(), out.end(), entry.folder) == out.end())
+          out.push_back(entry.folder);
+      return out;
+    }();
+    return folders;
+  }
+
+  std::optional<json> factoryWavetableState(const std::string& id) {
+    // Built once each (some take a few milliseconds).
+    static std::mutex lock;
+    static std::map<std::string, json> built;
+    std::lock_guard<std::mutex> guard(lock);
+    auto found = built.find(id);
+    if (found != built.end())
+      return std::optional<json>(std::in_place, found->second);
+    for (const FactoryTable& table : factoryTables())
+      if (table.entry.id == id) {
+        json state = table.build();
+        if (state.is_object())
+          state["name"] = table.entry.name;
+        return std::optional<json>(std::in_place, built.emplace(id, state).first->second);
+      }
+    return std::nullopt;
+  }
+
+  ShapeLibrary::ShapeLibrary(File root, LibraryKind kind) : root_(std::move(root)), kind_(kind) { load(); }
+
+  const std::vector<ShapeEntry>& ShapeLibrary::factory() const {
+    return kind_ == LibraryKind::kShapes ? factoryShapes() : factoryWavetables();
+  }
+
+  const std::vector<std::string>& ShapeLibrary::factoryFolders() const {
+    return kind_ == LibraryKind::kShapes ? factoryShapeFolders() : factoryWavetableFolders();
+  }
+
+  String ShapeLibrary::patterns() const { return kind_ == LibraryKind::kShapes ? String("*") + kExtension : String("*.modtable;*.vitaltable"); }
+
+  std::optional<ShapeEntry> ShapeLibrary::entryFor(const File& file, const File& base) const {
+    if (kind_ == LibraryKind::kShapes)
+      return read(file, base);
+    // A wavetable: listed by its file's name; read when it is put on an oscillator.
+    if (!file.existsAsFile())
+      return std::nullopt;
+    ShapeEntry entry;
+    entry.id = file.getFullPathName().toStdString();
+    entry.name = file.getFileNameWithoutExtension().toStdString();
+    entry.folder = file.getParentDirectory() == base ? std::string() : file.getParentDirectory().getRelativePathFrom(base).toStdString();
+    return entry;
+  }
+
+  std::optional<json> ShapeLibrary::stateOf(const ShapeEntry& entry) const {
+    if (kind_ == LibraryKind::kShapes)
+      return std::optional<json>(std::in_place, entry.line);
+    if (entry.factory)
+      return factoryWavetableState(entry.id);
+    json state;
+    if (!readWavetableFile(File(entry.id), state))
+      return std::nullopt;
+    return std::optional<json>(std::in_place, state);
+  }
 
   void ShapeLibrary::load() {
     File settings = root_.getChildFile(".browser.json");
@@ -322,10 +716,10 @@ namespace modulith::patch {
     std::vector<ShapeEntry> out;
     if (!folder.isDirectory())
       return out;
-    Array<File> files = folder.findChildFiles(File::findFiles, true, String("*") + kExtension);
+    Array<File> files = folder.findChildFiles(File::findFiles, true, patterns());
     files.sort();
     for (const File& file : files)
-      if (auto entry = read(file, folder))
+      if (auto entry = entryFor(file, folder))
         out.push_back(*entry);
     return out;
   }
@@ -348,7 +742,7 @@ namespace modulith::patch {
   }
 
   std::vector<ShapeEntry> ShapeLibrary::all() const {
-    std::vector<ShapeEntry> out = factoryShapes();
+    std::vector<ShapeEntry> out = factory();
     for (const ShapeEntry& entry : userShapes())
       out.push_back(entry);
     for (const File& folder : locations_)
@@ -359,7 +753,7 @@ namespace modulith::patch {
 
   std::optional<ShapeEntry> ShapeLibrary::find(const std::string& id) const {
     if (id.rfind("factory/", 0) == 0) {
-      for (const ShapeEntry& entry : factoryShapes())
+      for (const ShapeEntry& entry : factory())
         if (entry.id == id)
           return entry;
       return std::nullopt;
@@ -371,7 +765,7 @@ namespace modulith::patch {
     for (const File& folder : locations_)
       if (file.isAChildOf(folder))
         base = folder;
-    return read(file, base);
+    return entryFor(file, base);
   }
 
   std::vector<ShapeEntry> ShapeLibrary::siblings(const std::string& id) const {
@@ -380,7 +774,7 @@ namespace modulith::patch {
       auto found = find(id);
       if (!found)
         return out;
-      for (const ShapeEntry& entry : factoryShapes())
+      for (const ShapeEntry& entry : factory())
         if (entry.folder == found->folder)
           out.push_back(entry);
       return out;
@@ -460,6 +854,20 @@ namespace modulith::patch {
     File folder = subfolder.empty() ? root_ : root_.getChildFile(File::createLegalFileName(String(subfolder)));
     if (!folder.createDirectory())
       return {};
+    if (kind_ == LibraryKind::kWavetables) {
+      // A wavetable: its creator state, named (the oscillator's own saw when it has none).
+      json state = line;
+      if (!state.is_object()) {
+        modulith::Wavetable table(modulith::kNumOscillatorWaveFrames);
+        WavetableCreator creator(&table);
+        creator.init();
+        state = creator.stateToJson();
+      }
+      state.erase("library");
+      state["name"] = name;
+      File file = folder.getChildFile(safe + ".modtable");
+      return file.replaceWithText(state.dump()) ? file : File();
+    }
     File file = folder.getChildFile(safe + kExtension);
     json shape = line;
     shape["name"] = name;
@@ -477,13 +885,18 @@ namespace modulith::patch {
     String safe = File::createLegalFileName(String(name)).trim();
     if (safe.isEmpty())
       return false;
-    File target = file.getSiblingFile(safe + kExtension);
+    File target = file.getSiblingFile(safe + (kind_ == LibraryKind::kShapes ? String(kExtension) : file.getFileExtension()));
     if (target != file && target.exists())
       return false;
-    json data = json::parse(file.loadFileAsString().toStdString());
-    data["name"] = name;
-    data["line"]["name"] = name;
-    if (!file.replaceWithText(data.dump(2)) || (target != file && !file.moveFileTo(target)))
+    if (kind_ == LibraryKind::kShapes) {
+      json data = json::parse(file.loadFileAsString().toStdString());
+      data["name"] = name;
+      data["line"]["name"] = name;
+      if (!file.replaceWithText(data.dump(2)))
+        return false;
+    }
+    // A wavetable is named after its file (as it is read), so the file is all that moves.
+    if (target != file && !file.moveFileTo(target))
       return false;
     bool favorite = isFavorite(id);
     if (favorite) {

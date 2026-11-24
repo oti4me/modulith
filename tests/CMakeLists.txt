@@ -60,3 +60,5 @@ add_test(NAME ui2_wavetable_editor COMMAND modulith_ui_snapshot "${CMAKE_CURRENT
 set_tests_properties(ui2_wavetable_editor PROPERTIES LABELS "unit")
 add_test(NAME ui2_shape_browser COMMAND modulith_ui_snapshot "${CMAKE_CURRENT_BINARY_DIR}/ui2_shapes.png" --shapes)
 set_tests_properties(ui2_shape_browser PROPERTIES LABELS "unit")
+add_test(NAME ui2_wavetable_browser COMMAND modulith_ui_snapshot "${CMAKE_CURRENT_BINARY_DIR}/ui2_tables.png" --tables)
+set_tests_properties(ui2_wavetable_browser PROPERTIES LABELS "unit")

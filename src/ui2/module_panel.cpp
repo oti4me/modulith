@@ -1038,7 +1038,7 @@ namespace modulith::ui2 {
     }
     // An LFO: the shapes in its shape's library folder, wrapping (from a drawn one, the classics).
     if (const patch::Module* module = context_.patch().findModule(module_id_)) {
-      if (auto state = ShapeBrowser::stepped(module->state.is_object() ? module->state : json(), libraryFolder("Shapes"), direction)) {
+      if (auto state = ShapeBrowser::stepped(module->state.is_object() ? module->state : json(), patch::ShapeLibrary(libraryFolder("Shapes")), direction)) {
         context_.check(context_.editor().setState(module_id_, *state));
         return;
       }
@@ -1299,6 +1299,7 @@ namespace modulith::ui2 {
 
   void ModulePanel::showWaveMenu() {
     juce::PopupMenu menu;
+    menu.addItem(101, "Browse Wavetables...");
     menu.addItem(100, "Edit Wavetable...");
     menu.addSeparator();
     menu.addItem(1, "Init (Saw)");
@@ -1370,7 +1371,9 @@ namespace modulith::ui2 {
     menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [safe](int result) {
       if (!safe || result == 0)
         return;
-      if (result == 100) {
+      if (result == 101)
+        safe->showShapeBrowser(safe->extra_button_);
+      else if (result == 100) {
         if (safe->context_.openWavetableEditor)
           safe->context_.openWavetableEditor(safe->module_id_);
       }
@@ -1441,10 +1444,17 @@ namespace modulith::ui2 {
     if (!context_.callOut)
       return;
     juce::Component::SafePointer<ModulePanel> safe(this);
-    auto browser = std::make_unique<ShapeBrowser>(context_, module_id_, libraryFolder("Shapes"), skin::sectionColour(type_), [safe] {
-      if (safe)
-        safe->editShape();
-    });
+    bool tables = type_ == "gen.wavetable";
+    auto browser = std::make_unique<ShapeBrowser>(context_, module_id_, libraryFolder(tables ? "Wavetables" : "Shapes"),
+                                                  tables ? patch::LibraryKind::kWavetables : patch::LibraryKind::kShapes,
+                                                  skin::sectionColour(type_), [safe, tables] {
+                                                    if (!safe)
+                                                      return;
+                                                    if (!tables)
+                                                      safe->editShape();
+                                                    else if (safe->context_.openWavetableEditor)
+                                                      safe->context_.openWavetableEditor(safe->module_id_);
+                                                  });
     context_.callOut(std::move(browser), anchor);
   }
 
@@ -1717,8 +1727,19 @@ namespace modulith::ui2 {
     context_.check(context_.editor().setState(module_id_, creator.stateToJson()));
   }
 
-  // Init, the five basic shapes, then every wavetable in the library, wrapping.
+  // Through the wavetable's folder in the library (ours or the user's), wrapping.
   void ModulePanel::stepWavetable(int direction) {
+    const patch::Module* module = context_.patch().findModule(module_id_);
+    if (auto state = ShapeBrowser::stepped(module && module->state.is_object() ? module->state : json(),
+                                           patch::ShapeLibrary(libraryFolder("Wavetables"), patch::LibraryKind::kWavetables), direction)) {
+      context_.check(context_.editor().setState(module_id_, *state));
+      return;
+    }
+    stepWavetableList(direction);
+  }
+
+  // Init, the five basic shapes, then every wavetable in the library, wrapping.
+  void ModulePanel::stepWavetableList(int direction) {
     juce::Array<juce::File> files = libraryFiles("Wavetables", "*.modtable;*.vitaltable");
     int count = 6 + files.size();
     const patch::Module* module = context_.patch().findModule(module_id_);

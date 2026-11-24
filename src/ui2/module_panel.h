@@ -99,6 +99,7 @@ namespace modulith::ui2 {
       // oscillator's wavetable.
       void resynthesize();
       void stepWavetable(int direction);
+      void stepWavetableList(int direction);
       json wavetableState() const;
       void loadSampleFile(const juce::File& file);
       void stepSample(int direction);

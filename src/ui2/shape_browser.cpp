@@ -18,6 +18,11 @@
 
 #include "line_generator.h"
 #include "side_panels.h"
+#include "synth_constants.h"
+#include "wavetable.h"
+#include "wavetable_creator.h"
+
+#include <chrono>
 
 namespace modulith::ui2 {
   namespace {
@@ -62,6 +67,51 @@ namespace modulith::ui2 {
       g.setColour(colour);
       g.strokePath(stroke, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
+    // A wavetable's frames (a few, evenly through it), as a short list of points each.
+    using Frames = std::vector<std::vector<float>>;
+    Frames renderFrames(const patch::json& state) {
+      modulith::Wavetable wavetable(modulith::kNumOscillatorWaveFrames);
+      WavetableCreator creator(&wavetable);
+      if (state.is_object())
+        creator.jsonToState(state);
+      else
+        creator.init();
+      creator.render();
+      int frames = std::max(1, wavetable.numFrames());
+      int shown = std::min(frames, 6);
+      Frames out;
+      for (int k = 0; k < shown; ++k) {
+        int frame = shown > 1 ? juce::roundToInt(static_cast<float>(k) * (frames - 1) / (shown - 1)) : 0;
+        const float* wave = wavetable.getBuffer(frame);
+        std::vector<float> points;
+        for (int i = 0; i <= 96; ++i)
+          points.push_back(juce::jlimit(-1.2f, 1.2f, wave[(i * modulith::Wavetable::kWaveformSize / 96) % modulith::Wavetable::kWaveformSize]));
+        out.push_back(std::move(points));
+      }
+      return out;
+    }
+    // Back frames up and to the right, faint; the first in front.
+    void drawFrames(juce::Graphics& g, const Frames& frames, juce::Rectangle<float> area, juce::Colour colour) {
+      int n = static_cast<int>(frames.size());
+      float w = area.getWidth() * (n > 1 ? 0.8f : 1.0f), h = area.getHeight() * (n > 1 ? 0.66f : 1.0f);
+      for (int k = n - 1; k >= 0; --k) {
+        float t = n > 1 ? static_cast<float>(k) / static_cast<float>(n - 1) : 0.0f;
+        auto box = juce::Rectangle<float>(area.getX() + t * (area.getWidth() - w), area.getBottom() - h - t * (area.getHeight() - h), w, h);
+        juce::Path stroke;
+        const std::vector<float>& points = frames[static_cast<size_t>(k)];
+        for (size_t i = 0; i < points.size(); ++i) {
+          float x = box.getX() + box.getWidth() * static_cast<float>(i) / static_cast<float>(points.size() - 1);
+          float y = box.getCentreY() - points[i] * box.getHeight() * 0.42f;
+          if (i == 0)
+            stroke.startNewSubPath(x, y);
+          else
+            stroke.lineTo(x, y);
+        }
+        g.setColour(colour.withAlpha(k == 0 ? 1.0f : 0.55f - 0.35f * t));
+        g.strokePath(stroke, juce::PathStrokeType(k == 0 ? 1.5f : 1.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+      }
+    }
+
     void drawHeart(juce::Graphics& g, juce::Rectangle<float> box, bool on, bool over) {
       float s = box.getWidth() / 16.0f;
       juce::Path heart;
@@ -189,14 +239,16 @@ namespace modulith::ui2 {
       int tileWidth() const { return owner_.compact() ? 104 : 116; }
       int thumbHeight() const { return owner_.compact() ? 44 : 54; }
       int tileHeight() const { return thumbHeight() + 30; }
-      int columns() const { return std::max(1, (getWidth() + 12) / (tileWidth() + 12)); }
+      // Inset so a picked tile's outline shows whole.
+      static constexpr int kInset = 6;
+      int columns() const { return std::max(1, (getWidth() - 2 * kInset + 12) / (tileWidth() + 12)); }
       int gap() const {
         int c = columns();
-        return c > 1 ? (getWidth() - c * tileWidth()) / (c - 1) : 0;
+        return c > 1 ? (getWidth() - 2 * kInset - c * tileWidth()) / (c - 1) : 0;
       }
       juce::Rectangle<int> tile(int index) const {
         int c = columns();
-        return { (index % c) * (tileWidth() + gap()), 6 + (index / c) * (tileHeight() + 10), tileWidth(), tileHeight() };
+        return { kInset + (index % c) * (tileWidth() + gap()), kInset + (index / c) * (tileHeight() + 10), tileWidth(), tileHeight() };
       }
       juce::Rectangle<float> heartArea(int index) const {
         auto t = tile(index);
@@ -218,12 +270,16 @@ namespace modulith::ui2 {
           g.setColour(colours::kDimText);
           g.setFont(fonts::label(12.0f));
           juce::String why = owner_.place_.kind == Place::kSearch ? "Nothing found"
-                             : owner_.place_.kind == Place::kFavorites ? "No favourites yet: the heart on a shape adds it"
-                             : owner_.place_.kind == Place::kUser ? "None of your own yet: the save button keeps the LFO's shape here"
-                                                                   : "No shapes here";
+                             : owner_.place_.kind == Place::kFavorites ? "No favourites yet: the heart on one adds it"
+                             : owner_.place_.kind == Place::kUser ? (owner_.tables() ? "None of your own yet: the save button keeps the oscillator's wavetable here"
+                                                                                                     : "None of your own yet: the save button keeps the LFO's shape here")
+                                                                   : owner_.tables() ? "No wavetables here" : "No shapes here";
           g.drawText(why, getLocalBounds().withHeight(60), juce::Justification::centred);
           return;
         }
+        // Wavetable pictures take a moment each: some per paint, then another paint for the rest.
+        auto budget = std::chrono::steady_clock::now() + std::chrono::milliseconds(40);
+        bool pending = false;
         for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
           auto t = tile(i).toFloat();
           if (!g.getClipBounds().toFloat().intersects(t.expanded(6.0f)))
@@ -239,13 +295,20 @@ namespace modulith::ui2 {
           g.setColour(themed(0xff26292d));
           g.fillRoundedRectangle(thumb, 5.0f);
           juce::Colour ink = entries[static_cast<size_t>(i)].factory ? owner_.colour_ : owner_.colour_.brighter(0.35f);
-          drawShape(g, entries[static_cast<size_t>(i)].line, thumb.reduced(3.0f, 2.0f), ink);
+          bool may_render = std::chrono::steady_clock::now() < budget;
+          if (!owner_.drawThumb(g, entries[static_cast<size_t>(i)], thumb.reduced(3.0f, 2.0f), ink, may_render))
+            pending = true;
           drawHeart(g, heartArea(i), owner_.library_.isFavorite(entries[static_cast<size_t>(i)].id), hover_heart_ == i);
           g.setColour(selected ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kText));
           g.setFont(fonts::label(12.0f));
           g.drawText(entries[static_cast<size_t>(i)].name, t.withTrimmedTop(thumb.getHeight() + 5.0f).withTrimmedLeft(19.0f).withHeight(18.0f),
                      juce::Justification::centredLeft, true);
         }
+        if (pending)
+          juce::MessageManager::callAsync([safe = juce::Component::SafePointer<Grid>(this)] {
+            if (safe != nullptr)
+              safe->repaint();
+          });
       }
       void mouseMove(const juce::MouseEvent& event) override {
         int over = -1;
@@ -291,54 +354,105 @@ namespace modulith::ui2 {
 
   // ---------------------------------------------------------------- the browser
 
-  std::string ShapeBrowser::shapeIdOf(const patch::json& state) {
+  std::string ShapeBrowser::shapeIdOf(const patch::json& state, const patch::ShapeLibrary& library) {
     if (state.is_object() && state.count("library") && state["library"].is_string())
       return state["library"].get<std::string>();
-    std::string name = "Triangle";
+    bool tables = library.kind() == patch::LibraryKind::kWavetables;
+    // None: the default (an LFO's triangle; an oscillator's own saw).
+    std::string name = tables ? "Init" : "Triangle";
     if (state.is_object()) {
       if (!state.count("name") || !state["name"].is_string())
         return {};
       name = state["name"].get<std::string>();
     }
-    std::string id = "factory/Classic/" + name;
-    for (const patch::ShapeEntry& entry : patch::factoryShapes())
+    // A basic one, by its name.
+    std::string id = "factory/" + library.factoryFolders().front() + "/" + name;
+    for (const patch::ShapeEntry& entry : library.factory())
       if (entry.id == id)
         return id;
+    // A wavetable from the library is named after its file.
+    if (tables)
+      for (const patch::ShapeEntry& entry : library.userShapes())
+        if (entry.name == name)
+          return entry.id;
     return {};
   }
 
-  patch::json ShapeBrowser::stateFor(const patch::ShapeEntry& entry) {
-    patch::json state = entry.line;
-    state["name"] = entry.name;
-    state["library"] = entry.id;
+  std::optional<patch::json> ShapeBrowser::stateFor(const patch::ShapeLibrary& library, const patch::ShapeEntry& entry) {
+    std::optional<patch::json> state = library.stateOf(entry);
+    if (!state)
+      return std::nullopt;
+    if (state->is_object()) { // (Init is no state: the oscillator's own saw)
+      (*state)["name"] = entry.name;
+      (*state)["library"] = entry.id;
+    }
     return state;
   }
 
-  std::optional<patch::json> ShapeBrowser::stepped(const patch::json& state, const juce::File& root, int direction) {
-    patch::ShapeLibrary library(root);
-    std::string id = shapeIdOf(state);
+  std::optional<patch::json> ShapeBrowser::stepped(const patch::json& state, const patch::ShapeLibrary& library, int direction) {
+    std::string id = shapeIdOf(state, library);
     std::vector<patch::ShapeEntry> list = id.empty() ? std::vector<patch::ShapeEntry>() : library.siblings(id);
     if (list.empty()) {
-      // A drawn shape (or one gone from the library): from the first classic shape.
-      list = library.siblings("factory/Classic/Sine");
+      // A drawn one (or one gone from the library): from the first factory folder.
+      list = library.siblings(library.factory().front().id);
       if (list.empty())
         return std::nullopt;
-      return stateFor(direction > 0 ? list.front() : list.back());
+      return stateFor(library, direction > 0 ? list.front() : list.back());
     }
     int at = 0;
     for (size_t i = 0; i < list.size(); ++i)
       if (list[i].id == id)
         at = static_cast<int>(i);
     int count = static_cast<int>(list.size());
-    return stateFor(list[static_cast<size_t>(((at + (direction > 0 ? 1 : -1)) % count + count) % count)]);
+    return stateFor(library, list[static_cast<size_t>(((at + (direction > 0 ? 1 : -1)) % count + count) % count)]);
   }
 
-  ShapeBrowser::ShapeBrowser(UiContext& context, std::string module_id, juce::File root, juce::Colour colour, std::function<void()> edit) :
-      context_(context), module_id_(std::move(module_id)), colour_(colour), edit_(std::move(edit)), library_(std::move(root)) {
+  bool ShapeBrowser::drawThumb(juce::Graphics& g, const patch::ShapeEntry& entry, juce::Rectangle<float> area, juce::Colour colour, bool may_render) {
+    if (!tables()) {
+      drawShape(g, entry.line, area, colour);
+      return true;
+    }
+    // Drawn once each (for as long as the plugin is open; a file again when it changes).
+    static std::map<std::string, Frames> cache;
+    std::string key = entry.id;
+    if (!entry.factory)
+      key += "@" + std::to_string(juce::File(entry.id).getLastModificationTime().toMilliseconds());
+    auto found = cache.find(key);
+    if (found == cache.end()) {
+      if (!may_render) {
+        g.setColour(colour.withAlpha(0.25f));
+        g.drawHorizontalLine(juce::roundToInt(area.getCentreY()), area.getX() + 6.0f, area.getRight() - 6.0f);
+        return false;
+      }
+      std::optional<patch::json> state = library_.stateOf(entry);
+      if (cache.size() > 2000)
+        cache.clear();
+      found = cache.emplace(key, state ? renderFrames(*state) : Frames()).first;
+    }
+    if (found->second.empty()) {
+      g.setColour(colours::kDimText);
+      g.setFont(fonts::label(11.0f));
+      g.drawText("Can't read", area, juce::Justification::centred);
+      return true;
+    }
+    drawFrames(g, found->second, area, colour);
+    return true;
+  }
+
+  void ShapeBrowser::put(const patch::ShapeEntry& entry) {
+    if (auto state = stateFor(library_, entry))
+      context_.check(context_.editor().setState(module_id_, *state));
+    else if (context_.report)
+      context_.report("Can't read " + entry.name);
+  }
+
+  ShapeBrowser::ShapeBrowser(UiContext& context, std::string module_id, juce::File root, patch::LibraryKind kind, juce::Colour colour,
+                             std::function<void()> edit) :
+      context_(context), module_id_(std::move(module_id)), colour_(colour), edit_(std::move(edit)), library_(std::move(root), kind) {
     if (const patch::Module* module = context_.patch().findModule(module_id_))
       original_ = module->state;
     setWantsKeyboardFocus(true);
-    search_.setTextToShowWhenEmpty("Search shapes, #tags, by:author", colours::kDimText);
+    search_.setTextToShowWhenEmpty(tables() ? "Search wavetables, #tags" : "Search shapes, #tags, by:author", colours::kDimText);
     search_.setFont(fonts::label(12.5f));
     search_.setJustification(juce::Justification::centredLeft);
     search_.setIndents(26, 4);
@@ -365,12 +479,12 @@ namespace modulith::ui2 {
     // One undo step for the whole visit (and none if it goes back).
     context_.editor().beginGesture();
     // Open on the folder of the shape the LFO has, that shape picked.
-    std::string id = shapeIdOf(original_);
+    std::string id = shapeIdOf(original_, library_);
     Place start = { Place::kFolder, 0 };
     if (!id.empty()) {
       if (auto entry = library_.find(id)) {
         if (entry->factory) {
-          const auto& folders = patch::factoryShapeFolders();
+          const auto& folders = library_.factoryFolders();
           start = { Place::kFolder, static_cast<int>(std::find(folders.begin(), folders.end(), entry->folder) - folders.begin()) };
         }
         else {
@@ -411,7 +525,7 @@ namespace modulith::ui2 {
       case Place::kFavorites: return "Favorites";
       case Place::kUser: return "User";
       case Place::kFolder: {
-        const auto& folders = patch::factoryShapeFolders();
+        const auto& folders = library_.factoryFolders();
         return place.index >= 0 && place.index < static_cast<int>(folders.size()) ? juce::String(folders[static_cast<size_t>(place.index)]) : juce::String();
       }
       case Place::kLocation:
@@ -443,8 +557,8 @@ namespace modulith::ui2 {
       case Place::kFavorites: entries_ = library_.favorites(); break;
       case Place::kUser: entries_ = library_.userShapes(); break;
       case Place::kFolder: {
-        const auto& folders = patch::factoryShapeFolders();
-        for (const patch::ShapeEntry& entry : patch::factoryShapes())
+        const auto& folders = library_.factoryFolders();
+        for (const patch::ShapeEntry& entry : library_.factory())
           if (place_.index >= 0 && place_.index < static_cast<int>(folders.size()) && entry.folder == folders[static_cast<size_t>(place_.index)])
             entries_.push_back(entry);
         break;
@@ -467,7 +581,7 @@ namespace modulith::ui2 {
     if (index < 0 || index >= static_cast<int>(entries_.size()))
       return;
     selected_ = index;
-    context_.editor().setState(module_id_, stateFor(entries_[static_cast<size_t>(index)]));
+    put(entries_[static_cast<size_t>(index)]);
     grid_->repaint();
     // In view.
     auto tile = grid_->tile(index);
@@ -519,11 +633,12 @@ namespace modulith::ui2 {
         self.refresh();
       }
       else if (result == 2) {
-        self.library_.save(entry.name, entry.note, entry.line);
+        if (auto state = self.library_.stateOf(entry))
+          self.library_.save(entry.name, entry.note, self.tables() ? *state : entry.line);
         self.show({ Place::kUser, 0 });
       }
       else if (result == 3) {
-        auto* window = new juce::AlertWindow("Rename shape", "", juce::MessageBoxIconType::NoIcon, safe.getComponent());
+        auto* window = new juce::AlertWindow(safe->tables() ? "Rename wavetable" : "Rename shape", "", juce::MessageBoxIconType::NoIcon, safe.getComponent());
         window->setLookAndFeel(&safe->getLookAndFeel());
         window->addTextEditor("name", entry.name);
         window->addButton("Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
@@ -573,17 +688,24 @@ namespace modulith::ui2 {
     if (!module)
       return;
     patch::json line = module->state;
-    if (!line.is_object() || !LineGenerator::isValidJson(line)) {
+    if (!tables() && (!line.is_object() || !LineGenerator::isValidJson(line))) {
       LineGenerator shape;
       shape.initTriangle();
       line = shape.stateToJson();
     }
-    line.erase("library");
-    juce::String name = line.count("name") && line["name"].is_string() ? juce::String(line["name"].get<std::string>()) : juce::String("My Shape");
-    auto* window = new juce::AlertWindow("Save shape", "Saved to your shapes (User), found by its name and #tags.", juce::MessageBoxIconType::NoIcon, this);
+    if (line.is_object())
+      line.erase("library");
+    juce::String fallback = tables() ? "My Wavetable" : "My Shape";
+    juce::String name = line.is_object() && line.count("name") && line["name"].is_string() && !line["name"].get<std::string>().empty()
+                            ? juce::String(line["name"].get<std::string>())
+                            : fallback;
+    auto* window = new juce::AlertWindow(tables() ? "Save wavetable" : "Save shape",
+                                         tables() ? "Saved to your wavetables (User), found by its name." : "Saved to your shapes (User), found by its name and #tags.",
+                                         juce::MessageBoxIconType::NoIcon, this);
     window->setLookAndFeel(&getLookAndFeel());
     window->addTextEditor("name", name, "Name");
-    window->addTextEditor("note", "", "Note (#tags)");
+    if (!tables())
+      window->addTextEditor("note", "", "Note (#tags)");
     window->addTextEditor("folder", "", "Folder (optional)");
     window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
@@ -592,7 +714,7 @@ namespace modulith::ui2 {
                               if (!safe || ok != 1)
                                 return;
                               juce::File saved = safe->library_.save(window->getTextEditorContents("name").trim().toStdString(),
-                                                                     window->getTextEditorContents("note").trim().toStdString(), line,
+                                                                     safe->tables() ? std::string() : window->getTextEditorContents("note").trim().toStdString(), line,
                                                                      window->getTextEditorContents("folder").trim().toStdString());
                               if (saved == juce::File())
                                 return;
@@ -600,8 +722,8 @@ namespace modulith::ui2 {
                               for (size_t i = 0; i < safe->entries_.size(); ++i)
                                 if (safe->entries_[i].id == saved.getFullPathName().toStdString()) {
                                   safe->selected_ = static_cast<int>(i);
-                                  // The LFO now has the saved shape (so its arrows step from it).
-                                  safe->context_.editor().setState(safe->module_id_, stateFor(safe->entries_[i]));
+                                  // The module now has the saved one (so its arrows step from it).
+                                  safe->put(safe->entries_[i]);
                                 }
                               safe->repaint();
                             }),
@@ -609,7 +731,7 @@ namespace modulith::ui2 {
   }
 
   void ShapeBrowser::addLocation() {
-    chooser_ = std::make_unique<juce::FileChooser>("A folder of shapes", library_.root().getParentDirectory());
+    chooser_ = std::make_unique<juce::FileChooser>(tables() ? "A folder of wavetables" : "A folder of shapes", library_.root().getParentDirectory());
     juce::Component::SafePointer<ShapeBrowser> safe(this);
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                           [safe](const juce::FileChooser& chooser) {
@@ -643,7 +765,7 @@ namespace modulith::ui2 {
         out.push_back({ { 6, y, kTree - 12, 22 }, kGoPlace, { Place::kLocation, static_cast<int>(i) } });
       out.push_back({ { 6, y, kTree - 12, 24 }, kGoPlace, { Place::kAll, 0 } }); // Factory: all of it
       y += 26;
-      for (size_t i = 0; i < patch::factoryShapeFolders().size(); ++i, y += 24)
+      for (size_t i = 0; i < library_.factoryFolders().size(); ++i, y += 24)
         out.push_back({ { 6, y, kTree - 12, 22 }, kGoPlace, { Place::kFolder, static_cast<int>(i) } });
       y += 6;
       out.push_back({ { 6, y, kTree - 12, 24 }, kAddLocation, {} });
@@ -653,7 +775,7 @@ namespace modulith::ui2 {
     else {
       // Folders as chips.
       std::vector<Place> chips = { { Place::kAll, 0 }, { Place::kFavorites, 0 }, { Place::kUser, 0 } };
-      for (size_t i = 0; i < patch::factoryShapeFolders().size(); ++i)
+      for (size_t i = 0; i < library_.factoryFolders().size(); ++i)
         chips.push_back({ Place::kFolder, static_cast<int>(i) });
       for (size_t i = 0; i < library_.locations().size(); ++i)
         chips.push_back({ Place::kLocation, static_cast<int>(i) });
@@ -695,11 +817,11 @@ namespace modulith::ui2 {
       for (const Hit& hit : hits())
         if (hit.action == kGoPlace || hit.action == kAddLocation)
           chips_bottom = std::max(chips_bottom, hit.area.getBottom());
-      view_.setBounds(10, chips_bottom + 10, w - 14, h - chips_bottom - 10 - 34);
+      view_.setBounds(4, chips_bottom + 6, w - 8, h - chips_bottom - 6 - 34);
     }
     else {
       search_.setBounds(64, 9, 320, 26);
-      view_.setBounds(kTree + 14, kTopBar + 54, w - kTree - 18, h - kTopBar - 54 - kFoot - 4);
+      view_.setBounds(kTree + 8, kTopBar + 50, w - kTree - 12, h - kTopBar - 50 - kFoot - 2);
     }
     grid_->setSize(view_.getMaximumVisibleWidth() - 4, 1);
     grid_->setSize(view_.getMaximumVisibleWidth() - 4, grid_->height());
@@ -810,17 +932,19 @@ namespace modulith::ui2 {
       g.setColour(colours::kDimText);
       g.setFont(fonts::label(11.5f));
       bool factory = place_.kind == Place::kFolder || place_.kind == Place::kAll;
-      g.drawText(juce::String(entries_.size()) + (entries_.size() == 1 ? " shape" : " shapes") + (factory ? juce::String::fromUTF8("  \xc2\xb7  ours, read-only") : juce::String()),
+      g.drawText(juce::String(entries_.size()) + (tables() ? (entries_.size() == 1 ? " wavetable" : " wavetables") : (entries_.size() == 1 ? " shape" : " shapes")) + (factory ? juce::String::fromUTF8("  \xc2\xb7  ours, read-only") : juce::String()),
                  header.withTrimmedLeft(34.0f).withTrimmedTop(24.0f).withHeight(16.0f), juce::Justification::centredLeft);
       g.setFont(fonts::label(11.5f));
-      g.drawText("Click: the LFO plays it.  Double-click: keep it.  Esc: back to the shape you had.",
+      g.drawText(tables() ? "Click: the oscillator plays it.  Double-click: keep it.  Esc: back to the one you had."
+                          : "Click: the LFO plays it.  Double-click: keep it.  Esc: back to the shape you had.",
                  juce::Rectangle<float>(14.0f, bounds.getHeight() - kFoot, bounds.getWidth() - 220.0f, static_cast<float>(kFoot)),
                  juce::Justification::centredLeft, true);
     }
     else {
       g.setColour(colours::kDimText);
       g.setFont(fonts::label(11.0f));
-      g.drawText("Click: the LFO plays it.  Double-click or Enter: keep it.  Esc: back.", juce::Rectangle<float>(12.0f, bounds.getHeight() - 26.0f, bounds.getWidth() - 24.0f, 20.0f),
+      g.drawText(tables() ? "Click: the oscillator plays it.  Double-click or Enter: keep it.  Esc: back."
+                          : "Click: the LFO plays it.  Double-click or Enter: keep it.  Esc: back.", juce::Rectangle<float>(12.0f, bounds.getHeight() - 26.0f, bounds.getWidth() - 24.0f, 20.0f),
                  juce::Justification::centredLeft, true);
     }
     // The column counts in the folder list.
@@ -833,10 +957,10 @@ namespace modulith::ui2 {
         switch (hit.place.kind) {
           case Place::kFavorites: count = library_.favorites().size(); break;
           case Place::kUser: count = library_.userShapes().size(); break;
-          case Place::kAll: count = patch::factoryShapes().size(); break;
+          case Place::kAll: count = library_.factory().size(); break;
           case Place::kFolder:
-            for (const patch::ShapeEntry& entry : patch::factoryShapes())
-              count += entry.folder == patch::factoryShapeFolders()[static_cast<size_t>(hit.place.index)] ? 1 : 0;
+            for (const patch::ShapeEntry& entry : library_.factory())
+              count += entry.folder == library_.factoryFolders()[static_cast<size_t>(hit.place.index)] ? 1 : 0;
             break;
           default: continue;
         }

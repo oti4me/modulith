@@ -1178,6 +1178,8 @@ namespace modulith::ui2 {
             int zone = headerZone(header(), position.x);
             if (zone != 0 && host_.stepBasicShape)
               host_.stepBasicShape(zone);
+            else if (host_.showShapeBrowser)
+              host_.showShapeBrowser(*this);
             else if (host_.showWaveMenu)
               host_.showWaveMenu();
             return;

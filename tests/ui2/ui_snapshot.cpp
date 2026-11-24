@@ -27,6 +27,7 @@
 #include "wavetable_component_factory.h"
 #include "wavetable_group.h"
 
+#include <cstdlib>
 #include <iostream>
 
 int main(int argc, char* argv[]) {
@@ -122,6 +123,9 @@ int main(int argc, char* argv[]) {
   // "--shapes": the first LFO's shape browser, compact and full, side by side.
   bool shapes = args.contains("--shapes");
   args.removeString("--shapes");
+  // "--tables": the first oscillator's wavetable browser, compact and full.
+  bool tables = args.contains("--tables");
+  args.removeString("--tables");
   // "--tall": a taller window, so a page that scrolls is seen whole.
   bool tall = args.contains("--tall");
   args.removeString("--tall");
@@ -721,18 +725,64 @@ int main(int argc, char* argv[]) {
         library.save("My Pump", "#sidechain", factory[30].line);
         library.setCompact(true);
       }
-      editor.setState(lfo, modulith::ui2::ShapeBrowser::stateFor(modulith::patch::factoryShapes()[1]));
+      editor.setState(lfo, *modulith::ui2::ShapeBrowser::stateFor(modulith::patch::ShapeLibrary(root), modulith::patch::factoryShapes()[1]));
       juce::Image both(juce::Image::ARGB, 1420, 580, true);
       juce::Graphics g(both);
       g.fillAll(juce::Colour(0xff111214));
       int x = 10;
       for (int pass = 0; pass < 2; ++pass) {
-        modulith::ui2::ShapeBrowser browser(context, lfo, root, modulith::ui2::skin::sectionColour("mod.lfo"), nullptr);
+        modulith::ui2::ShapeBrowser browser(context, lfo, root, modulith::patch::LibraryKind::kShapes, modulith::ui2::skin::sectionColour("mod.lfo"), nullptr);
         browser.setLookAndFeel(&main.getLookAndFeel());
         g.drawImageAt(browser.createComponentSnapshot(browser.getLocalBounds(), true, 1.0f), x, 10);
         x += browser.getWidth() + 20;
         browser.setLookAndFeel(nullptr);
         modulith::patch::ShapeLibrary(root).setCompact(false);
+      }
+      root.deleteRecursively();
+      image = both;
+    }
+    if (tables) {
+      std::string osc;
+      for (const auto& chain : editor.patch().chains)
+        for (const auto& module : chain.sources)
+          if (module.type == "gen.wavetable" && osc.empty())
+            osc = module.id;
+      if (osc.empty()) {
+        std::cerr << "tables: no wavetable oscillator in the patch\n";
+        return 1;
+      }
+      juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("modulith_snapshot_tables");
+      root.deleteRecursively();
+      {
+        modulith::patch::ShapeLibrary library(root, modulith::patch::LibraryKind::kWavetables);
+        library.setFavorite("factory/Analog/PWM", true);
+        library.save("My Fold", "", *modulith::patch::factoryWavetableState("factory/Digital/Fold"));
+        library.setCompact(true);
+      }
+      modulith::patch::ShapeLibrary library(root, modulith::patch::LibraryKind::kWavetables);
+      // MODULITH_SNAPSHOT_TABLE: another table to open on (so each folder can be looked at).
+      const char* start = std::getenv("MODULITH_SNAPSHOT_TABLE");
+      auto opened = library.find(start ? start : "factory/Analog/Sync Saw");
+      if (!opened) {
+        std::cerr << "tables: no such table\n";
+        return 1;
+      }
+      editor.setState(osc, *modulith::ui2::ShapeBrowser::stateFor(library, *opened));
+      juce::Image both(juce::Image::ARGB, 1420, 580, true);
+      juce::Graphics g(both);
+      g.fillAll(juce::Colour(0xff111214));
+      int x = 10;
+      for (int pass = 0; pass < 2; ++pass) {
+        modulith::ui2::ShapeBrowser browser(context, osc, root, modulith::patch::LibraryKind::kWavetables,
+                                            modulith::ui2::skin::sectionColour("gen.wavetable"), nullptr);
+        browser.setLookAndFeel(&main.getLookAndFeel());
+        // Every picture drawn (the browser draws some per paint).
+        for (int i = 0; i < 20; ++i)
+          (void)browser.createComponentSnapshot(browser.getLocalBounds(), true, 1.0f);
+        g.drawImageAt(browser.createComponentSnapshot(browser.getLocalBounds(), true, 1.0f), x, 10);
+        x += browser.getWidth() + 20;
+        browser.setLookAndFeel(nullptr);
+        modulith::patch::ShapeLibrary(root, modulith::patch::LibraryKind::kWavetables).setCompact(false);
       }
       root.deleteRecursively();
       image = both;

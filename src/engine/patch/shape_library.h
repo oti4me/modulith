@@ -20,6 +20,11 @@
 // shown are kept in the Shapes folder's .browser.json.
 //
 // A shape is a LineGenerator's state (its points, curves and name), as an LFO module keeps it.
+//
+// The same library serves wavetables (LibraryKind::kWavetables): our factory set (built here
+// from formulas and lines, nothing taken from elsewhere), the .modtable and .vitaltable files
+// in the library's Wavetables folder, and added folders. A wavetable entry's state is built or
+// read only when asked for (stateOf), so a long list costs no more than its file names.
 
 #pragma once
 
@@ -33,6 +38,8 @@
 namespace modulith::patch {
   using json = nlohmann::json;
 
+  enum class LibraryKind { kShapes, kWavetables };
+
   struct ShapeEntry {
       // "factory/<folder>/<name>" for ours; else the file's full path.
       std::string id;
@@ -41,20 +48,32 @@ namespace modulith::patch {
       std::string note; // with #tags in it, found by the search
       std::string author;
       bool factory = false;
-      json line; // the LineGenerator state
+      json line; // the LineGenerator state (shapes; empty for wavetables: see stateOf)
   };
 
   // The factory set: ours, in folders, in order.
   const std::vector<ShapeEntry>& factoryShapes();
   const std::vector<std::string>& factoryShapeFolders();
+  // Our factory wavetables, in folders, in order (each built when asked for).
+  const std::vector<ShapeEntry>& factoryWavetables();
+  const std::vector<std::string>& factoryWavetableFolders();
+  // A factory wavetable's creator state (null for Init: the oscillator's own saw); none if no
+  // such id.
+  std::optional<json> factoryWavetableState(const std::string& id);
 
   class ShapeLibrary {
     public:
       static constexpr const char* kExtension = ".modshape";
       // `root`: the library's Shapes folder (made when a shape is first saved).
-      explicit ShapeLibrary(juce::File root);
+      explicit ShapeLibrary(juce::File root, LibraryKind kind = LibraryKind::kShapes);
 
       const juce::File& root() const { return root_; }
+      LibraryKind kind() const { return kind_; }
+      // Ours, for this kind.
+      const std::vector<ShapeEntry>& factory() const;
+      const std::vector<std::string>& factoryFolders() const;
+      // What an entry puts on a module: its line (a shape) or creator state (a wavetable).
+      std::optional<json> stateOf(const ShapeEntry& entry) const;
       // The user's own shapes: every .modshape under the Shapes folder.
       std::vector<ShapeEntry> userShapes() const;
       // Folders the user added, and the shapes in one.
@@ -91,7 +110,10 @@ namespace modulith::patch {
     private:
       void load();
       void store() const;
+      juce::String patterns() const;
+      std::optional<ShapeEntry> entryFor(const juce::File& file, const juce::File& base) const;
       juce::File root_;
+      LibraryKind kind_ = LibraryKind::kShapes;
       std::vector<juce::File> locations_;
       std::vector<std::string> favorites_;
       bool compact_ = true;
