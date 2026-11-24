@@ -731,6 +731,7 @@ namespace modulith::ui2 {
       }
       void addTag() {
         auto* window = new juce::AlertWindow("Add a Tag", "", juce::MessageBoxIconType::NoIcon, this);
+        window->setLookAndFeel(&getLookAndFeel()); // ours, not the default a window would take
         window->addTextEditor("tag", "");
         window->addButton("Add", 1, juce::KeyPress(juce::KeyPress::returnKey));
         window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));

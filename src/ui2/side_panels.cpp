@@ -357,6 +357,7 @@ namespace modulith::ui2 {
 
   void MacroCell::rename() {
     auto* window = new juce::AlertWindow("Rename Macro", "", juce::MessageBoxIconType::NoIcon, this);
+    window->setLookAndFeel(&getLookAndFeel()); // ours, not the default a window would take
     window->addTextEditor("name", context_.patch().macros[index_].name);
     window->addButton("Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));

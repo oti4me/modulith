@@ -283,6 +283,96 @@ namespace modulith::ui2 {
     setColour(juce::TooltipWindow::backgroundColourId, colours::kHeader);
     setColour(juce::TooltipWindow::textColourId, colours::kText);
     setColour(juce::BubbleComponent::backgroundColourId, colours::kHeader);
+    setColour(juce::AlertWindow::backgroundColourId, skin::kBody);
+    setColour(juce::AlertWindow::textColourId, colours::kBrightText);
+    setColour(juce::AlertWindow::outlineColourId, colours::kOutline);
+    setColour(juce::TextEditor::backgroundColourId, colours::kDisplay);
+    setColour(juce::TextEditor::textColourId, skin::kBodyText);
+    setColour(juce::TextEditor::highlightColourId, colours::kAccent.withAlpha(0.35f));
+    setColour(juce::TextEditor::highlightedTextColourId, colours::kBrightText);
+    setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+    setColour(juce::TextEditor::focusedOutlineColourId, colours::kAccent.withAlpha(0.7f));
+    setColour(juce::CaretComponent::caretColourId, colours::kAccent);
+    setColour(juce::ListBox::backgroundColourId, colours::kDisplay);
+  }
+
+  // ---- dialogs, text fields, toggles, tooltips ----
+
+  void LookAndFeel::drawAlertBox(juce::Graphics& g, juce::AlertWindow& window, const juce::Rectangle<int>& text_area, juce::TextLayout& layout) {
+    auto bounds = window.getLocalBounds().toFloat();
+    g.setColour(skin::kBody);
+    g.fillRoundedRectangle(bounds, 5.0f);
+    // A section's edges: a faint warm line outside a thin dark one.
+    g.setColour(themed(0x30bb7500));
+    g.drawRoundedRectangle(bounds.reduced(0.5f), 5.0f, 1.0f);
+    g.setColour(colours::kOutline);
+    g.drawRoundedRectangle(bounds.reduced(1.5f), 4.0f, 1.0f);
+    layout.draw(g, text_area.toFloat());
+  }
+  juce::Font LookAndFeel::getAlertWindowTitleFont() { return fonts::light(17.0f); }
+  juce::Font LookAndFeel::getAlertWindowMessageFont() { return fonts::label(13.0f); }
+  juce::Font LookAndFeel::getAlertWindowFont() { return fonts::label(13.0f); }
+  int LookAndFeel::getAlertWindowButtonHeight() { return 28; }
+
+  void LookAndFeel::fillTextEditorBackground(juce::Graphics& g, int width, int height, juce::TextEditor& editor) {
+    auto bounds = juce::Rectangle<float>(static_cast<float>(width), static_cast<float>(height));
+    g.setColour(editor.findColour(juce::TextEditor::backgroundColourId));
+    g.fillRoundedRectangle(bounds, 3.0f);
+  }
+  void LookAndFeel::drawTextEditorOutline(juce::Graphics& g, int width, int height, juce::TextEditor& editor) {
+    if (!editor.isEnabled())
+      return;
+    auto bounds = juce::Rectangle<float>(static_cast<float>(width), static_cast<float>(height)).reduced(0.5f);
+    bool typing = editor.hasKeyboardFocus(true) && !editor.isReadOnly();
+    juce::Colour edge = editor.findColour(typing ? juce::TextEditor::focusedOutlineColourId : juce::TextEditor::outlineColourId);
+    if (edge.isTransparent())
+      return;
+    g.setColour(edge);
+    g.drawRoundedRectangle(bounds, 3.0f, 1.0f);
+  }
+
+  void LookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool highlighted, bool) {
+    auto bounds = button.getLocalBounds().toFloat();
+    bool on = button.getToggleState();
+    auto track = juce::Rectangle<float>(28.0f, 16.0f).withPosition(bounds.getX() + 2.0f, bounds.getCentreY() - 8.0f);
+    juce::Colour lit = button.findColour(juce::ToggleButton::tickColourId);
+    g.setColour(on ? lit.withAlpha(highlighted ? 0.7f : 0.55f) : themed(highlighted ? 0xff4a4d54 : 0xff3a3d44));
+    g.fillRoundedRectangle(track, 8.0f);
+    float knob = track.getHeight() - 4.0f;
+    g.setColour(on ? juce::Colour(colours::kBrightText) : themed(0xff9a9da3));
+    g.fillEllipse(on ? track.getRight() - 2.0f - knob : track.getX() + 2.0f, track.getY() + 2.0f, knob, knob);
+    g.setColour(button.findColour(juce::ToggleButton::textColourId).withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.5f));
+    g.setFont(fonts::label(12.0f));
+    g.drawFittedText(button.getButtonText(), bounds.withTrimmedLeft(track.getRight() + 6.0f).toNearestInt(), juce::Justification::centredLeft, 1,
+                     0.8f);
+  }
+
+  namespace {
+    // A tooltip's words, laid out to at most 340 pixels a line.
+    juce::TextLayout tooltipLayout(const juce::String& text) {
+      juce::AttributedString words;
+      words.setJustification(juce::Justification::centredLeft);
+      words.append(text, fonts::label(12.5f), colours::kText);
+      juce::TextLayout layout;
+      layout.createLayoutWithBalancedLineLengths(words, 340.0f);
+      return layout;
+    }
+  } // namespace
+
+  void LookAndFeel::drawTooltip(juce::Graphics& g, const juce::String& text, int width, int height) {
+    auto bounds = juce::Rectangle<float>(static_cast<float>(width), static_cast<float>(height));
+    g.setColour(skin::kBody);
+    g.fillRoundedRectangle(bounds, 4.0f);
+    g.setColour(colours::kOutline);
+    g.drawRoundedRectangle(bounds.reduced(0.5f), 4.0f, 1.0f);
+    tooltipLayout(text).draw(g, bounds.reduced(9.0f, 5.0f));
+  }
+  juce::Rectangle<int> LookAndFeel::getTooltipBounds(const juce::String& text, juce::Point<int> position, juce::Rectangle<int> parent) {
+    juce::TextLayout layout = tooltipLayout(text);
+    int width = juce::roundToInt(layout.getWidth()) + 20, height = juce::roundToInt(layout.getHeight()) + 12;
+    int x = position.x > parent.getCentreX() ? position.x - (width + 12) : position.x + 20;
+    int y = position.y > parent.getCentreY() ? position.y - (height + 6) : position.y + 6;
+    return juce::Rectangle<int>(x, y, width, height).constrainedWithin(parent);
   }
 
   void LookAndFeel::drawScrollbar(juce::Graphics& g, juce::ScrollBar&, int x, int y, int width, int height, bool vertical,

@@ -1852,6 +1852,7 @@ namespace modulith::ui2 {
       if (result == 3) {
         const patch::Lane* lane = context_.patch().findLane(lane_id);
         auto* window = new juce::AlertWindow("Rename Lane", "", juce::MessageBoxIconType::NoIcon, this);
+        window->setLookAndFeel(&getLookAndFeel()); // ours, not the default a window would take
         window->addTextEditor("name", lane ? juce::String(lane->name) : juce::String());
         window->addButton("Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
         window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));

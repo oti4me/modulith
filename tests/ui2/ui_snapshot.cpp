@@ -111,6 +111,9 @@ int main(int argc, char* argv[]) {
   // The sequencer page, with three lanes of different lengths; one modulates the level.
   bool sequencer = args.contains("--sequencer");
   args.removeString("--sequencer");
+  // "--dialog": a dialog, a tooltip and toggles as the editor's look draws them.
+  bool dialog = args.contains("--dialog");
+  args.removeString("--dialog");
   // "--tall": a taller window, so a page that scrolls is seen whole.
   bool tall = args.contains("--tall");
   args.removeString("--tall");
@@ -662,6 +665,37 @@ int main(int argc, char* argv[]) {
         std::cerr << "control menu: no control for " << target << "\n";
     }
     image = main.createComponentSnapshot(main.getLocalBounds(), true, 1.0f);
+    if (dialog) {
+      // A rename dialog over the editor, with a tooltip and two toggles beside it.
+      juce::AlertWindow window("Rename", "", juce::MessageBoxIconType::NoIcon, nullptr);
+      window.setLookAndFeel(&main.getLookAndFeel());
+      window.addTextEditor("name", "Amp");
+      window.addButton("Rename", 1);
+      window.addButton("Cancel", 0);
+      juce::Image box = window.createComponentSnapshot(window.getLocalBounds(), true, 1.0f);
+      juce::Graphics g(image);
+      g.drawImageAt(box, 300, 200);
+      auto& look = main.getLookAndFeel();
+      juce::String tip = "Drag the handle onto a control to drive it with this macro. Right-click to see what it drives.";
+      auto bounds = look.getTooltipBounds(tip, { 300, 200 + box.getHeight() + 20 }, main.getLocalBounds());
+      juce::Image tooltip(juce::Image::ARGB, bounds.getWidth(), bounds.getHeight(), true);
+      {
+        juce::Graphics t(tooltip);
+        look.drawTooltip(t, tip, bounds.getWidth(), bounds.getHeight());
+      }
+      g.drawImageAt(tooltip, 300, 220 + box.getHeight());
+      juce::ToggleButton legato("Legato"), mpe("MPE");
+      legato.setLookAndFeel(&look);
+      mpe.setLookAndFeel(&look);
+      legato.setToggleState(true, juce::dontSendNotification);
+      legato.setSize(120, 24);
+      mpe.setSize(120, 24);
+      g.drawImageAt(legato.createComponentSnapshot(legato.getLocalBounds()), 300, 300 + box.getHeight());
+      g.drawImageAt(mpe.createComponentSnapshot(mpe.getLocalBounds()), 440, 300 + box.getHeight());
+      legato.setLookAndFeel(nullptr);
+      mpe.setLookAndFeel(nullptr);
+      window.setLookAndFeel(nullptr);
+    }
   }
 
   juce::File out(juce::File::getCurrentWorkingDirectory().getChildFile(args[0]));

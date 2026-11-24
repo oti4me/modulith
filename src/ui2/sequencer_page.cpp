@@ -1130,7 +1130,7 @@ namespace modulith::ui2 {
                                                  box.getBottom(), false));
           g.fillRoundedRectangle(box, 7.0f);
           if (selected) {
-            g.setColour(ink.interpolatedWith(juce::Colours::white, 0.7f));
+            g.setColour(ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.7f));
             g.drawRoundedRectangle(box.reduced(1.0f), 7.0f, 2.0f);
           }
           // Its place in the scale, large; its name; the notes it is played with.
@@ -1140,7 +1140,7 @@ namespace modulith::ui2 {
           g.setFont(fonts::light(big));
           g.drawFittedText(juce::String::fromUTF8(patch::sequenceChordNumeral(seq, chord).c_str()),
                            text.removeFromTop(big * 1.35f).toNearestInt(), juce::Justification::centredLeft, 1, 0.6f);
-          g.setColour(ink.interpolatedWith(juce::Colours::white, 0.6f).withAlpha(alpha));
+          g.setColour(ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.6f).withAlpha(alpha));
           g.setFont(fonts::light(juce::jlimit(11.0f, 15.0f, big * 0.6f)));
           g.drawFittedText(juce::String(patch::sequenceChordName(seq, chord)), text.removeFromTop(20.0f).toNearestInt(),
                            juce::Justification::centredLeft, 1, 0.6f);
@@ -1153,7 +1153,7 @@ namespace modulith::ui2 {
               continue;
             names << (names.isEmpty() ? "" : " ") << juce::String(patch::sequenceNoteName(note));
           }
-          g.setColour(ink.interpolatedWith(juce::Colours::white, 0.35f).withAlpha(0.9f * alpha));
+          g.setColour(ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.35f).withAlpha(0.9f * alpha));
           g.setFont(fonts::label(10.0f));
           g.drawFittedText(names, text.removeFromTop(16.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.5f);
           // Its inversion, or notes placed by hand, when they are its own.
@@ -1283,7 +1283,7 @@ namespace modulith::ui2 {
           bool chosen = drawerShown() && span.start == selected_chord_;
           float alpha = span.start < seq.current().length ? 1.0f : 0.45f;
           float x0 = left() + span.start * width + 6.0f, x1 = left() + span.end * width - 6.0f;
-          g.setColour((chosen ? ink.interpolatedWith(juce::Colours::white, 0.7f) : ink.withAlpha(0.85f)).withMultipliedAlpha(alpha));
+          g.setColour((chosen ? ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.7f) : ink.withAlpha(0.85f)).withMultipliedAlpha(alpha));
           for (int i = 0; i < voicing.count; ++i)
             g.fillRoundedRectangle(x0, yOf(voicing.notes[static_cast<size_t>(i)]) - 3.0f, std::max(4.0f, x1 - x0), 6.0f, 3.0f);
         }
@@ -1366,7 +1366,7 @@ namespace modulith::ui2 {
           g.setFont(fonts::light(14.0f));
           float numeral_width = juce::GlyphArrangement::getStringWidth(fonts::light(14.0f), numeral);
           g.drawText(numeral, words, juce::Justification::centredLeft);
-          g.setColour(ink.interpolatedWith(juce::Colours::white, 0.7f).withAlpha(alpha));
+          g.setColour(ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.7f).withAlpha(alpha));
           g.setFont(fonts::light(12.0f));
           g.drawFittedText(juce::String(patch::sequenceChordName(seq, chord)) + (chord.note_count > 0 ? juce::String::fromUTF8("  \xe2\x80\xa2 edited") : juce::String()),
                            words.withTrimmedLeft(numeral_width + 10.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
@@ -1409,7 +1409,7 @@ namespace modulith::ui2 {
             if (note < kRollLowest || note >= kRollLowest + kRollRows)
               continue;
             auto bar = juce::Rectangle<float>(column.getX() + 1.0f, rollY(note) + 1.0f, column.getWidth() - 2.0f, kRollCell - 3.0f);
-            g.setColour((chosen ? ink.interpolatedWith(juce::Colours::white, 0.75f) : ink).withMultipliedAlpha(alpha));
+            g.setColour((chosen ? ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.75f) : ink).withMultipliedAlpha(alpha));
             g.fillRoundedRectangle(bar, 3.0f);
             if (bar.getWidth() > 26.0f) {
               g.setColour(juce::Colours::black.withAlpha(0.7f));
@@ -1424,7 +1424,7 @@ namespace modulith::ui2 {
               float level = chord.level(i);
               float cx = column.getX() + (static_cast<float>(i) + 0.5f) * each;
               float top = levels.getBottom() - 5.0f - level * (levels.getHeight() - 14.0f);
-              juce::Colour head = (chosen ? ink.interpolatedWith(juce::Colours::white, 0.75f) : ink).withMultipliedAlpha(alpha);
+              juce::Colour head = (chosen ? ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.75f) : ink).withMultipliedAlpha(alpha);
               g.setColour(head.withMultipliedAlpha(0.55f));
               g.fillRect(cx - 1.0f, top, 2.0f, levels.getBottom() - 3.0f - top);
               bool over = hover_level_chord_ == span.start && hover_level_note_ == i;
@@ -2246,7 +2246,7 @@ namespace modulith::ui2 {
             float size = now ? 16.0f : 12.0f;
             g.setColour(ink.withAlpha((live ? 0.25f : 0.1f) * (example ? 0.6f : 1.0f)));
             g.fillEllipse(juce::Rectangle<float>(size + 6.0f, size + 6.0f).withCentre({ cx, cy }));
-            juce::Colour dot = now ? ink.interpolatedWith(juce::Colours::white, 0.75f) : ink;
+            juce::Colour dot = now ? ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.75f) : ink;
             g.setColour(dot.withAlpha((live ? 1.0f : 0.35f) * (example || seq.arp_style == 3 ? 0.6f : 1.0f)));
             g.fillEllipse(juce::Rectangle<float>(size, size).withCentre({ cx, cy }));
           }
@@ -3961,7 +3961,7 @@ namespace modulith::ui2 {
             bool chosen = pitch == chosen_root && chosen_quality == ring;
             bool over = hover_bubble_ == b;
             auto area = bubbleArea(centre, b);
-            g.setColour(chosen ? ink.interpolatedWith(juce::Colours::white, 0.75f)
+            g.setColour(chosen ? ink.interpolatedWith(juce::Colour(colours::kBrightText), 0.75f)
                         : in_key ? ink.withAlpha(over ? 0.55f : 0.38f)
                                  : themed(over ? 0xff383b41 : 0xff2a2c31));
             g.fillEllipse(area);

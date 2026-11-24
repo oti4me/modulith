@@ -723,6 +723,7 @@ namespace modulith::ui2 {
   void PresetBrowser::newFolder() {
     auto* window = new juce::AlertWindow("New Folder", "A folder inside " + juce::String(folder_.empty() ? "the library" : folder_),
                                          juce::MessageBoxIconType::NoIcon, this);
+    window->setLookAndFeel(&getLookAndFeel()); // ours, not the default a window would take
     window->addTextEditor("name", "", "Name");
     window->addButton("Create", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));

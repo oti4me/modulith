@@ -280,6 +280,21 @@ namespace modulith::ui2 {
       void drawComboBox(juce::Graphics& g, int width, int height, bool down, int button_x, int button_y, int button_w,
                         int button_h, juce::ComboBox& box) override;
       juce::Font getComboBoxFont(juce::ComboBox& box) override;
+
+      // Dialogs (rename, a tag...): the body and edges of a section, a light title, our buttons.
+      void drawAlertBox(juce::Graphics& g, juce::AlertWindow& window, const juce::Rectangle<int>& text_area, juce::TextLayout& layout) override;
+      juce::Font getAlertWindowTitleFont() override;
+      juce::Font getAlertWindowMessageFont() override;
+      juce::Font getAlertWindowFont() override;
+      int getAlertWindowButtonHeight() override;
+      // Text fields: a rounded inset, outlined in the accent while typed in.
+      void fillTextEditorBackground(juce::Graphics& g, int width, int height, juce::TextEditor& editor) override;
+      void drawTextEditorOutline(juce::Graphics& g, int width, int height, juce::TextEditor& editor) override;
+      // Toggles: the on/off switch the pages use.
+      void drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool highlighted, bool down) override;
+      // Tooltips: a rounded body in the label font.
+      void drawTooltip(juce::Graphics& g, const juce::String& text, int width, int height) override;
+      juce::Rectangle<int> getTooltipBounds(const juce::String& text, juce::Point<int> position, juce::Rectangle<int> parent) override;
   };
 
   // One look for the whole plugin, set as the default while any editor is open so pop-up

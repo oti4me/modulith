@@ -1214,6 +1214,7 @@ namespace modulith::ui2 {
       if (result == 7) {
         const patch::Module* module = patch.findModule(id);
         auto* window = new juce::AlertWindow("Rename", "", juce::MessageBoxIconType::NoIcon, safe.getComponent());
+        window->setLookAndFeel(&safe.getComponent()->getLookAndFeel()); // ours, not the default a window would take
         window->addTextEditor("name", module ? juce::String(module->name) : juce::String());
         window->addButton("Rename", 1, juce::KeyPress(juce::KeyPress::returnKey));
         window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
@@ -1583,6 +1584,7 @@ namespace modulith::ui2 {
     juce::String name = state.count("name") && state["name"].is_string() ? juce::String(state["name"].get<std::string>())
                                                                          : juce::String("My Wavetable");
     auto* window = new juce::AlertWindow("Save to Wavetables", "", juce::MessageBoxIconType::NoIcon, this);
+    window->setLookAndFeel(&getLookAndFeel()); // ours, not the default a window would take
     window->addTextEditor("name", name);
     window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
