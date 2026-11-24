@@ -62,6 +62,7 @@ namespace modulith::ui2 {
     private:
       class Column;
       class TopBar;
+      class Footer;
 
       void timerCallback() override;
       std::string structureSignature() const;
@@ -77,6 +78,7 @@ namespace modulith::ui2 {
       LookAndFeel look_;
       juce::TooltipWindow tooltips_{ this, 600 };
       std::unique_ptr<TopBar> top_bar_;
+      std::unique_ptr<Footer> footer_;
       std::unique_ptr<PresetBrowser> browser_;
       std::unique_ptr<WavetableEditor> wavetable_editor_;
       std::pair<int, int> wavetable_slot_{ -1, -1 }; // its oscillator's generator and position

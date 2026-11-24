@@ -522,10 +522,6 @@ namespace modulith::ui2 {
         status_.setJustificationType(juce::Justification::centred);
         status_.setColour(juce::Label::textColourId, colours::kModulation);
         addAndMakeVisible(status_);
-        meter_.setFont(juce::Font(juce::FontOptions(12.0f)));
-        meter_.setColour(juce::Label::textColourId, colours::kDimText);
-        meter_.setJustificationType(juce::Justification::centredRight);
-        addAndMakeVisible(meter_);
 
         browse_.setTooltip("Preset browser: folders, tags and search");
         browse_.onClick = [this] {
@@ -754,14 +750,8 @@ namespace modulith::ui2 {
         if (moved)
           repaint(peakArea().expanded(2));
       }
-      juce::Rectangle<int> peakArea() const { return { meter_.getX() - 92, 15, 84, 14 }; }
-
-      void updateMeter() {
-        graph::GraphEngine& engine = context_.host().engine();
-        meter_.setText("CPU " + juce::String(engine.cpuLoad() * 100.0f, 1) + "%   Voices " +
-                           juce::String(engine.numActiveVoices()),
-                       juce::dontSendNotification);
-      }
+      // The peak meters, at the bar's right end (the CPU and voice readings are in the footer).
+      juce::Rectangle<int> peakArea() const { return { getWidth() - 8 - 92, 15, 84, 14 }; }
 
       void refresh() {
         const patch::Patch& patch = context_.patch();
@@ -781,10 +771,9 @@ namespace modulith::ui2 {
         auto bounds = getLocalBounds();
         title_.setBounds(8, 6, 124, bounds.getHeight() - 12);
         int right = bounds.getWidth() - 8;
-        meter_.setBounds(right - 150, 6, 150, bounds.getHeight() - 12);
-        // Undo, redo, then the peak meters, then the CPU reading.
-        redo_icon_.setBounds(juce::Rectangle<int>(right - 150 - 126, 12, 20, 20).withSizeKeepingCentre(15, 15));
-        undo_icon_.setBounds(juce::Rectangle<int>(right - 150 - 158, 12, 20, 20).withSizeKeepingCentre(15, 15));
+        // Undo, redo, then the peak meters.
+        redo_icon_.setBounds(juce::Rectangle<int>(right - 126, 12, 20, 20).withSizeKeepingCentre(15, 15));
+        undo_icon_.setBounds(juce::Rectangle<int>(right - 158, 12, 20, 20).withSizeKeepingCentre(15, 15));
         // The preset group is centred in the window when there is room, else it sits after the tabs.
         int tabs_end = tab(kTabs - 1).getRight() + 16;
         int group_right = undo_icon_.getX() - 16;
@@ -967,7 +956,6 @@ namespace modulith::ui2 {
       juce::Label title_;
       juce::Label name_;
       juce::Label status_;
-      juce::Label meter_;
       FlatButton browse_{ "Browse" };
       FlatButton init_{ "Init" };
       FlatButton load_{ "Load" };
@@ -998,6 +986,82 @@ namespace modulith::ui2 {
 
   // ---------------------------------------------------------------- editor
 
+  // ---------------------------------------------------------------- footer
+
+  // A thin bar along the foot of the window, on every page: the master volume (the master's
+  // level, a patch parameter) and the CPU and voice readings.
+  class MainEditor::Footer : public juce::Component {
+    public:
+      static constexpr int kHeight = 20;
+      explicit Footer(UiContext& context) : context_(context) {
+        for (juce::Label* label : { &caption_, &level_, &readout_ }) {
+          label->setFont(fonts::label(11.0f));
+          label->setColour(juce::Label::textColourId, colours::kDimText);
+          label->setInterceptsMouseClicks(false, false);
+          addAndMakeVisible(*label);
+        }
+        caption_.setText("MASTER", juce::dontSendNotification);
+        caption_.setJustificationType(juce::Justification::centredRight);
+        level_.setJustificationType(juce::Justification::centredLeft);
+        readout_.setJustificationType(juce::Justification::centredRight);
+      }
+      // The master's level control, made again with the editor's panels.
+      void setVolume(std::unique_ptr<ParamControl> volume) {
+        volume_ = std::move(volume);
+        if (volume_) {
+          volume_->setStyle(ParamControl::Style::kHSlider);
+          volume_->setTooltip("Master volume (the master's level)");
+          addAndMakeVisible(*volume_);
+        }
+        resized();
+        animate(); // the level and the readings show at once, not from the next tick
+        updateMeter();
+      }
+      void updateMeter() {
+        graph::GraphEngine& engine = context_.host().engine();
+        readout_.setText("CPU " + juce::String(engine.cpuLoad() * 100.0f, 1) + "%   Voices " +
+                             juce::String(engine.numActiveVoices()),
+                         juce::dontSendNotification);
+      }
+      // The animation tick: the level in dB, as the fader moves.
+      void animate() {
+        float gain = 1.0f;
+        const patch::Module& master = context_.patch().master.fader;
+        auto found = master.params.find("gain");
+        if (found != master.params.end())
+          gain = found->second;
+        juce::String text = gain <= 0.0001f ? juce::String::fromUTF8("\xe2\x88\x92\xe2\x88\x9e dB")
+                                            : juce::String(juce::Decibels::gainToDecibels(gain), 1) + " dB";
+        if (text.startsWithChar('-'))
+          text = juce::String::fromUTF8("\xe2\x88\x92") + text.substring(1); // a true minus
+        if (text != level_.getText())
+          level_.setText(text, juce::dontSendNotification);
+        if (volume_)
+          volume_->refresh();
+      }
+      void resized() override {
+        auto bounds = getLocalBounds().reduced(10, 0);
+        readout_.setBounds(bounds.removeFromRight(150));
+        bounds.removeFromRight(18);
+        level_.setBounds(bounds.removeFromRight(56));
+        if (volume_)
+          volume_->setBounds(bounds.removeFromRight(120).withSizeKeepingCentre(120, 10));
+        bounds.removeFromRight(8);
+        caption_.setBounds(bounds.removeFromRight(56));
+      }
+      void paint(juce::Graphics& g) override {
+        g.setColour(skin::kBody);
+        g.fillRect(getLocalBounds());
+        g.setColour(themed(0x14bbbbbb));
+        g.fillRect(0, 0, getWidth(), 1);
+      }
+
+    private:
+      UiContext& context_;
+      juce::Label caption_, level_, readout_;
+      std::unique_ptr<ParamControl> volume_;
+  };
+
   MainEditor::MainEditor(UiContext& context) : context_(context) {
     shared_look_->look.applyTheme();
     theme_revision_ = themeRevision();
@@ -1025,6 +1089,8 @@ namespace modulith::ui2 {
     keys_->chosen = [this] { return sequencer_->isVisible() ? sequencer_->chosenNotes() : std::vector<int>(); };
     addAndMakeVisible(*keys_);
     addAndMakeVisible(*top_bar_);
+    footer_ = std::make_unique<Footer>(context);
+    addAndMakeVisible(*footer_);
     main_view_.setViewedComponent(&canvas_, false);
     main_view_.setScrollBarsShown(true, false);
     addAndMakeVisible(main_view_);
@@ -1773,6 +1839,15 @@ namespace modulith::ui2 {
     }
     effects_canvas_.addAndMakeVisible(*effects);
     columns_.push_back(std::move(effects));
+    // The master volume in the footer: the master's level, whichever lane is shown.
+    {
+      std::unique_ptr<ParamControl> volume;
+      if (const graph::NodeType* type = graph::findNodeType(patch.master.fader.type))
+        for (const graph::ParamSpec& spec : type->params)
+          if (spec.name == "gain")
+            volume = std::make_unique<ParamControl>(context_, patch.master.fader.id, spec, themed(0x99bbbbbb));
+      footer_->setVolume(std::move(volume));
+    }
 
     // ---- Modulators (bottom): one height; each can collapse to its name strip ----
     // The sequencer's lanes first (narrow strips, always in reach without scrolling), then
@@ -1963,7 +2038,12 @@ namespace modulith::ui2 {
   void MainEditor::resized() {
     constexpr int kPad = 3;
     auto bounds = getLocalBounds();
-    // The wavetable editor takes the whole window, header included.
+    // The footer along the very bottom, under every page (and the wavetable editor).
+    if (footer_) {
+      footer_->setBounds(bounds.removeFromBottom(Footer::kHeight));
+      footer_->toFront(false);
+    }
+    // The wavetable editor takes the rest of the window, header included.
     if (wavetable_editor_)
       wavetable_editor_->setBounds(bounds);
     top_bar_->setBounds(bounds.removeFromTop(kTopBarHeight));
@@ -2044,7 +2124,7 @@ namespace modulith::ui2 {
     keys_->backed = sequencer_->expanded();
     if (sequencer_->expanded()) {
       // Large: over everything under the top bar, the keyboard along its foot.
-      auto large = getLocalBounds().withTop(kTopBarHeight);
+      auto large = getLocalBounds().withTop(kTopBarHeight).withTrimmedBottom(Footer::kHeight);
       keys_->setBounds(large.removeFromBottom(30)); // touching the page: nothing behind shows between
       sequencer_->setBounds(large);
       sequencer_->toFront(false);
@@ -2216,9 +2296,10 @@ namespace modulith::ui2 {
       cell->animate();
     keys_->animate();
     top_bar_->animate();
+    footer_->animate();
     if (++meter_ticks_ >= 10) {
       meter_ticks_ = 0;
-      top_bar_->updateMeter();
+      footer_->updateMeter();
       for (auto& column : columns_)
         column->updateMeters();
       for (auto& panel : modulator_panels_)

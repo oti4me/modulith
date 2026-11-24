@@ -675,7 +675,9 @@ namespace modulith::ui2 {
       if (onExpand)
         onExpand();
     };
-    addAndMakeVisible(expand_);
+    // An insert opens with a double-click (or its menu): no button for it on the strip.
+    if (modulates_)
+      addAndMakeVisible(expand_);
     remove_.setTooltip("Remove");
     remove_.onClick = [this] {
       // Removing rebuilds the editor, this strip included: after the click has returned.
