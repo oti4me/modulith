@@ -3775,3 +3775,56 @@ TEST_CASE("Chords: each note's own velocity", "[sequencer][chords]") {
   patch.sequencer.current().chords[0].levels[2] = 1.0f;
   CHECK(toJson(patch)["sequencer"]["patterns"][0]["chords"][0].size() == 7);
 }
+
+TEST_CASE("patch v3: a drive reaches every voice, not only the first context's", "[patch3]") {
+  // Voice pairs are shared among the voice contexts, each running its own twin of a poly
+  // node; the drive's rows must reach them all. Play one note after another (each on the next
+  // voice) and every one must be driven alike.
+  auto play = [](bool driven) {
+    EngineHost host(0);
+    Patch init = initPatch();
+    init.voice.oversampling = 1;
+    REQUIRE(host.editor().load(init));
+    PatchEditor& editor = host.editor();
+    std::string chain = editor.patch().chains[0].id;
+    std::string old = editor.patch().chains[0].sources[0].id;
+    std::string carrier = editor.addSource(chain, "gen.sine");
+    std::string driver = editor.addSource(chain, "gen.sine");
+    REQUIRE(editor.removeModule(old));
+    REQUIRE(editor.setParam(driver, "level", 0.0f));
+    if (driven)
+      REQUIRE(editor.setDrives(carrier, { { driver, 0, 0.5f } }));
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    std::vector<float> each;
+    for (int note = 0; note < 10; ++note) {
+      midi.addEvent(MidiMessage::noteOn(1, 57, 1.0f), 0);
+      std::vector<float> left;
+      for (int b = 0; b < 60; ++b) {
+        buffer.clear();
+        host.processBlock(buffer, midi);
+        midi.clear();
+        if (b >= 10)
+          for (int i = 0; i < 256; ++i)
+            left.push_back(buffer.getSample(0, i));
+      }
+      midi.addEvent(MidiMessage::noteOff(1, 57), 0);
+      for (int b = 0; b < 60; ++b) {
+        buffer.clear();
+        host.processBlock(buffer, midi);
+        midi.clear();
+      }
+      each.push_back(brightness(left));
+    }
+    return each;
+  };
+  std::vector<float> plain = play(false);
+  std::vector<float> driven = play(true);
+  for (size_t note = 0; note < driven.size(); ++note) {
+    CAPTURE(note);
+    CHECK(driven[note] > plain[note] * 1.2f);
+    CHECK(std::abs(driven[note] - driven[0]) < driven[0] * 0.05f);
+  }
+}

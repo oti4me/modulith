@@ -988,6 +988,12 @@ namespace modulith::graph {
           }
         }
 
+      protected:
+        // The rows are set on the node itself; its twins (the voices other contexts run)
+        // read them from there, or those voices would go undriven.
+        void shareStateFrom(Node& primary) override { rows_ = &static_cast<DriveNode&>(primary); }
+
+      public:
         void process(const ProcessContext& context) override {
           int n = context.num_samples;
           poly_float* outs[kNumDriveTargets] = { audioOutput(kDrivePhase)->buffer, audioOutput(kDrivePitch)->buffer,
@@ -999,9 +1005,9 @@ namespace modulith::graph {
             level[i] = 1.0f;
           for (int r = 0; r < kMaxDrives; ++r) {
             const Output* source = audioInput(r);
-            int target = utils::iclamp(targets_[r].load(std::memory_order_relaxed), 0, kNumDriveTargets - 1);
+            int target = utils::iclamp(rows_->targets_[r].load(std::memory_order_relaxed), 0, kNumDriveTargets - 1);
             // The amount glides over the block; a changed target starts from nothing.
-            mono_float amount = amounts_[r].load(std::memory_order_relaxed);
+            mono_float amount = rows_->amounts_[r].load(std::memory_order_relaxed);
             mono_float from = last_target_[context.slot][r] == target ? last_amount_[context.slot][r] : 0.0f;
             last_amount_[context.slot][r] = amount;
             last_target_[context.slot][r] = target;
@@ -1030,6 +1036,7 @@ namespace modulith::graph {
         }
 
       private:
+        DriveNode* rows_ = this;
         std::atomic<int> targets_[kMaxDrives] = {};
         std::atomic<mono_float> amounts_[kMaxDrives] = {};
         mono_float last_amount_[kNumStateSlots][kMaxDrives] = {};
