@@ -383,6 +383,15 @@ int main(int argc, char* argv[]) {
       if (all[static_cast<size_t>(i)].name == "Block Party")
         editor.setAirwindows(air, i);
   }
+  // MODULITH_SNAPSHOT_FX="fx.reverb,fx.delay,...": the first lane holds just these effects.
+  if (const char* list = std::getenv("MODULITH_SNAPSHOT_FX"); list && !editor.patch().lanes.empty()) {
+    std::string lane = editor.patch().lanes[0].id;
+    for (const modulith::patch::Module& effect : std::vector<modulith::patch::Module>(editor.patch().lanes[0].effects))
+      editor.removeModule(effect.id);
+    juce::StringArray types = juce::StringArray::fromTokens(list, ",", "");
+    for (const juce::String& type : types)
+      editor.addEffect(lane, type.trim().toStdString());
+  }
   if (table_effects && !editor.patch().lanes.empty()) {
     using modulith::patch::LibraryKind;
     std::string lane = editor.patch().lanes[0].id;
