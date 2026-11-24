@@ -485,6 +485,23 @@ namespace modulith::patch {
     return out;
   }
 
+  void keepOtherVoicings(Sequencer& seq, const Sequencer& before) {
+    // In order, so a chord kept counts for the automatic chords after it.
+    for (int start : chordStarts(seq)) {
+      const SequenceChord& now = seq.current().chords[static_cast<size_t>(start)];
+      if (now.note_count > 0 || !validChord(before, start))
+        continue; // placed by hand (as an edit leaves the chords it touched), or new
+      const SequenceChord& was = before.current().chords[static_cast<size_t>(start)];
+      bool same_chord = was.degree == now.degree && was.colour == now.colour && was.inversion == now.inversion &&
+                        was.quality == now.quality && was.note_count == 0;
+      if (!same_chord)
+        continue; // changed on purpose: it sounds as it now says
+      std::vector<ChordNote> sounded = chordNoteList(before, start);
+      if (notesOnly(chordNoteList(seq, start)) != notesOnly(sounded))
+        setChordNoteList(seq, start, sounded); // it would have moved: kept as it was
+    }
+  }
+
   // ---------------------------------------------------------------- the scale
 
   bool noteInScale(const Sequencer& seq, int note) {

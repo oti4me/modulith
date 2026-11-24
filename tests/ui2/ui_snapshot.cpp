@@ -147,6 +147,9 @@ int main(int argc, char* argv[]) {
   args.removeString("--roll");
   // With --roll: the roll's editing shown: a strum, an arpeggio, a rhythm, a note less
   // likely, the third chord's notes picked and the lane showing chance.
+  // With --sequencer: the settings column folded to a strip.
+  bool fold_settings = args.contains("--foldsettings");
+  args.removeString("--foldsettings");
   bool roll_edit = args.contains("--rolledit");
   args.removeString("--rolledit");
   if (roll_edit)
@@ -316,6 +319,7 @@ int main(int argc, char* argv[]) {
       context.layout().folded_inserts.insert(chain.id);
   }
   context.layout().modulators_collapsed = fold_modulators;
+  context.layout().sequencer_settings_folded = fold_settings;
   if (folded_insert && !editor.patch().chains.empty()) {
     std::string chain = editor.patch().chains[0].id;
     editor.addInsert(chain, "insert.distortion");

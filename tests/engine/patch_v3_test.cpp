@@ -4721,3 +4721,30 @@ TEST_CASE("Chord editing: a note after the gate is silent; a rhythm stops at the
     strikes += note.note == 60 ? 1 : 0;
   CHECK(strikes == 4);
 }
+
+TEST_CASE("Chord editing: moving one note leaves the rest of the progression alone", "[chords][edit]") {
+  Sequencer seq = chordSequencer(1);
+  seq.smooth = true;
+  seq.voicing = 1;
+  seq.current().chords = defaultSequenceChords();
+  std::map<int, std::vector<int>> sounded;
+  for (int start : chordStarts(seq))
+    sounded[start] = chordNotesAt(seq, start);
+  Sequencer before = seq;
+  int top = sounded[0].back();
+  NoteSelection moved;
+  REQUIRE(transposeNotes(seq, { { 0, top } }, Transpose::kOctave, -1, moved));
+  // Without keeping them, the automatic chords after it would be led from its new notes.
+  bool would_move = false;
+  for (int start : { 4, 8, 12 })
+    would_move = would_move || chordNotesAt(seq, start) != sounded[start];
+  CHECK(would_move);
+  keepOtherVoicings(seq, before);
+  for (int start : { 4, 8, 12 })
+    CHECK(chordNotesAt(seq, start) == sounded[start]);
+  // A chord changed on purpose sounds as it now says.
+  Sequencer changed = before;
+  changed.current().chords[8].degree = 3;
+  keepOtherVoicings(changed, before);
+  CHECK(changed.current().chords[8].note_count == 0);
+}

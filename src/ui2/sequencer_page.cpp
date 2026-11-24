@@ -589,8 +589,8 @@ namespace modulith::ui2 {
         kGenerateDie = 41, kGeneratePill = 42, kKeepRhythm = 43, kExport = 44, kArpStyleTab = 45, kOctavesTab = 51,
         kPlayTab = 55, kStrumKnob = 58, kHumaniseKnob = 59, kVoicingTab = 60, kColourTab = 63, kAdvanced = 66,
         kRowDie = 67, kRowLength = 73, kRowReset = 79, kArpStylePill = 85, kChordGenerate = 86, kSmoothToggle = 87,
-        kTriggerPill = 88, kStopKey = 89, kTransportToggle = 90, kFreshToggle = 91, kSnapToggle = 92,
-        kNumControls = 93
+        kTriggerPill = 88, kStopKey = 89, kTransportToggle = 90, kFreshToggle = 91, kSnapToggle = 92, kSettingsFold = 93,
+        kNumControls = 94
       };
       enum CardKind { kPlaybackCard, kTriggerCard, kScaleCard, kGenerateCard, kExportCard, kArpeggioCard, kPerformanceCard, kVoicingCard,
                       kArpKeysCard };
@@ -653,7 +653,7 @@ namespace modulith::ui2 {
       // Docked at the right of the rows when they keep room enough for their steps; else (a
       // narrow window, the large view) it floats over their right end.
       bool drawerDocked() const {
-        return drawerShown() && getWidth() - kSide - kGap - kDrawer - kGap - kLabels - kRight >= patch::kSequenceSteps * 26;
+        return drawerShown() && getWidth() - side() - kGap - kDrawer - kGap - kLabels - kRight >= patch::kSequenceSteps * 26;
       }
       // Where the rows' section ends (the drawer, docked, is at the right of it).
       int mainRight() const { return getWidth() - (drawerDocked() ? kDrawer + kGap : 0); }
@@ -662,7 +662,11 @@ namespace modulith::ui2 {
         return std::max(mainBottom(), drawerShown() && !drawerDocked() ? kTopBar + kGap + drawerHeight() : 0) + kGap;
       }
       // Where the steps start and end, and the rows' names.
-      int left() const { return kSide + kGap + kLabels; }
+      // The settings column, open or folded to a strip (the rows get its room).
+      static constexpr int kSideFolded = 26;
+      bool settingsFolded() const { return context_.layout().sequencer_settings_folded; }
+      int side() const { return settingsFolded() ? kSideFolded : kSide; }
+      int left() const { return side() + kGap + kLabels; }
       int right() const { return std::max(left() + patch::kSequenceSteps, mainRight() - kRight); }
       // Under the chords as tiles: each chord's notes, and how they move into the next.
       bool showVoices() const { return chords() && !advancedView(); }
@@ -671,7 +675,7 @@ namespace modulith::ui2 {
           return {};
         return { left(), rowArea(kGrid).getBottom() + 12, right() - left(), kVoices };
       }
-      int labelX() const { return kSide + kGap + 14; }
+      int labelX() const { return side() + kGap + 14; }
       juce::Rectangle<int> rowArea(int row) const {
         int y = kTopBar + kGap + kRuler;
         for (int r : kOrder) {
@@ -686,6 +690,8 @@ namespace modulith::ui2 {
       int mainBottom() const { return rowArea(kChance).getBottom() + 14; }
       // The sections down the left, by mode, with their heights.
       std::vector<std::pair<CardKind, int>> cardList() const {
+        if (settingsFolded())
+          return {}; // folded: none shown
         if (arpeggio())
           return { { kPlaybackCard, 156 }, { kArpeggioCard, 222 }, { kArpKeysCard, 104 }, { kGenerateCard, 140 } };
         if (chords())
@@ -838,7 +844,10 @@ namespace modulith::ui2 {
         }
 
         // The rows, each with its tools by its name.
-        out.main = { kSide + kGap, kTopBar + kGap, std::max(0, mainRight() - kSide - kGap), mainBottom() - kTopBar - kGap };
+        out.main = { side() + kGap, kTopBar + kGap, std::max(0, mainRight() - side() - kGap), mainBottom() - kTopBar - kGap };
+        // Folds the settings to a strip (at the top of the strip, folded, to open them again).
+        at[kSettingsFold] = settingsFolded() ? juce::Rectangle<int>(3, kTopBar + kGap + 8, 20, 20)
+                                             : juce::Rectangle<int>(kSide - 34, kTopBar + kGap + 6, 22, 22);
         if (chords()) {
           // (Left of a floating drawer, which covers the rows' right end.)
           int end = drawerShown() && !drawerDocked() ? std::min(right(), width - kDrawer - kGap - 14) : right();
@@ -876,15 +885,15 @@ namespace modulith::ui2 {
       // (centre) and the chord drawer (right) each scroll on their own. Everything is laid out
       // as if nothing had scrolled; a section is drawn, and the mouse read, by its scroll.
       enum Region { kTopRegion, kLeftRegion, kMainRegion };
-      juce::Rectangle<int> leftRegion() const { return { 0, kTopBar + kGap, kSide, std::max(0, getHeight() - kTopBar - kGap) }; }
+      juce::Rectangle<int> leftRegion() const { return { 0, kTopBar + kGap, side(), std::max(0, getHeight() - kTopBar - kGap) }; }
       juce::Rectangle<int> mainRegion() const {
-        return { kSide + kGap, kTopBar + kGap, std::max(0, mainRight() - kSide - kGap), std::max(0, getHeight() - kTopBar - kGap) };
+        return { side() + kGap, kTopBar + kGap, std::max(0, mainRight() - side() - kGap), std::max(0, getHeight() - kTopBar - kGap) };
       }
       juce::Rectangle<int> drawerRegion() const { return { getWidth() - kDrawer, kTopBar + kGap, kDrawer, std::max(0, getHeight() - kTopBar - kGap) }; }
       int regionAt(juce::Point<float> at) const {
         if (at.y < static_cast<float>(kTopBar + kGap))
           return kTopRegion;
-        return at.x < static_cast<float>(kSide + kGap) ? kLeftRegion : kMainRegion;
+        return at.x < static_cast<float>(side() + kGap) ? kLeftRegion : kMainRegion;
       }
       float scrollOf(int region) const { return region == kLeftRegion ? left_scroll_ : region == kMainRegion ? main_scroll_ : 0.0f; }
       float mainScroll() const { return main_scroll_; }
@@ -934,13 +943,17 @@ namespace modulith::ui2 {
       void mouseUp(const juce::MouseEvent& event) override { upIn(inSection(event, drag_region_)); }
       // The advanced roll: a double-click on a note takes it out.
       void mouseDoubleClick(const juce::MouseEvent& raw) override {
+        if (settingsFolded() && regionAt(raw.position) == kLeftRegion) {
+          press(kSettingsFold); // the folded strip: open again
+          return;
+        }
         juce::MouseEvent event = inSection(raw, regionAt(raw.position));
         if (event.mods.isPopupMenu() || !advancedView())
           return;
         patch::NoteRef ref = rollNoteUnder(event.position);
         if (ref.chord < 0)
           return;
-        change([ref](patch::Sequencer& seq) { patch::deleteNotes(seq, { ref }); });
+        changeRoll([ref](patch::Sequencer& seq) { patch::deleteNotes(seq, { ref }); });
         selection_ = patch::validNotes(sequencer(), selection_);
         repaint();
       }
@@ -972,7 +985,7 @@ namespace modulith::ui2 {
             return true;
           clipboard_ = patch::copyNotes(seq, notes);
           if (code == 'X') {
-            change([notes](patch::Sequencer& next) { patch::deleteNotes(next, notes); });
+            changeRoll([notes](patch::Sequencer& next) { patch::deleteNotes(next, notes); });
             selection_.clear();
           }
           return true;
@@ -983,21 +996,21 @@ namespace modulith::ui2 {
             return true;
           patch::NoteSelection pasted;
           patch::ChordClipboard clip = clipboard_;
-          change([&pasted, clip, target](patch::Sequencer& next) { pasted = patch::pasteNotes(next, clip, target); });
+          changeRoll([&pasted, clip, target](patch::Sequencer& next) { pasted = patch::pasteNotes(next, clip, target); });
           selection_ = pasted;
           repaint();
           return true;
         }
         if (command && code == 'D') {
           std::vector<int> chords = toolChords(), placed;
-          change([&placed, chords](patch::Sequencer& next) { placed = patch::duplicateChords(next, chords); });
+          changeRoll([&placed, chords](patch::Sequencer& next) { placed = patch::duplicateChords(next, chords); });
           if (!placed.empty())
             pickChords(placed);
           return true;
         }
         if (command && (code == 'E' || code == 'J' || code == 'L')) {
           std::vector<int> chords = toolChords();
-          change([chords, code](patch::Sequencer& next) {
+          changeRoll([chords, code](patch::Sequencer& next) {
             if (code == 'E') {
               for (auto it = chords.rbegin(); it != chords.rend(); ++it)
                 patch::splitChord(next, *it);
@@ -1016,7 +1029,7 @@ namespace modulith::ui2 {
         if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) {
           if (picked.empty())
             return false;
-          change([picked](patch::Sequencer& next) { patch::deleteNotes(next, picked); });
+          changeRoll([picked](patch::Sequencer& next) { patch::deleteNotes(next, picked); });
           selection_.clear();
           repaint();
           return true;
@@ -1029,7 +1042,7 @@ namespace modulith::ui2 {
                                  : mods.isAltDown() ? patch::Transpose::kSemitone
                                                     : patch::Transpose::kScaleStep;
           patch::NoteSelection moved;
-          change([&moved, picked, how, direction](patch::Sequencer& next) {
+          changeRoll([&moved, picked, how, direction](patch::Sequencer& next) {
             if (!patch::transposeNotes(next, picked, how, direction, moved))
               moved = picked; // at the roll's edge: nothing moved
           });
@@ -1042,7 +1055,7 @@ namespace modulith::ui2 {
             return false;
           float delta = (code == juce::KeyPress::rightKey ? 1.0f : -1.0f) * (mods.isAltDown() ? 0.25f : 1.0f);
           bool resize = mods.isShiftDown();
-          change([picked, delta, resize](patch::Sequencer& next) {
+          changeRoll([picked, delta, resize](patch::Sequencer& next) {
             if (resize)
               patch::resizeNotes(next, picked, delta);
             else
@@ -1056,7 +1069,7 @@ namespace modulith::ui2 {
           if (chords.empty())
             return false;
           int direction = mods.isShiftDown() ? -1 : 1;
-          change([chords, direction](patch::Sequencer& next) { patch::invertChords(next, chords, direction); });
+          changeRoll([chords, direction](patch::Sequencer& next) { patch::invertChords(next, chords, direction); });
           pickChords(chords);
           return true;
         }
@@ -1803,6 +1816,14 @@ namespace modulith::ui2 {
             drawSectionBox(g, card.area.toFloat());
             paintCard(g, lay, card);
           }
+          if (settingsFolded()) {
+            // Folded: a strip with its name up it, and the button to open it.
+            auto strip = leftRegion().withTrimmedBottom(0).toFloat().withY(static_cast<float>(kTopBar + kGap) + left_scroll_);
+            drawSectionBox(g, strip);
+            skin::drawVerticalText(g, "SETTINGS", strip.withTrimmedTop(40.0f).withTrimmedBottom(20.0f).withHeight(140.0f), fonts::label(11.0f),
+                                   colours::kText);
+          }
+          drawFoldButton(g, lay.at[kSettingsFold]);
         }
         {
           juce::Graphics::ScopedSaveState state(g);
@@ -1821,8 +1842,29 @@ namespace modulith::ui2 {
           g.setColour(themed(0x40bbbbbb));
           g.fillRoundedRectangle(x, y, 3.0f, length, 1.5f);
         };
-        thumb(leftRegion(), left_scroll_, leftMost(), static_cast<float>(kSide));
+        thumb(leftRegion(), left_scroll_, leftMost(), static_cast<float>(side()));
         thumb(mainRegion(), main_scroll_, mainMost(), static_cast<float>(mainRight() - 4));
+      }
+
+      // Two chevrons: pointing left to fold the settings away, right to bring them back.
+      void drawFoldButton(juce::Graphics& g, juce::Rectangle<int> box) const {
+        if (box.isEmpty())
+          return;
+        bool over = hover_control_ == kSettingsFold;
+        if (over) {
+          g.setColour(themed(0x18bbbbbb));
+          g.fillRoundedRectangle(box.toFloat(), 4.0f);
+        }
+        g.setColour(over ? juce::Colour(colours::kBrightText) : juce::Colour(colours::kDimText));
+        auto c = box.toFloat().getCentre();
+        float d = settingsFolded() ? 1.0f : -1.0f;
+        for (float off : { -3.0f, 3.0f }) {
+          juce::Path p;
+          p.startNewSubPath(c.x + off - 2.5f * d, c.y - 4.0f);
+          p.lineTo(c.x + off + 2.5f * d, c.y);
+          p.lineTo(c.x + off - 2.5f * d, c.y + 4.0f);
+          g.strokePath(p, juce::PathStrokeType(1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
       }
 
       void paintTop(juce::Graphics& g, const Layout& lay) {
@@ -2600,6 +2642,16 @@ namespace modulith::ui2 {
       }
 
       // The sequencer, changed by `edit` and put back as one step to undo (or part of a gesture).
+      // An edit in the advanced roll: what it does to the notes it is for, and nothing else
+      // (automatic chords after it keep the notes they had, not voiced again from it).
+      template <typename Edit>
+      void changeRoll(Edit edit) {
+        change([&edit](patch::Sequencer& seq) {
+          patch::Sequencer before = seq;
+          edit(seq);
+          patch::keepOtherVoicings(seq, before);
+        });
+      }
       template <typename Edit>
       void change(Edit edit) {
         patch::Sequencer next = sequencer();
@@ -2609,6 +2661,8 @@ namespace modulith::ui2 {
       }
 
       juce::String controlTip(int control) const {
+        if (control == kSettingsFold)
+          return settingsFolded() ? "Show the settings" : "Fold the settings away (the rows get the room)";
         if (control >= kModeTab && control < kModeTab + 3)
           return "Sequencer: the pattern of notes. Arpeggiator: the keys you hold, a step at a time. Chords: a progression of chords.";
         if (control >= kPatternTab && control < kPatternTab + patch::kSequencePatterns)
@@ -2816,6 +2870,17 @@ namespace modulith::ui2 {
       // A press on one of the controls.
       void press(int control) {
         auto between = [control](int first, int count) { return control >= first && control < first + count; };
+        if (control == kSettingsFold) {
+          bool& folded = context_.layout().sequencer_settings_folded;
+          folded = !folded;
+          left_scroll_ = 0.0f;
+          hover_control_ = -1;
+          if (onLayout)
+            onLayout();
+          resized();
+          repaint();
+          return;
+        }
         if (between(kModeTab, 3)) {
           int mode = control - kModeTab;
           change([mode](patch::Sequencer& seq) { seq.mode = mode; });
@@ -2998,7 +3063,7 @@ namespace modulith::ui2 {
             patternMenu(control - kPatternTab);
           for (int row = kOctave; row < kNumRows; ++row) {
             auto area = rowArea(row);
-            if (area.contains(at) || juce::Rectangle<int>(kSide + kGap, area.getY(), kLabels, area.getHeight()).contains(at))
+            if (area.contains(at) || juce::Rectangle<int>(side() + kGap, area.getY(), kLabels, area.getHeight()).contains(at))
               rowLengthMenu(row);
           }
           return;
@@ -3253,7 +3318,7 @@ namespace modulith::ui2 {
           std::vector<patch::ChordNote> notes = patch::chordNoteList(sequencer(), chord);
           bool there = std::any_of(notes.begin(), notes.end(), [note](const patch::ChordNote& n) { return n.note == note; });
           if (!there && static_cast<int>(notes.size()) < patch::kMaxChordNotes) {
-            change([chord, note](patch::Sequencer& seq) {
+            changeRoll([chord, note](patch::Sequencer& seq) {
               std::vector<patch::ChordNote> list = patch::chordNoteList(seq, chord);
               list.push_back({ note });
               patch::setChordNoteList(seq, chord, list);
@@ -3397,7 +3462,7 @@ namespace modulith::ui2 {
         patch::NoteRef dragged = drag_ref_;
         bool chance = lane_chance_;
         float from = drag_level_;
-        change([=](patch::Sequencer& seq) {
+        changeRoll([=](patch::Sequencer& seq) {
           seq = before;
           if (chance) {
             if (ramp) {
@@ -3443,6 +3508,7 @@ namespace modulith::ui2 {
           seq = before;
           if (resize) {
             patch::setNoteTiming(seq, before, picked, dragged, 0.0f, steps);
+            patch::keepOtherVoicings(seq, before);
             return;
           }
           if (copy) {
@@ -3451,6 +3517,7 @@ namespace modulith::ui2 {
               now = added;
               dragged_now = { dragged.chord, dragged.note + rows };
             }
+            patch::keepOtherVoicings(seq, before);
             return;
           }
           if (rows != 0) {
@@ -3468,6 +3535,7 @@ namespace modulith::ui2 {
             patch::Sequencer moved_in_pitch = seq;
             patch::setNoteTiming(seq, moved_in_pitch, now, dragged_now, steps, 0.0f);
           }
+          patch::keepOtherVoicings(seq, before); // nothing else in the progression moves
         });
         selection_ = patch::validNotes(sequencer(), now);
         drag_now_ = dragged_now;
@@ -3730,7 +3798,7 @@ namespace modulith::ui2 {
         if (result == 4) {
           patch::ChordClipboard clip = clipboard_;
           int target = chord;
-          change([&now, clip, target](patch::Sequencer& seq) { now = patch::pasteNotes(seq, clip, target); });
+          changeRoll([&now, clip, target](patch::Sequencer& seq) { now = patch::pasteNotes(seq, clip, target); });
           selection_ = now;
           repaint();
           return;
@@ -3738,12 +3806,12 @@ namespace modulith::ui2 {
         if (result == 5) {
           std::vector<int> placed;
           std::vector<int> which = chords.empty() && chord >= 0 ? std::vector<int>{ chord } : chords;
-          change([&placed, which](patch::Sequencer& seq) { placed = patch::duplicateChords(seq, which); });
+          changeRoll([&placed, which](patch::Sequencer& seq) { placed = patch::duplicateChords(seq, which); });
           pickChords(placed);
           return;
         }
         std::vector<int> which = chords.empty() && chord >= 0 ? std::vector<int>{ chord } : chords;
-        change([&](patch::Sequencer& seq) {
+        changeRoll([&](patch::Sequencer& seq) {
           if (result == 3 || result == 6) {
             patch::deleteNotes(seq, notes);
             now.clear();

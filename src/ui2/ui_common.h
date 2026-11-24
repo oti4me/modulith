@@ -134,6 +134,7 @@ namespace modulith::ui2 {
     float sequencer_scale = 1.4f; // how much larger the sequencer's large view is drawn
     bool sequencer_advanced = false; // Chords mode: each chord's notes on a piano roll, placed by hand
     bool sequencer_snap = true; // Advanced: a note dragged lands on the scale's notes
+    bool sequencer_settings_folded = false; // the sequencer page's settings column as a strip
     bool modulators_collapsed = false; // the bottom section (modulators and voice) as a thin bar
     float split = 0.575f; // generators' share of the width: an insert shows whole in the default window
     std::set<std::string> collapsed_modulators;

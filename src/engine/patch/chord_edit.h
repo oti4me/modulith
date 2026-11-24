@@ -79,6 +79,11 @@ namespace modulith::patch {
   // The notes inside a box of steps [from, to) and notes [low, high].
   NoteSelection notesInBox(const Sequencer& seq, float from, float to, int low, int high);
 
+  // After an edit (from `before`): the automatic chords it did not change, which would now be
+  // voiced again from the chord before them, keep the notes they had (fixed as placed by hand),
+  // so moving one note moves nothing else in the progression.
+  void keepOtherVoicings(Sequencer& seq, const Sequencer& before);
+
   // ---- The scale ----
   bool noteInScale(const Sequencer& seq, int note);
   // The next note of the scale above (direction > 0) or below; in a chromatic scale, a semitone.
