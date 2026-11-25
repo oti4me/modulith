@@ -22,6 +22,9 @@ Changes made for Modulith (Apache-2.0 section 4b):
   `sanitise` and `maximum`, so a damaged or hand-made patch always stays within range. Bounds
   checks were added where a table is indexed by a patch value. `oscSync` also clears the
   feedback memory.
+- `isCarrier` is true only for operators that write the output bus (the original also counted
+  modulators that add onto a shared bus); it decides which operators the brightness offset
+  reaches and when a released voice has finished.
 
 The voice patch format, and the envelope, LFO and pitch tables measured from the original
 instrument, are what make existing six-operator patches sound as they were made to. No factory

@@ -5962,3 +5962,15 @@ TEST_CASE("factory presets: every named macro changes the sound", "[presets]") {
     }
   }
 }
+
+TEST_CASE("six-operator FM: each algorithm hears the operators the original does", "[fm6]") {
+  // Carriers per algorithm (1..32), as the original instrument's algorithm chart draws them.
+  const int kCarriers[32] = { 2, 2, 2, 2, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 3, 3, 4, 4, 4, 5, 5, 3, 3, 3, 4, 4, 5, 6 };
+  for (int a = 0; a < 32; ++a) {
+    int count = 0;
+    for (int op = 0; op < 6; ++op)
+      count += fm6::Core::isCarrier(a, op) ? 1 : 0;
+    INFO("algorithm " << a + 1);
+    CHECK(count == kCarriers[a]);
+  }
+}

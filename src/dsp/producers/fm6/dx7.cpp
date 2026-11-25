@@ -545,7 +545,9 @@ namespace modulith::fm6 {
 
   uint8_t Core::flags(int algorithm, int op) { return kAlgorithms[clampValue(algorithm, 0, 31)][clampValue(op, 0, 5)]; }
 
-  bool Core::isCarrier(int algorithm, int op) { return (kAlgorithms[clampValue(algorithm, 0, 31)][op] & kOutBusAdd) != 0; }
+  // Heard: it writes the output bus. (The add flag alone also marks modulators that add onto a
+  // shared bus, as in algorithm 16.)
+  bool Core::isCarrier(int algorithm, int op) { return (kAlgorithms[clampValue(algorithm, 0, 31)][clampValue(op, 0, 5)] & 3) == 0; }
 
   // ---------------------------------------------------------------- voice
 
