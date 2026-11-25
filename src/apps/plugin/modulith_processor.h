@@ -24,10 +24,12 @@
 
 #include "juce_ui.h"
 #include "engine_host.h"
+#include "preset_library.h"
 #include "ui_common.h"
 
 #include <array>
 #include <memory>
+#include <thread>
 
 class ModulithProcessor : public juce::AudioProcessor, private juce::Timer {
   public:
@@ -71,6 +73,9 @@ class ModulithProcessor : public juce::AudioProcessor, private juce::Timer {
     modulith::patch::EngineHost& host() { return host_; }
     // How the editor is arranged: kept here so it survives the window, and saved with the project.
     modulith::ui2::EditorLayout& layout() { return layout_; }
+    // The preset library: made, and read, when the plugin loads (on a thread of its own), so
+    // the browser has its presets ready; the editor shares it.
+    std::shared_ptr<modulith::patch::PresetLibrary> library() { return library_; }
     // Changing the oversampling prepares every node again, so audio is suspended briefly.
     void setOversampling(int oversample);
     // The master volume (the output level, saved with the project, not the patch), from the
@@ -89,6 +94,8 @@ class ModulithProcessor : public juce::AudioProcessor, private juce::Timer {
     std::vector<HostParameter*> parameters_;
     double sample_rate_ = 44100.0;
     bool prepared_ = false;
+    std::shared_ptr<modulith::patch::PresetLibrary> library_;
+    std::thread library_scan_;
 #if MODULITH_FX
     std::vector<float> bypass_[2]; // the input while bypassed, for its delay
     int bypass_at_ = 0;

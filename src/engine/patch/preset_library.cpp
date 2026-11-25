@@ -47,14 +47,23 @@ namespace modulith::patch {
 
   bool PresetLibrary::readInfo(const File& file, PresetInfo& info) {
     try {
-      json data = json::parse(file.loadFileAsString().toStdString());
+      // Only the top-level name, author, comments, tags and format are kept: the rest of the
+      // patch (wavetables and all) is passed over without being built.
+      json::parser_callback_t keep = [](int depth, json::parse_event_t event, json& parsed) {
+        if (depth == 1 && event == json::parse_event_t::key) {
+          const std::string& key = parsed.get_ref<const std::string&>();
+          return key == "name" || key == "author" || key == "comments" || key == "tags" || key == "format";
+        }
+        return true;
+      };
+      json data = json::parse(file.loadFileAsString().toStdString(), keep);
       if (!data.is_object() || data.value("format", 0) != kFormatVersion)
         return false;
+      info = PresetInfo();
       info.file = file;
       info.name = data.value("name", file.getFileNameWithoutExtension().toStdString());
       info.author = data.value("author", "");
       info.comments = data.value("comments", "");
-      info.tags.clear();
       if (data.count("tags") && data["tags"].is_array()) {
         for (const json& tag : data["tags"]) {
           if (tag.is_string())
@@ -67,10 +76,87 @@ namespace modulith::patch {
     }
   }
 
+  void PresetLibrary::loadIndex() {
+    // (Under mutex_.) What earlier sessions read, kept while the file's size and date agree.
+    index_loaded_ = true;
+    File index = root_.getChildFile(kIndexName);
+    if (!index.existsAsFile())
+      return;
+    try {
+      json data = json::parse(index.loadFileAsString().toStdString());
+      if (!data.is_object() || data.value("version", 0) != 1 || !data.count("presets") || !data["presets"].is_array())
+        return;
+      for (const json& item : data["presets"]) {
+        Cached cached;
+        String path(item.value("path", std::string()));
+        if (path.isEmpty())
+          continue;
+        cached.modified = Time(item.value("modified", static_cast<int64>(0)));
+        cached.size = item.value("size", static_cast<int64>(0));
+        cached.valid = item.value("valid", false);
+        cached.info.name = item.value("name", std::string());
+        cached.info.author = item.value("author", std::string());
+        cached.info.comments = item.value("comments", std::string());
+        if (item.count("tags") && item["tags"].is_array())
+          for (const json& tag : item["tags"])
+            if (tag.is_string())
+              cached.info.tags.push_back(tag.get<std::string>());
+        cache_[root_.getChildFile(path).getFullPathName()] = std::move(cached);
+      }
+    } catch (const std::exception&) {
+      // A damaged index is read again from the patches.
+    }
+  }
+
+  void PresetLibrary::saveIndex() const {
+    json presets = json::array();
+    for (const auto& [path, cached] : cache_) {
+      json item = { { "path", File(path).getRelativePathFrom(root_).replaceCharacter('\\', '/').toStdString() },
+                    { "modified", cached.modified.toMilliseconds() },
+                    { "size", cached.size },
+                    { "valid", cached.valid } };
+      if (cached.valid) {
+        item["name"] = cached.info.name;
+        item["author"] = cached.info.author;
+        item["comments"] = cached.info.comments;
+        item["tags"] = cached.info.tags;
+      }
+      presets.push_back(std::move(item));
+    }
+    json data = { { "version", 1 }, { "presets", presets } };
+    root_.getChildFile(kIndexName).replaceWithText(data.dump());
+  }
+
+  std::shared_ptr<PresetLibrary> PresetLibrary::shared(const File& root) {
+    static std::mutex lock;
+    static std::map<String, std::weak_ptr<PresetLibrary>> libraries;
+    std::lock_guard<std::mutex> guard(lock);
+    std::weak_ptr<PresetLibrary>& slot = libraries[root.getFullPathName()];
+    std::shared_ptr<PresetLibrary> library = slot.lock();
+    if (!library) {
+      library = std::make_shared<PresetLibrary>(root);
+      slot = library;
+    }
+    return library;
+  }
+
+  std::vector<PresetInfo> PresetLibrary::lastScan() const {
+    std::lock_guard<std::mutex> lock(last_mutex_);
+    return last_;
+  }
+
+  bool PresetLibrary::hasScanned() const {
+    std::lock_guard<std::mutex> lock(last_mutex_);
+    return scanned_;
+  }
+
   std::vector<PresetInfo> PresetLibrary::scan() {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (!index_loaded_)
+      loadIndex();
     std::vector<PresetInfo> presets;
     std::map<String, Cached> next;
+    bool changed = false;
     if (root_.isDirectory()) {
       for (const RangedDirectoryIterator::value_type& entry :
            RangedDirectoryIterator(root_, true, String("*") + kExtension, File::findFiles)) {
@@ -78,13 +164,15 @@ namespace modulith::patch {
         String key = file.getFullPathName();
         Cached cached;
         auto found = cache_.find(key);
-        if (found != cache_.end() && found->second.modified == entry.getModificationTime() &&
+        // (Dates compared to the millisecond, as the index keeps them.)
+        if (found != cache_.end() && found->second.modified.toMilliseconds() == entry.getModificationTime().toMilliseconds() &&
             found->second.size == entry.getFileSize()) {
           cached = found->second;
         } else {
           cached.modified = entry.getModificationTime();
           cached.size = entry.getFileSize();
           cached.valid = readInfo(file, cached.info);
+          changed = true;
         }
         cached.info.file = file;
         cached.info.folder = relativeFolder(file, root_);
@@ -93,12 +181,20 @@ namespace modulith::patch {
         next[key] = std::move(cached);
       }
     }
+    changed = changed || next.size() != cache_.size();
     cache_ = std::move(next);
+    if (changed && root_.isDirectory())
+      saveIndex();
     std::sort(presets.begin(), presets.end(), [](const PresetInfo& a, const PresetInfo& b) {
       if (a.folder != b.folder)
         return lower(a.folder) < lower(b.folder);
       return lower(a.name) < lower(b.name);
     });
+    {
+      std::lock_guard<std::mutex> last(last_mutex_);
+      last_ = presets;
+      scanned_ = true;
+    }
     return presets;
   }
 

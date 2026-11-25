@@ -22,6 +22,7 @@
 #include "juce_engine.h"
 
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -49,14 +50,24 @@ namespace modulith::patch {
       static constexpr const char* kExtension = ".modulith";
       // ~/Music/Modulith/Presets
       static File defaultRoot();
+      // One library per folder for the whole process (every plugin instance shares it, and what
+      // it has read).
+      static std::shared_ptr<PresetLibrary> shared(const File& root);
 
       explicit PresetLibrary(File root = defaultRoot()) : root_(std::move(root)) { }
 
       const File& root() const { return root_; }
 
       // Reads every patch under the root (sorted by folder, then name). Unchanged files reuse
-      // what an earlier scan read. Any thread; scans are serialised.
+      // what an earlier scan read, here or (from the index kept in the root) in an earlier
+      // session. Any thread; scans are serialised.
       std::vector<PresetInfo> scan();
+      // What the last scan found, without looking at the disk (empty before the first). For a
+      // browser to show at once while a scan brings it up to date.
+      std::vector<PresetInfo> lastScan() const;
+      bool hasScanned() const;
+      // The index file in the root: what each patch is called, by path, size and date.
+      static constexpr const char* kIndexName = ".preset_index.json";
       // Every folder under the root, relative and sorted ("" first).
       std::vector<std::string> folders() const;
 
@@ -75,8 +86,14 @@ namespace modulith::patch {
           PresetInfo info;
       };
 
+      void loadIndex();
+      void saveIndex() const;
       File root_;
       std::mutex mutex_;
+      mutable std::mutex last_mutex_;
       std::map<String, Cached> cache_;
+      std::vector<PresetInfo> last_;
+      bool scanned_ = false;
+      bool index_loaded_ = false;
   };
 } // namespace modulith::patch

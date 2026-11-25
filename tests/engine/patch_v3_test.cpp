@@ -36,6 +36,8 @@
 #include "wavetable_creator.h"
 
 #include <algorithm>
+#include <iostream>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <functional>
@@ -5271,5 +5273,54 @@ TEST_CASE("Modulith FX: our factory presets load, sound and install once", "[fxp
   root.getChildFile("Factory/Motion/Trance Gate.modulith").deleteFile();
   CHECK(installFactoryFxPresets(root) == 0);
   CHECK(!root.getChildFile("Factory/Motion/Trance Gate.modulith").existsAsFile());
+  root.deleteRecursively();
+}
+
+
+TEST_CASE("Presets: read for their names alone, remembered in an index between sessions", "[presets]") {
+  juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("modulith_test_preset_index");
+  root.deleteRecursively();
+  REQUIRE(root.getChildFile("Pads").createDirectory());
+  auto write = [&](const std::string& path, const std::string& name, std::vector<std::string> tags) {
+    Patch patch = initPatch();
+    patch.name = name;
+    patch.author = "Someone";
+    patch.tags = std::move(tags);
+    REQUIRE(root.getChildFile(path).replaceWithText(toJson(patch).dump(2)));
+  };
+  write("One.modulith", "First", { "bass" });
+  write("Pads/Two.modulith", "Second", { "pad", "warm" });
+  REQUIRE(root.getChildFile("Not a patch.modulith").replaceWithText("{ broken"));
+
+  // Its name, author and tags, without the rest.
+  PresetInfo info;
+  REQUIRE(PresetLibrary::readInfo(root.getChildFile("Pads/Two.modulith"), info));
+  CHECK(info.name == "Second");
+  CHECK(info.author == "Someone");
+  CHECK(info.tags == std::vector<std::string>{ "pad", "warm" });
+  CHECK(!PresetLibrary::readInfo(root.getChildFile("Not a patch.modulith"), info));
+
+  {
+    PresetLibrary library(root);
+    CHECK(!library.hasScanned());
+    std::vector<PresetInfo> found = library.scan();
+    REQUIRE(found.size() == 2);
+    CHECK(library.hasScanned());
+    CHECK(library.lastScan().size() == 2);
+    CHECK(root.getChildFile(PresetLibrary::kIndexName).existsAsFile());
+  }
+  // A new session: the same, from the index; a changed file is read again.
+  write("Pads/Two.modulith", "Second, renamed", { "pad" });
+  PresetLibrary again(root);
+  std::vector<PresetInfo> found = again.scan();
+  REQUIRE(found.size() == 2);
+  bool renamed = false;
+  for (const PresetInfo& preset : found)
+    renamed = renamed || preset.name == "Second, renamed";
+  CHECK(renamed);
+  CHECK(found[0].folder == "");
+  CHECK(found[1].folder == "Pads");
+  // One library per folder in the process.
+  CHECK(PresetLibrary::shared(root) == PresetLibrary::shared(root));
   root.deleteRecursively();
 }

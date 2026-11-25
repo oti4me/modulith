@@ -16,6 +16,8 @@
 
 #include "modulith_processor.h"
 
+#include "fx_presets.h"
+
 #include "modulith_editor.h"
 
 // A host parameter that forwards to the engine host. Its name follows what the slot or macro
@@ -70,6 +72,21 @@ ModulithProcessor::ModulithProcessor() :
                              .withOutput("Output", juce::AudioChannelSet::stereo(), true)) {
 #endif
   host_.editor().reset();
+  // The presets, read now (off this thread) so they are listed the moment the browser opens.
+  // Modulith FX keeps its own beside the synth's, its factory set written on first use.
+  juce::File presets = modulith::patch::PresetLibrary::defaultRoot();
+#if MODULITH_FX
+  presets = presets.getSiblingFile("FX Presets");
+#endif
+  library_ = modulith::patch::PresetLibrary::shared(presets);
+  if (!library_->hasScanned())
+    library_scan_ = std::thread([library = library_, presets] {
+#if MODULITH_FX
+    modulith::patch::installFactoryFxPresets(presets);
+#endif
+    (void)presets;
+    library->scan();
+  });
   host_.prepare(sample_rate_);
   host_.idle();
   for (int i = 0; i < modulith::patch::EngineHost::kNumHostParameters; ++i) {
@@ -83,6 +100,8 @@ ModulithProcessor::ModulithProcessor() :
 
 ModulithProcessor::~ModulithProcessor() {
   stopTimer();
+  if (library_scan_.joinable())
+    library_scan_.join();
 }
 
 bool ModulithProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {

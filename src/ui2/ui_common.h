@@ -184,7 +184,12 @@ namespace modulith::ui2 {
       // Modulith FX: the editor shows the effect plugin's window (set before it is made).
       bool effectPlugin() const { return effect_plugin_; }
       void setEffectPlugin(bool effect) { effect_plugin_ = effect; }
-      void setLibraryRoot(const juce::File& root) { library_ = std::make_unique<patch::PresetLibrary>(root); }
+      void setLibraryRoot(const juce::File& root) { library_ = std::make_shared<patch::PresetLibrary>(root); }
+      // The plugin's own library (kept, and scanned, from when the plugin loads).
+      void setLibrary(std::shared_ptr<patch::PresetLibrary> library) {
+        if (library)
+          library_ = std::move(library);
+      }
       // The file the patch was last loaded from or saved to.
       juce::File current_preset;
       // The browser's current list (its folder, search and tags), for the top bar's < and >.
@@ -218,7 +223,7 @@ namespace modulith::ui2 {
       std::set<std::string> modulated_;
       int modulated_revision_ = -1;
       EditorLayout* layout_ = &own_layout_;
-      std::unique_ptr<patch::PresetLibrary> library_ = std::make_unique<patch::PresetLibrary>();
+      std::shared_ptr<patch::PresetLibrary> library_ = std::make_shared<patch::PresetLibrary>();
       bool effect_plugin_ = false;
   };
 

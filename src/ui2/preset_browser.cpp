@@ -484,13 +484,18 @@ namespace modulith::ui2 {
 
   void PresetBrowser::refresh() {
     refreshInfo();
+    // What the library already knows (it reads its presets when the plugin loads) is shown at
+    // once; a scan then brings it up to date.
+    if (presets_.empty() && !scanning_ && context_.library().hasScanned())
+      scanFinished(context_.library().lastScan(), context_.library().folders());
     if (scanning_.exchange(true)) {
       rescan_pending_ = true;
       return;
     }
     if (scanner_.joinable())
       scanner_.join();
-    count_.setText("Scanning...", juce::dontSendNotification);
+    if (presets_.empty())
+      count_.setText("Scanning...", juce::dontSendNotification);
     juce::Component::SafePointer<PresetBrowser> safe(this);
     patch::PresetLibrary* library = &context_.library();
     std::shared_ptr<std::atomic<bool>> alive = alive_;

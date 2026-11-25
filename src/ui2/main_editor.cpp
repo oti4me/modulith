@@ -1462,7 +1462,7 @@ namespace modulith::ui2 {
       void stepPreset(int direction) {
         std::vector<juce::File> files = context_.preset_order;
         if (files.empty()) {
-          for (const patch::PresetInfo& preset : context_.library().scan())
+          for (const patch::PresetInfo& preset : context_.library().hasScanned() ? context_.library().lastScan() : context_.library().scan())
             files.push_back(preset.file);
         }
         if (files.empty()) {
