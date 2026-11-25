@@ -363,12 +363,13 @@ namespace modulith::ui2 {
       return nullptr;
     }
 
-    // The input: its gain, a meter of what comes in, and a send to each lane.
+    // The input: its gain beside a meter of what comes in (with its peak), then a send to
+    // each lane (an empty slot for a lane not yet made).
     class FxInput : public juce::Component, private juce::Timer {
       public:
         explicit FxInput(UiContext& context) : context_(context) {
           const patch::Patch& patch = context.patch();
-          gain_ = controlFor(context, patch.input, "gain", themed(0xff9a9ca0));
+          gain_ = controlFor(context, patch.input, "gain", themed(0xffbbbbbb));
           if (gain_) {
             gain_->setStyle(ParamControl::Style::kKnob);
             gain_->setLabel("Gain");
@@ -379,65 +380,127 @@ namespace modulith::ui2 {
             if (!send)
               continue;
             send->setStyle(ParamControl::Style::kKnob);
-            send->setLabel("To " + juce::String::charToString(static_cast<juce::juce_wchar>('A' + i)));
+            send->setLabel(juce::String::charToString(static_cast<juce::juce_wchar>('A' + i)));
+            send->setTooltip("How much of the input goes into " + juce::String(patch.lanes[i].name));
             addAndMakeVisible(*send);
             sends_.push_back(std::move(send));
           }
           startTimerHz(30);
         }
         void resized() override {
-          // Gain and the meter on the top row, a send per lane under them.
-          auto area = getLocalBounds().withTrimmedLeft(kStrip).reduced(6, 4);
-          auto top = area.removeFromTop(area.getHeight() / 2);
+          auto area = getLocalBounds().withTrimmedLeft(kStrip).reduced(8, 6);
+          auto top = area.removeFromTop(area.getHeight() / 2 - 2);
           if (gain_)
-            gain_->setBounds(top.removeFromLeft(56));
-          meter_ = top.reduced(6, 0).withSizeKeepingCentre(top.getWidth() - 12, 34);
+            gain_->setBounds(top.removeFromLeft(52).withSizeKeepingCentre(52, std::min(top.getHeight(), 70)));
+          top.removeFromLeft(6);
+          meter_ = top.withSizeKeepingCentre(top.getWidth(), 40);
+          area.removeFromTop(4);
+          divider_ = area.getY();
+          area.removeFromTop(4);
+          heading_ = area.removeFromTop(14);
+          slots_.clear();
           int each = area.getWidth() / patch::kMaxEffectLanes;
-          for (size_t i = 0; i < sends_.size(); ++i)
-            sends_[i]->setBounds(area.getX() + static_cast<int>(i) * each, area.getY(), each, area.getHeight());
+          for (int i = 0; i < patch::kMaxEffectLanes; ++i) {
+            juce::Rectangle<int> slot(area.getX() + i * each, area.getY(), each, area.getHeight());
+            slots_.push_back(slot);
+            if (i < static_cast<int>(sends_.size()))
+              sends_[static_cast<size_t>(i)]->setBounds(slot.withSizeKeepingCentre(each, std::min(slot.getHeight(), 66)));
+          }
         }
         void paint(juce::Graphics& g) override {
           auto bounds = getLocalBounds().toFloat();
-          g.setColour(themed(0xff2c2f33));
-          g.fillRoundedRectangle(bounds, 5.0f);
+          g.setColour(themed(0xff27292d));
+          g.fillRoundedRectangle(bounds.reduced(0.5f), 5.0f);
+          g.setColour(themed(0xff2e3135));
+          g.drawRoundedRectangle(bounds.reduced(0.5f), 5.0f, 1.0f);
           auto strip = bounds.removeFromLeft(static_cast<float>(kStrip));
-          g.setColour(themed(0xff292b30));
-          g.fillRoundedRectangle(strip, 5.0f);
-          g.setColour(colours::kBrightText.withAlpha(0.8f));
-          g.fillEllipse(strip.getCentreX() - 5.0f, strip.getY() + 9.0f, 10.0f, 10.0f);
-          skin::drawVerticalText(g, "INPUT", strip.withTrimmedTop(24.0f), fonts::light(13.0f), colours::kText);
-          // What comes in, left over right, with a line at full scale.
+          juce::Path end;
+          end.addRoundedRectangle(strip.getX() + 1.0f, strip.getY() + 1.0f, strip.getWidth() - 1.0f, strip.getHeight() - 2.0f, 4.5f, 4.5f, true, false, true, false);
+          g.setColour(themed(0xff2f3136));
+          g.fillPath(end);
+          skin::drawVerticalText(g, "INPUT", strip.withTrimmedTop(8.0f).withTrimmedBottom(8.0f), fonts::light(12.0f), colours::kText);
+          // The meter: what comes in, left over right, its peak in dB above, ticks under.
           auto meter = meter_.toFloat();
+          auto label = meter.removeFromTop(13.0f);
           g.setColour(colours::kDimText);
           g.setFont(fonts::label(10.0f));
-          g.drawText("IN", meter.removeFromTop(13.0f), juce::Justification::centredLeft);
+          g.drawText("IN", label, juce::Justification::centredLeft);
+          float loudest = std::max(level_[0], level_[1]);
+          float db = 20.0f * std::log10(std::max(1e-5f, held_));
+          g.setColour(db > -0.5f ? themed(0xffe0564a) : juce::Colour(colours::kText));
+          g.drawText(held_ < 1e-4f ? juce::String::fromUTF8("-\xe2\x88\x9e") : juce::String(db, 1), label, juce::Justification::centredRight);
+          (void)loudest;
+          auto fillFor = [](float level) {
+            float d = 20.0f * std::log10(std::max(1e-5f, level));
+            return juce::jlimit(0.0f, 1.0f, (d + 48.0f) / 48.0f);
+          };
           for (int side = 0; side < 2; ++side) {
-            auto bar = meter.removeFromTop(7.0f);
+            auto bar = meter.removeFromTop(6.0f);
             meter.removeFromTop(3.0f);
-            g.setColour(themed(0xff22252a));
+            g.setColour(themed(0xff1e2024));
             g.fillRoundedRectangle(bar, 2.0f);
-            float db = 20.0f * std::log10(std::max(1e-4f, level_[side]));
-            float fill = juce::jlimit(0.0f, 1.0f, (db + 48.0f) / 54.0f);
-            g.setColour(db > -0.5f ? themed(0xffe0564a) : themed(0xff46c06a));
+            float fill = fillFor(level_[side]);
+            juce::ColourGradient gradient(themed(0xff3aa65c), bar.getX(), 0.0f, themed(0xffd8b846), bar.getRight() - bar.getWidth() * 0.12f, 0.0f, false);
+            g.setGradientFill(gradient);
             g.fillRoundedRectangle(bar.withWidth(bar.getWidth() * fill), 2.0f);
+          }
+          g.setColour(themed(0xff4a4d52));
+          for (float tick : { -24.0f, -12.0f, -6.0f, 0.0f }) {
+            float x = meter.getX() + meter.getWidth() * (tick + 48.0f) / 48.0f;
+            g.fillRect(x - 0.5f, meter.getY(), 1.0f, 3.0f);
+          }
+          // Between the two halves, then the sends' heading and the empty slots.
+          g.setColour(themed(0xff33363b));
+          g.fillRect(static_cast<float>(kStrip + 8), static_cast<float>(divider_), bounds.getWidth() - 16.0f, 1.0f);
+          g.setColour(colours::kDimText);
+          g.setFont(fonts::label(10.0f));
+          g.drawText("SENDS", heading_, juce::Justification::centredLeft);
+          for (size_t i = sends_.size(); i < slots_.size(); ++i) {
+            auto slot = slots_[i].toFloat();
+            auto circle = slot.withSizeKeepingCentre(30.0f, 30.0f).translated(0.0f, -8.0f);
+            juce::Path ring;
+            ring.addEllipse(circle);
+            juce::Path dashed;
+            const float dashes[] = { 3.0f, 3.0f };
+            juce::PathStrokeType(1.0f).createDashedStroke(dashed, ring, dashes, 2);
+            g.setColour(themed(0xff44474c));
+            g.fillPath(dashed);
+            g.setColour(themed(0xff5a5d62));
+            g.drawText(juce::String::charToString(static_cast<juce::juce_wchar>('A' + i)), slot.withTrimmedTop(slot.getHeight() - 22.0f),
+                       juce::Justification::centred);
           }
         }
 
       private:
-        static constexpr int kStrip = 24;
+        static constexpr int kStrip = 22;
         void timerCallback() override {
+          float loudest = 0.0f;
           for (int side = 0; side < 2; ++side) {
             float value = 0.0f;
             context_.liveOutput(patch::kInputId, 0, value, side);
             level_[side] = std::max(value, level_[side] * 0.85f);
+            loudest = std::max(loudest, value);
           }
+          // The peak holds a moment, then falls.
+          if (loudest >= held_) {
+            held_ = loudest;
+            hold_ticks_ = 45;
+          }
+          else if (hold_ticks_ > 0)
+            hold_ticks_--;
+          else
+            held_ *= 0.9f;
           repaint(meter_.expanded(2));
         }
         UiContext& context_;
         std::unique_ptr<ParamControl> gain_;
         std::vector<std::unique_ptr<ParamControl>> sends_;
-        juce::Rectangle<int> meter_;
+        std::vector<juce::Rectangle<int>> slots_;
+        juce::Rectangle<int> meter_, heading_;
+        int divider_ = 0;
         float level_[2] = { 0.0f, 0.0f };
+        float held_ = 0.0f;
+        int hold_ticks_ = 0;
     };
 
     // A lane's effects, in order, as rows: the list in a lane's column (scrolls when long).
@@ -451,8 +514,20 @@ namespace modulith::ui2 {
           const patch::Lane* lane = patch.findLane(lane_id_);
           return lane ? lane->effects : patch.master.effects;
         }
-        int height() const { return std::max(kRow, static_cast<int>(effects().size()) * (kRow + kGap) - kGap); }
-        juce::Rectangle<int> row(int i) const { return { 0, i * (kRow + kGap), getWidth(), kRow }; }
+        int height() const { return std::max(kRow, static_cast<int>(effects().size()) * (kRow + kGap) - kGap) + 4; }
+        juce::Rectangle<int> row(int i) const { return { 0, 2 + i * (kRow + kGap), getWidth(), kRow }; }
+        juce::Rectangle<int> removeArea(int i) const { return row(i).removeFromRight(22); }
+        // Where a dragged effect would land: the gap before row `gap` (or after the last); -1 none.
+        void setDropGap(int gap) {
+          if (gap != drop_gap_) {
+            drop_gap_ = gap;
+            repaint();
+          }
+        }
+        int gapAt(int y) const {
+          int count = static_cast<int>(effects().size());
+          return juce::jlimit(0, count, (y - 2 + (kRow + kGap) / 2) / (kRow + kGap));
+        }
         void paint(juce::Graphics& g) override {
           const std::vector<patch::Module>& list = effects();
           if (list.empty()) {
@@ -470,7 +545,17 @@ namespace modulith::ui2 {
             g.fillEllipse(static_cast<float>(r.getX() + 8), static_cast<float>(r.getCentreY() - 4), 8.0f, 8.0f);
             g.setColour(effect.enabled ? juce::Colour(colours::kText) : juce::Colour(colours::kDimText));
             g.setFont(fonts::label(12.0f));
-            g.drawText(effect.name, r.withTrimmedLeft(24).withTrimmedRight(6), juce::Justification::centredLeft, true);
+            g.drawText(effect.name, r.withTrimmedLeft(24).withTrimmedRight(26), juce::Justification::centredLeft, true);
+            // Remove: a small cross at the row's end, brighter under the pointer.
+            auto cross = removeArea(i).toFloat().withSizeKeepingCentre(8.0f, 8.0f);
+            g.setColour(hover_ == i && hover_remove_ ? juce::Colour(colours::kBrightText) : hover_ == i ? juce::Colour(colours::kText) : themed(0xff6a6c70));
+            g.drawLine(cross.getX(), cross.getY(), cross.getRight(), cross.getBottom(), 1.3f);
+            g.drawLine(cross.getX(), cross.getBottom(), cross.getRight(), cross.getY(), 1.3f);
+          }
+          if (drop_gap_ >= 0) {
+            int y = drop_gap_ < static_cast<int>(list.size()) ? row(drop_gap_).getY() - 2 : row(static_cast<int>(list.size()) - 1).getBottom() + 1;
+            g.setColour(colours::kBrightText);
+            g.fillRoundedRectangle(0.0f, static_cast<float>(y - 1), static_cast<float>(getWidth()), 2.0f, 1.0f);
           }
         }
         int indexAt(juce::Point<int> at) const {
@@ -481,14 +566,30 @@ namespace modulith::ui2 {
         }
         void mouseMove(const juce::MouseEvent& event) override {
           int over = indexAt(event.getPosition());
-          if (over != hover_) {
+          bool remove = over >= 0 && removeArea(over).contains(event.getPosition());
+          if (over != hover_ || remove != hover_remove_) {
             hover_ = over;
+            hover_remove_ = remove;
             repaint();
           }
         }
         void mouseExit(const juce::MouseEvent&) override {
           hover_ = -1;
+          hover_remove_ = false;
           repaint();
+        }
+        void mouseDown(const juce::MouseEvent&) override { dragged_ = false; }
+        // Dragged: the effect goes where it is dropped (in this lane, another, or the master).
+        void mouseDrag(const juce::MouseEvent& event) override {
+          int index = indexAt(event.getMouseDownPosition());
+          if (index < 0 || event.getDistanceFromDragStart() < 6 || removeArea(index).contains(event.getMouseDownPosition()))
+            return;
+          auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this);
+          if (!container || container->isDragAndDropActive())
+            return;
+          dragged_ = true;
+          juce::Image image = createComponentSnapshot(row(index), true, 1.0f);
+          container->startDragging("module:" + juce::String(effects()[static_cast<size_t>(index)].id), this, juce::ScaledImage(image));
         }
         void mouseUp(const juce::MouseEvent& event) override {
           int index = indexAt(event.getPosition());
@@ -496,21 +597,30 @@ namespace modulith::ui2 {
             getParentComponent()->mouseUp(event.getEventRelativeTo(getParentComponent()));
             return;
           }
-          if (index >= 0 && onEffect)
-            onEffect(effects()[static_cast<size_t>(index)].id);
+          if (dragged_ || index < 0)
+            return;
+          std::string id = effects()[static_cast<size_t>(index)].id;
+          if (removeArea(index).contains(event.getPosition())) {
+            context_.check(context_.editor().removeModule(id));
+            return;
+          }
+          if (onEffect)
+            onEffect(id);
         }
 
       private:
         UiContext& context_;
         std::string lane_id_;
         int hover_ = -1;
+        bool hover_remove_ = false, dragged_ = false;
+        int drop_gap_ = -1;
     };
 
     // A lane (or the master) in the overview: its name, mute and menu; its effects (scrolling
     // when they outgrow the column); + Effect and where it goes on one line under them, always
     // in view; its level along the foot. A click picks it (its effects show full size below); a
     // click on an effect picks it and scrolls to that effect.
-    class FxLaneColumn : public juce::Component {
+    class FxLaneColumn : public juce::Component, public juce::DragAndDropTarget {
       public:
         FxLaneColumn(UiContext& context, std::string lane_id, int index, bool selected) :
             context_(context), lane_id_(std::move(lane_id)), index_(index), selected_(selected), list_(context, lane_id_) {
@@ -631,6 +741,38 @@ namespace modulith::ui2 {
           }
           if (onSelect)
             onSelect(lane_id_);
+        }
+
+        // An effect dragged here (from a list or a panel below) lands between the rows it is over.
+        bool isInterestedInDragSource(const SourceDetails& details) override {
+          juce::String description = details.description.toString();
+          if (!description.startsWith("module:"))
+            return false;
+          std::string id = description.fromFirstOccurrenceOf("module:", false, false).toStdString();
+          const patch::Patch& patch = context_.patch();
+          for (const patch::Module& effect : patch.master.effects)
+            if (effect.id == id)
+              return true;
+          for (const patch::Lane& lane : patch.lanes)
+            for (const patch::Module& effect : lane.effects)
+              if (effect.id == id)
+                return true;
+          return false;
+        }
+        int gapFor(juce::Point<int> at) const {
+          int y = at.y - view_.getY() + view_.getViewPositionY();
+          if (at.y >= footer_.getY())
+            return static_cast<int>(list_.effects().size());
+          return list_.gapAt(y);
+        }
+        void itemDragEnter(const SourceDetails& details) override { list_.setDropGap(gapFor(details.localPosition)); }
+        void itemDragMove(const SourceDetails& details) override { list_.setDropGap(gapFor(details.localPosition)); }
+        void itemDragExit(const SourceDetails&) override { list_.setDropGap(-1); }
+        void itemDropped(const SourceDetails& details) override {
+          int gap = gapFor(details.localPosition);
+          list_.setDropGap(-1);
+          std::string id = details.description.toString().fromFirstOccurrenceOf("module:", false, false).toStdString();
+          context_.check(context_.editor().moveModule(id, lane_id_, gap));
         }
 
       private:
