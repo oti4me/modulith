@@ -5239,3 +5239,37 @@ TEST_CASE("Modulith FX: three lanes at most, saved and loaded, and synth patches
   fx.lanes[0].effects.push_back(limiter);
   CHECK(std::abs(outputLatencyMs(fx, 48000.0) - 5.0) < 0.01);
 }
+
+
+#include "fx_presets.h"
+
+TEST_CASE("Modulith FX: our factory presets load, sound and install once", "[fxplugin]") {
+  const std::vector<FxPreset>& presets = factoryFxPresets();
+  CHECK(presets.size() == 20);
+  std::set<std::string> names;
+  for (const FxPreset& preset : presets) {
+    INFO(preset.patch.name);
+    CHECK(names.insert(preset.patch.name).second);
+    CHECK(preset.patch.effect);
+    std::string error;
+    CHECK(validate(preset.patch, &error));
+    // Saved and read back, then played: a sine goes in, something finite and audible comes out.
+    Patch back;
+    REQUIRE(fromJson(toJson(preset.patch), back, &error));
+    std::vector<float> input;
+    std::vector<float> out = playEffect([&](PatchEditor& editor) { REQUIRE(editor.load(back)); }, &input);
+    CHECK(finite(out));
+    // Audible (a sweeping filter on a lone sine lets little of it through at times).
+    CHECK(rms(out) > 0.003f);
+    CHECK(peakOf(out) < 4.0f);
+  }
+  juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("modulith_test_fx_presets");
+  root.deleteRecursively();
+  CHECK(installFactoryFxPresets(root) == 20);
+  CHECK(root.getChildFile("Factory/Motion/Trance Gate.modulith").existsAsFile());
+  // Once there, the folder is the user's: nothing is written again.
+  root.getChildFile("Factory/Motion/Trance Gate.modulith").deleteFile();
+  CHECK(installFactoryFxPresets(root) == 0);
+  CHECK(!root.getChildFile("Factory/Motion/Trance Gate.modulith").existsAsFile());
+  root.deleteRecursively();
+}

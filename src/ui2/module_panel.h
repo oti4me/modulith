@@ -65,6 +65,13 @@ namespace modulith::ui2 {
       void resized() override;
       void paint(juce::Graphics& g) override;
       void paintOverChildren(juce::Graphics& g) override;
+      // Outlined as the effect picked (Modulith FX).
+      void setHighlighted(bool highlighted) {
+        if (highlighted != highlighted_) {
+          highlighted_ = highlighted;
+          repaint();
+        }
+      }
       void mouseDrag(const juce::MouseEvent& event) override;
       void mouseDown(const juce::MouseEvent& event) override;
       void mouseDoubleClick(const juce::MouseEvent& event) override;
@@ -130,6 +137,7 @@ namespace modulith::ui2 {
       std::vector<std::unique_ptr<ParamControl>> controls_;
       std::unique_ptr<juce::FileChooser> chooser_;
       bool drop_hover_ = false;
+      bool highlighted_ = false;
       std::unique_ptr<Face> face_;
       // Sources: a row for each other generator driving this one, under the face.
       std::vector<std::unique_ptr<DriveRow>> drive_rows_;

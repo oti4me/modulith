@@ -16,6 +16,8 @@
 
 #include "modulith_editor.h"
 
+#include "fx_presets.h"
+
 ModulithEditor::ModulithEditor(ModulithProcessor& processor) :
     juce::AudioProcessorEditor(processor), processor_(processor),
     context_(processor.host(), [&processor](int oversample) { processor.setOversampling(oversample); }) {
@@ -26,6 +28,7 @@ ModulithEditor::ModulithEditor(ModulithProcessor& processor) :
   // Modulith FX keeps its presets beside the synth's (and shares its tables and themes).
   context_.setLibraryRoot(context_.library().root().getSiblingFile("FX Presets"));
   context_.setEffectPlugin(true);
+  modulith::patch::installFactoryFxPresets(context_.library().root());
 #endif
   modulith::ui2::loadThemePreference(context_.themesFolder());
   main_ = std::make_unique<modulith::ui2::MainEditor>(context_);

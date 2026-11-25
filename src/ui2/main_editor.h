@@ -150,6 +150,9 @@ namespace modulith::ui2 {
       juce::Label fx_mix_label_;
       juce::Rectangle<int> overview_frame_;
       std::string reveal_effect_; // scrolled into view by the next layout
+      std::vector<ModulePanel*> fx_chain_panels_; // the chosen lane's panels, to outline the one picked
+      std::vector<std::unique_ptr<juce::MouseListener>> fx_pickers_;
+      void pickEffect(const std::string& effect_id);
       std::unique_ptr<MatrixPage> matrix_;
       std::unique_ptr<AdvancedPage> advanced_;
       std::unique_ptr<SequencerPage> sequencer_;

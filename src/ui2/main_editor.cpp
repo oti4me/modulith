@@ -539,8 +539,13 @@ namespace modulith::ui2 {
           for (int i = 0; i < static_cast<int>(list.size()); ++i) {
             const patch::Module& effect = list[static_cast<size_t>(i)];
             auto r = row(i);
-            g.setColour(hover_ == i ? themed(0xff383b41) : themed(0xff30333a));
+            bool picked = effect.id == context_.layout().selected_effect;
+            g.setColour(picked ? themed(0x405aa0e0) : hover_ == i ? themed(0xff383b41) : themed(0xff30333a));
             g.fillRoundedRectangle(r.toFloat(), 4.0f);
+            if (picked) {
+              g.setColour(themed(0xd05aa0e0));
+              g.drawRoundedRectangle(r.toFloat().reduced(0.5f), 4.0f, 1.0f);
+            }
             g.setColour(effect.enabled ? skin::sectionColour(effect.type) : juce::Colour(colours::kDisabled));
             g.fillEllipse(static_cast<float>(r.getX() + 8), static_cast<float>(r.getCentreY() - 4), 8.0f, 8.0f);
             g.setColour(effect.enabled ? juce::Colour(colours::kText) : juce::Colour(colours::kDimText));
@@ -2052,6 +2057,7 @@ namespace modulith::ui2 {
     lane_tabs_ = nullptr;
     fx_overview_ = nullptr;
     fx_mix_ = nullptr;
+    fx_chain_panels_.clear();
     lane_level_ = nullptr;
     lane_options_ = nullptr;
     macro_cells_.clear();
@@ -2362,9 +2368,16 @@ namespace modulith::ui2 {
           rebuildSoon();
         };
         column->onEffect = [this](const std::string& lane, const std::string& effect) {
-          selected_lane_ = lane;
+          context_.layout().selected_effect = effect;
           reveal_effect_ = effect;
-          rebuildSoon();
+          if (lane != selected_lane_) {
+            selected_lane_ = lane;
+            rebuildSoon();
+          }
+          else {
+            pickEffect(effect);
+            resized(); // (scrolls to it)
+          }
         };
         column->onAddEffect = [this](const std::string& lane, juce::Component* anchor) { showEffectMenu(anchor, {}, lane); };
         column->onMenu = [this](const std::string& lane) { showLaneMenu(lane); };
@@ -2421,12 +2434,28 @@ namespace modulith::ui2 {
     }
     std::string lane_id = selected_lane_;
     if (context_.effectPlugin()) {
-      // Two to a row, in signal order.
+      // Two to a row, in signal order; a click anywhere on one picks it.
+      struct Picker : juce::MouseListener {
+          std::function<void()> picked;
+          void mouseDown(const juce::MouseEvent&) override {
+            if (picked)
+              picked();
+          }
+      };
+      fx_chain_panels_.clear();
+      fx_pickers_.clear();
       for (size_t i = 0; i < list->size(); i += 2) {
         std::vector<std::unique_ptr<ModulePanel>> row;
-        row.push_back(std::make_unique<ModulePanel>(context_, (*list)[i], PanelRole::kEffect));
-        if (i + 1 < list->size())
-          row.push_back(std::make_unique<ModulePanel>(context_, (*list)[i + 1], PanelRole::kEffect));
+        for (size_t k = i; k < std::min(list->size(), i + 2); ++k) {
+          auto panel = std::make_unique<ModulePanel>(context_, (*list)[k], PanelRole::kEffect);
+          panel->setHighlighted((*list)[k].id == context_.layout().selected_effect);
+          auto picker = std::make_unique<Picker>();
+          picker->picked = [this, id = (*list)[k].id] { pickEffect(id); };
+          panel->addMouseListener(picker.get(), true);
+          fx_chain_panels_.push_back(panel.get());
+          fx_pickers_.push_back(std::move(picker));
+          row.push_back(std::move(panel));
+        }
         effects->addPanelRow(std::move(row), 2);
       }
     }
@@ -2643,6 +2672,18 @@ namespace modulith::ui2 {
       x += width + 3;
     }
     modulator_canvas_.setSize(std::max(x, modulator_view_.getWidth()), panel_height);
+  }
+
+  // Modulith FX: the effect picked, outlined in its lane's list and on its panel.
+  void MainEditor::pickEffect(const std::string& effect_id) {
+    context_.layout().selected_effect = effect_id;
+    for (ModulePanel* panel : fx_chain_panels_)
+      panel->setHighlighted(panel->moduleId() == effect_id);
+    if (fx_overview_)
+      for (auto* child : fx_overview_->getChildren())
+        child->repaint();
+    if (fx_overview_)
+      fx_overview_->repaint();
   }
 
   void MainEditor::rebuildSoon() {

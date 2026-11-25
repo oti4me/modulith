@@ -297,6 +297,8 @@ int main(int argc, char* argv[]) {
 
   modulith::ui2::UiContext context(host, [&host](int) { });
   context.setEffectPlugin(fx);
+  if (fx && editor.patch().lanes[0].effects.size() > 2)
+    context.layout().selected_effect = editor.patch().lanes[0].effects[2].id; // the delay, picked
   if (browser_root != juce::File())
     context.setLibraryRoot(browser_root);
   if (reopen) {

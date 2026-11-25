@@ -910,6 +910,10 @@ namespace modulith::ui2 {
     // Each section is a box sitting on the board.
     if (face_ && face_->chrome() != Face::Chrome::kNone)
       drawSectionBox(g, getLocalBounds().toFloat());
+    if (highlighted_) {
+      g.setColour(themed(0xd05aa0e0));
+      g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.0f), 6.0f, 1.6f);
+    }
     if (!drop_hover_)
       return;
     g.setColour(colours::kText.withAlpha(0.8f));

@@ -143,6 +143,7 @@ namespace modulith::ui2 {
     std::set<std::string> collapsed_generators; // generators reduced to their caption
     std::set<std::string> open_envelopes; // generators whose amp envelope drawer shows
     std::string selected_lane;
+    std::string selected_effect; // Modulith FX: the effect picked in the overview or the chain (not saved)
     int revision = 0; // raised when the layout is replaced from outside the editor
   };
 
