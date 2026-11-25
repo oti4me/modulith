@@ -5800,6 +5800,25 @@ TEST_CASE("factory presets: written once, then the user's; later ones still arri
   fx.deleteRecursively();
 }
 
+namespace {
+  // A factory preset that plays an instrument from the Multisamples folder that is not there
+  // (a checkout without scripts/fetch-samples.sh and the install): its tests are skipped.
+  bool samplesMissing(const Patch& patch) {
+    for (const Chain& chain : patch.chains)
+      for (const Module& source : chain.sources)
+        if (source.type == "gen.multi" && source.state.is_object() && source.state.count("sfz") &&
+            source.state["sfz"].is_string()) {
+          juce::String path(source.state["sfz"].get<std::string>());
+          juce::File file = juce::File::isAbsolutePath(path)
+              ? juce::File(path)
+              : PresetLibrary::defaultRoot().getSiblingFile("Multisamples").getChildFile(path);
+          if (!file.existsAsFile())
+            return true;
+        }
+    return false;
+  }
+} // namespace
+
 TEST_CASE("factory presets: every synth preset plays cleanly and its voices end", "[presets]") {
   REQUIRE(!factorySynthPresets().empty());
   std::set<std::string> names;
@@ -5808,6 +5827,10 @@ TEST_CASE("factory presets: every synth preset plays cleanly and its voices end"
     CHECK(names.insert(preset.patch.name).second); // no two share a name
     std::string error;
     CHECK(validate(preset.patch, &error));
+    if (samplesMissing(preset.patch)) {
+      WARN(preset.patch.name << ": its samples are not installed; not played");
+      continue;
+    }
     // A chord held, then let go: sound, no clipping, nothing non-finite, then silence.
     EngineHost host(0);
     REQUIRE(host.editor().load(preset.patch));
@@ -5923,6 +5946,8 @@ TEST_CASE("six-operator banks: 96 voices of our own, named, packed, and played b
 
 TEST_CASE("factory presets: every named macro changes the sound", "[presets]") {
   for (const SynthPreset& preset : factorySynthPresets()) {
+    if (samplesMissing(preset.patch))
+      continue;
     for (int m = 0; m < modulith::patch::kNumMacros; ++m) {
       const Module& macro = preset.patch.macros[static_cast<size_t>(m)];
       if (macro.name.rfind("Macro ", 0) == 0)

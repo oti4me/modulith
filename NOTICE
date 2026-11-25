@@ -57,6 +57,13 @@ Third-party components
                                 maintained in Dexed (Copyright 2013-2025 Pascal Gauthier),
                                 Apache License 2.0; notices kept in each file, changes listed
                                 in its README.md, license text in LICENSE-APACHE-2.0
+  samples/ (fetched, not in git) Upright Piano KW by FreePats (Roberto and Gonzalo,
+                                freepats.zenvoid.org), CC0 1.0 public domain dedication:
+                                fetched by scripts/fetch-samples.sh, installed under
+                                Multisamples/Factory for the sampled piano presets
+  src/engine/patch/factory_sounds.cpp
+                                The Nature & Atmosphere presets' sounds are generated there,
+                                in code (no recordings)
   fonts/                        see fonts/README.md (SIL OFL 1.1, Apache 2.0)
   tunings/                      Scala tuning files
 

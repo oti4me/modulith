@@ -40,3 +40,6 @@ Release
 .vscode/
 compile_commands.json
 out/
+
+# Sampled instruments for the factory presets (scripts/fetch-samples.sh)
+/samples/

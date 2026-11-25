@@ -560,6 +560,53 @@ namespace modulith::patch {
       }
     }
 
+    // ---------------------------------------------------------------- phase 5: sampled pianos
+    // The FreePats "Upright Piano KW" (CC0), installed under Multisamples/Factory by the install
+    // script (scripts/fetch-samples.sh fetches it). Without it these presets are silent.
+    constexpr const char* kUprightSfz = "Factory/Upright Piano KW/UprightPianoKW-20220221.sfz";
+
+    void sampledPianos(std::vector<SynthPreset>& out) {
+      auto keep = [&out](Maker& m) { out.push_back({ "Pianos", "keys", m.patch }); };
+      auto upright = [](Maker& m, float release) {
+        m.keys(24);
+        std::string piano = m.generator("gen.multi", { { "release", release }, { "velocity_level", 0.75f }, { "velocity_layer", 1.0f },
+                                                      { "loop", 1.0f }, { "level", 0.85f } });
+        if (Module* module = m.find(piano))
+          module->state = json{ { "sfz", kUprightSfz } };
+        m.amp({ { "attack", 0.0f }, { "sustain", 1.0f }, { "release", secs(1.5f) } });
+        return piano;
+      };
+      {
+        Maker m("Living Room Upright", { "keys", "piano", "sampled", "acoustic", "natural" },
+                "A real upright recorded in a living room (the FreePats Upright Piano KW, public domain): two velocity "
+                "layers, close and honest. Macros: Brightness, Release, Width, Room.");
+        std::string piano = upright(m, 0.55f);
+        std::string tone = m.insert("insert.eq", { { "high_cutoff", 100.0f }, { "high_gain", 0.0f } });
+        std::string width = m.effect("fx.chorus", { { "dry_wet", 0.0f }, { "mod_depth", 0.15f } });
+        std::string room = m.reverb(0.3f, -1.0f, 0.14f);
+        m.macro(1, "Brightness", 0.5f, { { param(tone, "high_gain"), 0.3f } });
+        m.macro(2, "Release", 0.4f, { { param(piano, "release"), 0.3f } });
+        m.macro(3, "Width", 0.2f, { { param(width, "dry_wet"), 0.4f } });
+        m.macro(4, "Room", 0.35f, { { param(room, "dry_wet"), 0.3f } });
+        keep(m);
+      }
+      {
+        Maker m("Late Night Upright", { "keys", "piano", "sampled", "soft", "intimate" },
+                "The same living-room upright, darker and softer, with a long quiet room and a faint echo: for playing "
+                "after midnight. Macros: Softness, Release, Echo, Space.");
+        std::string piano = upright(m, 0.7f);
+        std::string tone = m.insert("insert.eq", { { "high_cutoff", 94.0f }, { "high_gain", -7.0f }, { "low_gain", 1.5f } });
+        std::string echo = m.effect("fx.delay", { { "tempo", 7.0f }, { "feedback", 0.35f }, { "dry_wet", 0.08f }, { "style", 2.0f },
+                                                 { "filter_cutoff", 62.0f } });
+        std::string space = m.reverb(0.75f, 1.2f, 0.26f, { { "high_shelf_gain", -4.0f } });
+        m.macro(1, "Softness", 0.5f, { { param(tone, "high_gain"), -0.25f } });
+        m.macro(2, "Release", 0.5f, { { param(piano, "release"), 0.3f } });
+        m.macro(3, "Echo", 0.3f, { { param(echo, "dry_wet"), 0.25f } });
+        m.macro(4, "Space", 0.5f, { { param(space, "dry_wet"), 0.35f } });
+        keep(m);
+      }
+    }
+
     // Organs: a rotating speaker made from a chorus (its rate on the Rotor macro), a tremolo and
     // a pan, all speeding up together.
     void rotor(Maker& m, float slow, std::vector<std::pair<std::string, float>>& rotor_targets) {
@@ -1529,6 +1576,7 @@ namespace modulith::patch {
       std::vector<SynthPreset> presets;
       electricPianos(presets);
       pianos(presets);
+      sampledPianos(presets);
       organs(presets);
       basses(presets);
       leads(presets);
@@ -1555,6 +1603,8 @@ namespace modulith::patch {
       // Phases 2 to 4: each preset's level (dB) and, where its attack is sharp, a limiter's
       // threshold, from the audition (peaks near -1.5 dB, the phrase near -16 LUFS).
       static const std::map<std::string, std::pair<float, float>> kLevels = {
+        { "Living Room Upright", { -3.0f, -4.0f } },
+        { "Late Night Upright", { -1.5f, -4.0f } },
         { "Deep Ocean Sub", { -0.2f, 0.0f } },
         { "Acid Rain", { -5.1f, 0.0f } },
         { "Fat Ladder", { 4.5f, 0.0f } },

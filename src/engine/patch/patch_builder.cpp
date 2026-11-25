@@ -15,6 +15,7 @@
  */
 
 #include "patch_builder.h"
+#include "preset_library.h"
 
 #include "shape_library.h"
 
@@ -164,8 +165,14 @@ namespace modulith::patch {
     else if (module.type == "gen.multi") {
       // {"sfz": path}: the instrument is read from disk (once: see loadSfz's cache).
       std::shared_ptr<const MultisampleData> instrument;
-      if (module.state.is_object() && module.state.count("sfz") > 0 && module.state["sfz"].is_string())
-        instrument = loadSfz(juce::File(juce::String(module.state["sfz"].get<std::string>())));
+      if (module.state.is_object() && module.state.count("sfz") > 0 && module.state["sfz"].is_string()) {
+        // A relative path is under the Multisamples folder (how factory presets name theirs).
+        juce::String path(module.state["sfz"].get<std::string>());
+        juce::File file = juce::File::isAbsolutePath(path)
+            ? juce::File(path)
+            : PresetLibrary::defaultRoot().getSiblingFile("Multisamples").getChildFile(path);
+        instrument = loadSfz(file);
+      }
       graph::setNodeMultisample(node, instrument);
     }
     else if (Sample* sample = graph::nodeSample(node)) {

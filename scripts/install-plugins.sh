@@ -41,3 +41,14 @@ case "$(uname -s)" in
     copy "${artefacts}/VST3/Modulith.vst3" "${LOCALAPPDATA:-$HOME}/Programs/Common/VST3"
     copy "${fx_artefacts}/VST3/Modulith FX.vst3" "${LOCALAPPDATA:-$HOME}/Programs/Common/VST3" ;;
 esac
+
+# The sampled instruments the factory presets use (scripts/fetch-samples.sh fetches them), into
+# the Multisamples folder beside the presets.
+samples="$(cd "$(dirname "$0")/.." && pwd)/samples"
+if [ -d "${samples}" ]; then
+  for instrument in "${samples}"/*/; do
+    [ -d "${instrument}" ] && copy "${instrument%/}" "${HOME}/Music/Modulith/Multisamples/Factory"
+  done
+else
+  echo "No sampled instruments to install (run scripts/fetch-samples.sh for the sampled piano presets)"
+fi
