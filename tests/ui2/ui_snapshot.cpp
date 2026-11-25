@@ -415,6 +415,17 @@ int main(int argc, char* argv[]) {
     for (const juce::String& type : types)
       editor.addEffect(lane, type.trim().toStdString());
   }
+  // MODULITH_SNAPSHOT_AIR="Mojo,Galactic,...": these Airwindows effects in the first lane.
+  if (const char* list = std::getenv("MODULITH_SNAPSHOT_AIR"); list && !editor.patch().lanes.empty()) {
+    std::string lane = editor.patch().lanes[0].id;
+    for (const modulith::patch::Module& effect : std::vector<modulith::patch::Module>(editor.patch().lanes[0].effects))
+      editor.removeModule(effect.id);
+    const auto& all = modulith::graph::airwindowsAlgorithms();
+    for (const juce::String& name : juce::StringArray::fromTokens(list, ",", ""))
+      for (int i = 0; i < static_cast<int>(all.size()); ++i)
+        if (all[static_cast<size_t>(i)].name == name.trim().toStdString())
+          editor.setAirwindows(editor.addEffect(lane, "fx.airwindows"), i);
+  }
   if (table_effects && !editor.patch().lanes.empty()) {
     using modulith::patch::LibraryKind;
     std::string lane = editor.patch().lanes[0].id;

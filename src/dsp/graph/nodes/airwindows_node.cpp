@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 
 namespace modulith::graph {
@@ -178,10 +179,31 @@ namespace modulith::graph {
               left = right = 0.0f;
             poly_float wet(left, right, left, right);
             out[i] = in[i] + (wet - in[i]) * mix;
+            // What went in and what the effect made of it, for the editor's display.
+            int at = (tap_at_.load(std::memory_order_relaxed) + 1) & (kTap - 1);
+            tap_[0][static_cast<size_t>(at)].store(in[i][0], std::memory_order_relaxed);
+            tap_[1][static_cast<size_t>(at)].store(in[i][1], std::memory_order_relaxed);
+            tap_[2][static_cast<size_t>(at)].store(left, std::memory_order_relaxed);
+            tap_[3][static_cast<size_t>(at)].store(right, std::memory_order_relaxed);
+            tap_at_.store(at, std::memory_order_release);
           }
         }
 
+        // The newest `count` samples (oldest first): input left and right, effect left and right.
+        void readTap(int count, float* const* into) const {
+          count = std::min(count, kTap);
+          int newest = tap_at_.load(std::memory_order_acquire);
+          for (int i = 0; i < count; ++i) {
+            int at = (newest - count + 1 + i + kTap) & (kTap - 1);
+            for (int c = 0; c < 4; ++c)
+              into[c][i] = tap_[c][static_cast<size_t>(at)].load(std::memory_order_relaxed);
+          }
+        }
+        static constexpr int kTap = 4096;
+
       private:
+        std::array<std::array<std::atomic<float>, kTap>, 4> tap_ = {};
+        std::atomic<int> tap_at_{ 0 };
         std::vector<std::unique_ptr<AirWinBaseClass>> effects_;
         std::vector<std::array<float, kControls>> sent_; // what each effect was last told
         std::array<std::vector<float>, 2> in_, out_;
@@ -216,6 +238,14 @@ namespace modulith::graph {
     if (unit[0] != 0)
       result += std::string(" ") + unit;
     return result;
+  }
+
+  bool airwindowsTap(Node& node, int count, float* const* into) {
+    auto* effect = dynamic_cast<AirwindowsNode*>(&node);
+    if (!effect)
+      return false;
+    effect->readTap(count, into);
+    return true;
   }
 
   const NodeType& airwindowsType() {

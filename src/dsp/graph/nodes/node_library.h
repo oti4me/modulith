@@ -221,6 +221,10 @@ namespace modulith::graph {
   const std::vector<AirwindowsInfo>& airwindowsAlgorithms();
   // How the effect shows a control's value ("-6.02 dB"). Message thread only.
   std::string airwindowsDisplay(int algorithm, int control, float value);
+  // The newest `count` samples (up to 4096, oldest first) that went into an Airwindows node and
+  // what its effect made of them (before Mix): into[0..3] = in left, in right, out left, out
+  // right. Any thread; false if `node` is not one.
+  bool airwindowsTap(Node& node, int count, float* const* into);
 
   // ---- Mixing ----
   // Gain, pan and mute, per voice (the end of a generator chain) or mono (a lane fader).

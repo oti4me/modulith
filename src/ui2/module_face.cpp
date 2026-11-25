@@ -71,6 +71,7 @@ namespace modulith::ui2 {
     kTableShaper, // the Table Shaper's curves, the one playing in front, where the signal is on it
     kTableFilter, // the Table Filter's response from the frame playing, others behind
     kAirwindows, // the chosen Airwindows effect: its name, its kind, arrows and a menu
+    kAirwindowsScope, // what the Airwindows effect is doing, live, drawn the way its kind is best seen
     kAnalogWave, // the classic oscillator's wave, as it sounds
     kNoise, // the noise generator's spectrum or trace
     kString, // the string generator's ring, dying away
@@ -605,9 +606,10 @@ namespace modulith::ui2 {
         // Airwindows: the effect's name and Mix on the left; its controls (as many as it
         // has, named by it) in two rows of five.
         {
+          // The effect's name and kind over a live picture of what it does; Mix beside it.
           FaceSpec airwindows = { { "fx.airwindows" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
-                                  { { "mix", Style::kKnob, 177, 122, 115, 140, "Blend" } },
-                                  { { Part::kAirwindows, 72, 12, 325, 96 } }, {}, {} };
+                                  { { "mix", Style::kKnob, 300, 118, 104, 140, "Blend" } },
+                                  { { Part::kAirwindows, 72, 8, 325, 74 }, { Part::kAirwindowsScope, 72, 88, 222, 174 } }, {}, {} };
           static const char* const kNames[] = { "control_1", "control_2", "control_3", "control_4", "control_5",
                                                 "control_6", "control_7", "control_8", "control_9", "control_10" };
           for (int i = 0; i < 10; ++i)
@@ -2523,6 +2525,296 @@ namespace modulith::ui2 {
 
     // The chosen Airwindows effect: "<  Galactic  >" over its kind. The arrows step through
     // the effects in menu order; a click on the name opens them grouped by kind.
+    // What the Airwindows effect is doing to the sound, live, drawn the way its kind is best
+    // seen: a saturator's curve (input across, output up, from the samples themselves), a
+    // dynamics effect's levels in and out with what it took or added, a space's tail ringing on
+    // after the input, a filter's spectrum against the input's, a stereo effect's vectorscope.
+    class AirwindowsScopePart : public PartBase, private juce::Timer {
+      public:
+        AirwindowsScopePart(UiContext& context, std::string id, juce::Colour colour) : PartBase(context, std::move(id), colour) {
+          for (auto& channel : samples_)
+            channel.assign(kWindow, 0.0f);
+          for (auto& row : history_)
+            row.fill(0.0f);
+          spectrum_in_.fill(-96.0f);
+          spectrum_out_.fill(-96.0f);
+          fft_data_.assign(2 * kWindow + 2, 0.0f);
+          startTimerHz(30);
+        }
+
+        enum class View { kCurve, kLevels, kTail, kSpectrum, kStereo };
+        View view() const {
+          int count = static_cast<int>(graph::airwindowsAlgorithms().size());
+          int index = juce::jlimit(0, count - 1, juce::roundToInt(setting("algorithm")));
+          const std::string& group = graph::airwindowsAlgorithms()[static_cast<size_t>(index)].group;
+          if (group == "Dynamics")
+            return View::kLevels;
+          if (group == "Ambience")
+            return View::kTail;
+          if (group == "Filter" || group == "Pitch" || group == "Noise")
+            return View::kSpectrum;
+          if (group == "Stereo")
+            return View::kStereo;
+          return View::kCurve; // Saturation And More, Clipping, Tape, Lo-Fi
+        }
+
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(theme_.widget);
+          g.fillRoundedRectangle(bounds, 6.0f);
+          juce::Graphics::ScopedSaveState state(g);
+          juce::Path clip;
+          clip.addRoundedRectangle(bounds, 6.0f);
+          g.reduceClipRegion(clip);
+          auto area = bounds.reduced(6.0f);
+          switch (view()) {
+            case View::kCurve: paintCurve(g, area); break;
+            case View::kLevels: paintLevels(g, area, true); break;
+            case View::kTail: paintLevels(g, area, false); break;
+            case View::kSpectrum: paintSpectrum(g, area); break;
+            case View::kStereo: paintStereo(g, area); break;
+          }
+        }
+
+      private:
+        static constexpr int kWindow = 1024, kHistory = 96;
+
+        void timerCallback() override {
+          graph::Node* node = context_.host().builder().node(module_id_);
+          if (!node || !isVisible())
+            return;
+          float* into[4] = { samples_[0].data(), samples_[1].data(), samples_[2].data(), samples_[3].data() };
+          if (!graph::airwindowsTap(*node, kWindow, into))
+            return;
+          // Levels this tick (the newest part of the window), into the scrolling history.
+          auto rmsOf = [&](int c) {
+            double sum = 0.0;
+            for (int i = kWindow / 2; i < kWindow; ++i)
+              sum += static_cast<double>(samples_[static_cast<size_t>(c)][static_cast<size_t>(i)]) * samples_[static_cast<size_t>(c)][static_cast<size_t>(i)];
+            return static_cast<float>(std::sqrt(sum / (kWindow / 2)));
+          };
+          head_ = (head_ + 1) % kHistory;
+          history_[0][static_cast<size_t>(head_)] = 0.5f * (rmsOf(0) + rmsOf(1));
+          history_[1][static_cast<size_t>(head_)] = 0.5f * (rmsOf(2) + rmsOf(3));
+          if (view() == View::kSpectrum)
+            analyse();
+          float loudest = 0.0f;
+          for (int c = 0; c < 4; ++c)
+            for (float v : samples_[static_cast<size_t>(c)])
+              loudest = std::max(loudest, std::abs(v));
+          // Still while silent (once it has settled), so a quiet patch costs nothing to draw.
+          if (loudest > 1e-5f || quiet_ticks_ < 40) {
+            quiet_ticks_ = loudest > 1e-5f ? 0 : quiet_ticks_ + 1;
+            repaint();
+          }
+        }
+
+        float at(int row, int back) const {
+          return history_[static_cast<size_t>(row)][static_cast<size_t>((head_ - back + kHistory * 4) % kHistory)];
+        }
+
+        void silentNote(juce::Graphics& g, juce::Rectangle<float> area, const char* text) {
+          if (quiet_ticks_ < 40)
+            return;
+          g.setColour(colours::kDimText.withAlpha(0.8f));
+          g.setFont(fonts::label(juce::jlimit(9.0f, 11.0f, area.getHeight() * 0.09f)));
+          g.drawText(text, area, juce::Justification::centredBottom);
+        }
+
+        // Input across, output up: every recent sample a dot, so the curve the effect bends the
+        // sound through draws itself (a loop where it also delays or filters).
+        void paintCurve(juce::Graphics& g, juce::Rectangle<float> area) {
+          auto box = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 1.6f), area.getHeight());
+          g.setColour(colours::kBrightText.withAlpha(0.08f));
+          g.drawHorizontalLine(juce::roundToInt(box.getCentreY()), box.getX(), box.getRight());
+          g.drawVerticalLine(juce::roundToInt(box.getCentreX()), box.getY(), box.getBottom());
+          const float dashes[] = { 3.0f, 3.0f };
+          g.setColour(colours::kBrightText.withAlpha(0.15f));
+          g.drawDashedLine({ box.getX(), box.getBottom(), box.getRight(), box.getY() }, dashes, 2, 1.0f);
+          float scale = 0.05f;
+          for (int c = 0; c < 4; ++c)
+            for (float v : samples_[static_cast<size_t>(c)])
+              scale = std::max(scale, std::abs(v));
+          scale *= 1.08f;
+          float dot = juce::jlimit(1.5f, 2.6f, box.getHeight() * 0.018f);
+          for (int i = 0; i < kWindow; i += 2) {
+            float age = static_cast<float>(i) / kWindow; // newer brighter
+            for (int side = 0; side < 2; ++side) {
+              float x = box.getCentreX() + samples_[static_cast<size_t>(side)][static_cast<size_t>(i)] / scale * box.getWidth() * 0.5f;
+              float y = box.getCentreY() - samples_[static_cast<size_t>(side + 2)][static_cast<size_t>(i)] / scale * box.getHeight() * 0.5f;
+              g.setColour(colour_.withAlpha(0.15f + 0.6f * age));
+              g.fillRect(x - dot * 0.5f, y - dot * 0.5f, dot, dot);
+            }
+          }
+          g.setColour(colours::kDimText);
+          g.setFont(fonts::label(juce::jlimit(8.0f, 10.0f, box.getHeight() * 0.08f)));
+          g.drawText("IN", box.reduced(2.0f), juce::Justification::bottomRight);
+          g.drawText("OUT", box.reduced(2.0f), juce::Justification::topLeft);
+          silentNote(g, area, "Play to see its curve");
+        }
+
+        // Levels scrolling from the right: the input grey, the effect's output in colour; for
+        // dynamics, what it takes off (red, from the top) or adds (green, from the middle).
+        void paintLevels(juce::Graphics& g, juce::Rectangle<float> area, bool gain) {
+          auto height = [&](float level) {
+            float db = 20.0f * std::log10(std::max(level, 1e-4f));
+            return area.getBottom() - juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 60.0f) * area.getHeight();
+          };
+          auto x = [&](int back) { return area.getRight() - area.getWidth() * static_cast<float>(back) / (kHistory - 1); };
+          juce::Path in, out;
+          in.startNewSubPath(x(0), area.getBottom());
+          out.startNewSubPath(x(0), area.getBottom());
+          for (int i = 0; i < kHistory; ++i) {
+            in.lineTo(x(i), height(at(0, i)));
+            out.lineTo(x(i), height(at(1, i)));
+          }
+          in.lineTo(x(kHistory - 1), area.getBottom());
+          out.lineTo(x(kHistory - 1), area.getBottom());
+          in.closeSubPath();
+          out.closeSubPath();
+          g.setColour(colours::kBrightText.withAlpha(0.12f));
+          g.fillPath(in);
+          g.setColour(colour_.withAlpha(0.3f));
+          g.fillPath(out);
+          g.setColour(colour_.withAlpha(0.9f));
+          g.strokePath(out, juce::PathStrokeType(1.2f));
+          if (gain) {
+            // Out against in, in dB, a bar per moment: down from the top when it turns down.
+            for (int i = 0; i < kHistory; i += 2) {
+              float a = at(0, i), b = at(1, i);
+              if (a < 1e-4f)
+                continue;
+              float db = 20.0f * std::log10(std::max(b, 1e-6f) / a);
+              float w = area.getWidth() / (kHistory - 1) * 2.0f;
+              if (db < -0.3f) {
+                g.setColour(themed(0xffe0564a).withAlpha(0.55f));
+                g.fillRect(x(i) - w, area.getY(), w * 0.8f, juce::jlimit(0.0f, 1.0f, -db / 24.0f) * area.getHeight() * 0.5f);
+              }
+              else if (db > 0.3f) {
+                g.setColour(themed(0xff46c06a).withAlpha(0.45f));
+                g.fillRect(x(i) - w, area.getY(), w * 0.8f, juce::jlimit(0.0f, 1.0f, db / 24.0f) * area.getHeight() * 0.5f);
+              }
+            }
+            float now = at(0, 0) > 1e-4f ? 20.0f * std::log10(std::max(at(1, 0), 1e-6f) / at(0, 0)) : 0.0f;
+            g.setColour(now < -0.3f ? themed(0xffe0564a) : now > 0.3f ? themed(0xff46c06a) : juce::Colour(colours::kDimText));
+            g.setFont(fonts::label(juce::jlimit(9.0f, 11.0f, area.getHeight() * 0.09f)));
+            g.drawText((now >= 0.0f ? "+" : "") + juce::String(now, 1) + " dB", area.reduced(2.0f), juce::Justification::topLeft);
+          }
+          silentNote(g, area, gain ? "Play to see it work" : "Play to hear its tail");
+        }
+
+        // The spectrum (a Hann window over the newest samples), the input grey, the output in
+        // colour, 20 Hz to 20 kHz across and 0 to -72 dB down, eased so it breathes.
+        void analyse() {
+          auto run = [&](int left, std::array<float, kWindow / 2 + 1>& bins) {
+            for (int i = 0; i < kWindow; ++i) {
+              float w = 0.5f - 0.5f * std::cos(2.0f * juce::MathConstants<float>::pi * i / (kWindow - 1));
+              fft_data_[static_cast<size_t>(i)] = 0.5f * (samples_[static_cast<size_t>(left)][static_cast<size_t>(i)] + samples_[static_cast<size_t>(left + 1)][static_cast<size_t>(i)]) * w;
+            }
+            std::fill(fft_data_.begin() + kWindow, fft_data_.end(), 0.0f);
+            FFT<10>::transform()->transformRealForward(fft_data_.data());
+            for (int k = 1; k < kWindow / 2; ++k) {
+              float re = fft_data_[static_cast<size_t>(2 * k)], im = fft_data_[static_cast<size_t>(2 * k + 1)];
+              float db = 20.0f * std::log10(std::max(1e-7f, std::sqrt(re * re + im * im) * 4.0f / kWindow));
+              float& shown = bins[static_cast<size_t>(k)];
+              shown = db > shown ? shown + (db - shown) * 0.6f : shown + (db - shown) * 0.15f;
+            }
+          };
+          run(0, spectrum_in_);
+          run(2, spectrum_out_);
+        }
+        void paintSpectrum(juce::Graphics& g, juce::Rectangle<float> area) {
+          double rate = 48000.0;
+          if (graph::Node* node = context_.host().builder().node(module_id_))
+            rate = node->prepareInfo().sample_rate * std::max(1, node->prepareInfo().oversample);
+          g.setColour(colours::kBrightText.withAlpha(0.07f));
+          for (float f : { 100.0f, 1000.0f, 10000.0f }) {
+            float x = area.getX() + area.getWidth() * std::log10(f / 20.0f) / 3.0f;
+            g.drawVerticalLine(juce::roundToInt(x), area.getY(), area.getBottom());
+          }
+          auto path = [&](const std::array<float, kWindow / 2 + 1>& bins, bool fill) {
+            juce::Path p;
+            int points = std::max(48, juce::roundToInt(area.getWidth() / 2.0f));
+            for (int i = 0; i <= points; ++i) {
+              float f = 20.0f * std::pow(1000.0f, static_cast<float>(i) / points);
+              float bin = f * kWindow / static_cast<float>(rate);
+              int below = juce::jlimit(1, kWindow / 2 - 2, static_cast<int>(bin));
+              float t = juce::jlimit(0.0f, 1.0f, bin - below);
+              float db = bins[static_cast<size_t>(below)] + (bins[static_cast<size_t>(below + 1)] - bins[static_cast<size_t>(below)]) * t;
+              float y = area.getY() + juce::jlimit(0.0f, 1.0f, -db / 72.0f) * area.getHeight();
+              float xx = area.getX() + area.getWidth() * static_cast<float>(i) / points;
+              if (i == 0)
+                p.startNewSubPath(xx, y);
+              else
+                p.lineTo(xx, y);
+            }
+            if (fill) {
+              p.lineTo(area.getRight(), area.getBottom());
+              p.lineTo(area.getX(), area.getBottom());
+              p.closeSubPath();
+            }
+            return p;
+          };
+          g.setColour(colours::kBrightText.withAlpha(0.35f));
+          g.strokePath(path(spectrum_in_, false), juce::PathStrokeType(1.0f));
+          g.setColour(colour_.withAlpha(0.25f));
+          g.fillPath(path(spectrum_out_, true));
+          g.setColour(colour_.withAlpha(0.95f));
+          g.strokePath(path(spectrum_out_, false), juce::PathStrokeType(1.3f));
+          silentNote(g, area, "Play to see what it shapes");
+        }
+
+        // Left and right as a vectorscope (mono straight up, wide spreads across), and how
+        // alike the two sides are along the foot (-1 to 1).
+        void paintStereo(juce::Graphics& g, juce::Rectangle<float> area) {
+          auto meter = area.removeFromBottom(8.0f);
+          area.removeFromBottom(4.0f);
+          float size = std::min(area.getWidth(), area.getHeight());
+          auto box = area.withSizeKeepingCentre(size * 1.4f, size);
+          g.setColour(colours::kBrightText.withAlpha(0.08f));
+          g.drawLine(box.getCentreX(), box.getY(), box.getCentreX(), box.getBottom(), 1.0f);
+          g.drawLine(box.getCentreX() - size * 0.5f, box.getY(), box.getCentreX() + size * 0.5f, box.getBottom(), 1.0f);
+          g.drawLine(box.getCentreX() + size * 0.5f, box.getY(), box.getCentreX() - size * 0.5f, box.getBottom(), 1.0f);
+          float scale = 0.05f;
+          for (int c = 2; c < 4; ++c)
+            for (float v : samples_[static_cast<size_t>(c)])
+              scale = std::max(scale, std::abs(v));
+          double lr = 0.0, ll = 0.0, rr = 0.0;
+          float dot = juce::jlimit(1.5f, 2.6f, box.getHeight() * 0.018f);
+          for (int i = 0; i < kWindow; ++i) {
+            float l = samples_[2][static_cast<size_t>(i)], r = samples_[3][static_cast<size_t>(i)];
+            lr += l * r;
+            ll += l * l;
+            rr += r * r;
+            if (i % 2)
+              continue;
+            float side = (r - l) * 0.7071f / scale, mid = (l + r) * 0.7071f / scale;
+            float x = box.getCentreX() + side * size * 0.5f;
+            float y = box.getBottom() - std::abs(mid) * size * 0.95f;
+            g.setColour(colour_.withAlpha(0.15f + 0.6f * static_cast<float>(i) / kWindow));
+            g.fillRect(x - dot * 0.5f, y - dot * 0.5f, dot, dot);
+          }
+          float correlation = ll > 1e-9 && rr > 1e-9 ? static_cast<float>(lr / std::sqrt(ll * rr)) : 1.0f;
+          g.setColour(themed(0xff22252a));
+          g.fillRoundedRectangle(meter, 3.0f);
+          float mid = meter.getCentreX();
+          float to = mid + correlation * meter.getWidth() * 0.5f;
+          g.setColour(correlation < 0.0f ? themed(0xffe0564a) : colour_);
+          g.fillRoundedRectangle(juce::Rectangle<float>(std::min(mid, to), meter.getY(), std::abs(to - mid), meter.getHeight()), 3.0f);
+          g.setColour(colours::kBrightText.withAlpha(0.4f));
+          g.fillRect(mid - 0.5f, meter.getY(), 1.0f, meter.getHeight());
+          silentNote(g, area, "Play to see its width");
+        }
+
+        std::array<std::vector<float>, 4> samples_;
+        std::array<std::array<float, kHistory>, 2> history_ = {};
+        int head_ = 0;
+        int quiet_ticks_ = 100;
+        std::array<float, kWindow / 2 + 1> spectrum_in_ = {}, spectrum_out_ = {};
+        std::vector<float> fft_data_;
+    };
+
     class AirwindowsPart : public PartBase {
       public:
         using PartBase::PartBase;
@@ -3842,6 +4134,7 @@ namespace modulith::ui2 {
         case Part::kLimiter: component = std::make_unique<LimiterPart>(context, module.id, colour_); break;
         case Part::kTableShaper: component = std::make_unique<TableShaperPart>(context, module.id, colour_); break;
         case Part::kTableFilter: component = std::make_unique<TableFilterPart>(context, module.id, colour_); break;
+        case Part::kAirwindowsScope: component = std::make_unique<AirwindowsScopePart>(context, module.id, colour_); break;
         case Part::kAirwindows:
           component = std::make_unique<AirwindowsPart>(context, module.id, colour_);
           component->setMouseCursor(juce::MouseCursor::PointingHandCursor);

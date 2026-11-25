@@ -66,6 +66,8 @@ add_test(NAME ui2_table_effects COMMAND modulith_ui_snapshot "${CMAKE_CURRENT_BI
 set_tests_properties(ui2_table_effects PROPERTIES LABELS "unit")
 add_test(NAME ui2_fx_window COMMAND modulith_ui_snapshot "${CMAKE_CURRENT_BINARY_DIR}/ui2_fx.png" --fx)
 set_tests_properties(ui2_fx_window PROPERTIES LABELS "unit")
+add_test(NAME ui2_airwindows_displays COMMAND modulith_ui_snapshot "${CMAKE_CURRENT_BINARY_DIR}/ui2_airwindows.png" --play --tall)
+set_tests_properties(ui2_airwindows_displays PROPERTIES LABELS "unit" ENVIRONMENT "MODULITH_SNAPSHOT_AIR=Mojo,Block Party,Galactic,ZLowpass,Triple Spread")
 add_test(NAME ui2_curve_browser COMMAND modulith_ui_snapshot "${CMAKE_CURRENT_BINARY_DIR}/ui2_curves.png" --tables)
 set_tests_properties(ui2_curve_browser PROPERTIES LABELS "unit" ENVIRONMENT "MODULITH_SNAPSHOT_KIND=curves")
 add_test(NAME ui2_filter_browser COMMAND modulith_ui_snapshot "${CMAKE_CURRENT_BINARY_DIR}/ui2_filters.png" --tables)
