@@ -1924,18 +1924,27 @@ namespace modulith::ui2 {
       if (!safe || result <= 0)
         return;
       patch::PatchEditor& editor = safe->context_.editor();
+      std::string id;
       if (result >= kAirwindowsBase) {
         // The Airwindows module, already set to the effect chosen: one step to undo.
         editor.beginGesture();
-        std::string id = editor.addEffect(lane_id, "fx.airwindows");
+        id = editor.addEffect(lane_id, "fx.airwindows");
         bool added = !id.empty() && editor.setAirwindows(id, result - kAirwindowsBase);
         editor.endGesture();
         safe->context_.check(added);
       }
       else if (result >= kMoreBase)
-        safe->context_.check(!editor.addEffect(lane_id, kMoreEffectTypes[static_cast<size_t>(result - kMoreBase)].first).empty());
+        safe->context_.check(!(id = editor.addEffect(lane_id, kMoreEffectTypes[static_cast<size_t>(result - kMoreBase)].first)).empty());
       else
-        safe->context_.check(!editor.addEffect(lane_id, kEffectTypes[static_cast<size_t>(result - 1)].first).empty());
+        safe->context_.check(!(id = editor.addEffect(lane_id, kEffectTypes[static_cast<size_t>(result - 1)].first)).empty());
+      // The new effect is the one picked, shown in its lane and scrolled into view.
+      if (!id.empty() && safe->context_.effectPlugin()) {
+        safe->context_.layout().selected_effect = id;
+        safe->reveal_effect_ = id;
+        if (lane_id != safe->selected_lane_)
+          safe->selected_lane_ = lane_id;
+        safe->rebuildSoon();
+      }
     });
   }
 

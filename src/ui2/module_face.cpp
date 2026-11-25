@@ -607,14 +607,16 @@ namespace modulith::ui2 {
         // has, named by it) in two rows of five.
         {
           // The effect's name and kind over a live picture of what it does; Mix beside it.
+          // As the table effects: the name over a live picture of what the effect does at the
+          // left, its controls in a grid at the right (placed for its count in nameAirwindows),
+          // Blend the last of them.
           FaceSpec airwindows = { { "fx.airwindows" }, Face::Chrome::kEffectStrip, 1071, 270, 58,
-                                  { { "mix", Style::kKnob, 300, 118, 104, 140, "Blend" } },
-                                  { { Part::kAirwindows, 72, 8, 325, 74 }, { Part::kAirwindowsScope, 72, 88, 222, 174 } }, {}, {} };
+                                  { { "mix", Style::kKnob, 880, 133, 120, 132, "Blend" } },
+                                  { { Part::kAirwindows, 70, 10, 330, 44 }, { Part::kAirwindowsScope, 70, 60, 330, 202 } }, {}, {} };
           static const char* const kNames[] = { "control_1", "control_2", "control_3", "control_4", "control_5",
                                                 "control_6", "control_7", "control_8", "control_9", "control_10" };
           for (int i = 0; i < 10; ++i)
-            airwindows.items.push_back({ kNames[i], Style::kKnob, 412.0f + 130.0f * (i % 5), i < 5 ? 2.0f : 135.0f, 124,
-                                         i < 5 ? 130.0f : 132.0f });
+            airwindows.items.push_back({ kNames[i], Style::kKnob, 430.0f + 150.0f * (i % 4), i < 4 ? 2.0f : 133.0f, 120, i < 4 ? 128.0f : 132.0f });
           list.push_back(airwindows);
         }
 
@@ -2562,12 +2564,21 @@ namespace modulith::ui2 {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
-          g.fillRoundedRectangle(bounds, 6.0f);
+          g.fillRoundedRectangle(bounds, 7.0f);
           juce::Graphics::ScopedSaveState state(g);
           juce::Path clip;
-          clip.addRoundedRectangle(bounds, 6.0f);
+          clip.addRoundedRectangle(bounds, 7.0f);
           g.reduceClipRegion(clip);
-          auto area = bounds.reduced(6.0f);
+          auto area = bounds.reduced(10.0f, 10.0f);
+          // Its kind, small in the corner.
+          {
+            int count = static_cast<int>(graph::airwindowsAlgorithms().size());
+            int index = juce::jlimit(0, count - 1, juce::roundToInt(setting("algorithm")));
+            juce::String kind = juce::String(graph::airwindowsAlgorithms()[static_cast<size_t>(index)].group).upToFirstOccurrenceOf(" ", false, false);
+            g.setColour(colours::kDimText);
+            g.setFont(fonts::label(juce::jlimit(9.0f, 11.0f, bounds.getHeight() * 0.06f)));
+            g.drawText(kind.toUpperCase(), bounds.reduced(9.0f, 6.0f), juce::Justification::topLeft);
+          }
           switch (view()) {
             case View::kCurve: paintCurve(g, area); break;
             case View::kLevels: paintLevels(g, area, true); break;
@@ -2622,41 +2633,101 @@ namespace modulith::ui2 {
           g.drawText(text, area, juce::Justification::centredBottom);
         }
 
-        // Input across, output up: every recent sample a dot, so the curve the effect bends the
-        // sound through draws itself (a loop where it also delays or filters).
+        // Input across, output up: the curve the effect bends the sound through, worked out from
+        // the samples themselves (the output averaged at each input level), drawn as the Table
+        // Shaper draws its curve; the samples behind it, faint (a loop where it also delays).
         void paintCurve(juce::Graphics& g, juce::Rectangle<float> area) {
-          auto box = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 1.6f), area.getHeight());
-          g.setColour(colours::kBrightText.withAlpha(0.08f));
+          auto box = area.withTrimmedTop(8.0f);
+          g.setColour(colours::kBrightText.withAlpha(0.1f));
           g.drawHorizontalLine(juce::roundToInt(box.getCentreY()), box.getX(), box.getRight());
           g.drawVerticalLine(juce::roundToInt(box.getCentreX()), box.getY(), box.getBottom());
           const float dashes[] = { 3.0f, 3.0f };
-          g.setColour(colours::kBrightText.withAlpha(0.15f));
-          g.drawDashedLine({ box.getX(), box.getBottom(), box.getRight(), box.getY() }, dashes, 2, 1.0f);
+          g.setColour(colours::kBrightText.withAlpha(0.16f));
+          g.drawDashedLine({ box.getX(), box.getCentreY() + box.getHeight() * 0.45f, box.getRight(), box.getCentreY() - box.getHeight() * 0.45f },
+                           dashes, 2, 1.0f);
           float scale = 0.05f;
           for (int c = 0; c < 4; ++c)
             for (float v : samples_[static_cast<size_t>(c)])
               scale = std::max(scale, std::abs(v));
-          scale *= 1.08f;
-          float dot = juce::jlimit(1.5f, 2.6f, box.getHeight() * 0.018f);
-          for (int i = 0; i < kWindow; i += 2) {
-            float age = static_cast<float>(i) / kWindow; // newer brighter
-            for (int side = 0; side < 2; ++side) {
-              float x = box.getCentreX() + samples_[static_cast<size_t>(side)][static_cast<size_t>(i)] / scale * box.getWidth() * 0.5f;
-              float y = box.getCentreY() - samples_[static_cast<size_t>(side + 2)][static_cast<size_t>(i)] / scale * box.getHeight() * 0.5f;
-              g.setColour(colour_.withAlpha(0.15f + 0.6f * age));
-              g.fillRect(x - dot * 0.5f, y - dot * 0.5f, dot, dot);
+          auto px = [&](float x) { return box.getCentreX() + x / scale * box.getWidth() * 0.5f; };
+          auto py = [&](float y) { return box.getCentreY() - y / scale * box.getHeight() * 0.45f; };
+          bool live = quiet_ticks_ < 40;
+          if (live) {
+            float dot = 1.6f;
+            g.setColour(colour_.withAlpha(0.12f));
+            for (int i = 0; i < kWindow; i += 3)
+              for (int side = 0; side < 2; ++side)
+                g.fillRect(px(samples_[static_cast<size_t>(side)][static_cast<size_t>(i)]) - dot * 0.5f,
+                           py(samples_[static_cast<size_t>(side + 2)][static_cast<size_t>(i)]) - dot * 0.5f, dot, dot);
+          }
+          // The curve: the mean output in each of 64 slices of the input range.
+          constexpr int kBins = 64;
+          std::array<double, kBins> sum = {};
+          std::array<int, kBins> count = {};
+          if (live)
+            for (int i = 0; i < kWindow; ++i)
+              for (int side = 0; side < 2; ++side) {
+                float x = samples_[static_cast<size_t>(side)][static_cast<size_t>(i)] / scale;
+                int bin = juce::jlimit(0, kBins - 1, juce::roundToInt((x + 1.0f) * 0.5f * (kBins - 1)));
+                sum[static_cast<size_t>(bin)] += samples_[static_cast<size_t>(side + 2)][static_cast<size_t>(i)];
+                count[static_cast<size_t>(bin)]++;
+              }
+          juce::Path curve, fill;
+          bool started = false;
+          float first_x = 0.0f, last_x = 0.0f;
+          for (int bin = 0; bin < kBins; ++bin) {
+            if (count[static_cast<size_t>(bin)] < 2)
+              continue;
+            float x = (static_cast<float>(bin) / (kBins - 1) * 2.0f - 1.0f) * scale;
+            float y = static_cast<float>(sum[static_cast<size_t>(bin)] / count[static_cast<size_t>(bin)]);
+            juce::Point<float> p(px(x), py(y));
+            if (!started) {
+              curve.startNewSubPath(p);
+              fill.startNewSubPath(p.x, box.getCentreY());
+              fill.lineTo(p);
+              first_x = p.x;
+              started = true;
             }
+            else {
+              curve.lineTo(p);
+              fill.lineTo(p);
+            }
+            last_x = p.x;
+          }
+          if (started) {
+            fill.lineTo(last_x, box.getCentreY());
+            fill.closeSubPath();
+            (void)first_x;
+            g.setColour(colour_.withAlpha(0.16f));
+            g.fillPath(fill);
+            g.setColour(colour_);
+            g.strokePath(curve, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+          }
+          else {
+            // Nothing playing: the straight line it starts from, faint.
+            g.setColour(colour_.withAlpha(0.35f));
+            g.drawLine(box.getX() + box.getWidth() * 0.2f, box.getCentreY() + box.getHeight() * 0.27f, box.getRight() - box.getWidth() * 0.2f,
+                       box.getCentreY() - box.getHeight() * 0.27f, 2.0f);
           }
           g.setColour(colours::kDimText);
-          g.setFont(fonts::label(juce::jlimit(8.0f, 10.0f, box.getHeight() * 0.08f)));
-          g.drawText("IN", box.reduced(2.0f), juce::Justification::bottomRight);
-          g.drawText("OUT", box.reduced(2.0f), juce::Justification::topLeft);
+          g.setFont(fonts::label(juce::jlimit(9.0f, 11.0f, box.getHeight() * 0.07f)));
+          g.drawText("IN", box.withTrimmedTop(box.getHeight() * 0.5f + 2.0f).removeFromTop(14.0f), juce::Justification::topRight);
+          g.drawText("OUT", box.withTrimmedLeft(box.getWidth() * 0.5f + 4.0f).removeFromTop(14.0f), juce::Justification::topLeft);
           silentNote(g, area, "Play to see its curve");
         }
 
         // Levels scrolling from the right: the input grey, the effect's output in colour; for
         // dynamics, what it takes off (red, from the top) or adds (green, from the middle).
         void paintLevels(juce::Graphics& g, juce::Rectangle<float> area, bool gain) {
+          area.removeFromTop(14.0f);
+          g.setFont(fonts::label(juce::jlimit(8.0f, 10.0f, area.getHeight() * 0.07f)));
+          for (float db : { -12.0f, -24.0f, -36.0f, -48.0f }) {
+            float y = area.getBottom() - (db + 60.0f) / 60.0f * area.getHeight();
+            g.setColour(colours::kBrightText.withAlpha(0.06f));
+            g.drawHorizontalLine(juce::roundToInt(y), area.getX(), area.getRight());
+            g.setColour(colours::kDimText.withAlpha(0.7f));
+            g.drawText(juce::String(juce::roundToInt(db)), juce::Rectangle<float>(area.getX(), y - 11.0f, 24.0f, 10.0f), juce::Justification::centredLeft);
+          }
           auto height = [&](float level) {
             float db = 20.0f * std::log10(std::max(level, 1e-4f));
             return area.getBottom() - juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 60.0f) * area.getHeight();
@@ -2699,7 +2770,7 @@ namespace modulith::ui2 {
             float now = at(0, 0) > 1e-4f ? 20.0f * std::log10(std::max(at(1, 0), 1e-6f) / at(0, 0)) : 0.0f;
             g.setColour(now < -0.3f ? themed(0xffe0564a) : now > 0.3f ? themed(0xff46c06a) : juce::Colour(colours::kDimText));
             g.setFont(fonts::label(juce::jlimit(9.0f, 11.0f, area.getHeight() * 0.09f)));
-            g.drawText((now >= 0.0f ? "+" : "") + juce::String(now, 1) + " dB", area.reduced(2.0f), juce::Justification::topLeft);
+            g.drawText((now >= 0.0f ? "+" : "") + juce::String(now, 1) + " dB", area.withY(area.getY() - 14.0f).reduced(2.0f, 0.0f).withHeight(14.0f), juce::Justification::centredRight);
           }
           silentNote(g, area, gain ? "Play to see it work" : "Play to hear its tail");
         }
@@ -2728,10 +2799,15 @@ namespace modulith::ui2 {
           double rate = 48000.0;
           if (graph::Node* node = context_.host().builder().node(module_id_))
             rate = node->prepareInfo().sample_rate * std::max(1, node->prepareInfo().oversample);
-          g.setColour(colours::kBrightText.withAlpha(0.07f));
-          for (float f : { 100.0f, 1000.0f, 10000.0f }) {
+          area.removeFromTop(12.0f);
+          auto labels = area.removeFromBottom(14.0f);
+          g.setFont(fonts::label(juce::jlimit(9.0f, 11.0f, area.getHeight() * 0.08f)));
+          for (auto [f, text] : { std::pair<float, const char*>{ 100.0f, "100" }, { 1000.0f, "1k" }, { 10000.0f, "10k" } }) {
             float x = area.getX() + area.getWidth() * std::log10(f / 20.0f) / 3.0f;
+            g.setColour(colours::kBrightText.withAlpha(0.07f));
             g.drawVerticalLine(juce::roundToInt(x), area.getY(), area.getBottom());
+            g.setColour(colours::kDimText);
+            g.drawText(text, juce::Rectangle<float>(x - 20.0f, labels.getY() + 1.0f, 40.0f, 13.0f), juce::Justification::centred);
           }
           auto path = [&](const std::array<float, kWindow / 2 + 1>& bins, bool fill) {
             juce::Path p;
@@ -2768,8 +2844,13 @@ namespace modulith::ui2 {
         // Left and right as a vectorscope (mono straight up, wide spreads across), and how
         // alike the two sides are along the foot (-1 to 1).
         void paintStereo(juce::Graphics& g, juce::Rectangle<float> area) {
-          auto meter = area.removeFromBottom(8.0f);
-          area.removeFromBottom(4.0f);
+          area.removeFromTop(10.0f);
+          auto meter = area.removeFromBottom(7.0f);
+          area.removeFromBottom(6.0f);
+          g.setColour(colours::kDimText);
+          g.setFont(fonts::label(juce::jlimit(9.0f, 11.0f, area.getHeight() * 0.08f)));
+          g.drawText("L", area.withWidth(area.getWidth() * 0.5f - area.getHeight() * 0.5f), juce::Justification::topRight);
+          g.drawText("R", area.withTrimmedLeft(area.getWidth() * 0.5f + area.getHeight() * 0.5f), juce::Justification::topLeft);
           float size = std::min(area.getWidth(), area.getHeight());
           auto box = area.withSizeKeepingCentre(size * 1.4f, size);
           g.setColour(colours::kBrightText.withAlpha(0.08f));
@@ -2835,8 +2916,9 @@ namespace modulith::ui2 {
           int count = static_cast<int>(graph::airwindowsAlgorithms().size());
           return juce::jlimit(0, count - 1, juce::roundToInt(setting("algorithm")));
         }
-        juce::Rectangle<float> header() const { return getLocalBounds().toFloat().removeFromTop(getHeight() * 0.56f); }
+        juce::Rectangle<float> header() const { return getLocalBounds().toFloat(); }
 
+        // The name between its arrows, as a table effect's (its kind is shown in the display).
         void paint(juce::Graphics& g) override {
           useTheme();
           const graph::AirwindowsInfo& info = graph::airwindowsAlgorithms()[static_cast<size_t>(current())];
@@ -2844,10 +2926,6 @@ namespace modulith::ui2 {
           g.setColour(colours::kInset.withAlpha(0.6f));
           g.fillRoundedRectangle(top, 3.0f);
           paintNameHeader(g, top.reduced(4.0f, 0.0f), info.name);
-          g.setColour(colours::kDimText);
-          g.setFont(fonts::label(juce::jlimit(9.0f, 12.0f, getHeight() * 0.2f)));
-          g.drawText(juce::String(info.group).toUpperCase(), getLocalBounds().toFloat().withTrimmedTop(top.getHeight()),
-                     juce::Justification::centred);
         }
 
         void mouseDown(const juce::MouseEvent& event) override {
@@ -4198,6 +4276,8 @@ namespace modulith::ui2 {
       if (found == controls_.end() || item.h <= 0.0f)
         continue;
       auto area = scaled(item.x, item.y, item.w, item.h).toNearestInt();
+      if (auto moved = placed_.find(item.param); moved != placed_.end())
+        area = scaled(moved->second.getX(), moved->second.getY(), moved->second.getWidth(), moved->second.getHeight()).toNearestInt();
       // Slider bars are thin: they get a few pixels either side to be grabbed by, and are
       // drawn thicker while the mouse is over them.
       bool bar = (item.style == Style::kHSlider || item.style == Style::kVSlider) &&
@@ -4386,6 +4466,28 @@ namespace modulith::ui2 {
         continue;
       control->setLabel(info.params[static_cast<size_t>(i)]);
       control->setFormatter([algorithm, i](float value) { return juce::String(graph::airwindowsDisplay(algorithm, i, value)); });
+    }
+    // The grid: its controls then Blend, in two rows, four to a row as the table effects have
+    // them (five or six when there are more).
+    int count = std::min(static_cast<int>(info.params.size()), graph::kAirwindowsControls) + 1;
+    int columns = count <= 8 ? 4 : count <= 10 ? 5 : 6;
+    float step = columns == 4 ? 150.0f : columns == 5 ? 128.0f : 108.0f;
+    float width = columns == 4 ? 120.0f : columns == 5 ? 112.0f : 100.0f;
+    float left = columns == 4 ? 430.0f : 418.0f;
+    for (const FaceItem& item : spec_.items) {
+      std::string name = item.param;
+      bool control = name.rfind("control_", 0) == 0;
+      if (!control && name != "mix")
+        continue;
+      int slot = control ? std::stoi(name.substr(8)) - 1 : count - 1;
+      if (control && slot >= count - 1)
+        continue;
+      juce::Rectangle<float> place(left + step * static_cast<float>(slot % columns), slot < columns ? 2.0f : 133.0f, width,
+                                   slot < columns ? 128.0f : 132.0f);
+      placed_[name] = place;
+      if (!bounds_.isEmpty())
+        if (auto found = controls_.find(name); found != controls_.end())
+          found->second->setBounds(scaled(place.getX(), place.getY(), place.getWidth(), place.getHeight()).toNearestInt());
     }
   }
 

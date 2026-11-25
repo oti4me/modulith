@@ -98,6 +98,8 @@ namespace modulith::ui2 {
       std::string module_id_;
       std::string type_;
       const FaceSpec& spec_;
+      // Where an item goes instead of its place in the spec (an Airwindows effect's grid).
+      std::map<std::string, juce::Rectangle<float>> placed_;
       FaceHost host_;
       juce::Colour colour_;
       std::map<std::string, ParamControl*> controls_;
