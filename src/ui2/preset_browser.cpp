@@ -143,23 +143,51 @@ namespace modulith::ui2 {
     public:
       explicit FolderModel(PresetBrowser& browser) : browser_(browser) { }
 
-      int getNumRows() override { return static_cast<int>(browser_.folders_.size()); }
+      int getNumRows() override { return static_cast<int>(browser_.visible_.size()); }
+
+      // The folder on a row (empty past the end).
+      const std::string* folderAt(int row) const {
+        if (row < 0 || row >= static_cast<int>(browser_.visible_.size()))
+          return nullptr;
+        return &browser_.folders_[static_cast<size_t>(browser_.visible_[static_cast<size_t>(row)])];
+      }
+      static int depthOf(const std::string& folder) {
+        return folder.empty() || folder == kFavourites ? 0 : juce::String(folder).retainCharacters("/").length();
+      }
+      // The fold arrow's place on a row of this folder.
+      static juce::Rectangle<int> arrowArea(const std::string& folder, int height) {
+        return { 4 + depthOf(folder) * 12, 0, 16, height };
+      }
 
       void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool selected) override {
-        if (row < 0 || row >= getNumRows())
+        const std::string* found = folderAt(row);
+        if (!found)
           return;
+        const std::string& folder = *found;
         if (selected) {
           g.setColour(colours::kAccent.withAlpha(0.45f));
           g.fillRect(0, 0, width - 8, height);
         }
-        const std::string& folder = browser_.folders_[row];
         bool favourites = folder == kFavourites;
         juce::String text = folder.empty() ? juce::String("All")
                             : favourites   ? juce::String("Favorites")
                                            : juce::String(folder).fromLastOccurrenceOf("/", false, false);
-        int depth = folder.empty() || favourites ? 0 : juce::String(folder).retainCharacters("/").length();
+        int depth = depthOf(folder);
         juce::Colour ink = selected ? colours::kBrightText : skin::kBodyText;
-        auto icon = juce::Rectangle<float>(8.0f + depth * 12.0f, 0.0f, 14.0f, static_cast<float>(height)).reduced(0.0f, 6.0f);
+        // A folder with folders inside: an arrow, pointing down while they show.
+        if (!folder.empty() && !favourites && browser_.hasSubfolders(folder)) {
+          auto arrow = arrowArea(folder, height).toFloat().withSizeKeepingCentre(9.0f, 9.0f);
+          juce::Path path;
+          if (browser_.folded(folder))
+            path.addTriangle(arrow.getX() + 1.5f, arrow.getY(), arrow.getX() + 1.5f, arrow.getBottom(), arrow.getRight() - 0.5f,
+                             arrow.getCentreY());
+          else
+            path.addTriangle(arrow.getX(), arrow.getY() + 1.5f, arrow.getRight(), arrow.getY() + 1.5f, arrow.getCentreX(),
+                             arrow.getBottom() - 0.5f);
+          g.setColour(selected ? colours::kBrightText : themed(0xff8a8c90));
+          g.fillPath(path);
+        }
+        auto icon = juce::Rectangle<float>(22.0f + depth * 12.0f, 0.0f, 14.0f, static_cast<float>(height)).reduced(0.0f, 6.0f);
         if (favourites) {
           drawStar(g, icon, false, themed(0xff6a6c70));
         } else if (!folder.empty()) {
@@ -172,14 +200,30 @@ namespace modulith::ui2 {
         }
         g.setColour(ink);
         g.setFont(fonts::label(14.0f));
-        g.drawText(text, 30 + depth * 12, 0, width - 42 - depth * 12, height, juce::Justification::centredLeft);
+        g.drawText(text, 44 + depth * 12, 0, width - 56 - depth * 12, height, juce::Justification::centredLeft);
       }
 
       void selectedRowsChanged(int row) override {
-        if (row < 0 || row >= getNumRows())
+        const std::string* folder = folderAt(row);
+        if (!folder)
           return;
-        browser_.folder_ = browser_.folders_[row];
+        browser_.folder_ = *folder;
         browser_.applyFilter();
+      }
+
+      // A click on the arrow folds or unfolds; so does a double-click anywhere on the row.
+      void listBoxItemClicked(int row, const juce::MouseEvent& event) override {
+        const std::string* folder = folderAt(row);
+        if (folder && browser_.hasSubfolders(*folder) && arrowArea(*folder, browser_.folder_list_.getRowHeight()).contains(event.getPosition().x, 1))
+          browser_.toggleFold(*folder);
+      }
+      void listBoxItemDoubleClicked(int row, const juce::MouseEvent& event) override {
+        const std::string* folder = folderAt(row);
+        if (!folder || !browser_.hasSubfolders(*folder))
+          return;
+        // (The click that began it already folded it from the arrow.)
+        if (!arrowArea(*folder, browser_.folder_list_.getRowHeight()).contains(event.getPosition().x, 1))
+          browser_.toggleFold(*folder);
       }
 
     private:
@@ -529,13 +573,9 @@ namespace modulith::ui2 {
     if (std::find(folders_.begin(), folders_.end(), folder_) == folders_.end())
       folder_.clear();
 
-    folder_list_.updateContent();
+    refreshFolders();
     tag_grid_->repaint();
     resized();
-    selecting_ = true;
-    auto folder = std::find(folders_.begin(), folders_.end(), folder_);
-    folder_list_.selectRow(static_cast<int>(folder - folders_.begin()), true, true);
-    selecting_ = false;
     applyFilter();
     if (rescan_pending_) {
       rescan_pending_ = false;
@@ -632,6 +672,58 @@ namespace modulith::ui2 {
     context_.check(context_.editor().setInfo(name.empty() ? context_.patch().name : name,
                                              author_.getText().trim().toStdString(),
                                              comments_.getText().toStdString(), splitTags(tags_edit_.getText())));
+  }
+
+  bool PresetBrowser::hasSubfolders(const std::string& folder) const {
+    if (folder.empty() || folder == kFavourites)
+      return false;
+    std::string prefix = folder + "/";
+    for (const std::string& other : folders_)
+      if (other.rfind(prefix, 0) == 0)
+        return true;
+    return false;
+  }
+
+  bool PresetBrowser::folded(const std::string& folder) const { return context_.layout().folded_preset_folders.count(folder) > 0; }
+
+  void PresetBrowser::refreshFolders() {
+    // A folder shows when none of the folders it is inside is folded.
+    visible_.clear();
+    const auto& folds = context_.layout().folded_preset_folders;
+    for (size_t i = 0; i < folders_.size(); ++i) {
+      const std::string& folder = folders_[i];
+      bool hidden = false;
+      for (const std::string& fold : folds)
+        hidden = hidden || (folder.size() > fold.size() && folder.rfind(fold + "/", 0) == 0);
+      if (!hidden)
+        visible_.push_back(static_cast<int>(i));
+    }
+    // The selected folder, hidden inside a fold: the fold itself is selected instead.
+    auto shown = [this](const std::string& folder) {
+      for (int index : visible_)
+        if (folders_[static_cast<size_t>(index)] == folder)
+          return true;
+      return false;
+    };
+    while (!folder_.empty() && folder_ != kFavourites && !shown(folder_))
+      folder_ = folder_.find('/') == std::string::npos ? std::string() : folder_.substr(0, folder_.rfind('/'));
+    folder_list_.updateContent();
+    selecting_ = true;
+    for (size_t row = 0; row < visible_.size(); ++row)
+      if (folders_[static_cast<size_t>(visible_[row])] == folder_)
+        folder_list_.selectRow(static_cast<int>(row), true, true);
+    selecting_ = false;
+    folder_list_.repaint();
+  }
+
+  void PresetBrowser::toggleFold(const std::string& folder) {
+    auto& folds = context_.layout().folded_preset_folders;
+    if (!folds.erase(folder))
+      folds.insert(folder);
+    std::string before = folder_;
+    refreshFolders();
+    if (folder_ != before)
+      applyFilter();
   }
 
   std::string PresetBrowser::selectedFolder() const {

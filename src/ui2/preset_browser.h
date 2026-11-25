@@ -59,6 +59,13 @@ namespace modulith::ui2 {
       void importFolder(bool surge);
       void startImport(const juce::File& source, bool replace_all, bool surge);
       std::string selectedFolder() const;
+      // ---- Folding the folder list ----
+      // Which of `folders_` the list shows: those whose every enclosing folder is open.
+      void refreshFolders();
+      bool hasSubfolders(const std::string& folder) const;
+      bool folded(const std::string& folder) const;
+      // Folds or unfolds a folder; the selection moves up to it when it hid the selected one.
+      void toggleFold(const std::string& folder);
       // Favourites: preset paths relative to the library, kept in a file beside the presets.
       std::string favouriteKey(const juce::File& file) const;
       void loadFavourites();
@@ -69,6 +76,7 @@ namespace modulith::ui2 {
       std::vector<patch::PresetInfo> presets_;
       std::vector<patch::PresetInfo> shown_;
       std::vector<std::string> folders_;
+      std::vector<int> visible_; // indices into folders_, in list order
       std::vector<std::pair<std::string, int>> tags_;
       std::set<std::string> selected_tags_; // lower case
       std::string folder_;

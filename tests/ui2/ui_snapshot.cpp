@@ -336,6 +336,10 @@ int main(int argc, char* argv[]) {
     context.layout().selected_effect = editor.patch().lanes[0].effects[2].id; // the delay, picked
   if (browser_root != juce::File())
     context.setLibraryRoot(browser_root);
+  // MODULITH_SNAPSHOT_FOLD: preset folders folded in the browser, separated by commas.
+  if (const char* folds = std::getenv("MODULITH_SNAPSHOT_FOLD"))
+    for (const juce::String& fold : juce::StringArray::fromTokens(folds, ",", ""))
+      context.layout().folded_preset_folders.insert(fold.toStdString());
   if (reopen) {
     // An editor is opened, arranged and closed; the one below must come up the same way.
     modulith::ui2::MainEditor first(context);
