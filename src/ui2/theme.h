@@ -93,4 +93,8 @@ namespace modulith::ui2 {
   // The chosen theme's name is kept in the person's settings; this applies it once at start.
   void loadThemePreference(const juce::File& themes_folder);
   void saveThemePreference(const std::string& name);
+  // An on/off choice about the editor kept for every project (beside the theme's).
+  bool interfacePreference(const std::string& key, bool fallback);
+  // `save` false: for this session only (tools that draw the editor a given way).
+  void setInterfacePreference(const std::string& key, bool value, bool save = true);
 } // namespace modulith::ui2

@@ -42,6 +42,9 @@ namespace modulith::ui2 {
 
   class MainEditor : public juce::Component, public juce::DragAndDropContainer, private juce::Timer {
     public:
+      // The keyboard's interface preferences (see keyboardMenu()).
+      static constexpr const char* kKeyboardShown = "keyboard_shown";
+      static constexpr const char* kKeyboardBelow = "keyboard_below_modulators";
       static constexpr int kDefaultWidth = 1400; // the reference synth's default window
       static constexpr int kDefaultHeight = 820;
       static constexpr int kDefaultFxHeight = 900; // Modulith FX: room for the overview and a chain
@@ -135,6 +138,10 @@ namespace modulith::ui2 {
       // The column's heading: switches between macros 1 to 8 and 9 to 16.
       std::unique_ptr<juce::TextButton> macro_page_;
       void showModulatorMenu(juce::Component* anchor);
+      // The keyboard's place: shown or hidden, above or below the modulators (kept for every
+      // project, in the interface preferences).
+      juce::PopupMenu keyboardMenu();
+
       void addInsert(const std::string& chain_id, const std::string& type);
       std::string new_insert_; // scrolled into view by the next rebuild
       bool isEmptySpace(juce::Component* component) const;

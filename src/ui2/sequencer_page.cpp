@@ -474,7 +474,7 @@ namespace modulith::ui2 {
 
   // The keys from C1 to C6: those held lit, the notes the sequencer is playing lit softer,
   // and the notes of its scale marked.
-  KeyStrip::KeyStrip(UiContext& context) : context_(context) { setInterceptsMouseClicks(false, false); }
+  KeyStrip::KeyStrip(UiContext& context) : context_(context) { setInterceptsMouseClicks(true, false); }
 
       void KeyStrip::animate() {
         if (chosen) {

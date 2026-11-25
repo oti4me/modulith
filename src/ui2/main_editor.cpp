@@ -1288,6 +1288,8 @@ namespace modulith::ui2 {
           menu.addItem("Load Tuning File...", [this] { showTuningMenu(); });
           menu.addSeparator();
           menu.addSubMenu("Theme", themeMenu());
+          if (addEditorItems)
+            addEditorItems(menu);
           menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&more_));
         };
         for (auto* icon : { &save_icon_, &more_, &undo_icon_, &redo_icon_ })
@@ -1357,6 +1359,8 @@ namespace modulith::ui2 {
 
       void setStatus(const juce::String& text) { status_.setText(text, juce::dontSendNotification); }
       std::function<void()> onBrowse;
+      // Adds the editor's own items (the keyboard's) to the menu.
+      std::function<void(juce::PopupMenu&)> addEditorItems;
       // While the browser is open its heading (with an X to close it) replaces the tabs.
       void setBrowsing(bool browsing) {
         browsing_ = browsing;
@@ -1641,6 +1645,10 @@ namespace modulith::ui2 {
     setLookAndFeel(&look_);
     top_bar_ = std::make_unique<TopBar>(context);
     top_bar_->onBrowse = [this] { showBrowser(browser_ == nullptr || !browser_->isVisible()); };
+    top_bar_->addEditorItems = [this](juce::PopupMenu& menu) {
+      if (!context_.effectPlugin())
+        menu.addSubMenu("Keyboard", keyboardMenu());
+    };
     context_.stepPreset = [this](int direction) { top_bar_->stepPreset(direction); };
     top_bar_->page = context_.layout().page;
     top_bar_->onPage = [this](int page) {
@@ -1660,6 +1668,7 @@ namespace modulith::ui2 {
     // The keyboard along the foot of every page (what the sequencer has chosen lit on its page).
     keys_ = std::make_unique<KeyStrip>(context);
     keys_->chosen = [this] { return sequencer_->isVisible() ? sequencer_->chosenNotes() : std::vector<int>(); };
+    keys_->onMenu = [this] { keyboardMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(keys_.get())); };
     addAndMakeVisible(*keys_);
     addAndMakeVisible(*top_bar_);
     footer_ = std::make_unique<Footer>(context);
@@ -1951,6 +1960,23 @@ namespace modulith::ui2 {
         safe->rebuildSoon();
       }
     });
+  }
+
+  juce::PopupMenu MainEditor::keyboardMenu() {
+    juce::PopupMenu menu;
+    bool shown = interfacePreference(kKeyboardShown, true);
+    bool below = interfacePreference(kKeyboardBelow, false);
+    juce::Component::SafePointer<MainEditor> safe(this);
+    auto set = [safe](const char* key, bool value) {
+      setInterfacePreference(key, value);
+      if (safe)
+        safe->resized();
+    };
+    menu.addItem("Show Keyboard", true, shown, [set, shown] { set(kKeyboardShown, !shown); });
+    menu.addSeparator();
+    menu.addItem("Above the Modulators", shown, !below, [set] { set(kKeyboardBelow, false); });
+    menu.addItem("Below the Modulators", shown, below, [set] { set(kKeyboardBelow, true); });
+    return menu;
   }
 
   void MainEditor::showModulatorMenu(juce::Component* anchor) {
@@ -2752,14 +2778,21 @@ namespace modulith::ui2 {
     if (browser_)
       browser_->setBounds(bounds.withTop(kTopBarHeight));
 
+    // The keyboard (Modulith FX has none): above the modulators, under whichever page is
+    // shown, or below them at the foot of the editor; or hidden (see keyboardMenu()).
+    bool fx = context_.effectPlugin();
+    bool keys_shown = !fx && interfacePreference(kKeyboardShown, true);
+    bool keys_below = interfacePreference(kKeyboardBelow, false);
+    keys_->setVisible(keys_shown);
+    if (keys_shown && keys_below) {
+      keys_->setBounds(bounds.removeFromBottom(30).reduced(2, 0));
+      bounds.removeFromBottom(kPad);
+    }
     // Modulators along the bottom, the voice bar pinned at their right.
     modulator_height_ = juce::jlimit(160, std::max(160, bounds.getHeight() - 240), modulator_height_);
     modulator_frame_ = bounds.removeFromBottom(modulators_collapsed_ ? 24 : modulator_height_);
     strip_resizer_->setBounds(bounds.removeFromBottom(6));
-    // The keyboard, under whichever page is shown (Modulith FX has no keys).
-    bool fx = context_.effectPlugin();
-    keys_->setVisible(!fx);
-    if (!fx)
+    if (keys_shown && !keys_below)
       keys_->setBounds(bounds.removeFromBottom(30).reduced(2, 0));
     bounds.removeFromBottom(kPad);
     strip_resizer_->setVisible(!modulators_collapsed_);
@@ -2807,7 +2840,8 @@ namespace modulith::ui2 {
     if (sequencer_->expanded()) {
       // Large: over everything under the top bar, the keyboard along its foot.
       auto large = getLocalBounds().withTop(kTopBarHeight).withTrimmedBottom(Footer::kHeight);
-      keys_->setBounds(large.removeFromBottom(30)); // touching the page: nothing behind shows between
+      if (keys_shown)
+        keys_->setBounds(large.removeFromBottom(30)); // touching the page: nothing behind shows between
       sequencer_->setBounds(large);
       sequencer_->toFront(false);
       keys_->toFront(false);

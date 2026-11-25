@@ -17,6 +17,8 @@
 
 #include "theme.h"
 
+#include <map>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -462,6 +464,50 @@ namespace modulith::ui2 {
       if (theme.name == name && name != builtInThemes()[0].name)
         setActiveTheme(theme);
     }
+  }
+
+  namespace {
+    // What the preference file holds, read once (layouts ask on every resize).
+    std::map<std::string, bool>& interfacePreferences() {
+      static std::map<std::string, bool> preferences = [] {
+        std::map<std::string, bool> read;
+        try {
+          json data = json::parse(preferenceFile().loadFileAsString().toStdString());
+          if (data.is_object())
+            for (auto it = data.begin(); it != data.end(); ++it)
+              if (it.value().is_boolean())
+                read[it.key()] = it.value().get<bool>();
+        }
+        catch (const json::exception&) {
+        }
+        return read;
+      }();
+      return preferences;
+    }
+  } // namespace
+
+  bool interfacePreference(const std::string& key, bool fallback) {
+    auto& preferences = interfacePreferences();
+    auto found = preferences.find(key);
+    return found == preferences.end() ? fallback : found->second;
+  }
+
+  void setInterfacePreference(const std::string& key, bool value, bool save) {
+    interfacePreferences()[key] = value;
+    if (!save)
+      return;
+    juce::File file = preferenceFile();
+    json data = json::object();
+    try {
+      json existing = json::parse(file.loadFileAsString().toStdString());
+      if (existing.is_object())
+        data = existing;
+    }
+    catch (const json::exception&) {
+    }
+    data[key] = value;
+    file.getParentDirectory().createDirectory();
+    file.replaceWithText(data.dump(2));
   }
 
   void saveThemePreference(const std::string& name) {

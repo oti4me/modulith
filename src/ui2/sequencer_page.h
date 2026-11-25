@@ -50,6 +50,12 @@ namespace modulith::ui2 {
       // The animation tick: repaints when what is lit changes.
       void animate();
       void paint(juce::Graphics& g) override;
+      // Right-click: where the keyboard goes, or hiding it.
+      std::function<void()> onMenu;
+      void mouseDown(const juce::MouseEvent& event) override {
+        if (event.mods.isPopupMenu() && onMenu)
+          onMenu();
+      }
 
     private:
       UiContext& context_;
