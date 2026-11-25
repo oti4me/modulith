@@ -195,7 +195,7 @@ int main(int argc, char* argv[]) {
     editor.setEffect(true);
     editor.reset();
     std::string a = editor.patch().lanes[0].id;
-    for (const char* type : { "fx.compressor", "fx.distortion", "fx.delay", "fx.reverb" })
+    for (const char* type : { "fx.compressor", "fx.distortion", "fx.delay", "fx.reverb", "fx.flanger", "fx.phaser" })
       editor.addEffect(a, type);
     std::string b = editor.addLane();
     editor.setParam(modulith::patch::sendId(b), "gain", 0.35f);

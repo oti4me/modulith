@@ -347,6 +347,8 @@ namespace modulith::ui2 {
 
     // ---------------------------------------------------------------- Modulith FX overview
     // The colour each lane is shown in (A, B, C), and the master's.
+    constexpr int kFxOverviewHeight = 184; // the overview row's height: the lists scroll within it
+
     juce::Colour laneColour(int index) {
       static const juce::uint32 kColours[] = { 0xff4fb6c4, 0xff9b7be0, 0xffd9a441 };
       return index < 0 ? juce::Colour(colours::kBrightText) : themed(kColours[index % 3]);
@@ -384,13 +386,13 @@ namespace modulith::ui2 {
           startTimerHz(30);
         }
         void resized() override {
-          auto area = getLocalBounds().withTrimmedLeft(kStrip).reduced(8, 6);
+          // Gain and the meter on the top row, a send per lane under them.
+          auto area = getLocalBounds().withTrimmedLeft(kStrip).reduced(6, 4);
           auto top = area.removeFromTop(area.getHeight() / 2);
           if (gain_)
-            gain_->setBounds(top.removeFromLeft(64));
+            gain_->setBounds(top.removeFromLeft(56));
           meter_ = top.reduced(6, 0).withSizeKeepingCentre(top.getWidth() - 12, 34);
-          int count = std::max<int>(1, static_cast<int>(sends_.size()));
-          int each = area.getWidth() / std::max(3, count);
+          int each = area.getWidth() / patch::kMaxEffectLanes;
           for (size_t i = 0; i < sends_.size(); ++i)
             sends_[i]->setBounds(area.getX() + static_cast<int>(i) * each, area.getY(), each, area.getHeight());
         }
@@ -438,13 +440,80 @@ namespace modulith::ui2 {
         float level_[2] = { 0.0f, 0.0f };
     };
 
-    // A lane (or the master) in the overview: its name, mute, its effects as a list, + Effect,
-    // where it goes, and its level. A click picks it (its effects show full size below); a click
-    // on an effect picks it and scrolls to that effect.
+    // A lane's effects, in order, as rows: the list in a lane's column (scrolls when long).
+    class FxEffectList : public juce::Component {
+      public:
+        static constexpr int kRow = 22, kGap = 3;
+        FxEffectList(UiContext& context, std::string lane_id) : context_(context), lane_id_(std::move(lane_id)) { }
+        std::function<void(const std::string& effect)> onEffect;
+        const std::vector<patch::Module>& effects() const {
+          const patch::Patch& patch = context_.patch();
+          const patch::Lane* lane = patch.findLane(lane_id_);
+          return lane ? lane->effects : patch.master.effects;
+        }
+        int height() const { return std::max(kRow, static_cast<int>(effects().size()) * (kRow + kGap) - kGap); }
+        juce::Rectangle<int> row(int i) const { return { 0, i * (kRow + kGap), getWidth(), kRow }; }
+        void paint(juce::Graphics& g) override {
+          const std::vector<patch::Module>& list = effects();
+          if (list.empty()) {
+            g.setColour(colours::kDimText);
+            g.setFont(fonts::label(11.0f));
+            g.drawText("Empty", getLocalBounds().withHeight(kRow), juce::Justification::centredLeft);
+            return;
+          }
+          for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+            const patch::Module& effect = list[static_cast<size_t>(i)];
+            auto r = row(i);
+            g.setColour(hover_ == i ? themed(0xff383b41) : themed(0xff30333a));
+            g.fillRoundedRectangle(r.toFloat(), 4.0f);
+            g.setColour(effect.enabled ? skin::sectionColour(effect.type) : juce::Colour(colours::kDisabled));
+            g.fillEllipse(static_cast<float>(r.getX() + 8), static_cast<float>(r.getCentreY() - 4), 8.0f, 8.0f);
+            g.setColour(effect.enabled ? juce::Colour(colours::kText) : juce::Colour(colours::kDimText));
+            g.setFont(fonts::label(12.0f));
+            g.drawText(effect.name, r.withTrimmedLeft(24).withTrimmedRight(6), juce::Justification::centredLeft, true);
+          }
+        }
+        int indexAt(juce::Point<int> at) const {
+          for (int i = 0; i < static_cast<int>(effects().size()); ++i)
+            if (row(i).contains(at))
+              return i;
+          return -1;
+        }
+        void mouseMove(const juce::MouseEvent& event) override {
+          int over = indexAt(event.getPosition());
+          if (over != hover_) {
+            hover_ = over;
+            repaint();
+          }
+        }
+        void mouseExit(const juce::MouseEvent&) override {
+          hover_ = -1;
+          repaint();
+        }
+        void mouseUp(const juce::MouseEvent& event) override {
+          int index = indexAt(event.getPosition());
+          if (event.mods.isPopupMenu() && getParentComponent()) {
+            getParentComponent()->mouseUp(event.getEventRelativeTo(getParentComponent()));
+            return;
+          }
+          if (index >= 0 && onEffect)
+            onEffect(effects()[static_cast<size_t>(index)].id);
+        }
+
+      private:
+        UiContext& context_;
+        std::string lane_id_;
+        int hover_ = -1;
+    };
+
+    // A lane (or the master) in the overview: its name, mute and menu; its effects (scrolling
+    // when they outgrow the column); + Effect and where it goes on one line under them, always
+    // in view; its level along the foot. A click picks it (its effects show full size below); a
+    // click on an effect picks it and scrolls to that effect.
     class FxLaneColumn : public juce::Component {
       public:
         FxLaneColumn(UiContext& context, std::string lane_id, int index, bool selected) :
-            context_(context), lane_id_(std::move(lane_id)), index_(index), selected_(selected) {
+            context_(context), lane_id_(std::move(lane_id)), index_(index), selected_(selected), list_(context, lane_id_) {
           const patch::Patch& patch = context.patch();
           const patch::Module* fader = &patch.master.fader;
           if (const patch::Lane* lane = patch.findLane(lane_id_))
@@ -464,6 +533,15 @@ namespace modulith::ui2 {
               addAndMakeVisible(*mute_);
             }
           }
+          list_.onEffect = [this](const std::string& effect) {
+            if (onEffect)
+              onEffect(lane_id_, effect);
+          };
+          view_.setViewedComponent(&list_, false);
+          view_.setScrollBarsShown(true, false);
+          view_.setScrollBarThickness(4);
+          view_.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, themed(0x60bbbbbb));
+          addAndMakeVisible(view_);
         }
         std::function<void(const std::string& lane)> onSelect;
         std::function<void(const std::string& lane, const std::string& effect)> onEffect;
@@ -471,72 +549,49 @@ namespace modulith::ui2 {
         std::function<void(const std::string& lane)> onMenu;
 
         void resized() override {
-          auto area = getLocalBounds().reduced(10, 8);
+          auto area = getLocalBounds().reduced(10, 6);
           auto title = area.removeFromTop(22);
           menu_ = title.removeFromRight(22);
           if (mute_)
             mute_->setBounds(title.removeFromRight(24).withSizeKeepingCentre(22, 18));
-          auto foot = area.removeFromBottom(22);
+          auto fader = area.removeFromBottom(16);
           if (level_)
-            level_->setBounds(foot.withSizeKeepingCentre(foot.getWidth(), 14));
+            level_->setBounds(fader.withSizeKeepingCentre(fader.getWidth(), 14));
           area.removeFromBottom(4);
-          route_ = area.removeFromBottom(22);
-          list_ = area.reduced(0, 4);
+          footer_ = area.removeFromBottom(22);
+          add_ = footer_.withWidth(std::min(90, footer_.getWidth() / 2));
+          route_ = footer_.withTrimmedLeft(add_.getWidth() + 6);
+          area.removeFromBottom(6);
+          area.removeFromTop(4);
+          view_.setBounds(area);
+          list_.setSize(area.getWidth() - (list_.height() > area.getHeight() ? 7 : 0), list_.height());
         }
 
         void paint(juce::Graphics& g) override {
           const patch::Patch& patch = context_.patch();
           const patch::Lane* lane = patch.findLane(lane_id_);
-          const std::vector<patch::Module>& effects = lane ? lane->effects : patch.master.effects;
           juce::Colour colour = laneColour(index_);
           auto bounds = getLocalBounds().toFloat().reduced(0.5f);
           g.setColour(selected_ ? themed(0xff2c2f33) : themed(0xff27292d));
           g.fillRoundedRectangle(bounds, 5.0f);
           g.setColour(selected_ ? colour.withAlpha(0.8f) : themed(0xff2e3135));
           g.drawRoundedRectangle(bounds, 5.0f, 1.0f);
-          auto area = getLocalBounds().reduced(10, 8);
+          auto area = getLocalBounds().reduced(10, 6);
           g.setColour(index_ < 0 ? juce::Colour(colours::kBrightText) : colour);
           g.setFont(fonts::label(13.0f).boldened());
           g.drawText(juce::String(lane ? lane->name : std::string("Master")).toUpperCase(), area.removeFromTop(22), juce::Justification::centredLeft, true);
-          // The menu's dots.
           g.setColour(colours::kDimText);
           for (int i = 0; i < 3; ++i)
             g.fillEllipse(static_cast<float>(menu_.getCentreX() - 6 + i * 5), static_cast<float>(menu_.getCentreY() - 1), 3.0f, 3.0f);
-          // The effects, in order.
-          rows_.clear();
-          int y = list_.getY();
-          for (const patch::Module& effect : effects) {
-            if (y + 22 > list_.getBottom() - 20)
-              break;
-            juce::Rectangle<int> row(list_.getX(), y, list_.getWidth(), 22);
-            rows_.push_back({ row, effect.id });
-            g.setColour(hover_ == effect.id ? themed(0xff383b41) : themed(0xff30333a));
-            g.fillRoundedRectangle(row.toFloat(), 4.0f);
-            juce::Colour dot = effect.enabled ? skin::sectionColour(effect.type) : juce::Colour(colours::kDisabled);
-            g.setColour(dot);
-            g.fillEllipse(static_cast<float>(row.getX() + 8), static_cast<float>(row.getCentreY() - 4), 8.0f, 8.0f);
-            g.setColour(effect.enabled ? juce::Colour(colours::kText) : juce::Colour(colours::kDimText));
-            g.setFont(fonts::label(12.0f));
-            g.drawText(effect.name, row.withTrimmedLeft(24).withTrimmedRight(6), juce::Justification::centredLeft, true);
-            y += 25;
-          }
-          if (effects.size() > rows_.size() && !effects.empty()) {
-            g.setColour(colours::kDimText);
-            g.setFont(fonts::label(11.0f));
-            g.drawText("+" + juce::String(static_cast<int>(effects.size() - rows_.size())) + " more", list_.getX(), y, list_.getWidth(), 16,
-                       juce::Justification::centredLeft);
-            y += 18;
-          }
-          add_ = juce::Rectangle<int>(list_.getX(), y + 2, 90, 18);
-          g.setColour(hover_ == "+" ? juce::Colour(colours::kBrightText) : themed(0xff9a9ca0));
+          // The foot: + Effect, then where it goes.
+          g.setColour(hover_add_ ? juce::Colour(colours::kBrightText) : themed(0xff9a9ca0));
           g.setFont(fonts::label(11.0f));
-          g.drawText(effects.empty() ? "+ EFFECT  (empty)" : "+ EFFECT", add_.withWidth(160), juce::Justification::centredLeft);
-          // Where it goes.
+          g.drawText("+ EFFECT", add_, juce::Justification::centredLeft);
+          auto route = route_;
           g.setColour(colours::kDimText);
           g.setFont(fonts::label(10.5f));
-          auto route = route_;
-          g.drawText("TO", route.removeFromLeft(24), juce::Justification::centredLeft);
-          auto box = route.removeFromLeft(130).toFloat();
+          g.drawText("TO", route.removeFromLeft(22), juce::Justification::centredLeft);
+          auto box = route.toFloat();
           g.setColour(themed(0xff30333a));
           g.fillRoundedRectangle(box, 3.0f);
           juce::String where = "Output";
@@ -546,27 +601,21 @@ namespace modulith::ui2 {
           }
           g.setColour(colours::kText);
           g.setFont(fonts::label(12.0f));
-          g.drawText(where, box.reduced(8.0f, 0.0f), juce::Justification::centredLeft);
+          g.drawText(where, box.reduced(8.0f, 0.0f).withTrimmedRight(14.0f), juce::Justification::centredLeft, true);
           if (lane)
             skin::drawChevron(g, box.removeFromRight(18.0f), true, colours::kDimText);
-          route_box_ = box.toNearestInt();
         }
 
         void mouseMove(const juce::MouseEvent& event) override {
-          std::string over;
-          for (const auto& [row, id] : rows_)
-            if (row.contains(event.getPosition()))
-              over = id;
-          if (add_.contains(event.getPosition()))
-            over = "+";
-          if (over != hover_) {
-            hover_ = over;
-            repaint();
+          bool over = add_.contains(event.getPosition());
+          if (over != hover_add_) {
+            hover_add_ = over;
+            repaint(add_);
           }
         }
         void mouseExit(const juce::MouseEvent&) override {
-          hover_.clear();
-          repaint();
+          hover_add_ = false;
+          repaint(add_);
         }
         void mouseUp(const juce::MouseEvent& event) override {
           auto at = event.getPosition();
@@ -580,12 +629,6 @@ namespace modulith::ui2 {
               onAddEffect(lane_id_, this);
             return;
           }
-          for (const auto& [row, id] : rows_)
-            if (row.contains(at)) {
-              if (onEffect)
-                onEffect(lane_id_, id);
-              return;
-            }
           if (onSelect)
             onSelect(lane_id_);
         }
@@ -596,9 +639,10 @@ namespace modulith::ui2 {
         int index_;
         bool selected_;
         std::unique_ptr<ParamControl> level_, mute_;
-        juce::Rectangle<int> menu_, list_, route_, route_box_, add_;
-        std::vector<std::pair<juce::Rectangle<int>, std::string>> rows_;
-        std::string hover_;
+        FxEffectList list_;
+        juce::Viewport view_;
+        juce::Rectangle<int> menu_, footer_, route_, add_;
+        bool hover_add_ = false;
     };
 
     // The overview row: the input, then the lanes and the master; "+ Lane" while there is room.
@@ -620,7 +664,7 @@ namespace modulith::ui2 {
 
         void resized() override {
           auto area = getLocalBounds().reduced(6);
-          input_->setBounds(area.removeFromLeft(196));
+          input_->setBounds(area.removeFromLeft(176));
           area.removeFromLeft(8);
           // Room for four columns (three lanes and the master); an empty slot says + Lane.
           int slots = patch::kMaxEffectLanes + 1;
@@ -2599,7 +2643,7 @@ namespace modulith::ui2 {
         fx_mix_->toFront(false);
         fx_mix_label_.toFront(false);
       }
-      overview_frame_ = matrix ? juce::Rectangle<int>() : bounds.removeFromTop(juce::jlimit(220, 300, bounds.getHeight() * 2 / 5));
+      overview_frame_ = matrix ? juce::Rectangle<int>() : bounds.removeFromTop(kFxOverviewHeight);
       if (fx_overview_) {
         fx_overview_->setVisible(!matrix);
         fx_overview_->setBounds(overview_frame_);
