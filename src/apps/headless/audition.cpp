@@ -114,6 +114,8 @@ namespace modulith::headless {
         note(p, 5.2, 0.6, 88, 0.8f);
         p.length = 10.0;
       }
+      // Long enough for a long reverb to die away after the last key.
+      p.length = std::max(p.length, p.last_release + 9.0);
       std::stable_sort(p.events.begin(), p.events.end(),
                        [](const RenderEvent& a, const RenderEvent& b) { return a.time < b.time; });
       return p;
@@ -215,7 +217,17 @@ namespace modulith::headless {
       r.lufs = r.finite ? loudness(audio) : -100.0;
       double end = static_cast<double>(last_loud) / kRate;
       r.tail = std::max(0.0, end - phrase.last_release);
-      r.rings_past_end = last_loud >= audio.getNumSamples() - kRate / 10;
+      // A note that never ends: still above -60 dB over the last half second, nine seconds after
+      // the last key (a long reverb has died below that by then).
+      double end_power = 0.0;
+      int end_count = 0;
+      for (int c = 0; c < 2; ++c)
+        for (int i = std::max(0, audio.getNumSamples() - kRate / 2); i < audio.getNumSamples(); ++i) {
+          float sample = audio.getSample(c, i);
+          end_power += static_cast<double>(sample) * sample;
+          end_count++;
+        }
+      r.rings_past_end = end_count > 0 && 10.0 * std::log10(std::max(1e-20, end_power / end_count)) > -60.0;
       r.cpu = 100.0 * seconds_spent / phrase.length;
       if (!r.finite)
         r.problems.push_back("non-finite output");

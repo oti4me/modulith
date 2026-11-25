@@ -5920,3 +5920,45 @@ TEST_CASE("six-operator banks: 96 voices of our own, named, packed, and played b
     }
   }
 }
+
+TEST_CASE("factory presets: every named macro changes the sound", "[presets]") {
+  for (const SynthPreset& preset : factorySynthPresets()) {
+    for (int m = 0; m < modulith::patch::kNumMacros; ++m) {
+      const Module& macro = preset.patch.macros[static_cast<size_t>(m)];
+      if (macro.name.rfind("Macro ", 0) == 0)
+        continue; // not set up
+      INFO(preset.patch.name << ": " << macro.name);
+      auto render = [&](float value) {
+        EngineHost host(0);
+        REQUIRE(host.editor().load(preset.patch));
+        REQUIRE(host.editor().setParam(macro.id, "value", value));
+        host.prepare(kSampleRate);
+        host.idle();
+        AudioBuffer<float> buffer(2, 256);
+        MidiBuffer midi;
+        std::vector<float> out;
+        for (int b = 0; b < 280; ++b) {
+          if (b == 0)
+            for (int key : { 48, 55, 64 })
+              midi.addEvent(MidiMessage::noteOn(1, key, 0.8f), 0);
+          if (b == 200)
+            for (int key : { 48, 55, 64 })
+              midi.addEvent(MidiMessage::noteOff(1, key), 0);
+          buffer.clear();
+          host.processBlock(buffer, midi);
+          midi.clear();
+          for (int i = 0; i < 256; ++i)
+            out.push_back(buffer.getSample(0, i) + buffer.getSample(1, i) * 0.37f);
+        }
+        return out;
+      };
+      std::vector<float> low = render(0.0f), high = render(1.0f);
+      double difference = 0.0, level = 0.0;
+      for (size_t i = 0; i < low.size(); ++i) {
+        difference += (low[i] - high[i]) * (low[i] - high[i]);
+        level += low[i] * low[i] + high[i] * high[i];
+      }
+      CHECK(difference > level * 1e-4);
+    }
+  }
+}
