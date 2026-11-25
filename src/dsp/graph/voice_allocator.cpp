@@ -68,6 +68,8 @@ namespace modulith::graph {
       case VoiceSource::kModWheel: return &signals.mod_wheel;
       case VoiceSource::kPitchWheel: return &signals.pitch_wheel_percent;
       case VoiceSource::kRandom: return &signals.random;
+      case VoiceSource::kExpression: return &signals.expression;
+      case VoiceSource::kBreath: return &signals.breath;
       default: return nullptr;
     }
   }
@@ -247,6 +249,8 @@ namespace modulith::graph {
 
       mono_float mod_wheel = mod_wheel_values_[channel];
       s.mod_wheel.trigger_value = utils::maskLoad(s.mod_wheel.trigger_value, mod_wheel, mask);
+      s.expression.trigger_value = utils::maskLoad(s.expression.trigger_value, expression_values_[channel], mask);
+      s.breath.trigger_value = utils::maskLoad(s.breath.trigger_value, breath_values_[channel], mask);
       mono_float pitch_wheel = zoned_pitch_wheel_values_[channel];
       s.pitch_wheel.trigger_value = utils::maskLoad(s.pitch_wheel.trigger_value, pitch_wheel, mask);
       s.pitch_wheel_percent.trigger_value =

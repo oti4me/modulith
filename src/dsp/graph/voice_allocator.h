@@ -51,6 +51,9 @@ namespace modulith::graph {
       cr::Output slide;
       cr::Output active_mask;
       cr::Output mod_wheel;
+      // MIDI CC 11 (expression: 1 until a controller sends it) and CC 2 (breath: 0 until then).
+      cr::Output expression;
+      cr::Output breath;
       cr::Output pitch_wheel;
       cr::Output pitch_wheel_percent;
       cr::Output local_pitch_bend;
@@ -78,6 +81,8 @@ namespace modulith::graph {
     kModWheel,
     kPitchWheel,
     kRandom,
+    kExpression,
+    kBreath,
     kNumSources
   };
 
@@ -257,6 +262,9 @@ namespace modulith::graph {
       void allNotesOffRange(int sample, int from_channel, int to_channel);
       void setModWheel(mono_float value, int channel);
       void setModWheelAllChannels(mono_float value);
+      // Expression and breath, like the wheel: one value per channel.
+      void setExpression(mono_float value, int channel) { expression_values_[channel] = value; }
+      void setBreath(mono_float value, int channel) { breath_values_[channel] = value; }
       void setPitchWheel(mono_float value, int channel);
       void setZonedPitchWheel(mono_float value, int from_channel, int to_channel);
 
@@ -308,6 +316,9 @@ namespace modulith::graph {
       bool sustain_[kNumMidiChannels] = {};
       bool sostenuto_[kNumMidiChannels] = {};
       mono_float mod_wheel_values_[kNumMidiChannels] = {};
+      mono_float expression_values_[kNumMidiChannels] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                                                          1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+      mono_float breath_values_[kNumMidiChannels] = {};
       mono_float pitch_wheel_values_[kNumMidiChannels] = {};
       mono_float zoned_pitch_wheel_values_[kNumMidiChannels] = {};
       mono_float pressure_values_[kNumMidiChannels] = {};

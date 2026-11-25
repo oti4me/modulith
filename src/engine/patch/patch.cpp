@@ -42,8 +42,9 @@ namespace modulith::patch {
   }
 
   namespace {
-    const char* const kVoiceSources[] = { "velocity",  "note",        "lift",   "aftertouch",    "slide",
-                                          "mod_wheel", "pitch_wheel", "random", "note_in_octave" };
+    const char* const kVoiceSources[] = { "velocity",  "note",        "lift",   "aftertouch",     "slide",
+                                          "mod_wheel", "pitch_wheel", "random", "note_in_octave", "expression",
+                                          "breath" };
 
     bool isVoiceSource(const std::string& source) {
       if (source.rfind(kVoiceSourcePrefix, 0) != 0)

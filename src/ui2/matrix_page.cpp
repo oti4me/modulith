@@ -29,7 +29,8 @@ namespace modulith::ui2 {
       { "voice.note_in_octave", "Note in Octave" }, { "voice.lift", "Lift" },
       { "voice.aftertouch", "Aftertouch" },   { "voice.slide", "Slide" },
       { "voice.mod_wheel", "Mod Wheel" },     { "voice.pitch_wheel", "Pitch Wheel" },
-      { "voice.random", "Random" },
+      { "voice.random", "Random" },           { "voice.expression", "Expression" },
+      { "voice.breath", "Breath" },
     };
 
     juce::String sourceName(const patch::Patch& patch, const std::string& source) {

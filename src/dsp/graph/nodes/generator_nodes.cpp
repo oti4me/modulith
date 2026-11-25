@@ -733,11 +733,14 @@ namespace modulith::graph {
       static const ValueDetails timbre = makeDetails("timbre", 0, 1, 0.5f, 100, "%", "Timbre");
       static const ValueDetails morph = makeDetails("morph", 0, 1, 0.5f, 100, "%", "Morph");
       static const ValueDetails aux_mix = makeDetails("aux_mix", 0, 1, 0, 100, "%", "Aux Mix");
-      static const std::vector<ParamSpec> params = framedParams({ &model, &harmonics, &timbre, &morph, &aux_mix });
+      // How much the struck models (string, bar, drums) hear velocity: off keeps their fixed accent.
+      static const ValueDetails velocity = makeDetails("velocity", 0, 1, 0, 100, "%", "Velocity");
+      static const std::vector<ParamSpec> params =
+          framedParams({ &model, &harmonics, &timbre, &morph, &aux_mix, &velocity });
       return params;
     }
 
-    // Twist also hears the key come up (its six-operator models release then).
+    // Twist also hears the key come up (its six-operator models release then) and velocity.
     class TwistNode : public FramedGeneratorNode<TwistGenerator> {
       public:
         using FramedGeneratorNode<TwistGenerator>::FramedGeneratorNode;
@@ -746,6 +749,7 @@ namespace modulith::graph {
         void build(const PrepareInfo& info) override {
           FramedGeneratorNode<TwistGenerator>::build(info);
           built()->plug(&this->voice().voice_event, TwistGenerator::kEvent);
+          built()->plug(&this->voice().velocity, TwistGenerator::kVelocity);
         }
     };
 
@@ -758,8 +762,10 @@ namespace modulith::graph {
       static const ValueDetails detune = makeDetails("detune", -1, 1, 0, 50, " cents", "Detune");
       static const ValueDetails balance = makeDetails("balance", 0, 1, 0.5f, 100, "%", "Balance");
       static const ValueDetails stiffness = makeDetails("stiffness", 0, 1, 0, 100, "%", "Stiffness");
-      static const std::vector<ParamSpec> params =
-          framedParams({ &exciter_type, &exciter, &decay, &damping, &detune, &balance, &stiffness });
+      static const ValueDetails pick_position = makeDetails("pick_position", 0, 1, 0, 100, "%", "Pick Position");
+      static const ValueDetails body = makeDetails("body", 0, 1, 0, 100, "%", "Body");
+      static const std::vector<ParamSpec> params = framedParams(
+          { &exciter_type, &exciter, &decay, &damping, &detune, &balance, &stiffness, &pick_position, &body });
       return params;
     }
 
@@ -857,9 +863,10 @@ namespace modulith::graph {
     }
 
     const std::vector<ParamSpec>& modalParams() {
-      static const std::string kBodies[] = { "String", "Bar", "Plate", "Membrane", "Tube", "Bell" };
+      static const std::string kBodies[] = { "String",  "Bar",        "Plate",     "Membrane", "Tube",
+                                             "Bell",    "Marimba",    "Vibraphone", "Xylophone", "Kalimba" };
       static const std::string kExciters[] = { "Mallet", "Noise", "Bow" };
-      static const ValueDetails body = makeDetails("body", 0, 5, 1, 1, "", "Body", kBodies);
+      static const ValueDetails body = makeDetails("body", 0, 9, 1, 1, "", "Body", kBodies);
       static const ValueDetails exciter_type = makeDetails("exciter_type", 0, 2, 0, 1, "", "Exciter", kExciters);
       static const ValueDetails modes = makeDetails("modes", 1, 24, 16, 1, "", "Modes");
       static const ValueDetails hardness = makeDetails("hardness", 0, 1, 0.6f, 100, "%", "Hardness");

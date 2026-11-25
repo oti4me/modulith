@@ -69,6 +69,9 @@ namespace modulith {
     // Struck models get a trigger; the rest sound for as long as they are rendered.
     impl.modulations.trigger_patched = struck(model) || gated(model);
     impl.modulations.trigger = impl.trigger_left > 0 || (gated(model) && settings.held) ? 1.0f : 0.0f;
+    // The struck models make their own envelope, so a patched level is only their accent.
+    impl.modulations.level_patched = struck(model) && settings.accent >= 0.0f;
+    impl.modulations.level = std::min(1.0f, std::max(0.0f, settings.accent));
     if (impl.trigger_left > 0)
       impl.trigger_left--;
     plaits::Voice::Frame frames[kBlock];

@@ -5571,3 +5571,171 @@ TEST_CASE("six-operator FM: voices survive SysEx and state round trips, and dama
     CHECK(allFinite(run.samples));
   }
 }
+
+// ---------------------------------------------------------------- phase 0: expression, breath, struck and tuned bodies
+namespace {
+  // The level of one frequency in a signal (Goertzel), as an amplitude.
+  double toneLevel(const std::vector<float>& samples, double hertz, int rate = kSampleRate) {
+    double w = 2.0 * 3.14159265358979 * hertz / rate;
+    double coefficient = 2.0 * std::cos(w), s1 = 0.0, s2 = 0.0;
+    for (float x : samples) {
+      double s0 = x + coefficient * s1 - s2;
+      s2 = s1;
+      s1 = s0;
+    }
+    double power = s1 * s1 + s2 * s2 - coefficient * s1 * s2;
+    return 2.0 * std::sqrt(std::max(0.0, power)) / static_cast<double>(std::max<size_t>(1, samples.size()));
+  }
+
+  // A generator played with MIDI controllers sent first; the left channel after `skip` blocks.
+  std::vector<float> playWithControllers(const std::string& type,
+                                         const std::function<void(PatchEditor&, const std::string&)>& configure,
+                                         std::vector<std::pair<int, int>> controllers, float velocity = 1.0f,
+                                         int note = 57, int blocks = 120, int skip = 4) {
+    EngineHost host(0);
+    Patch init = initPatch();
+    init.voice.oversampling = 1;
+    REQUIRE(host.editor().load(init));
+    std::string chain = host.editor().patch().chains[0].id;
+    std::string old = host.editor().patch().chains[0].sources[0].id;
+    std::string id = host.editor().addSource(chain, type);
+    REQUIRE(!id.empty());
+    REQUIRE(host.editor().removeModule(old));
+    if (configure)
+      configure(host.editor(), id);
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    for (const auto& [cc, value] : controllers)
+      midi.addEvent(MidiMessage::controllerEvent(1, cc, value), 0);
+    midi.addEvent(MidiMessage::noteOn(1, note, velocity), 1);
+    std::vector<float> left;
+    for (int b = 0; b < blocks; ++b) {
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      if (b >= skip)
+        for (int i = 0; i < 256; ++i)
+          left.push_back(buffer.getSample(0, i));
+    }
+    return left;
+  }
+} // namespace
+
+TEST_CASE("phase 0: expression and breath are voice sources", "[phase0]") {
+  // A sine whose level is all from a routing.
+  auto routed = [](const char* source) {
+    return [source](PatchEditor& editor, const std::string& id) {
+      REQUIRE(editor.setParam(id, "level", 0.0f));
+      REQUIRE(!editor.addRouting(source, id + ".level", 1.0f).empty());
+    };
+  };
+  // Expression is full until a controller says otherwise; breath is nothing until then.
+  float expression_default = rms(playWithControllers("gen.sine", routed("voice.expression"), {}));
+  float expression_low = rms(playWithControllers("gen.sine", routed("voice.expression"), { { 11, 20 } }));
+  float breath_default = rms(playWithControllers("gen.sine", routed("voice.breath"), {}));
+  float breath_full = rms(playWithControllers("gen.sine", routed("voice.breath"), { { 2, 127 } }));
+  CHECK(expression_default > 0.02f);
+  CHECK(expression_low < expression_default * 0.5f);
+  CHECK(breath_default < 1e-4f);
+  CHECK(breath_full > 0.02f);
+  // Saved and loaded like the other voice sources.
+  Patch patch = initPatch();
+  Routing breath;
+  breath.id = "r_breath";
+  breath.source = "voice.breath";
+  breath.target = patch.chains[0].sources[0].id + ".level";
+  breath.amount = 0.5f;
+  patch.routings.push_back(breath);
+  std::string error;
+  CHECK(validate(patch, &error));
+  INFO(error);
+}
+
+TEST_CASE("phase 0: Twist's struck models hear velocity when asked", "[phase0]") {
+  auto plucked = [](float amount) {
+    return [amount](PatchEditor& editor, const std::string& id) {
+      REQUIRE(editor.setParam(id, "model", 12.0f)); // the struck bar: no noise in its strike
+      REQUIRE(editor.setParam(id, "velocity", amount));
+    };
+  };
+  // Off: the same accent however hard the key is struck.
+  float off_soft = rms(playWithControllers("gen.twist", plucked(0.0f), {}, 0.2f, 57, 40, 1));
+  float off_hard = rms(playWithControllers("gen.twist", plucked(0.0f), {}, 1.0f, 57, 40, 1));
+  CHECK(std::abs(off_soft - off_hard) < off_hard * 0.02f);
+  // On: soft is quieter than hard.
+  float on_soft = rms(playWithControllers("gen.twist", plucked(1.0f), {}, 0.2f, 57, 40, 1));
+  float on_hard = rms(playWithControllers("gen.twist", plucked(1.0f), {}, 1.0f, 57, 40, 1));
+  INFO("off " << off_soft << " / " << off_hard << ", on " << on_soft << " / " << on_hard);
+  CHECK(on_soft > 1e-4f);
+  CHECK(on_soft < on_hard * 0.8f);
+}
+
+TEST_CASE("phase 0: tuned bars and tines ring at their makers' ratios", "[phase0]") {
+  CHECK(ModalGenerator::ratio(ModalGenerator::kMarimba, 1, 0.0f) == Catch::Approx(4.0f));
+  CHECK(ModalGenerator::ratio(ModalGenerator::kMarimba, 2, 0.0f) == Catch::Approx(10.0f));
+  CHECK(ModalGenerator::ratio(ModalGenerator::kVibraphone, 1, 0.0f) == Catch::Approx(4.0f));
+  CHECK(ModalGenerator::ratio(ModalGenerator::kXylophone, 1, 0.0f) == Catch::Approx(3.0f));
+  CHECK(ModalGenerator::ratio(ModalGenerator::kXylophone, 2, 0.0f) == Catch::Approx(6.0f));
+  CHECK(ModalGenerator::ratio(ModalGenerator::kKalimba, 1, 0.0f) == Catch::Approx(6.267f));
+  for (int m = 1; m < ModalGenerator::kMaxModes; ++m)
+    for (int body = ModalGenerator::kMarimba; body < ModalGenerator::kNumBodies; ++body)
+      CHECK(ModalGenerator::ratio(body, m, 0.0f) > ModalGenerator::ratio(body, m - 1, 0.0f));
+
+  // A marimba note (A3, 220 Hz): its second partial two octaves up, nothing at three times.
+  auto marimba = [](PatchEditor& editor, const std::string& id) {
+    REQUIRE(editor.setParam(id, "body", static_cast<float>(ModalGenerator::kMarimba)));
+    REQUIRE(editor.setParam(id, "position", 0.12f));
+    REQUIRE(editor.setParam(id, "damping", 0.2f));
+    REQUIRE(editor.setParam(id, "noise", 0.0f));
+  };
+  std::vector<float> struck = playWithControllers("gen.modal", marimba, {}, 1.0f, 57, 24, 0);
+  REQUIRE(rms(struck) > 1e-3f);
+  double fundamental = toneLevel(struck, 220.0), fourth = toneLevel(struck, 880.0), third = toneLevel(struck, 660.0);
+  CHECK(fourth > third * 4.0);
+  CHECK(fundamental > third * 4.0);
+  // Every new body plays and stays finite.
+  for (int body = ModalGenerator::kMarimba; body < ModalGenerator::kNumBodies; ++body) {
+    std::vector<float> out = playWithControllers("gen.modal", [body](PatchEditor& editor, const std::string& id) {
+      REQUIRE(editor.setParam(id, "body", static_cast<float>(body)));
+    }, {}, 1.0f, 69, 30, 0);
+    CHECK(rms(out) > 1e-3f);
+    CHECK(allFinite(out));
+  }
+}
+
+TEST_CASE("phase 0: a string plucked in its middle loses its even partials; a body adds warmth", "[phase0]") {
+  auto plucked = [](float position, float body) {
+    return [=](PatchEditor& editor, const std::string& id) {
+      REQUIRE(editor.setParam(id, "exciter_type", 0.0f));
+      REQUIRE(editor.setParam(id, "decay", 0.8f));
+      REQUIRE(editor.setParam(id, "damping", 0.05f));
+      REQUIRE(editor.setParam(id, "pick_position", position));
+      REQUIRE(editor.setParam(id, "body", body));
+    };
+  };
+  // A3 = 220 Hz: compare the second partial with the first.
+  std::vector<float> plain = playWithControllers("gen.string", plucked(0.0f, 0.0f), {}, 1.0f, 57, 40, 2);
+  std::vector<float> middle = playWithControllers("gen.string", plucked(1.0f, 0.0f), {}, 1.0f, 57, 40, 2);
+  double plain_ratio = toneLevel(plain, 440.0) / std::max(1e-9, toneLevel(plain, 220.0));
+  double middle_ratio = toneLevel(middle, 440.0) / std::max(1e-9, toneLevel(middle, 220.0));
+  CHECK(middle_ratio < plain_ratio * 0.25);
+  CHECK(rms(middle) > 1e-3f);
+  // The body (struck, so no noise differs between the two): still finite and of a similar
+  // loudness, with more around its lowest resonance.
+  auto struck = [](float body) {
+    return [=](PatchEditor& editor, const std::string& id) {
+      REQUIRE(editor.setParam(id, "exciter_type", 1.0f));
+      REQUIRE(editor.setParam(id, "decay", 0.8f));
+      REQUIRE(editor.setParam(id, "body", body));
+    };
+  };
+  std::vector<float> bodied = playWithControllers("gen.string", struck(1.0f), {}, 1.0f, 45, 40, 2);
+  std::vector<float> bare = playWithControllers("gen.string", struck(0.0f), {}, 1.0f, 45, 40, 2);
+  INFO("110 Hz " << toneLevel(bodied, 110.0) << " / " << toneLevel(bare, 110.0) << ", rms " << rms(bodied) << " / " << rms(bare));
+  CHECK(allFinite(bodied));
+  CHECK(rms(bodied) < rms(bare) * 4.0f);
+  CHECK(rms(bodied) > rms(bare) * 0.5f);
+  CHECK(toneLevel(bodied, 110.0) > toneLevel(bare, 110.0));
+}

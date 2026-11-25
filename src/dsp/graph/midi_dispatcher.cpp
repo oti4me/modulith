@@ -34,6 +34,8 @@ namespace modulith::graph {
 
     enum : uint8_t {
       kModWheel = 0x01,
+      kBreath = 0x02,
+      kExpression = 0x0b,
       kSustainPedal = 0x40,
       kSostenutoPedal = 0x42,
       kSlide = 0x4a,
@@ -104,6 +106,26 @@ namespace modulith::graph {
             else
               voices_.setModWheelAllChannels(mod_wheel_);
             return;
+          case kBreath:
+          case kExpression: {
+            // Per channel under MPE (a member's own breath or expression); else every channel.
+            mono_float value = second / kControlMax;
+            auto set = [&](int c) {
+              if (first == kBreath)
+                voices_.setBreath(value, c);
+              else
+                voices_.setExpression(value, c);
+            };
+            if (isMaster(channel))
+              for (int c = 0; c <= kLastMember; ++c)
+                set(c);
+            else if (mpeEnabled())
+              set(channel);
+            else
+              for (int c = 0; c < kNumMidiChannels; ++c)
+                set(c);
+            return;
+          }
           case kSlide:
           case kLsbSlide: {
             if (first == kSlide)

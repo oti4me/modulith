@@ -118,9 +118,13 @@ namespace modulith {
         kDetune,
         kBalance,
         kStiffness,
+        kPickPosition, // where along the string it is excited: 0 is off (the whole string)
+        kBody, // how much of a wooden body's resonance is heard
         kNumInputs
       };
       enum Exciter { kPluck, kStrike, kBow, kBurst, kNumExciters };
+      // The body's resonances (air, top and back plates, a brighter one), in hertz.
+      static constexpr int kBodyModes = 4;
       static constexpr int kLineSize = 16384;
 
       StringGenerator();
@@ -143,6 +147,10 @@ namespace modulith {
           int excite_left = 0; // samples of excitation still to go
           int excite_total = 1;
           mono_float burst_low = 0.0f;
+          // The excitation's recent past, for the pick position's comb.
+          std::vector<mono_float> picked = std::vector<mono_float>(kLineSize, 0.0f);
+          int picked_write = 0;
+          mono_float body[kBodyModes][2] = {};
           bool primed = false;
       };
       Voice voices_[2];
@@ -279,7 +287,8 @@ namespace modulith {
         kSustain,
         kNumInputs
       };
-      enum Body { kString, kBar, kPlate, kMembrane, kTube, kBell, kNumBodies };
+      // The tuned bodies come last, so saved patches keep theirs.
+      enum Body { kString, kBar, kPlate, kMembrane, kTube, kBell, kMarimba, kVibraphone, kXylophone, kKalimba, kNumBodies };
       enum Exciter { kMallet, kNoiseBurst, kBow, kNumExciters };
       static constexpr int kMaxModes = 24;
 
@@ -292,6 +301,8 @@ namespace modulith {
       }
       // Mode `index`'s frequency as a multiple of the note, for a body.
       static mono_float ratio(int body, int index, mono_float inharmonic);
+      // How fast a body's higher modes die against the damping knob: wood sooner, metal later.
+      static mono_float material(int body);
 
     private:
       struct Voice {
@@ -728,7 +739,9 @@ namespace modulith {
         kTimbre,
         kMorph,
         kAuxMix,
-        kEvent, // not a parameter: the voice's events (key up, for the gated models)
+        kVelocityAmount,
+        kEvent, // not parameters from here: the voice's events (key up, for the gated models), velocity
+        kVelocity,
         kNumInputs
       };
 

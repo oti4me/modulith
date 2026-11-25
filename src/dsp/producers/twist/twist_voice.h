@@ -39,6 +39,9 @@ namespace modulith {
           float note = 60.0f; // MIDI note, fractional
           float harmonics = 0.5f, timbre = 0.5f, morph = 0.5f; // 0..1
           bool held = true; // the key is down (gated models only)
+          // Struck models: how hard the note was struck (0..1, the models' "level" input), or
+          // below 0 for their fixed accent.
+          float accent = -1.0f;
       };
 
       TwistVoice();

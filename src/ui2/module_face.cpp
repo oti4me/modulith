@@ -323,11 +323,12 @@ namespace modulith::ui2 {
                                 { "timbre", Style::kKnob, 1030, 66, 131, 160, "Timbre" },
                                 { "morph", Style::kKnob, 1164, 66, 131, 160, "Morph" },
                                 { "aux_mix", Style::kKnob, 1298, 66, 131, 160, "Aux Mix" },
+                                { "velocity", Style::kValue, 1330, 19, 92, 50, nullptr, Format::kWhole },
                               }),
                          { { Part::kTwistWave, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
-                         { { "PITCH", 142, 16, 112, 34 } },
+                         { { "PITCH", 142, 16, 112, 34 }, { "VELOCITY (STRUCK)", 1060, 16, 270, 34 } },
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
-                         { { 69, 8, 259, 54 } } });
+                         { { 69, 8, 259, 54 }, { 898, 8, 530, 54 } } });
 
         // Granular: a narrow sample display; grains, unison and four switches over the seven
         // main knobs, and under RANDOM how far each grain strays.
@@ -386,12 +387,14 @@ namespace modulith::ui2 {
         list.push_back({ { "gen.string" }, Face::Chrome::kSourceStrip, 1434, 290, 65,
                          with(framed("exciter_type"),
                               {
-                                { "exciter", Style::kKnob, 902, 6, 170, 137, "Exciter" },
-                                { "decay", Style::kKnob, 1078, 6, 170, 137, "Decay" },
-                                { "damping", Style::kKnob, 1254, 6, 170, 137, "Damping" },
-                                { "detune", Style::kKnob, 902, 148, 170, 137, "Detune" },
-                                { "balance", Style::kKnob, 1078, 148, 170, 137, "Balance" },
-                                { "stiffness", Style::kKnob, 1254, 148, 170, 137, "Stiffness" },
+                                { "exciter", Style::kKnob, 896, 6, 131, 137, "Exciter" },
+                                { "decay", Style::kKnob, 1030, 6, 131, 137, "Decay" },
+                                { "damping", Style::kKnob, 1164, 6, 131, 137, "Damping" },
+                                { "pick_position", Style::kKnob, 1298, 6, 131, 137, "Pick Pos" },
+                                { "detune", Style::kKnob, 896, 148, 131, 137, "Detune" },
+                                { "balance", Style::kKnob, 1030, 148, 131, 137, "Balance" },
+                                { "stiffness", Style::kKnob, 1164, 148, 131, 137, "Stiffness" },
+                                { "body", Style::kKnob, 1298, 148, 131, 137, "Body" },
                               }),
                          { { Part::kString, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
                          { { "PITCH", 142, 16, 112, 34 } },
@@ -3342,7 +3345,7 @@ namespace modulith::ui2 {
           int body = juce::jlimit(0, ModalGenerator::kNumBodies - 1, juce::roundToInt(param("body", 1.0f)));
           int modes = juce::jlimit(1, ModalGenerator::kMaxModes, juce::roundToInt(param("modes", 16.0f)));
           float position = 0.02f + 0.48f * juce::jlimit(0.0f, 1.0f, param("position", 0.3f));
-          float damping = juce::jlimit(0.0f, 1.0f, param("damping", 0.4f));
+          float damping = juce::jlimit(0.0f, 1.0f, param("damping", 0.4f)) * ModalGenerator::material(body);
           float inharmonic = juce::jlimit(0.0f, 1.0f, param("inharmonic"));
           float top = std::log2(std::max(2.0f, ModalGenerator::ratio(body, modes - 1, inharmonic)));
           for (int m = 0; m < modes; ++m) {

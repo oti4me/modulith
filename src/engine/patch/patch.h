@@ -53,7 +53,8 @@ namespace modulith::patch {
   constexpr int kMaxEffectLanes = 3;
   // Routing source names for voice values (no module behind them).
   // "voice.velocity", "voice.note", "voice.lift", "voice.aftertouch", "voice.slide",
-  // "voice.mod_wheel", "voice.pitch_wheel", "voice.random", "voice.note_in_octave".
+  // "voice.mod_wheel", "voice.pitch_wheel", "voice.random", "voice.note_in_octave",
+  // "voice.expression" (MIDI CC 11, 1 until sent), "voice.breath" (CC 2).
   inline constexpr const char* kVoiceSourcePrefix = "voice.";
 
   // Another generator driving this one: its phase (classic FM), its pitch (exponential FM)

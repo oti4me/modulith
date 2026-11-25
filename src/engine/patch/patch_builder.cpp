@@ -46,6 +46,8 @@ namespace modulith::patch {
         { "voice.mod_wheel", graph::VoiceSource::kModWheel },
         { "voice.pitch_wheel", graph::VoiceSource::kPitchWheel },
         { "voice.random", graph::VoiceSource::kRandom },
+        { "voice.expression", graph::VoiceSource::kExpression },
+        { "voice.breath", graph::VoiceSource::kBreath },
       };
       auto found = sources.find(name);
       return found == sources.end() ? graph::VoiceSource::kNone : found->second;

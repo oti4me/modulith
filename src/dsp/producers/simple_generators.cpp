@@ -114,12 +114,28 @@ namespace modulith {
         int exciter;
         mono_float level, balance;
         mono_float delay[2], feedback[2], pole, all_pass;
+        int pick = 0; // samples between the excitation and its reflection (0: no comb)
+        mono_float body = 0.0f;
     };
+    // The body's resonators: two-pole band-passes with unity gain at their peak.
+    static constexpr mono_float kBodyHertz[kBodyModes] = { 105.0f, 210.0f, 420.0f, 2400.0f };
+    static constexpr mono_float kBodyQ[kBodyModes] = { 9.0f, 7.0f, 5.0f, 2.0f };
+    static constexpr mono_float kBodyGain[kBodyModes] = { 1.2f, 1.0f, 0.7f, 0.35f };
+    mono_float body_a1[kBodyModes], body_a2[kBodyModes], body_b0[kBodyModes];
+    for (int m = 0; m < kBodyModes; ++m) {
+      mono_float w = kTwoPi * std::min(kBodyHertz[m], sample_rate * 0.45f) / sample_rate;
+      mono_float alpha = std::sin(w) / (2.0f * kBodyQ[m]);
+      mono_float a0 = 1.0f + alpha;
+      body_b0[m] = alpha / a0 * kBodyGain[m];
+      body_a1[m] = 2.0f * std::cos(w) / a0;
+      body_a2[m] = -(1.0f - alpha) / a0;
+    }
     Block blocks[2];
     for (int v = 0; v < 2; ++v) {
       Voice& voice = voices_[v];
       Block& block = blocks[v];
       block.exciter = choice(kExciterType, v, kNumExciters);
+      block.body = unit(kBody, v);
       block.level = unit(kExciter, v);
       block.balance = unit(kBalance, v);
       // Damping: the loop's low-pass. Stiffness: an all-pass that spreads the partials.
@@ -128,6 +144,11 @@ namespace modulith {
       mono_float seconds = 0.05f * std::pow(200.0f, unit(kDecay, v)); // 50 ms to 10 s
       mono_float detune_cents = std::min(1.0f, std::max(-1.0f, setting(kDetune, v))) * 50.0f;
       mono_float base = std::max(20.0f, frequency[v * 2]);
+      // Excited a fraction of the way along (from the bridge to the middle), the string loses
+      // the partials with a node there: the excitation less its own reflection that far back.
+      mono_float pick = unit(kPickPosition, v);
+      if (pick > 0.0f)
+        block.pick = std::max(1, std::min(kLineSize - 1, static_cast<int>(std::round(pick * 0.5f * sample_rate / base))));
       for (int s = 0; s < 2; ++s) {
         mono_float hertz = s == 0 ? base : base * std::pow(2.0f, detune_cents / 1200.0f);
         // The loop filters delay the wave too: take that off the line's length to stay in tune.
@@ -151,6 +172,10 @@ namespace modulith {
         }
         voice.excite_left = voice.excite_total;
         voice.burst_low = 0.0f;
+        std::fill(voice.picked.begin(), voice.picked.end(), 0.0f);
+        voice.picked_write = 0;
+        for (auto& mode : voice.body)
+          mode[0] = mode[1] = 0.0f;
         voice.primed = true;
       }
     }
@@ -175,6 +200,12 @@ namespace modulith {
           --voice.excite_left;
         }
         excitation *= block.level;
+        if (block.pick > 0) {
+          voice.picked[static_cast<size_t>(voice.picked_write)] = excitation;
+          int back = (voice.picked_write - block.pick) & (kLineSize - 1);
+          excitation -= voice.picked[static_cast<size_t>(back)];
+          voice.picked_write = (voice.picked_write + 1) & (kLineSize - 1);
+        }
 
         mono_float out[2];
         for (int s = 0; s < 2; ++s) {
@@ -199,6 +230,18 @@ namespace modulith {
           out[s] = read;
         }
         mono_float mixed = (out[0] * (1.0f - block.balance) + out[1] * block.balance) * 2.0f;
+        if (block.body > 0.0f) {
+          // The body rings with what the strings give it (transposed direct form II).
+          mono_float resonance = 0.0f;
+          for (int m = 0; m < kBodyModes; ++m) {
+            mono_float* state = voice.body[m];
+            mono_float y = body_b0[m] * mixed + state[0];
+            state[0] = body_a1[m] * y + state[1];
+            state[1] = -body_b0[m] * mixed + body_a2[m] * y;
+            resonance += y;
+          }
+          mixed += block.body * resonance * 2.5f;
+        }
         lanes[v * 2] = mixed;
         lanes[v * 2 + 1] = mixed;
       }
@@ -541,6 +584,16 @@ namespace modulith {
                                          5.83f, 6.4f,  6.71f, 7.5f,  8.06f, 8.6f,  9.22f, 9.85f };
     static const mono_float kBellModes[] = { 0.5f,  1.0f, 1.183f, 1.506f, 2.0f,  2.514f, 2.662f, 3.011f,
                                         4.166f, 5.433f, 6.796f, 8.215f, 9.7f, 11.2f, 12.8f, 14.4f };
+    // Tuned bars: the maker cuts the bar's underside until its first overtones fall on
+    // chosen multiples (1:4:10 for marimba and vibraphone, 1:3:6 for xylophone); the modes
+    // above stay where the bar puts them. A kalimba tine is a bar clamped at one end.
+    static const mono_float kMarimbaModes[] = { 1.0f, 4.0f, 10.0f, 17.6f, 27.2f, 38.4f, 51.6f, 66.5f };
+    static const mono_float kVibraphoneModes[] = { 1.0f, 4.0f, 10.0f, 16.9f, 25.1f, 34.8f, 46.3f, 59.2f };
+    static const mono_float kXylophoneModes[] = { 1.0f, 3.0f, 6.0f, 10.2f, 15.4f, 21.6f, 28.8f, 37.0f };
+    static const mono_float kKalimbaModes[] = { 1.0f, 6.267f, 17.55f, 34.39f, 56.84f, 84.91f, 118.6f, 157.9f };
+    auto tuned = [index](const mono_float* modes, mono_float step) {
+      return index < 8 ? modes[index] : modes[7] + (index - 7) * step;
+    };
     mono_float n = static_cast<mono_float>(index + 1);
     mono_float value = n;
     switch (body) {
@@ -549,10 +602,24 @@ namespace modulith {
       case kMembrane: value = index < 16 ? kMembraneModes[index] : kMembraneModes[15] + (index - 15) * 0.21f; break;
       case kTube: value = 2.0f * n - 1.0f; break; // closed at one end: odd harmonics
       case kBell: value = index < 16 ? kBellModes[index] : kBellModes[15] + (index - 15) * 1.6f; break;
+      case kMarimba: value = tuned(kMarimbaModes, 16.0f); break;
+      case kVibraphone: value = tuned(kVibraphoneModes, 14.0f); break;
+      case kXylophone: value = tuned(kXylophoneModes, 9.0f); break;
+      case kKalimba: value = tuned(kKalimbaModes, 45.0f); break;
       default: break; // an ideal string: whole multiples
     }
     // Inharmonicity stretches the series further apart the higher it goes.
     return value * (1.0f + inharmonic * 0.02f * (value - 1.0f) * (value - 1.0f));
+  }
+
+  mono_float ModalGenerator::material(int body) {
+    switch (body) {
+      case kMarimba: return 1.6f; // rosewood: the overtones go quickly
+      case kVibraphone: return 0.3f; // aluminium: they ring on
+      case kXylophone: return 1.2f;
+      case kKalimba: return 0.6f; // steel tine on a wooden box
+      default: return 1.0f;
+    }
   }
 
   void ModalGenerator::process(int num_samples) {
@@ -578,7 +645,7 @@ namespace modulith {
       block.noise = unit(kNoise, v);
       mono_float hertz = frequency[v * 2];
       mono_float seconds = 0.05f * std::pow(200.0f, unit(kDecay, v)); // 50 ms to 10 s for the lowest mode
-      mono_float damping = unit(kDamping, v);
+      mono_float damping = unit(kDamping, v) * material(body);
       mono_float position = 0.02f + 0.48f * unit(kPosition, v);
       mono_float inharmonic = unit(kInharmonic, v);
       mono_float total = 0.0f;
@@ -1696,6 +1763,7 @@ namespace modulith {
       mono_float recent[4] = {};
       mono_float between = 0.0f;
       mono_float mix = 0.0f;
+      mono_float accent = -1.0f; // the models' level input for this note (see TwistVoice::Settings)
       bool held = false;
       bool primed = false;
   };
@@ -1738,7 +1806,17 @@ namespace modulith {
         voice.mix = mix;
         voice.held = true;
         voice.primed = true;
+        // Velocity moves the accent away from the models' own 0.8; the level input that gives
+        // that accent undoes their compression (accent = 1.3 level / (0.3 + level)).
+        mono_float amount = unit(kVelocityAmount, v);
+        voice.accent = -1.0f;
+        if (amount > 0.0f) {
+          mono_float velocity = utils::clamp(input(kVelocity)->at(0)[v * 2], 0.0f, 1.0f);
+          mono_float accent = utils::clamp(0.8f + (velocity - 0.8f) * amount, 0.05f, 1.0f);
+          voice.accent = 0.3f * accent / (1.3f - accent);
+        }
       }
+      settings[v].accent = voice.accent;
       const Output* event = input(kEvent)->source;
       if (event && event->trigger_mask[v * 2] != 0 && event->trigger_value[v * 2] == kVoiceOff)
         voice.held = false;
