@@ -31,6 +31,7 @@ class LineGenerator;
 namespace modulith {
   class Sample;
   struct PartialSets;
+  struct Fm6Patch;
   struct MultisampleData;
   class Wavetable;
 } // namespace modulith
@@ -51,6 +52,8 @@ namespace modulith::graph {
   const NodeType& noiseType(); // gen.noise
   const NodeType& stringType(); // gen.string: Karplus-Strong
   const NodeType& fmType(); // gen.fm
+  // gen.fm6: six operators, 32 algorithms, envelopes per operator (the ported engine, fm6/).
+  const NodeType& fm6Type();
   const NodeType& sineType(); // gen.sine
   const NodeType& aliasType(); // gen.alias
   const NodeType& modalType(); // gen.modal
@@ -254,6 +257,8 @@ namespace modulith::graph {
   // The spectral generator: analyses its sample (again, on a node that is not yet running).
   void analyseSpectral(Node& node);
   PartialSets* nodePartials(Node& node); // the harmonic generator's two drawn sets
+  // The six-operator generator's voice patch (null for any other node).
+  std::shared_ptr<Fm6Patch> nodeFm6Patch(Node& node);
   ::LineGenerator* nodeLfoShape(Node& node); // LFOs
   // The table effects' table (filled on the message thread, as an oscillator's is), and the
   // call that tells them it was filled again.

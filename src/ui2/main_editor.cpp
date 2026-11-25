@@ -28,6 +28,7 @@ namespace modulith::ui2 {
                                                                              { "gen.noise", "Noise" },
                                                                              { "gen.sine", "Sine" },
                                                                              { "gen.fm", "FM" },
+                                                                             { "gen.fm6", "6-Op FM" },
                                                                              { "gen.string", "String" },
                                                                              { "gen.modal", "Modal" },
                                                                              { "gen.alias", "Alias" },

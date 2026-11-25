@@ -23,6 +23,7 @@
 #include "sample_source.h"
 #include "multisample.h"
 #include "simple_generators.h"
+#include "fm6_voice.h"
 #include "twist_voice.h"
 #include "synth_oscillator.h"
 #include "synth_parameters.h"
@@ -80,6 +81,7 @@ namespace modulith::ui2 {
     kAliasWave, // the alias generator's steps
     kPartials, // the harmonic generator's two drawn sets of partials
     kTwistWave, // the twist generator's sound, rendered by its own models
+    kFm6, // the six-operator voice: name, algorithm and feedback, wiring, a row per operator
     kKeyMap, // the multisample generator's instrument: its name and its regions over the keys
     kModes // the modal generator's modes: where they sit and how long they ring
   };
@@ -394,6 +396,25 @@ namespace modulith::ui2 {
                          { { Part::kString, 334, 0, 543, 290 }, { Part::kKeyDots, 150, 62, 96, 24 } },
                          { { "PITCH", 142, 16, 112, 34 } },
                          { { 63, 0, 271, 290 }, { 892, 0, 542, 290 } },
+                         { { 69, 8, 259, 54 } } });
+
+        // Six-operator FM: the voice in the middle (right-click for SysEx banks); brightness,
+        // time and what the wheel and pressure do on the right.
+        list.push_back({ { "gen.fm6" }, Face::Chrome::kSourceStrip, 1434, 400, 65,
+                         with(plain(),
+                              {
+                                { "brightness", Style::kKnob, 950, 22, 118, 170, "Brightness" },
+                                { "time", Style::kKnob, 1069, 22, 118, 170, "Time" },
+                                { "wheel_pitch", Style::kKnob, 1188, 22, 118, 170, "Wheel Pitch" },
+                                { "wheel_amp", Style::kKnob, 1307, 22, 118, 170, "Wheel Amp" },
+                                { "wheel_eg", Style::kKnob, 950, 212, 118, 170, "Wheel EG" },
+                                { "pressure_pitch", Style::kKnob, 1069, 212, 118, 170, "Press Pitch" },
+                                { "pressure_amp", Style::kKnob, 1188, 212, 118, 170, "Press Amp" },
+                                { "pressure_eg", Style::kKnob, 1307, 212, 118, 170, "Press EG" },
+                              }),
+                         { { Part::kFm6, 334, 0, 608, 400 }, { Part::kKeyDots, 150, 62, 96, 24 } },
+                         { { "PITCH", 142, 16, 112, 34 } },
+                         { { 63, 0, 271, 400 }, { 946, 0, 488, 400 } },
                          { { 69, 8, 259, 54 } } });
 
         // FM: the wiring on the left; the modulators' ratios over their amounts on the right.
@@ -3628,6 +3649,525 @@ namespace modulith::ui2 {
         std::unique_ptr<juce::FileChooser> chooser_;
     };
 
+    // The six-operator generator's voice: its name, algorithm and feedback; the wiring drawn
+    // as the operators stack; a row per operator (on or off, output level, frequency and the
+    // envelope's shape). Right-click for SysEx banks and the voice itself.
+    class Fm6Part : public PartBase {
+      public:
+        using PartBase::PartBase;
+
+        void paint(juce::Graphics& g) override {
+          useTheme();
+          auto bounds = getLocalBounds().toFloat();
+          g.setColour(theme_.widget);
+          g.fillRect(bounds);
+          layout();
+          patch::Fm6Voice voice = read();
+          int algorithm = voice[134];
+
+          // Header: the name, then the algorithm and feedback with arrows.
+          g.setColour(colours::kBrightText);
+          g.setFont(fonts::light(juce::jlimit(12.0f, 20.0f, name_.getHeight() * 0.8f)));
+          juce::String name(patch::fm6VoiceName(voice));
+          g.drawFittedText(name.isEmpty() ? juce::String("Untitled") : name, name_, juce::Justification::centredLeft, 1,
+                           0.8f);
+          drawStepper(g, algorithm_box_, "ALG", algorithm + 1);
+          drawStepper(g, feedback_box_, "FB", voice[135]);
+
+          drawDiagram(g, voice);
+          for (int n = 1; n <= 6; ++n)
+            drawRow(g, voice, n);
+        }
+
+        void mouseDown(const juce::MouseEvent& event) override {
+          layout();
+          dragging_ = 0;
+          if (event.mods.isPopupMenu()) {
+            showMenu();
+            return;
+          }
+          auto at = event.getPosition();
+          patch::Fm6Voice voice = read();
+          auto step = [&](juce::Rectangle<int> box, int index, int top) {
+            if (!box.contains(at))
+              return false;
+            int delta = at.x < box.getCentreX() ? -1 : 1;
+            voice[static_cast<size_t>(index)] = static_cast<uint8_t>(juce::jlimit(0, top, voice[static_cast<size_t>(index)] + delta));
+            write(voice);
+            return true;
+          };
+          if (step(algorithm_box_, 134, 31) || step(feedback_box_, 135, 7))
+            return;
+          if (name_.contains(at)) {
+            showMenu();
+            return;
+          }
+          for (int n = 1; n <= 6; ++n) {
+            Row row = rowOf(n);
+            if (row.number.contains(at)) {
+              // The operator on or off (bit 0 of the switches is operator 6).
+              voice[155] = static_cast<uint8_t>(voice[155] ^ (1u << (6 - n)));
+              write(voice);
+              return;
+            }
+            if (row.level.expanded(0, 3).contains(at)) {
+              dragging_ = n;
+              context_.editor().beginGesture();
+              setLevel(event);
+              return;
+            }
+          }
+        }
+
+        void mouseDrag(const juce::MouseEvent& event) override {
+          if (dragging_ > 0)
+            setLevel(event);
+        }
+
+        void mouseUp(const juce::MouseEvent&) override {
+          if (dragging_ > 0)
+            context_.editor().endGesture();
+          dragging_ = 0;
+        }
+
+        void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override {
+          layout();
+          patch::Fm6Voice voice = read();
+          int delta = wheel.deltaY > 0.0f ? 1 : (wheel.deltaY < 0.0f ? -1 : 0);
+          if (delta == 0)
+            return;
+          if (algorithm_box_.contains(event.getPosition()))
+            voice[134] = static_cast<uint8_t>(juce::jlimit(0, 31, voice[134] + delta));
+          else if (feedback_box_.contains(event.getPosition()))
+            voice[135] = static_cast<uint8_t>(juce::jlimit(0, 7, voice[135] + delta));
+          else
+            return;
+          write(voice);
+        }
+
+      private:
+        struct Row {
+            juce::Rectangle<int> number, level, frequency, envelope;
+        };
+
+        // Where each operator sits in the wiring: its row up from the carriers and its
+        // position across, in operator widths.
+        struct Diagram {
+            int row[6] = {};
+            float x[6] = {};
+            bool carrier[6] = {};
+            std::vector<std::pair<int, int>> edges; // (modulator, modulated), engine indices
+            int feedback = -1;
+            int columns = 1, rows = 1;
+        };
+
+        static Diagram wiring(int algorithm) {
+          Diagram d;
+          std::vector<int> bus[3];
+          std::vector<int> modulators[6];
+          for (int i = 0; i < 6; ++i) {
+            int flags = fm6::Core::flags(algorithm, i);
+            int in = (flags >> 4) & 3, out = flags & 3;
+            if (in != 0)
+              modulators[i] = bus[in];
+            if (out == 0)
+              d.carrier[i] = true;
+            else if (flags & 4)
+              bus[out].push_back(i);
+            else
+              bus[out] = { i };
+            if ((flags & 0xc0) == 0xc0)
+              d.feedback = i;
+          }
+          int targets[6] = {};
+          int primary[6];
+          std::fill(std::begin(primary), std::end(primary), -1);
+          for (int t = 0; t < 6; ++t) {
+            for (int m : modulators[t]) {
+              d.edges.push_back({ m, t });
+              targets[m]++;
+              if (primary[m] < 0)
+                primary[m] = t;
+            }
+          }
+          // Widths: a stack is as wide as the modulators placed above it, each over one target;
+          // a modulator of several is placed over their middle afterwards.
+          std::function<int(int)> width = [&](int i) {
+            int sum = 0;
+            for (int m = 0; m < 6; ++m)
+              if (primary[m] == i && targets[m] == 1)
+                sum += width(m);
+            return std::max(1, sum);
+          };
+          std::function<void(int, int, int)> place = [&](int i, int start, int row) {
+            d.row[i] = row;
+            d.x[i] = start + width(i) * 0.5f;
+            int s = start;
+            for (int m = 5; m >= 0; --m) { // operator 1 first, left to right
+              if (primary[m] == i && targets[m] == 1) {
+                place(m, s, row + 1);
+                s += width(m);
+              }
+            }
+          };
+          int cursor = 0;
+          for (int i = 5; i >= 0; --i) {
+            if (d.carrier[i]) {
+              place(i, cursor, 0);
+              cursor += width(i);
+            }
+          }
+          for (int m = 0; m < 6; ++m) {
+            if (targets[m] > 1) {
+              float sum = 0.0f;
+              int top = 0;
+              for (auto [from, to] : d.edges) {
+                if (from == m) {
+                  sum += d.x[to];
+                  top = std::max(top, d.row[to]);
+                }
+              }
+              d.x[m] = sum / targets[m];
+              d.row[m] = top + 1;
+            }
+          }
+          d.columns = std::max(1, cursor);
+          for (int i = 0; i < 6; ++i)
+            d.rows = std::max(d.rows, d.row[i] + 1);
+          return d;
+        }
+
+        void layout() {
+          auto bounds = getLocalBounds().reduced(8, 6);
+          auto head = bounds.removeFromTop(juce::jlimit(20, 30, bounds.getHeight() / 8));
+          feedback_box_ = head.removeFromRight(juce::jmin(64, head.getWidth() / 5));
+          head.removeFromRight(6);
+          algorithm_box_ = head.removeFromRight(juce::jmin(74, head.getWidth() / 4));
+          head.removeFromRight(8);
+          name_ = head;
+          bounds.removeFromTop(6);
+          diagram_ = bounds.removeFromLeft(static_cast<int>(bounds.getWidth() * 0.33f));
+          bounds.removeFromLeft(10);
+          rows_ = bounds;
+        }
+
+        Row rowOf(int n) const {
+          int height = rows_.getHeight() / 6;
+          auto line = rows_.withHeight(height).withY(rows_.getY() + height * (n - 1)).reduced(0, 2);
+          Row row;
+          int width = line.getWidth();
+          int box = juce::jmin(24, line.getHeight());
+          row.number = line.removeFromLeft(box).withSizeKeepingCentre(box, juce::jmin(22, line.getHeight()));
+          line.removeFromLeft(6);
+          row.level = line.removeFromLeft(static_cast<int>(width * 0.30f));
+          line.removeFromLeft(6);
+          row.frequency = line.removeFromLeft(static_cast<int>(width * 0.28f));
+          line.removeFromLeft(4);
+          row.envelope = line;
+          return row;
+        }
+
+        void drawStepper(juce::Graphics& g, juce::Rectangle<int> box, const char* label, int value) const {
+          auto area = box.toFloat();
+          g.setColour(colours::kInset);
+          g.fillRoundedRectangle(area, 3.0f);
+          float arrow = std::min(area.getHeight(), 13.0f);
+          skin::drawChevron(g, area.withWidth(arrow), false, colours::kDimText, false);
+          skin::drawChevron(g, area.withTrimmedLeft(area.getWidth() - arrow), true, colours::kDimText, false);
+          g.setColour(colours::kText);
+          g.setFont(fonts::label(juce::jlimit(9.5f, 12.0f, area.getHeight() * 0.5f)));
+          g.drawText(juce::String(label) + " " + juce::String(value), area.reduced(arrow, 0.0f), juce::Justification::centred);
+        }
+
+        void drawDiagram(juce::Graphics& g, const patch::Fm6Voice& voice) const {
+          Diagram d = wiring(voice[134]);
+          auto area = diagram_.toFloat().reduced(4.0f, 2.0f);
+          float bus_y = area.getBottom() - 4.0f;
+          area.removeFromBottom(12.0f);
+          float cell = area.getWidth() / d.columns;
+          float rise = area.getHeight() / std::max(d.rows, 3);
+          float size = juce::jlimit(12.0f, 30.0f, std::min(cell, rise) * 0.62f);
+          auto centre = [&](int i) {
+            return juce::Point<float>(area.getX() + d.x[i] * cell, area.getBottom() - (d.row[i] + 0.5f) * rise);
+          };
+          // The output bus, each carrier dropping onto it.
+          g.setColour(colours::kDimText);
+          float left = area.getRight(), right = area.getX();
+          for (int i = 0; i < 6; ++i) {
+            if (!d.carrier[i])
+              continue;
+            auto c = centre(i);
+            g.drawLine(c.x, c.y + size * 0.5f, c.x, bus_y, 1.2f);
+            left = std::min(left, c.x);
+            right = std::max(right, c.x);
+          }
+          g.drawLine(left - 4.0f, bus_y, right + 4.0f, bus_y, 1.5f);
+          for (auto [from, to] : d.edges) {
+            auto a = centre(from), b = centre(to);
+            g.drawLine(a.x, a.y + size * 0.5f, b.x, b.y - size * 0.5f, 1.2f);
+          }
+          if (d.feedback >= 0) {
+            auto c = centre(d.feedback);
+            float h = size * 0.5f, loop = size * 0.32f;
+            juce::Path path;
+            path.startNewSubPath(c.x + h, c.y);
+            path.lineTo(c.x + h + loop, c.y);
+            path.lineTo(c.x + h + loop, c.y - h - loop);
+            path.lineTo(c.x, c.y - h - loop);
+            path.lineTo(c.x, c.y - h);
+            g.setColour(voice[135] > 0 ? colour_ : colours::kDimText);
+            g.strokePath(path, juce::PathStrokeType(1.2f));
+          }
+          g.setFont(fonts::label(juce::jlimit(9.0f, 13.0f, size * 0.5f)));
+          for (int i = 0; i < 6; ++i) {
+            auto c = centre(i);
+            juce::Rectangle<float> box(c.x - size * 0.5f, c.y - size * 0.5f, size, size);
+            bool on = (voice[155] & (1u << i)) != 0;
+            float level = voice[static_cast<size_t>(i * 21 + 16)] / 99.0f;
+            g.setColour(theme_.widget);
+            g.fillRoundedRectangle(box, 3.0f);
+            if (d.carrier[i] && on) {
+              g.setColour(colour_.withAlpha(0.25f + 0.65f * level));
+              g.fillRoundedRectangle(box, 3.0f);
+            }
+            g.setColour(on ? (d.carrier[i] ? colour_ : colours::kText) : colours::kDimText.withAlpha(0.5f));
+            g.drawRoundedRectangle(box, 3.0f, 1.2f);
+            g.setColour(on ? (d.carrier[i] ? colours::kOutline : colours::kBrightText) : colours::kDimText);
+            g.drawText(juce::String(6 - i), box, juce::Justification::centred);
+          }
+        }
+
+        static juce::String frequencyText(const patch::Fm6Voice& voice, int i) {
+          int coarse = voice[static_cast<size_t>(i * 21 + 18)], fine = voice[static_cast<size_t>(i * 21 + 19)];
+          if (voice[static_cast<size_t>(i * 21 + 17)] != 0) {
+            double hertz = std::pow(10.0, (coarse & 3) + fine / 100.0);
+            return hertz >= 1000.0 ? juce::String(hertz / 1000.0, 2) + " kHz" : juce::String(hertz, hertz < 10.0 ? 2 : 1) + " Hz";
+          }
+          double ratio = (coarse == 0 ? 0.5 : coarse) * (1.0 + fine / 100.0);
+          juce::String text = juce::String::fromUTF8("\xc3\x97") + juce::String(ratio, 2);
+          int detune = voice[static_cast<size_t>(i * 21 + 20)] - 7;
+          if (detune != 0)
+            text << (detune > 0 ? " +" : " ") << detune;
+          return text;
+        }
+
+        void drawRow(juce::Graphics& g, const patch::Fm6Voice& voice, int n) const {
+          int i = 6 - n;
+          Row row = rowOf(n);
+          bool on = (voice[155] & (1u << i)) != 0;
+          bool carrier = fm6::Core::isCarrier(voice[134], i);
+          float text = juce::jlimit(9.5f, 13.0f, row.number.getHeight() * 0.55f);
+          auto number = row.number.toFloat();
+          g.setColour(on ? (carrier ? colour_ : colours::kInset) : colours::kInset.withAlpha(0.5f));
+          g.fillRoundedRectangle(number, 3.0f);
+          g.setColour(on ? (carrier ? colours::kOutline : colours::kText) : colours::kDimText);
+          g.setFont(fonts::label(text));
+          g.drawText(juce::String(n), row.number, juce::Justification::centred);
+
+          // Output level 0..99: the number, then a bar to drag.
+          auto level_area = row.level.toFloat();
+          auto value_area = level_area.removeFromLeft(juce::jmax(18.0f, level_area.getWidth() * 0.32f));
+          level_area.removeFromLeft(4.0f);
+          auto bar = level_area.withSizeKeepingCentre(level_area.getWidth(), juce::jmin(8.0f, level_area.getHeight() * 0.4f));
+          float level = voice[static_cast<size_t>(i * 21 + 16)] / 99.0f;
+          g.setColour(on ? colours::kText : colours::kDimText);
+          g.setFont(fonts::label(text));
+          g.drawText(juce::String(voice[static_cast<size_t>(i * 21 + 16)]), value_area, juce::Justification::centredRight);
+          g.setColour(colours::kInset);
+          g.fillRoundedRectangle(bar, bar.getHeight() * 0.5f);
+          g.setColour((on ? colour_ : colours::kDimText).withAlpha(on ? 0.9f : 0.5f));
+          g.fillRoundedRectangle(bar.withWidth(std::max(bar.getHeight(), bar.getWidth() * level)), bar.getHeight() * 0.5f);
+
+          g.setColour(on ? colours::kText : colours::kDimText);
+          g.setFont(fonts::label(text));
+          g.drawFittedText(frequencyText(voice, i), row.frequency, juce::Justification::centredLeft, 1, 0.8f);
+
+          // The envelope: up to L1, L2, L3 (held), then down to L4, segments as long as their
+          // rates make them (roughly), levels as the DX scales them (about 0.75 dB a step).
+          auto env = row.envelope.toFloat().reduced(1.0f, 2.0f);
+          float times[4];
+          float from = voice[static_cast<size_t>(i * 21 + 7)]; // L4: where a note starts from
+          float total = 0.0f;
+          for (int s = 0; s < 4; ++s) {
+            float to = voice[static_cast<size_t>(i * 21 + 4 + s)];
+            float rate = voice[static_cast<size_t>(i * 21 + s)];
+            times[s] = std::log1p(std::exp((99.0f - rate) * 0.06f) * (0.1f + std::abs(to - from) / 99.0f));
+            total += times[s];
+            from = to;
+          }
+          float hold = std::max(0.25f * total, 0.5f);
+          total += hold;
+          float scale = env.getWidth() / std::max(total, 1e-3f);
+          auto y = [&](float level) { return env.getBottom() - env.getHeight() * level / 99.0f; };
+          juce::Path path;
+          float x = env.getX();
+          path.startNewSubPath(x, y(voice[static_cast<size_t>(i * 21 + 7)]));
+          for (int s = 0; s < 4; ++s) {
+            if (s == 3) {
+              x += hold * scale;
+              path.lineTo(x, y(voice[static_cast<size_t>(i * 21 + 6)]));
+            }
+            x += times[s] * scale;
+            path.lineTo(x, y(voice[static_cast<size_t>(i * 21 + 4 + s)]));
+          }
+          g.setColour(themed(0x14bbbbbb));
+          g.fillRect(env.getX(), env.getBottom(), env.getWidth(), 1.0f);
+          g.setColour((on ? colour_ : colours::kDimText).withAlpha(0.85f));
+          g.strokePath(path, juce::PathStrokeType(1.3f));
+        }
+
+        void setLevel(const juce::MouseEvent& event) {
+          Row row = rowOf(dragging_);
+          auto bar = row.level.toFloat();
+          bar.removeFromLeft(juce::jmax(18.0f, bar.getWidth() * 0.32f) + 4.0f);
+          int level = juce::jlimit(0, 99, juce::roundToInt((event.position.x - bar.getX()) / bar.getWidth() * 99.0f));
+          patch::Fm6Voice voice = read();
+          size_t index = static_cast<size_t>((6 - dragging_) * 21 + 16);
+          if (voice[index] == level)
+            return;
+          voice[index] = static_cast<uint8_t>(level);
+          write(voice);
+        }
+
+        patch::Fm6Voice read() const {
+          const patch::Module* module = context_.patch().findModule(module_id_);
+          return patch::fm6VoiceFromState(module ? module->state : json());
+        }
+
+        void write(const patch::Fm6Voice& voice) {
+          context_.check(context_.editor().setState(module_id_, patch::fm6VoiceToState(voice)));
+          repaint();
+        }
+
+        juce::File folder() const { return context_.library().root().getSiblingFile("SysEx"); }
+
+        // The bank last read (any panel), so its other voices are a click away.
+        struct Bank {
+            juce::String name;
+            std::vector<patch::Fm6Voice> voices;
+        };
+        static Bank& lastBank() {
+          static Bank bank;
+          return bank;
+        }
+
+        void showMenu() {
+          juce::PopupMenu menu;
+          juce::Component::SafePointer<Fm6Part> safe(this);
+          menu.addItem("Load SysEx...", [safe] {
+            if (!safe)
+              return;
+            safe->folder().createDirectory();
+            safe->chooser_ = std::make_unique<juce::FileChooser>("Load six-operator voices", safe->folder(), "*.syx;*.SYX");
+            safe->chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                        [safe](const juce::FileChooser& chooser) {
+                                          if (safe && chooser.getResult().existsAsFile())
+                                            safe->loadBank(chooser.getResult());
+                                        });
+          });
+          juce::Array<juce::File> files = folder().findChildFiles(juce::File::findFiles, true, "*.syx;*.SYX");
+          files.sort();
+          juce::PopupMenu library;
+          for (const juce::File& file : files)
+            library.addItem(file.getRelativePathFrom(folder()).upToLastOccurrenceOf(".", false, false), [safe, file] {
+              if (safe)
+                safe->loadBank(file);
+            });
+          menu.addSubMenu("SysEx Banks", library, !files.isEmpty());
+          const Bank& bank = lastBank();
+          if (!bank.voices.empty())
+            menu.addSubMenu("Voices in " + bank.name, bankMenu(), true);
+          menu.addSeparator();
+          menu.addItem("Save Voice As SysEx...", [safe] {
+            if (!safe)
+              return;
+            safe->folder().createDirectory();
+            juce::String name(patch::fm6VoiceName(safe->read()));
+            juce::File suggested = safe->folder().getChildFile(juce::File::createLegalFileName(name.isEmpty() ? "Voice" : name) + ".syx");
+            safe->chooser_ = std::make_unique<juce::FileChooser>("Save the voice as SysEx", suggested, "*.syx");
+            safe->chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+                                        [safe](const juce::FileChooser& chooser) {
+                                          juce::File file = chooser.getResult();
+                                          if (!safe || file == juce::File())
+                                            return;
+                                          std::vector<uint8_t> bytes = patch::writeFm6SingleVoice(safe->read());
+                                          if (!file.replaceWithData(bytes.data(), bytes.size()) && safe->context_.report)
+                                            safe->context_.report("Could not write " + file.getFullPathName().toStdString());
+                                        });
+          });
+          menu.addItem("Copy Voice", [safe] {
+            if (safe)
+              juce::SystemClipboard::copyTextToClipboard(patch::fm6VoiceToState(safe->read()).dump());
+          });
+          menu.addItem("Paste Voice", [safe] {
+            if (!safe)
+              return;
+            std::string text = juce::SystemClipboard::getTextFromClipboard().toStdString();
+            json state = json::parse(text, nullptr, false);
+            if (state.is_object() && state.count("voice") > 0)
+              safe->write(patch::fm6VoiceFromState(state));
+            else if (safe->context_.report)
+              safe->context_.report("The clipboard holds no six-operator voice.");
+          });
+          menu.addItem("Init Voice", [safe] {
+            if (safe)
+              safe->write(fm6::initVoice());
+          });
+          menu.addSeparator();
+          menu.addItem("All Operators On", [safe] {
+            if (!safe)
+              return;
+            patch::Fm6Voice voice = safe->read();
+            voice[155] = 0x3f;
+            safe->write(voice);
+          });
+          menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this));
+        }
+
+        juce::PopupMenu bankMenu() {
+          juce::PopupMenu voices;
+          juce::Component::SafePointer<Fm6Part> safe(this);
+          const Bank& bank = lastBank();
+          for (size_t v = 0; v < bank.voices.size(); ++v) {
+            juce::String name(patch::fm6VoiceName(bank.voices[v]));
+            voices.addItem(juce::String(static_cast<int>(v + 1)) + "  " + (name.isEmpty() ? juce::String("Untitled") : name),
+                           [safe, v] {
+                             if (safe && v < lastBank().voices.size())
+                               safe->write(lastBank().voices[v]);
+                           });
+          }
+          return voices;
+        }
+
+        void loadBank(const juce::File& file) {
+          juce::MemoryBlock data;
+          if (!file.loadFileAsData(data) || data.getSize() > (1u << 22)) {
+            if (context_.report)
+              context_.report("Could not read " + file.getFileName().toStdString());
+            return;
+          }
+          auto* begin = static_cast<const uint8_t*>(data.getData());
+          patch::Fm6SysexResult result = patch::readFm6Sysex(std::vector<uint8_t>(begin, begin + data.getSize()));
+          if (!result.error.empty()) {
+            if (context_.report)
+              context_.report(file.getFileName().toStdString() + ": " + result.error);
+            return;
+          }
+          if (result.bad_checksums > 0 && context_.report)
+            context_.report(file.getFileName().toStdString() + ": read, though its checksum is wrong.");
+          lastBank() = { file.getFileNameWithoutExtension(), result.voices };
+          if (result.voices.size() == 1) {
+            write(result.voices[0]);
+            return;
+          }
+          bankMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this));
+        }
+
+        juce::Rectangle<int> name_, algorithm_box_, feedback_box_, diagram_, rows_;
+        int dragging_ = 0;
+        std::unique_ptr<juce::FileChooser> chooser_;
+    };
+
     // The twist generator's sound: its models run here, off the audio thread, on a low note.
     // Held models show two cycles; struck ones show the hit dying away.
     class TwistWavePart : public PartBase {
@@ -4200,6 +4740,7 @@ namespace modulith::ui2 {
         case Part::kModes: component = std::make_unique<ModesPart>(context, module.id, colour_); break;
         case Part::kPartials: component = std::make_unique<PartialsPart>(context, module.id, colour_); break;
         case Part::kTwistWave: component = std::make_unique<TwistWavePart>(context, module.id, colour_); break;
+        case Part::kFm6: component = std::make_unique<Fm6Part>(context, module.id, colour_); break;
         case Part::kKeyMap:
           component = std::make_unique<KeyMapPart>(context, module.id, colour_);
           component->setMouseCursor(juce::MouseCursor::PointingHandCursor);

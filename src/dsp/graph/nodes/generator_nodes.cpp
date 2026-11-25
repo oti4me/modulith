@@ -18,6 +18,7 @@
 // OscillatorModule, SampleModule and SynthVoiceHandler pitch chain.
 
 #include "analog_oscillator.h"
+#include "fm6_generator.h"
 #include "noise_generator.h"
 #include "simple_generators.h"
 #include "synth_parameters.h"
@@ -777,6 +778,56 @@ namespace modulith::graph {
       return params;
     }
 
+    // ---------------------------------------------------------------- six-operator FM
+    // The voice patch (operators, envelopes, algorithm, LFO) is the module's state; these are
+    // the performance controls around it.
+    const std::vector<ParamSpec>& fm6Params() {
+      static const ValueDetails wheel_pitch = makeDetails("wheel_pitch", 0, 1, 0.5f, 100, "%", "Wheel Pitch");
+      static const ValueDetails wheel_amp = makeDetails("wheel_amp", 0, 1, 0, 100, "%", "Wheel Amp");
+      static const ValueDetails wheel_eg = makeDetails("wheel_eg", 0, 1, 0, 100, "%", "Wheel EG Bias");
+      static const ValueDetails pressure_pitch = makeDetails("pressure_pitch", 0, 1, 0, 100, "%", "Pressure Pitch");
+      static const ValueDetails pressure_amp = makeDetails("pressure_amp", 0, 1, 0, 100, "%", "Pressure Amp");
+      static const ValueDetails pressure_eg = makeDetails("pressure_eg", 0, 1, 0, 100, "%", "Pressure EG Bias");
+      static const ValueDetails brightness = makeDetails("brightness", -1, 1, 0, 100, "%", "Brightness");
+      static const ValueDetails time = makeDetails("time", -1, 1, 0, 100, "%", "Time");
+      static const std::vector<ParamSpec> params = framedParams(
+          { &wheel_pitch, &wheel_amp, &wheel_eg, &pressure_pitch, &pressure_amp, &pressure_eg, &brightness, &time });
+      return params;
+    }
+
+    // Plays the module's patch; hears key up, velocity, the wheel and pressure; keeps a
+    // released voice alive until its carriers' envelopes have finished.
+    class Fm6Node : public FramedGeneratorNode<Fm6Generator> {
+      public:
+        Fm6Node(const NodeType& type, std::string id) :
+            FramedGeneratorNode<Fm6Generator>(type, std::move(id)), patch_(std::make_shared<Fm6Patch>()) { }
+
+        std::shared_ptr<Fm6Patch> patch() const { return patch_; }
+        poly_mask activeMask(int pair) const override { return active_[static_cast<size_t>(pair)]; }
+
+      protected:
+        void shareStateFrom(Node& primary) override { patch_ = static_cast<Fm6Node&>(primary).patch_; }
+
+        void build(const PrepareInfo& info) override {
+          FramedGeneratorNode<Fm6Generator>::build(info);
+          Fm6Generator* kernel = built();
+          kernel->setPatch(patch_);
+          kernel->plug(&this->voice().voice_event, Fm6Generator::kEvent);
+          kernel->plug(&this->voice().velocity, Fm6Generator::kVelocity);
+          kernel->plug(&this->voice().mod_wheel, Fm6Generator::kModWheel);
+          kernel->plug(&this->voice().aftertouch, Fm6Generator::kPressure);
+        }
+
+        void postProcess(const ProcessContext& context) override {
+          auto* kernel = static_cast<Fm6Generator*>(kernelFor(context.slot, 0));
+          active_[static_cast<size_t>(context.slot)] = kernel ? kernel->playing() : poly_mask(0);
+        }
+
+      private:
+        std::shared_ptr<Fm6Patch> patch_;
+        std::array<poly_mask, kMaxVoicePairs> active_ = {};
+    };
+
     const std::vector<ParamSpec>& sineParams() {
       // Our six, then Surge XT's further shapes by its own numbering (2 to 29 in its menu).
       static const std::string kShapes[] = { "Sine", "Half Sine", "Abs Sine", "Quarter", "Pulse Sine", "Double",
@@ -919,6 +970,17 @@ namespace modulith::graph {
     static const NodeType type = { "gen.fm", Polyphony::kPoly, fmParams(), kNumGeneratorInputs, 2, 0, kNoFlags,
                                    &create<FramedGeneratorNode<FmGenerator>> };
     return type;
+  }
+
+  const NodeType& fm6Type() {
+    static const NodeType type = { "gen.fm6", Polyphony::kPoly, fm6Params(), kNumGeneratorInputs, 2, 0, kVoiceLifetime,
+                                   &create<Fm6Node> };
+    return type;
+  }
+
+  std::shared_ptr<Fm6Patch> nodeFm6Patch(Node& node) {
+    auto* fm = dynamic_cast<Fm6Node*>(&node);
+    return fm ? fm->patch() : nullptr;
   }
 
   const NodeType& sineType() {
@@ -1076,6 +1138,8 @@ namespace modulith::graph {
 
   unsigned driveTargets(std::string_view type) {
     const unsigned phase = 1u << kDrivePhase, pitch = 1u << kDrivePitch, level = 1u << kDriveLevel;
+    if (type == "gen.fm6")
+      return pitch | level;
     if (type == "gen.wavetable" || type == "gen.fm" || type == "gen.sine" || type == "gen.alias")
       return phase | pitch | level;
     if (type == "gen.analog" || type == "gen.sampler" || type == "gen.grain" || type == "gen.multi")

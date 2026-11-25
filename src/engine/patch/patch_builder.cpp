@@ -23,6 +23,8 @@
 #include "sample_source.h"
 #include "multisample.h"
 #include "simple_generators.h"
+#include "fm6_generator.h"
+#include "fm6_voice.h"
 #include "tuning.h"
 #include "wavetable_creator.h"
 
@@ -182,6 +184,10 @@ namespace modulith::patch {
       }
       graph::setNodeSampleSlots(node, filled);
       graph::analyseSpectral(node);
+    }
+    else if (std::shared_ptr<Fm6Patch> voice = graph::nodeFm6Patch(node)) {
+      // {"voice": [156 values]}: the six-operator patch (the init voice when there is none).
+      voice->set(fm6VoiceFromState(module.state).data());
     }
     else if (PartialSets* sets = graph::nodePartials(node)) {
       // {"a": [...], "b": [...]}: the two drawn sets; anything missing keeps its default.

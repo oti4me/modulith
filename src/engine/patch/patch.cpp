@@ -64,6 +64,7 @@ namespace modulith::patch {
         { "gen.noise", "Noise" },
         { "gen.string", "String" },
         { "gen.fm", "FM" },
+        { "gen.fm6", "FM6" },
         { "gen.sine", "Sine" },
         { "gen.alias", "Alias" },
         { "gen.modal", "Modal" },

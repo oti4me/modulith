@@ -5324,3 +5324,250 @@ TEST_CASE("Presets: read for their names alone, remembered in an index between s
   CHECK(PresetLibrary::shared(root) == PresetLibrary::shared(root));
   root.deleteRecursively();
 }
+
+// ---------------------------------------------------------------- six-operator FM
+#include "fm6_voice.h"
+
+namespace {
+  // The init voice with changes: (byte, value) pairs in the engine's patch layout.
+  modulith::patch::Fm6Voice fm6Voice(std::vector<std::pair<int, int>> changes) {
+    modulith::patch::Fm6Voice voice = fm6::initVoice();
+    for (const auto& [index, value] : changes)
+      voice[static_cast<size_t>(index)] = static_cast<uint8_t>(value);
+    return voice;
+  }
+  // Operator n's (1..6) byte `field`.
+  int op(int n, int field) { return (6 - n) * 21 + field; }
+
+  std::function<void(PatchEditor&, const std::string&)> fm6With(const modulith::patch::Fm6Voice& voice,
+                                                                std::vector<std::pair<std::string, float>> values = {}) {
+    return [=](PatchEditor& editor, const std::string& id) {
+      REQUIRE(editor.setState(id, modulith::patch::fm6VoiceToState(voice)));
+      for (const auto& [name, value] : values)
+        REQUIRE(editor.setParam(id, name, value));
+    };
+  }
+
+  float peak(const std::vector<float>& samples) {
+    float top = 0.0f;
+    for (float s : samples)
+      top = std::max(top, std::abs(s));
+    return top;
+  }
+  bool allFinite(const std::vector<float>& samples) {
+    for (float s : samples) {
+      volatile float v = s;
+      if (!(v == v) || std::abs(s) > 1e6f)
+        return false;
+    }
+    return true;
+  }
+
+  // A note held for `held` blocks of `block` samples, then released; every sample, and the
+  // voice count at the end.
+  struct Fm6Run {
+      std::vector<float> samples;
+      int voices_at_end = 0;
+  };
+  Fm6Run playFm6(const modulith::patch::Fm6Voice& voice, int block, int held, int total, int note = 69,
+                 float velocity = 1.0f, int rate = kSampleRate) {
+    EngineHost host(0);
+    Patch init = initPatch();
+    init.voice.oversampling = 1;
+    REQUIRE(host.editor().load(init));
+    std::string chain = host.editor().patch().chains[0].id;
+    std::string old = host.editor().patch().chains[0].sources[0].id;
+    std::string id = host.editor().addSource(chain, "gen.fm6");
+    REQUIRE(!id.empty());
+    REQUIRE(host.editor().removeModule(old));
+    fm6With(voice)(host.editor(), id);
+    host.prepare(rate);
+    host.idle();
+    AudioBuffer<float> buffer(2, block);
+    MidiBuffer midi;
+    Fm6Run run;
+    int done = 0;
+    for (int b = 0; done < total; ++b) {
+      if (b == 0)
+        midi.addEvent(MidiMessage::noteOn(1, note, velocity), 0);
+      if (done < held && done + block >= held)
+        midi.addEvent(MidiMessage::noteOff(1, note), held - done);
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      for (int i = 0; i < block; ++i)
+        run.samples.push_back(buffer.getSample(0, i));
+      done += block;
+    }
+    run.voices_at_end = host.engine().numActiveVoices();
+    return run;
+  }
+  std::vector<float> slice(const std::vector<float>& samples, size_t from, size_t to) {
+    to = std::min(to, samples.size());
+    return from < to ? std::vector<float>(samples.begin() + static_cast<long>(from), samples.begin() + static_cast<long>(to))
+                     : std::vector<float>();
+  }
+} // namespace
+
+TEST_CASE("six-operator FM: the init voice is a sine in tune, at every rate", "[fm6]") {
+  for (int rate : { 44100, 48000, 96000 }) {
+    Fm6Run run = playFm6(fm6::initVoice(), 256, rate, rate, 69, 1.0f, rate);
+    std::vector<float> steady = slice(run.samples, static_cast<size_t>(rate / 4), static_cast<size_t>(rate));
+    REQUIRE(allFinite(run.samples));
+    CHECK(rms(steady) > 0.02f);
+    double seconds = static_cast<double>(steady.size()) / rate;
+    CHECK(std::abs(risingCrossings(steady) / seconds - 440.0) < 2.0);
+    // A pure tone: about as bright as a 440 Hz sine.
+    CHECK(brightness(steady) < 2.0f * 3.14159f * 440.0f / rate * 1.2f);
+  }
+  // The patch's transpose (24 is none): +12 plays an octave up.
+  Fm6Run up = playFm6(fm6Voice({ { 144, 36 } }), 256, 48000, 48000);
+  std::vector<float> steady = slice(up.samples, 12000, 48000);
+  CHECK(std::abs(risingCrossings(steady) / 0.75 - 880.0) < 3.0);
+  // A fixed-frequency carrier (coarse 2 is 100 Hz) ignores the key.
+  Fm6Run fixed = playFm6(fm6Voice({ { op(1, 17), 1 }, { op(1, 18), 2 }, { op(1, 19), 0 } }), 256, 48000, 48000, 40);
+  steady = slice(fixed.samples, 12000, 48000);
+  CHECK(std::abs(risingCrossings(steady) / 0.75 - 100.0) < 2.0);
+}
+
+TEST_CASE("six-operator FM: modulators brighten, every algorithm stays finite and bounded", "[fm6]") {
+  float plain = brightness(slice(playFm6(fm6::initVoice(), 256, 24000, 24000).samples, 4000, 24000));
+  // Algorithm 1: operator 2 modulates operator 1, at ratio 1 and full level.
+  modulith::patch::Fm6Voice bright = fm6Voice({ { op(2, 16), 90 } });
+  float modulated = brightness(slice(playFm6(bright, 256, 24000, 24000).samples, 4000, 24000));
+  CHECK(modulated > plain * 2.0f);
+
+  // Every operator at full level with full feedback, in all 32 algorithms.
+  for (int algorithm = 0; algorithm < 32; ++algorithm) {
+    std::vector<std::pair<int, int>> changes = { { 134, algorithm }, { 135, 7 } };
+    for (int n = 1; n <= 6; ++n) {
+      changes.push_back({ op(n, 16), 99 });
+      changes.push_back({ op(n, 18), n });
+    }
+    Fm6Run run = playFm6(fm6Voice(changes), 256, 6000, 9600);
+    INFO("algorithm " << algorithm + 1);
+    REQUIRE(allFinite(run.samples));
+    CHECK(rms(run.samples) > 0.01f);
+    CHECK(peak(run.samples) < 8.0f);
+  }
+}
+
+TEST_CASE("six-operator FM: block size does not change the sound", "[fm6]") {
+  modulith::patch::Fm6Voice voice = fm6Voice({ { op(2, 16), 80 }, { op(2, 18), 3 }, { 135, 5 }, { op(1, 1), 40 } });
+  Fm6Run big = playFm6(voice, 256, 9000, 12800);
+  Fm6Run odd = playFm6(voice, 37, 9000, 12800);
+  REQUIRE(odd.samples.size() >= big.samples.size());
+  // Held: the same to the sample, once the engine's own parameter smoothing (over the first
+  // host block) is done. (Key up reaches the engine at the start of a host block, and the
+  // envelopes move once every 64 samples, so the release may start one step apart.)
+  double diff = 0.0;
+  size_t worst = 0;
+  for (size_t i = 512; i < 8900; ++i) {
+    double d = std::abs(big.samples[i] - odd.samples[i]);
+    if (d > diff) {
+      diff = d;
+      worst = i;
+    }
+  }
+  INFO("worst at sample " << worst << " of " << big.samples.size() << ": " << big.samples[worst] << " vs " << odd.samples[worst]);
+  CHECK(diff < 1e-4);
+}
+
+TEST_CASE("six-operator FM: envelopes, velocity and the voice's end", "[fm6]") {
+  // A carrier that decays to silence while held (level 3 at 0).
+  modulith::patch::Fm6Voice decaying = fm6Voice({ { op(1, 1), 60 }, { op(1, 6), 0 } });
+  Fm6Run run = playFm6(decaying, 256, 96000, 96000);
+  float early = rms(slice(run.samples, 2000, 6000));
+  float late = rms(slice(run.samples, 80000, 96000));
+  CHECK(early > 0.02f);
+  CHECK(late < early * 0.1f);
+
+  // A slow release rings on after the key; the voice ends once it has died away.
+  modulith::patch::Fm6Voice ringing = fm6Voice({ { op(1, 3), 45 } });
+  Fm6Run rung = playFm6(ringing, 256, 24000, 24000 * 12);
+  CHECK(rms(slice(rung.samples, 24000 + 2400, 24000 + 9600)) > 0.005f);
+  CHECK(rms(slice(rung.samples, rung.samples.size() - 4800, rung.samples.size())) < 1e-4f);
+  CHECK(rung.voices_at_end == 0);
+
+  // A fast release: quiet soon after the key, and the voice is gone.
+  Fm6Run quick = playFm6(fm6::initVoice(), 256, 12000, 48000);
+  CHECK(rms(slice(quick.samples, 14400, 48000)) < 1e-4f);
+  CHECK(quick.voices_at_end == 0);
+
+  // Velocity sensitivity 7 on the carrier: soft is quieter than hard.
+  modulith::patch::Fm6Voice sensitive = fm6Voice({ { op(1, 15), 7 } });
+  float hard = rms(slice(playFm6(sensitive, 256, 12000, 12000, 69, 1.0f).samples, 2400, 12000));
+  float soft = rms(slice(playFm6(sensitive, 256, 12000, 12000, 69, 0.3f).samples, 2400, 12000));
+  CHECK(soft < hard * 0.6f);
+}
+
+TEST_CASE("six-operator FM: voices survive SysEx and state round trips, and damage", "[fm6]") {
+  using namespace modulith::patch;
+  // Random voices within range: packed and unpacked unchanged (but for the switches).
+  uint32_t seed = 12345;
+  auto next = [&seed] {
+    seed = seed * 1664525u + 1013904223u;
+    return seed >> 8;
+  };
+  std::vector<Fm6Voice> voices;
+  for (int v = 0; v < 32; ++v) {
+    Fm6Voice voice = {};
+    for (int i = 0; i < fm6::kPatchSize; ++i)
+      voice[static_cast<size_t>(i)] = static_cast<uint8_t>(next() % (fm6::maximum(i) + 1));
+    for (int i = 145; i < 155; ++i)
+      voice[static_cast<size_t>(i)] = static_cast<uint8_t>('A' + next() % 26);
+    voice[155] = 0x3f;
+    voices.push_back(voice);
+  }
+  // A bulk dump of all 32.
+  std::vector<uint8_t> bulk = { 0xf0, 0x43, 0x00, 0x09, 0x20, 0x00 };
+  int sum = 0;
+  for (const Fm6Voice& voice : voices) {
+    uint8_t packed[128];
+    fm6::packVoice(voice.data(), packed);
+    for (uint8_t b : packed) {
+      bulk.push_back(b);
+      sum += b;
+    }
+  }
+  bulk.push_back(static_cast<uint8_t>((128 - (sum & 127)) & 127));
+  bulk.push_back(0xf7);
+  REQUIRE(bulk.size() == 4104);
+  Fm6SysexResult read = readFm6Sysex(bulk);
+  REQUIRE(read.voices.size() == 32);
+  CHECK(read.bad_checksums == 0);
+  for (size_t v = 0; v < 32; ++v)
+    CHECK(read.voices[v] == voices[v]);
+
+  // A single-voice dump, and the state form.
+  std::vector<uint8_t> single = writeFm6SingleVoice(voices[3]);
+  CHECK(single.size() == 163);
+  Fm6SysexResult one = readFm6Sysex(single);
+  REQUIRE(one.voices.size() == 1);
+  CHECK(one.voices[0] == voices[3]);
+  CHECK(fm6VoiceFromState(fm6VoiceToState(voices[5])) == voices[5]);
+  CHECK(fm6VoiceName(voices[0]).size() == 10);
+
+  // A wrong checksum is read anyway (and counted); nothing at all is an error.
+  bulk[4102] ^= 0x11;
+  CHECK(readFm6Sysex(bulk).bad_checksums == 1);
+  CHECK(!readFm6Sysex({ 1, 2, 3 }).error.empty());
+  CHECK(!readFm6Sysex({}).error.empty());
+
+  // Damaged state and random bytes: everything kept within range, and it plays.
+  json junk;
+  junk["voice"] = json::array({ 500, -3, "x", nullptr, 99.7, 1e9 });
+  Fm6Voice mended = fm6VoiceFromState(junk);
+  for (int i = 0; i < fm6::kPatchSize; ++i)
+    CHECK(static_cast<int>(mended[static_cast<size_t>(i)]) <= std::max(fm6::maximum(i), 127));
+  for (int trial = 0; trial < 6; ++trial) {
+    Fm6Voice random = {};
+    for (auto& b : random)
+      b = static_cast<uint8_t>(next() & 0xff);
+    fm6::sanitise(random.data());
+    for (int i = 0; i < 145; ++i)
+      CHECK(static_cast<int>(random[static_cast<size_t>(i)]) <= fm6::maximum(i));
+    Fm6Run run = playFm6(random, 128, 4800, 9600, 30 + trial * 15);
+    CHECK(allFinite(run.samples));
+  }
+}

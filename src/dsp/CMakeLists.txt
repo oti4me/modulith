@@ -23,6 +23,8 @@ set(MODULITH_DSP_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/producers/analog_oscillator.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/producers/noise_generator.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/producers/simple_generators.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/producers/fm6_generator.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/producers/fm6/dx7.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/lookups/wave_frame.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/lookups/wavetable.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/framework/utils.cpp"

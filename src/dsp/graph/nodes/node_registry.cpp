@@ -29,6 +29,7 @@ namespace modulith::graph {
           &noiseType(),
           &stringType(),
           &fmType(),
+          &fm6Type(),
           &sineType(),
           &aliasType(),
           &modalType(),

@@ -52,6 +52,11 @@ Third-party components
                                 The granular generator's grain seeding, envelope and level
                                 correction are adapted from the same author's "Clouds"
                                 granular player (MIT; notice kept in the file)
+  src/dsp/producers/fm6         The six-operator FM engine (the FM6 generator), ported from
+                                Music Synthesizer for Android (Copyright 2012 Google Inc.) as
+                                maintained in Dexed (Copyright 2013-2025 Pascal Gauthier),
+                                Apache License 2.0; notices kept in each file, changes listed
+                                in its README.md, license text in LICENSE-APACHE-2.0
   fonts/                        see fonts/README.md (SIL OFL 1.1, Apache 2.0)
   tunings/                      Scala tuning files
 

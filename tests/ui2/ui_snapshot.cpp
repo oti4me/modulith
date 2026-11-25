@@ -21,6 +21,7 @@
 // exercises every panel type's construction, layout and painting.
 
 #include "line_generator.h"
+#include "fm6_voice.h"
 #include "main_editor.h"
 #include "shape_browser.h"
 #include "chord_edit.h"
@@ -180,6 +181,9 @@ int main(int argc, char* argv[]) {
   args.removeString("--generators");
   bool generators3 = args.contains("--generators3");
   args.removeString("--generators3");
+  // "--fm6": a six-operator generator with a voice of our own (three stacked pairs).
+  bool fm6_face = args.contains("--fm6");
+  args.removeString("--fm6");
   bool generators2 = args.contains("--generators2");
   args.removeString("--generators2");
   bool reopen = args.contains("--reopen");
@@ -280,6 +284,30 @@ int main(int argc, char* argv[]) {
     std::string twist = editor.addSource(chain, "gen.twist");
     editor.setParam(twist, "model", 2.0f);
     editor.setParam(twist, "timbre", 0.7f);
+  }
+  if (fm6_face) {
+    std::string chain = editor.addChain("gen.fm6");
+    std::string fm = editor.patch().findChain(chain)->sources[0].id;
+    modulith::patch::Fm6Voice voice = modulith::fm6::initVoice();
+    voice[134] = 4; // algorithm 5
+    voice[135] = 5;
+    auto set = [&voice](int n, int field, int value) { voice[static_cast<size_t>((6 - n) * 21 + field)] = static_cast<uint8_t>(value); };
+    int levels[7] = { 0, 99, 72, 90, 58, 86, 64 };
+    int coarse[7] = { 0, 1, 14, 1, 1, 1, 3 };
+    for (int n = 1; n <= 6; ++n) {
+      set(n, 16, levels[n]);
+      set(n, 18, coarse[n]);
+      set(n, 1, 30 + n * 5);
+      set(n, 6, n % 2 ? 0 : 40);
+      set(n, 3, 55);
+    }
+    set(3, 20, 9);
+    set(5, 17, 1);
+    set(5, 18, 2);
+    set(5, 19, 50);
+    voice[155] = 0x3f & ~(1u << 0);
+    modulith::patch::setFm6VoiceName(voice, "BELL TINE");
+    editor.setState(fm, modulith::patch::fm6VoiceToState(voice));
   }
   if (generators) {
     // The newer generator types, set as the design shows them.
