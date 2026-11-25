@@ -822,6 +822,8 @@ namespace modulith::graph {
           kernel->plug(&this->voice().velocity, Fm6Generator::kVelocity);
           kernel->plug(&this->voice().mod_wheel, Fm6Generator::kModWheel);
           kernel->plug(&this->voice().aftertouch, Fm6Generator::kPressure);
+          kernel->plug(&this->voice().active_mask, Fm6Generator::kActive);
+          kernel->plug(&this->voice().held, Fm6Generator::kHeld);
         }
 
         void postProcess(const ProcessContext& context) override {

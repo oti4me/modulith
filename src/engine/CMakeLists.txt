@@ -16,6 +16,7 @@ target_sources(modulith_engine INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/shape_library.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/fx_presets.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/fm6_voice.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/patch/factory_presets.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/preset_library.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/voice_worker_pool.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/patch/vital_import.cpp"

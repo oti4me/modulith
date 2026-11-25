@@ -20,7 +20,8 @@ if(MODULITH_BUILD_HEADLESS)
 
   target_sources(modulith_headless PRIVATE
     "${MODULITH_APPS}/headless/main.cpp"
-    "${MODULITH_APPS}/headless/render_spec.cpp")
+    "${MODULITH_APPS}/headless/render_spec.cpp"
+    "${MODULITH_APPS}/headless/audition.cpp")
   # Golden-audio renders are bit-exact only between identical builds; the fingerprint lets
   # the compare step pick exact or tolerance mode (see src/apps/headless/render_spec.h).
   string(TOUPPER "${CMAKE_BUILD_TYPE}" _config_upper)

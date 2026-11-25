@@ -50,6 +50,8 @@ namespace modulith::graph {
       cr::Output aftertouch;
       cr::Output slide;
       cr::Output active_mask;
+      // 1 while the key (or the sustain pedal) holds the note, 0 once it is let go.
+      cr::Output held;
       cr::Output mod_wheel;
       // MIDI CC 11 (expression: 1 until a controller sends it) and CC 2 (breath: 0 until then).
       cr::Output expression;

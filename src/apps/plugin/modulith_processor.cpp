@@ -16,6 +16,7 @@
 
 #include "modulith_processor.h"
 
+#include "factory_presets.h"
 #include "fx_presets.h"
 
 #include "modulith_editor.h"
@@ -73,7 +74,8 @@ ModulithProcessor::ModulithProcessor() :
 #endif
   host_.editor().reset();
   // The presets, read now (off this thread) so they are listed the moment the browser opens.
-  // Modulith FX keeps its own beside the synth's, its factory set written on first use.
+  // Modulith FX keeps its own beside the synth's. Factory presets not written before are
+  // written first (see installFactorySet).
   juce::File presets = modulith::patch::PresetLibrary::defaultRoot();
 #if MODULITH_FX
   presets = presets.getSiblingFile("FX Presets");
@@ -83,8 +85,9 @@ ModulithProcessor::ModulithProcessor() :
     library_scan_ = std::thread([library = library_, presets] {
 #if MODULITH_FX
     modulith::patch::installFactoryFxPresets(presets);
+#else
+    modulith::patch::installFactorySynthPresets(presets);
 #endif
-    (void)presets;
     library->scan();
   });
   host_.prepare(sample_rate_);

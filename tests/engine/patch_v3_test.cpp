@@ -5739,3 +5739,142 @@ TEST_CASE("phase 0: a string plucked in its middle loses its even partials; a bo
   CHECK(rms(bodied) > rms(bare) * 0.5f);
   CHECK(toneLevel(bodied, 110.0) > toneLevel(bare, 110.0));
 }
+
+// ---------------------------------------------------------------- factory presets
+#include "factory_presets.h"
+#include "fx_presets.h"
+#include "preset_library.h"
+
+TEST_CASE("factory presets: written once, then the user's; later ones still arrive", "[presets]") {
+  File root = File::getSpecialLocation(File::tempDirectory).getChildFile("modulith_factory_test");
+  root.deleteRecursively();
+  Patch a = initPatch(), b = initPatch(), c = initPatch();
+  a.name = "Alpha";
+  b.name = "Beta";
+  c.name = "Gamma";
+  std::vector<FactoryPreset> first = { { "Keys", &a }, { "Pads", &b } };
+  CHECK(installFactorySet(root, first) == 2);
+  File alpha = root.getChildFile("Factory/Keys/Alpha.modulith");
+  File beta = root.getChildFile("Factory/Pads/Beta.modulith");
+  REQUIRE(alpha.existsAsFile());
+  REQUIRE(beta.existsAsFile());
+  CHECK(root.getChildFile("Factory").getChildFile(kFactoryLedger).existsAsFile());
+
+  // The user changes one and deletes the other: a second run leaves both so.
+  alpha.replaceWithText("{\"mine\": true}");
+  beta.deleteFile();
+  CHECK(installFactorySet(root, first) == 0);
+  CHECK(alpha.loadFileAsString() == "{\"mine\": true}");
+  CHECK(!beta.exists());
+
+  // A later version adds one: only it is written.
+  std::vector<FactoryPreset> second = { { "Keys", &a }, { "Pads", &b }, { "Keys", &c } };
+  CHECK(installFactorySet(root, second) == 1);
+  CHECK(root.getChildFile("Factory/Keys/Gamma.modulith").existsAsFile());
+  CHECK(!beta.exists());
+
+  // A file of the user's where a new preset would go is not overwritten.
+  Patch d = initPatch();
+  d.name = "Delta";
+  File delta = root.getChildFile("Factory/Keys/Delta.modulith");
+  delta.replaceWithText("{\"theirs\": 1}");
+  std::vector<FactoryPreset> third = { { "Keys", &d } };
+  CHECK(installFactorySet(root, third) == 0);
+  CHECK(delta.loadFileAsString() == "{\"theirs\": 1}");
+
+  // A Factory folder from before the ledger: nothing is written back into it.
+  root.deleteRecursively();
+  root.getChildFile("Factory/Keys").createDirectory();
+  CHECK(installFactorySet(root, first) == 0);
+  CHECK(!alpha.exists());
+  root.deleteRecursively();
+
+  // The real sets install and read back as patches.
+  CHECK(installFactorySynthPresets(root) == static_cast<int>(factorySynthPresets().size()));
+  File fx = root.getSiblingFile("modulith_factory_test_fx");
+  fx.deleteRecursively();
+  CHECK(installFactoryFxPresets(fx) == static_cast<int>(factoryFxPresets().size()));
+  PresetLibrary library(root);
+  CHECK(library.scan().size() == factorySynthPresets().size());
+  root.deleteRecursively();
+  fx.deleteRecursively();
+}
+
+TEST_CASE("factory presets: every synth preset plays cleanly and its voices end", "[presets]") {
+  REQUIRE(!factorySynthPresets().empty());
+  std::set<std::string> names;
+  for (const SynthPreset& preset : factorySynthPresets()) {
+    INFO(preset.folder << "/" << preset.patch.name);
+    CHECK(names.insert(preset.patch.name).second); // no two share a name
+    std::string error;
+    CHECK(validate(preset.patch, &error));
+    // A chord held, then let go: sound, no clipping, nothing non-finite, then silence.
+    EngineHost host(0);
+    REQUIRE(host.editor().load(preset.patch));
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    std::vector<float> held, all;
+    for (int b = 0; b < 1500; ++b) {
+      if (b == 0)
+        for (int key : { 48, 55, 60, 64 })
+          midi.addEvent(MidiMessage::noteOn(1, key, 1.0f), 0);
+      if (b == 190)
+        for (int key : { 48, 55, 60, 64 })
+          midi.addEvent(MidiMessage::noteOff(1, key), 0);
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      for (int i = 0; i < 256; ++i) {
+        all.push_back(buffer.getSample(0, i));
+        if (b < 190)
+          held.push_back(buffer.getSample(0, i));
+      }
+      host.idle();
+    }
+    CHECK(allFinite(all));
+    CHECK(rms(held) > 0.01f);
+    CHECK(peak(all) < 1.0f);
+    CHECK(host.engine().numActiveVoices() == 0);
+  }
+}
+
+TEST_CASE("six-operator FM: a generator added while a key is held sounds, and ends", "[fm6]") {
+  EngineHost host(0);
+  Patch init = initPatch();
+  init.voice.oversampling = 1;
+  REQUIRE(host.editor().load(init));
+  std::string chain = host.editor().patch().chains[0].id;
+  std::string old = host.editor().patch().chains[0].sources[0].id;
+  host.prepare(kSampleRate);
+  host.idle();
+  AudioBuffer<float> buffer(2, 256);
+  MidiBuffer midi;
+  midi.addEvent(MidiMessage::noteOn(1, 60, 1.0f), 0);
+  auto run = [&](int blocks) {
+    std::vector<float> out;
+    for (int b = 0; b < blocks; ++b) {
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      host.idle();
+      for (int i = 0; i < 256; ++i)
+        out.push_back(buffer.getSample(0, i));
+    }
+    return out;
+  };
+  run(20);
+  // The key is held: swap the oscillator for the FM generator. It takes the note up.
+  std::string fm = host.editor().addSource(chain, "gen.fm6");
+  REQUIRE(!fm.empty());
+  REQUIRE(host.editor().removeModule(old));
+  host.idle();
+  std::vector<float> held = run(60);
+  CHECK(rms(slice(held, held.size() / 2, held.size())) > 0.01f);
+  // Let go: silence and no voices left.
+  midi.addEvent(MidiMessage::noteOff(1, 60), 0);
+  std::vector<float> after = run(400);
+  CHECK(rms(slice(after, after.size() - 4800, after.size())) < 1e-4f);
+  CHECK(host.engine().numActiveVoices() == 0);
+}

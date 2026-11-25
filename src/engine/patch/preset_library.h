@@ -29,6 +29,22 @@
 #include <vector>
 
 namespace modulith::patch {
+  struct Patch;
+
+  // A preset we ship, and the folder it goes in under Factory.
+  struct FactoryPreset {
+      std::string folder; // "Electric Pianos", "Space", ...
+      const Patch* patch = nullptr;
+  };
+
+  // Writes the factory presets under `root`/Factory. A ledger there (kFactoryLedger) records
+  // every one ever written, so a preset the user changed, renamed or deleted is left so, and
+  // one added in a later version still arrives. A file already at a preset's place is never
+  // overwritten. (A Factory folder from before the ledger counts as holding every preset.)
+  // Returns how many were written.
+  static constexpr const char* kFactoryLedger = ".factory_installed.json";
+  int installFactorySet(const File& root, const std::vector<FactoryPreset>& presets);
+
   struct PresetInfo {
       File file;
       std::string name;

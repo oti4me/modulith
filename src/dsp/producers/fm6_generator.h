@@ -65,6 +65,8 @@ namespace modulith {
         kVelocity,
         kModWheel,
         kPressure,
+        kActive, // the voice is sounding (it may have started before this kernel first ran)
+        kHeld, // its key is down
         kNumInputs
       };
       // The engine's sum for a single operator heard at full level is 1 << 25: this puts it

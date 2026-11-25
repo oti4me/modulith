@@ -16,6 +16,7 @@
 
 #include "fx_presets.h"
 
+#include "preset_library.h"
 #include "shape_library.h"
 
 #include <functional>
@@ -245,18 +246,9 @@ namespace modulith::patch {
   }
 
   int installFactoryFxPresets(const juce::File& root) {
-    juce::File factory = root.getChildFile("Factory");
-    if (factory.exists())
-      return 0;
-    int written = 0;
-    for (const FxPreset& preset : factoryFxPresets()) {
-      juce::File folder = factory.getChildFile(preset.folder);
-      if (!folder.createDirectory())
-        continue;
-      juce::File file = folder.getChildFile(juce::File::createLegalFileName(preset.patch.name) + ".modulith");
-      if (file.replaceWithText(toJson(preset.patch).dump(2)))
-        written++;
-    }
-    return written;
+    std::vector<FactoryPreset> set;
+    for (const FxPreset& preset : factoryFxPresets())
+      set.push_back({ preset.folder, &preset.patch });
+    return installFactorySet(root, set);
   }
 } // namespace modulith::patch

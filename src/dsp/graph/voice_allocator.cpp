@@ -246,6 +246,9 @@ namespace modulith::graph {
 
       poly_float active_value = voice->keyState() == Voice::kDead ? 0.0f : 1.0f;
       s.active_mask.trigger_value = utils::maskLoad(s.active_mask.trigger_value, active_value, mask);
+      Voice::KeyState key = voice->keyState();
+      poly_float held_value = key == Voice::kTriggering || key == Voice::kHeld || key == Voice::kSustained ? 1.0f : 0.0f;
+      s.held.trigger_value = utils::maskLoad(s.held.trigger_value, held_value, mask);
 
       mono_float mod_wheel = mod_wheel_values_[channel];
       s.mod_wheel.trigger_value = utils::maskLoad(s.mod_wheel.trigger_value, mod_wheel, mask);

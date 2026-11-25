@@ -260,4 +260,51 @@ namespace modulith::patch {
       result.push_back(entry);
     return result;
   }
+
+  int installFactorySet(const File& root, const std::vector<FactoryPreset>& presets) {
+    File factory = root.getChildFile("Factory");
+    File ledger_file = factory.getChildFile(kFactoryLedger);
+    auto placeOf = [](const FactoryPreset& preset) {
+      return preset.folder + "/" + File::createLegalFileName(preset.patch->name).toStdString() +
+          PresetLibrary::kExtension;
+    };
+    std::set<std::string> installed;
+    if (ledger_file.existsAsFile()) {
+      json ledger = json::parse(ledger_file.loadFileAsString().toStdString(), nullptr, false);
+      if (ledger.is_object() && ledger.count("installed") > 0 && ledger["installed"].is_array())
+        for (const json& entry : ledger["installed"])
+          if (entry.is_string())
+            installed.insert(entry.get<std::string>());
+    }
+    else if (factory.isDirectory()) {
+      // Written before the ledger: everything that version had is taken as installed.
+      for (const FactoryPreset& preset : presets)
+        if (preset.patch)
+          installed.insert(placeOf(preset));
+    }
+    int written = 0;
+    bool changed = !ledger_file.existsAsFile();
+    for (const FactoryPreset& preset : presets) {
+      if (!preset.patch || preset.patch->name.empty())
+        continue;
+      std::string place = placeOf(preset);
+      if (installed.count(place) > 0)
+        continue;
+      installed.insert(place);
+      changed = true;
+      File file = factory.getChildFile(place);
+      if (file.exists() || !file.getParentDirectory().createDirectory())
+        continue;
+      if (file.replaceWithText(toJson(*preset.patch).dump(2)))
+        written++;
+    }
+    if (changed && factory.createDirectory()) {
+      json ledger = json::object();
+      ledger["installed"] = json::array();
+      for (const std::string& place : installed)
+        ledger["installed"].push_back(place);
+      ledger_file.replaceWithText(ledger.dump(2));
+    }
+    return written;
+  }
 } // namespace modulith::patch

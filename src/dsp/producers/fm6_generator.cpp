@@ -97,7 +97,12 @@ namespace modulith {
       // The note being played (glide and bend included), with the patch's own transpose.
       mono_float played = 69.0f + 12.0f * std::log2(std::max(1.0f, frequency[v * 2]) / 440.0f) + transpose;
       played = std::min(200.0f, std::max(-100.0f, played));
-      if (starting(reset_mask, v)) {
+      // A new note; or a voice already sounding when this kernel first ran (a patch loaded,
+      // or this generator added, while keys were held), which starts here, let go at once if
+      // its key is already up.
+      bool start = starting(reset_mask, v);
+      bool late = !start && !voice.engine.initialised() && input(kActive)->at(0)[v * 2] > 0.5f;
+      if (start || late) {
         voice.midinote = std::clamp(static_cast<int>(std::lround(played)), 0, 127);
         mono_float velocity = input(kVelocity)->at(0)[v * 2];
         voice.velocity = std::clamp(static_cast<int>(std::lround(velocity * 127.0f)), 0, 127);
@@ -106,6 +111,8 @@ namespace modulith {
         if (local_[136])
           voice.engine.oscSync();
         voice.read = fm6::kN; // what was in hand belonged to the last note
+        if (late && input(kHeld)->at(0)[v * 2] < 0.5f)
+          voice.engine.keyup();
       }
       if (event && event->trigger_mask[v * 2] != 0 && event->trigger_value[v * 2] == kVoiceOff)
         voice.engine.keyup();

@@ -17,6 +17,7 @@
 #include "juce_engine.h"
 #include "patch.h"
 #include "render_spec.h"
+#include "audition.h"
 #include "engine_host.h"
 #include "vital_import.h"
 
@@ -69,7 +70,11 @@ namespace {
                  "chord through each converted patch and reports silent or broken ones.\n"
                  "\n"
                  "  modulith-headless --import-wavetables <folder> --import-out <folder> [--import-replace]\n"
-                 "copies the wavetables under a folder (subfolders kept) as .modtable files.\n";
+                 "copies the wavetables under a folder (subfolders kept) as .modtable files.\n"
+                 "\n"
+                 "  modulith-headless --audition factory|<folder> [--audition-out <folder>] [--phrase keys|bass|lead|pad|pluck]\n"
+                 "plays each preset (the built-in factory set, or a folder's) a phrase suited to it, writes\n"
+                 "WAVs to listen to and reports loudness, peak, tail and CPU; exits 1 on any problem.\n";
   }
 
   String getArgumentValue(int argc, const char* argv[], const String& flag, const String& full_flag) {
@@ -355,6 +360,15 @@ namespace {
 } // namespace
 
 int main(int argc, const char* argv[]) {
+  if (hasFlag(argc, argv, "--audition", "--audition")) {
+    try {
+      return modulith::headless::runAudition(argc, argv);
+    }
+    catch (const std::exception& e) {
+      std::cerr << "Error: " << e.what() << std::endl;
+      return kExitUsage;
+    }
+  }
   if (hasFlag(argc, argv, "--import-vital", "--import-vital")) {
     return runImport(argc, argv);
   }

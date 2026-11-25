@@ -336,6 +336,8 @@ namespace modulith::fm6 {
   }
 
   void Env::keydown(bool down) {
+    if (!initialised_)
+      return;
     if (down_ != down) {
       down_ = down;
       advance(down ? 0 : 3);
@@ -349,7 +351,7 @@ namespace modulith::fm6 {
 
   void Env::advance(int newix) {
     ix_ = newix;
-    if (ix_ >= 4)
+    if (ix_ >= 4 || rates_ == nullptr)
       return;
     int newlevel = levels_[ix_];
     int actuallevel = scaleoutlevel(newlevel) >> 1;
@@ -375,6 +377,8 @@ namespace modulith::fm6 {
   }
 
   void Env::update(const int r[4], const int l[4], int outlevel, int rate_scaling) {
+    if (!initialised_)
+      return;
     for (int i = 0; i < 4; i++) {
       rates_r_[i] = r[i];
       levels_[i] = l[i];
@@ -427,6 +431,8 @@ namespace modulith::fm6 {
   }
 
   void PitchEnv::keydown(bool down) {
+    if (rates_ == nullptr)
+      return;
     if (down_ != down) {
       down_ = down;
       advance(down ? 0 : 3);
@@ -435,7 +441,7 @@ namespace modulith::fm6 {
 
   void PitchEnv::advance(int newix) {
     ix_ = newix;
-    if (ix_ >= 4)
+    if (ix_ >= 4 || rates_ == nullptr)
       return;
     targetlevel_ = kPitchEnvTab[levels_[ix_]] << 19;
     rising_ = targetlevel_ > level_;
@@ -617,6 +623,8 @@ namespace modulith::fm6 {
   }
 
   void Voice::keyup() {
+    if (!initialised_)
+      return;
     for (Env& env : env_)
       env.keydown(false);
     pitchenv_.keydown(false);
