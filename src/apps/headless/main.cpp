@@ -72,7 +72,7 @@ namespace {
                  "  modulith-headless --import-wavetables <folder> --import-out <folder> [--import-replace]\n"
                  "copies the wavetables under a folder (subfolders kept) as .modtable files.\n"
                  "\n"
-                 "  modulith-headless --audition factory|<folder> [--audition-out <folder>] [--phrase keys|bass|lead|pad|pluck]\n"
+                 "  modulith-headless --audition factory|fm6-voices|<folder> [--audition-out <folder>] [--phrase keys|bass|lead|pad|pluck]\n"
                  "plays each preset (the built-in factory set, or a folder's) a phrase suited to it, writes\n"
                  "WAVs to listen to and reports loudness, peak, tail and CPU; exits 1 on any problem.\n";
   }

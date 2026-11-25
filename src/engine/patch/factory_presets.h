@@ -23,6 +23,8 @@
 #include "juce_engine.h"
 #include "patch.h"
 
+#include <array>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -35,6 +37,9 @@ namespace modulith::patch {
   };
 
   const std::vector<SynthPreset>& factorySynthPresets();
+
+  // A plain patch playing one six-operator voice (no effects): for auditioning voices.
+  Patch fm6VoicePatch(const std::array<uint8_t, 156>& voice, const std::string& name);
 
   // Writes any factory preset not written before under `root`/Factory. Returns how many.
   int installFactorySynthPresets(const juce::File& root);

@@ -24,7 +24,6 @@ set(MODULITH_DSP_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/producers/noise_generator.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/producers/simple_generators.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/producers/fm6_generator.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/producers/fm6/dx7.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/lookups/wave_frame.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/lookups/wavetable.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/framework/utils.cpp"
@@ -85,6 +84,15 @@ modulith_add_dsp_library(modulith_dsp
 # small wrapper, built apart so its own build switch (TEST: "not on the hardware") and its
 # warnings stay out of the rest of the engine.
 file(GLOB_RECURSE MODULITH_TWIST_VENDORED CONFIGURE_DEPENDS "${MODULITH_ROOT}/third_party/eurorack/*.cc")
+# The six-operator FM engine (an Apache-2.0 port, producers/fm6) and our own voice banks, which
+# both Twist's six-operator models and the FM6 generator play.
+add_library(modulith_fm6 STATIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/producers/fm6/dx7.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/producers/fm6/fm6_banks.cpp")
+target_include_directories(modulith_fm6 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/producers")
+target_compile_features(modulith_fm6 PUBLIC cxx_std_20)
+set_target_properties(modulith_fm6 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 add_library(modulith_twist STATIC
   ${MODULITH_TWIST_VENDORED}
   "${CMAKE_CURRENT_SOURCE_DIR}/producers/twist/twist_voice.cpp")
@@ -94,6 +102,7 @@ target_include_directories(modulith_twist
 target_compile_definitions(modulith_twist PRIVATE TEST)
 target_compile_options(modulith_twist PRIVATE -w)
 set_target_properties(modulith_twist PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(modulith_twist PUBLIC modulith_fm6)
 target_link_libraries(modulith_dsp PUBLIC modulith_twist)
 
 # The Airwindows effects (third_party/airwindows, MIT), as Surge XT adapted them: built apart

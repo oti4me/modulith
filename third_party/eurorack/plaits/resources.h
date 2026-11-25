@@ -42,6 +42,7 @@ namespace plaits {
 
 typedef uint8_t ResourceId;
 
+// Modulith: defined in src/dsp/producers/fm6/fm6_banks.cpp (our own voices).
 extern const uint8_t* const fm_patches_table[];
 
 extern const float* const lookup_table_table[];
@@ -54,9 +55,6 @@ extern const int8_t* const lookup_table_i8_table[];
 
 extern const int16_t* const wavetables_table[];
 
-extern const uint8_t syx_bank_0[];
-extern const uint8_t syx_bank_1[];
-extern const uint8_t syx_bank_2[];
 extern const float lut_sine[];
 extern const float lut_fm_frequency_quantizer[];
 extern const float lut_fold[];

@@ -17,6 +17,7 @@
 #include "audition.h"
 
 #include "factory_presets.h"
+#include "fm6/fm6_banks.h"
 #include "patch.h"
 #include "render_spec.h"
 
@@ -251,10 +252,25 @@ namespace modulith::headless {
       for (const patch::SynthPreset& preset : patch::factorySynthPresets())
         candidates.push_back({ preset.folder, preset.patch.name, preset.phrase, patch::toJson(preset.patch) });
     }
+    else if (source == "fm6-voices") {
+      // Our six-operator banks, each voice on its own (no effects).
+      for (int bank = 0; bank < fm6::kFactoryBanks; ++bank) {
+        for (int i = 0; i < fm6::kBankVoices; ++i) {
+          const auto& voice = fm6::factoryVoice(bank, i);
+          std::string name(voice.begin() + 145, voice.begin() + 155);
+          while (!name.empty() && name.back() == ' ')
+            name.pop_back();
+          char numbered[64];
+          std::snprintf(numbered, sizeof(numbered), "%02d %s", i + 1, name.c_str());
+          candidates.push_back({ fm6::factoryBankName(bank), numbered, fm6::factoryVoicePhrase(bank, i),
+                                 patch::toJson(patch::fm6VoicePatch(voice, name)) });
+        }
+      }
+    }
     else {
       File folder = File::getCurrentWorkingDirectory().getChildFile(source);
       if (!folder.isDirectory()) {
-        std::cerr << "--audition needs \"factory\" or a folder of presets\n";
+        std::cerr << "--audition needs \"factory\", \"fm6-voices\" or a folder of presets\n";
         return 2;
       }
       Array<File> files = folder.findChildFiles(File::findFiles, true, "*.modulith");
@@ -272,7 +288,7 @@ namespace modulith::headless {
 
     int failures = 0;
     json reports = json::array();
-    std::printf("%-34s %-6s %8s %8s %7s %6s  %s\n", "PRESET", "PHRASE", "LUFS", "PEAK dB", "TAIL s", "CPU %", "PROBLEMS");
+    std::printf("%-40s %-6s %8s %8s %7s %6s  %s\n", "PRESET", "PHRASE", "LUFS", "PEAK dB", "TAIL s", "CPU %", "PROBLEMS");
     for (const Candidate& candidate : candidates) {
       std::string phrase_name = forced_phrase.isNotEmpty() ? forced_phrase.toStdString() : candidate.phrase;
       Phrase phrase = phraseFor(phrase_name);
@@ -307,7 +323,7 @@ namespace modulith::headless {
       for (const std::string& problem : report.problems)
         problems += (problems.empty() ? "" : "; ") + problem;
       std::string label = candidate.folder + "/" + candidate.name;
-      std::printf("%-34.34s %-6s %8.1f %8.1f %7.2f %6.1f  %s\n", label.c_str(), phrase_name.c_str(), report.lufs,
+      std::printf("%-40.40s %-6s %8.1f %8.1f %7.2f %6.1f  %s\n", label.c_str(), phrase_name.c_str(), report.lufs,
                   report.peak_db, report.tail, report.cpu, problems.c_str());
       failures += report.problems.empty() ? 0 : 1;
       json entry = { { "folder", report.folder }, { "name", report.name },  { "phrase", report.phrase },

@@ -5878,3 +5878,45 @@ TEST_CASE("six-operator FM: a generator added while a key is held sounds, and en
   CHECK(rms(slice(after, after.size() - 4800, after.size())) < 1e-4f);
   CHECK(host.engine().numActiveVoices() == 0);
 }
+
+// ---------------------------------------------------------------- our six-operator banks
+#include "fm6/fm6_banks.h"
+
+namespace plaits {
+  extern const uint8_t* const fm_patches_table[];
+}
+
+TEST_CASE("six-operator banks: 96 voices of our own, named, packed, and played by Twist", "[fm6]") {
+  std::set<std::string> names;
+  for (int bank = 0; bank < fm6::kFactoryBanks; ++bank) {
+    // Twist's three six-operator models read exactly these.
+    CHECK(plaits::fm_patches_table[bank] == fm6::factoryBankPacked(bank));
+    for (int i = 0; i < fm6::kBankVoices; ++i) {
+      const auto& voice = fm6::factoryVoice(bank, i);
+      std::string name = modulith::patch::fm6VoiceName(voice);
+      INFO(fm6::factoryBankName(bank) << " " << i + 1 << " " << name);
+      CHECK(!name.empty());
+      CHECK(names.insert(name).second);
+      for (int b = 0; b < 145; ++b)
+        CHECK(static_cast<int>(voice[static_cast<size_t>(b)]) <= fm6::maximum(b));
+      CHECK(fm6::unpackVoice(fm6::factoryBankPacked(bank) + i * 128) == voice);
+      CHECK(fm6::factoryVoiceNamed(name) == voice);
+      std::string phrase = fm6::factoryVoicePhrase(bank, i);
+      CHECK((phrase == "bass" || phrase == "lead" || phrase == "keys" || phrase == "pluck" || phrase == "pad"));
+    }
+  }
+  CHECK(names.size() == 96);
+
+  // Each of Twist's six-operator models sounds across its voices (harmonics picks one).
+  for (int model : { 18, 19, 20 }) {
+    for (float harmonics : { 0.0f, 0.3f, 0.6f, 0.95f }) {
+      std::vector<float> out = playWithControllers("gen.twist", [=](PatchEditor& editor, const std::string& id) {
+        REQUIRE(editor.setParam(id, "model", static_cast<float>(model)));
+        REQUIRE(editor.setParam(id, "harmonics", harmonics));
+      }, {}, 1.0f, 57, 40, 1);
+      INFO("model " << model << " harmonics " << harmonics);
+      CHECK(allFinite(out));
+      CHECK(rms(out) > 1e-3f);
+    }
+  }
+}

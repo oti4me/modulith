@@ -24,6 +24,7 @@
 #include "multisample.h"
 #include "simple_generators.h"
 #include "fm6_voice.h"
+#include "fm6/fm6_banks.h"
 #include "twist_voice.h"
 #include "synth_oscillator.h"
 #include "synth_parameters.h"
@@ -4077,6 +4078,20 @@ namespace modulith::ui2 {
                 safe->loadBank(file);
             });
           menu.addSubMenu("SysEx Banks", library, !files.isEmpty());
+          // Our own voices (the ones Twist's six-operator models play).
+          juce::PopupMenu factory;
+          for (int b = 0; b < fm6::kFactoryBanks; ++b) {
+            juce::PopupMenu voices;
+            for (int v = 0; v < fm6::kBankVoices; ++v) {
+              juce::String name(patch::fm6VoiceName(fm6::factoryVoice(b, v)));
+              voices.addItem(juce::String(v + 1) + "  " + name, [safe, b, v] {
+                if (safe)
+                  safe->write(fm6::factoryVoice(b, v));
+              });
+            }
+            factory.addSubMenu(fm6::factoryBankName(b), voices);
+          }
+          menu.addSubMenu("Modulith Voices", factory);
           const Bank& bank = lastBank();
           if (!bank.voices.empty())
             menu.addSubMenu("Voices in " + bank.name, bankMenu(), true);

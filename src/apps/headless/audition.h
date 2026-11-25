@@ -22,7 +22,7 @@
 // Problems (silence, clipping, non-finite output, a note that never ends, far too quiet or
 // loud) fail the run.
 //
-//   modulith-headless --audition factory|<folder> [--audition-out <folder>] [--phrase <name>]
+//   modulith-headless --audition factory|fm6-voices|<folder> [--audition-out <folder>] [--phrase <name>]
 
 namespace modulith::headless {
   int runAudition(int argc, const char* argv[]);
