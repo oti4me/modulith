@@ -24,6 +24,7 @@
 #include "node_library.h"
 #include "preset_library.h"
 
+#include <map>
 #include <set>
 #include <functional>
 #include <string>
@@ -142,6 +143,7 @@ namespace modulith::ui2 {
     std::set<std::string> collapsed_inserts; // inserts folded to their side strip, in their row
     std::set<std::string> collapsed_generators; // generators reduced to their caption
     std::set<std::string> open_envelopes; // generators whose amp envelope drawer shows
+    std::map<std::string, int> fm_drawers; // six-operator generators whose drawer shows, and its tab
     std::string selected_lane;
     std::string selected_effect; // Modulith FX: the effect picked in the overview or the chain (not saved)
     int revision = 0; // raised when the layout is replaced from outside the editor
@@ -176,6 +178,8 @@ namespace modulith::ui2 {
       std::function<void(bool starting)> masterVolumeGesture;
       // Opens the wavetable editor for an oscillator.
       std::function<void(const std::string&)> openWavetableEditor;
+      // Lays the page out again (a drawer opened or closed); set by the main editor.
+      std::function<void()> relayout;
       // Shows a component in a call-out next to `anchor`.
       std::function<void(std::unique_ptr<juce::Component>, juce::Component& anchor)> callOut;
 

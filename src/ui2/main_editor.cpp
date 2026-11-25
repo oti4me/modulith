@@ -16,6 +16,8 @@
 
 #include "main_editor.h"
 
+#include "fm6_drawer.h"
+
 #include "tuning.h"
 
 namespace modulith::ui2 {
@@ -1756,6 +1758,7 @@ namespace modulith::ui2 {
           safe->showWavetableEditor(id);
       });
     };
+    context_.relayout = [this] { rebuildSoon(); };
     context_.callOut = [this](std::unique_ptr<juce::Component> content, juce::Component& anchor) {
       call_outs_.erase(std::remove_if(call_outs_.begin(), call_outs_.end(), [](const auto& box) { return box == nullptr; }), call_outs_.end());
       call_outs_.emplace_back(&juce::CallOutBox::launchAsynchronously(std::move(content), anchor.getScreenBounds(), nullptr));
@@ -1823,6 +1826,7 @@ namespace modulith::ui2 {
     call_outs_.clear();
     wavetable_editor_ = nullptr;
     context_.openWavetableEditor = nullptr;
+    context_.relayout = nullptr;
     context_.stepPreset = nullptr;
     browser_ = nullptr;
     context_.host().engine().setMetering(false);
@@ -2302,6 +2306,9 @@ namespace modulith::ui2 {
       for (const patch::Module& source : chain.sources) {
         ModulePanel& panel = generators->addPanel(std::make_unique<ModulePanel>(context_, source, PanelRole::kSource));
         panel.onCollapse = toggle;
+        // A six-operator generator's drawer, under it while open.
+        if (source.type == "gen.fm6" && fm6DrawerTab(context_, source.id) >= 0)
+          generators->addFixed(std::make_unique<Fm6Drawer>(context_, source.id), Fm6Drawer::kHeight);
       }
       // Inserts sit in one row that scrolls sideways, so a long chain stays one row tall.
       if (!chain.inserts.empty() && !folded) {

@@ -22,6 +22,7 @@
 
 #include "line_generator.h"
 #include "fm6_voice.h"
+#include "fm6_drawer.h"
 #include "main_editor.h"
 #include "shape_browser.h"
 #include "chord_edit.h"
@@ -285,9 +286,11 @@ int main(int argc, char* argv[]) {
     editor.setParam(twist, "model", 2.0f);
     editor.setParam(twist, "timbre", 0.7f);
   }
+  std::string fm6_id;
   if (fm6_face) {
     std::string chain = editor.addChain("gen.fm6");
     std::string fm = editor.patch().findChain(chain)->sources[0].id;
+    fm6_id = fm;
     modulith::patch::Fm6Voice voice = modulith::fm6::initVoice();
     voice[134] = 4; // algorithm 5
     voice[135] = 5;
@@ -325,6 +328,10 @@ int main(int argc, char* argv[]) {
 
   modulith::ui2::UiContext context(host, [&host](int) { });
   context.setEffectPlugin(fx);
+  // "--fm6" with MODULITH_SNAPSHOT_FM6_TAB (0..5 an operator, 6 LFO, 7 pitch envelope, 8 voice):
+  // its drawer open on that tab.
+  if (!fm6_id.empty() && std::getenv("MODULITH_SNAPSHOT_FM6_TAB"))
+    context.layout().fm_drawers[fm6_id] = std::atoi(std::getenv("MODULITH_SNAPSHOT_FM6_TAB"));
   if (fx && editor.patch().lanes[0].effects.size() > 2)
     context.layout().selected_effect = editor.patch().lanes[0].effects[2].id; // the delay, picked
   if (browser_root != juce::File())
@@ -599,6 +606,75 @@ int main(int argc, char* argv[]) {
   modulith::ui2::MainEditor main(context);
   main.setSize(modulith::ui2::MainEditor::kDefaultWidth, fx ? modulith::ui2::MainEditor::kDefaultFxHeight :
                gallery || generators2 || generators3 ? 2300 : tall ? 1500 : modulith::ui2::MainEditor::kDefaultHeight);
+  if (!fm6_id.empty() && std::getenv("MODULITH_SNAPSHOT_FM6_DRIVE")) {
+    // Drives the six-operator drawer (open on operator 2) with the mouse and checks each edit
+    // reached the voice.
+    std::function<modulith::ui2::Fm6Drawer*(juce::Component&)> find = [&](juce::Component& c) -> modulith::ui2::Fm6Drawer* {
+      if (auto* drawer = dynamic_cast<modulith::ui2::Fm6Drawer*>(&c))
+        return drawer;
+      for (auto* child : c.getChildren())
+        if (auto* found = find(*child))
+          return found;
+      return nullptr;
+    };
+    modulith::ui2::Fm6Drawer* drawer = find(main);
+    if (!drawer) {
+      std::cerr << "fm6 drive: no drawer\n";
+      return 1;
+    }
+    auto voice = [&] { return modulith::ui2::fm6Voice(context, fm6_id); };
+    auto source = juce::Desktop::getInstance().getMainMouseSource();
+    auto event = [&](juce::Point<int> at, juce::Point<int> down, bool dragged, juce::ModifierKeys mods = juce::ModifierKeys()) {
+      juce::Time now = juce::Time::getCurrentTime();
+      return juce::MouseEvent(source, at.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, drawer, drawer, now, down.toFloat(), now, 1,
+                              dragged);
+    };
+    auto drag = [&](juce::Point<int> from, juce::Point<int> to) {
+      drawer->mouseDown(event(from, from, false, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier)));
+      for (int step = 1; step <= 10; ++step)
+        drawer->mouseDrag(event(from + (to - from) * step / 10, from, true, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier)));
+      drawer->mouseUp(event(to, from, true));
+    };
+    auto click = [&](juce::Point<int> at) {
+      drawer->mouseDown(event(at, at, false, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier)));
+      drawer->mouseUp(event(at, at, false));
+    };
+    int failures = 0;
+    auto expect = [&](bool ok, const char* what) {
+      std::cout << (ok ? "ok   " : "FAIL ") << what << "\n";
+      failures += ok ? 0 : 1;
+    };
+    const int op2 = 4 * 21; // operator 2's bytes
+    auto before = voice();
+    auto level = drawer->fieldArea("Level").getCentre();
+    drag(level, level - juce::Point<int>(0, 30));
+    expect(voice()[op2 + 16] == before[op2 + 16] + 10, "dragging Level up 30 pixels adds 10");
+    before = voice();
+    auto point = drawer->envelopePoint(2);
+    drag(point, point + juce::Point<int>(0, 40));
+    expect(voice()[op2 + 5] < before[op2 + 5], "dragging the end of stage 2 down lowers level 2");
+    before = voice();
+    point = drawer->envelopePoint(1);
+    drag(point, point + juce::Point<int>(40, 0));
+    expect(voice()[op2 + 0] < before[op2 + 0], "dragging the end of stage 1 right slows rate 1");
+    before = voice();
+    click(drawer->fieldArea("Mode").getCentre());
+    expect(voice()[op2 + 17] == 1, "clicking Mode makes it fixed");
+    click(drawer->fieldArea("On").getCentre());
+    expect((voice()[155] & (1 << 4)) == 0, "clicking On turns operator 2 off");
+    before = voice();
+    juce::MouseWheelDetails wheel{ 0.0f, 0.5f, false, false, false };
+    drawer->mouseWheelMove(event(drawer->fieldArea("Coarse").getCentre(), drawer->fieldArea("Coarse").getCentre(), false), wheel);
+    expect(voice()[op2 + 18] == before[op2 + 18] + 1, "scrolling up on Coarse adds 1");
+    click(drawer->tabArea(3).getCentre());
+    expect(modulith::ui2::fm6DrawerTab(context, fm6_id) == 3, "clicking the OP 4 tab shows operator 4");
+    click(drawer->tabArea(modulith::ui2::kFm6Lfo).getCentre());
+    auto speed = drawer->fieldArea("Speed").getCentre();
+    before = voice();
+    drag(speed, speed - juce::Point<int>(0, 15));
+    expect(voice()[137] == before[137] + 5, "dragging the LFO's Speed up 15 pixels adds 5");
+    return failures == 0 ? 0 : 1;
+  }
   if (browser_root != juce::File()) {
     // A small library to look at, unless the folder already has one.
     if (browser_root.findChildFiles(juce::File::findFiles, true, "*.modulith").isEmpty()) {

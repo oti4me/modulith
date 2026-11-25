@@ -204,6 +204,7 @@ void ModulithProcessor::getStateInformation(juce::MemoryBlock& dest) {
                         { "collapsed_inserts", layout_.collapsed_inserts },
                         { "collapsed_generators", layout_.collapsed_generators },
                         { "open_envelopes", layout_.open_envelopes },
+                        { "fm_drawers", layout_.fm_drawers },
                         { "selected_lane", layout_.selected_lane } };
   // The master volume belongs to the project, not the patch (presets never carry it).
   patch[kMasterVolumeKey] = host_.hostParameter(modulith::patch::EngineHost::kMasterVolumeParameter);
@@ -248,6 +249,7 @@ void ModulithProcessor::setStateInformation(const void* data, int size) {
           layout.collapsed_inserts = saved_layout.value("collapsed_inserts", std::set<std::string>());
           layout.collapsed_generators = saved_layout.value("collapsed_generators", std::set<std::string>());
           layout.open_envelopes = saved_layout.value("open_envelopes", std::set<std::string>());
+          layout.fm_drawers = saved_layout.value("fm_drawers", std::map<std::string, int>());
           layout.selected_lane = saved_layout.value("selected_lane", std::string());
         }
         catch (const std::exception&) {

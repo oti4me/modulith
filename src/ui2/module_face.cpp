@@ -25,6 +25,7 @@
 #include "simple_generators.h"
 #include "fm6_voice.h"
 #include "fm6/fm6_banks.h"
+#include "fm6_drawer.h"
 #include "twist_voice.h"
 #include "synth_oscillator.h"
 #include "synth_parameters.h"
@@ -3686,11 +3687,18 @@ namespace modulith::ui2 {
         void mouseDown(const juce::MouseEvent& event) override {
           layout();
           dragging_ = 0;
+          auto at = event.getPosition();
           if (event.mods.isPopupMenu()) {
+            for (int n = 1; n <= 6; ++n) {
+              Row row = rowOf(n);
+              if (row.number.getUnion(row.envelope).contains(at)) {
+                showFm6OperatorMenu(context_, module_id_, n, this);
+                return;
+              }
+            }
             showMenu();
             return;
           }
-          auto at = event.getPosition();
           patch::Fm6Voice voice = read();
           auto step = [&](juce::Rectangle<int> box, int index, int top) {
             if (!box.contains(at))
@@ -3700,24 +3708,38 @@ namespace modulith::ui2 {
             write(voice);
             return true;
           };
+          // The algorithm: its arrows step, its middle opens the picker.
+          if (algorithm_box_.contains(at)) {
+            float arrow = std::min(static_cast<float>(algorithm_box_.getHeight()), 13.0f) + 4.0f;
+            if (at.x > algorithm_box_.getX() + arrow && at.x < algorithm_box_.getRight() - arrow) {
+              showFm6AlgorithmPicker(context_, module_id_, *this);
+              return;
+            }
+          }
           if (step(algorithm_box_, 134, 31) || step(feedback_box_, 135, 7))
             return;
           if (name_.contains(at)) {
             showMenu();
             return;
           }
-          for (int n = 1; n <= 6; ++n) {
-            Row row = rowOf(n);
-            if (row.number.contains(at)) {
-              // The operator on or off (bit 0 of the switches is operator 6).
-              voice[155] = static_cast<uint8_t>(voice[155] ^ (1u << (6 - n)));
-              write(voice);
+          // An operator in the wiring opens it in the drawer.
+          auto boxes = fm6WiringBoxes(fm6Wiring(voice[134]), diagramArea());
+          for (int i = 0; i < 6; ++i) {
+            if (boxes[static_cast<size_t>(i)].expanded(4.0f).contains(at.toFloat())) {
+              toggleFm6Drawer(context_, module_id_, 5 - i);
               return;
             }
+          }
+          for (int n = 1; n <= 6; ++n) {
+            Row row = rowOf(n);
             if (row.level.expanded(0, 3).contains(at)) {
               dragging_ = n;
               context_.editor().beginGesture();
               setLevel(event);
+              return;
+            }
+            if (row.number.getUnion(row.envelope).contains(at)) {
+              toggleFm6Drawer(context_, module_id_, n - 1);
               return;
             }
           }
@@ -3753,93 +3775,6 @@ namespace modulith::ui2 {
         struct Row {
             juce::Rectangle<int> number, level, frequency, envelope;
         };
-
-        // Where each operator sits in the wiring: its row up from the carriers and its
-        // position across, in operator widths.
-        struct Diagram {
-            int row[6] = {};
-            float x[6] = {};
-            bool carrier[6] = {};
-            std::vector<std::pair<int, int>> edges; // (modulator, modulated), engine indices
-            int feedback = -1;
-            int columns = 1, rows = 1;
-        };
-
-        static Diagram wiring(int algorithm) {
-          Diagram d;
-          std::vector<int> bus[3];
-          std::vector<int> modulators[6];
-          for (int i = 0; i < 6; ++i) {
-            int flags = fm6::Core::flags(algorithm, i);
-            int in = (flags >> 4) & 3, out = flags & 3;
-            if (in != 0)
-              modulators[i] = bus[in];
-            if (out == 0)
-              d.carrier[i] = true;
-            else if (flags & 4)
-              bus[out].push_back(i);
-            else
-              bus[out] = { i };
-            if ((flags & 0xc0) == 0xc0)
-              d.feedback = i;
-          }
-          int targets[6] = {};
-          int primary[6];
-          std::fill(std::begin(primary), std::end(primary), -1);
-          for (int t = 0; t < 6; ++t) {
-            for (int m : modulators[t]) {
-              d.edges.push_back({ m, t });
-              targets[m]++;
-              if (primary[m] < 0)
-                primary[m] = t;
-            }
-          }
-          // Widths: a stack is as wide as the modulators placed above it, each over one target;
-          // a modulator of several is placed over their middle afterwards.
-          std::function<int(int)> width = [&](int i) {
-            int sum = 0;
-            for (int m = 0; m < 6; ++m)
-              if (primary[m] == i && targets[m] == 1)
-                sum += width(m);
-            return std::max(1, sum);
-          };
-          std::function<void(int, int, int)> place = [&](int i, int start, int row) {
-            d.row[i] = row;
-            d.x[i] = start + width(i) * 0.5f;
-            int s = start;
-            for (int m = 5; m >= 0; --m) { // operator 1 first, left to right
-              if (primary[m] == i && targets[m] == 1) {
-                place(m, s, row + 1);
-                s += width(m);
-              }
-            }
-          };
-          int cursor = 0;
-          for (int i = 5; i >= 0; --i) {
-            if (d.carrier[i]) {
-              place(i, cursor, 0);
-              cursor += width(i);
-            }
-          }
-          for (int m = 0; m < 6; ++m) {
-            if (targets[m] > 1) {
-              float sum = 0.0f;
-              int top = 0;
-              for (auto [from, to] : d.edges) {
-                if (from == m) {
-                  sum += d.x[to];
-                  top = std::max(top, d.row[to]);
-                }
-              }
-              d.x[m] = sum / targets[m];
-              d.row[m] = top + 1;
-            }
-          }
-          d.columns = std::max(1, cursor);
-          for (int i = 0; i < 6; ++i)
-            d.rows = std::max(d.rows, d.row[i] + 1);
-          return d;
-        }
 
         void layout() {
           auto bounds = getLocalBounds().reduced(8, 6);
@@ -3884,62 +3819,11 @@ namespace modulith::ui2 {
         }
 
         void drawDiagram(juce::Graphics& g, const patch::Fm6Voice& voice) const {
-          Diagram d = wiring(voice[134]);
-          auto area = diagram_.toFloat().reduced(4.0f, 2.0f);
-          float bus_y = area.getBottom() - 4.0f;
-          area.removeFromBottom(12.0f);
-          float cell = area.getWidth() / d.columns;
-          float rise = area.getHeight() / std::max(d.rows, 3);
-          float size = juce::jlimit(12.0f, 30.0f, std::min(cell, rise) * 0.62f);
-          auto centre = [&](int i) {
-            return juce::Point<float>(area.getX() + d.x[i] * cell, area.getBottom() - (d.row[i] + 0.5f) * rise);
-          };
-          // The output bus, each carrier dropping onto it.
-          g.setColour(colours::kDimText);
-          float left = area.getRight(), right = area.getX();
-          for (int i = 0; i < 6; ++i) {
-            if (!d.carrier[i])
-              continue;
-            auto c = centre(i);
-            g.drawLine(c.x, c.y + size * 0.5f, c.x, bus_y, 1.2f);
-            left = std::min(left, c.x);
-            right = std::max(right, c.x);
-          }
-          g.drawLine(left - 4.0f, bus_y, right + 4.0f, bus_y, 1.5f);
-          for (auto [from, to] : d.edges) {
-            auto a = centre(from), b = centre(to);
-            g.drawLine(a.x, a.y + size * 0.5f, b.x, b.y - size * 0.5f, 1.2f);
-          }
-          if (d.feedback >= 0) {
-            auto c = centre(d.feedback);
-            float h = size * 0.5f, loop = size * 0.32f;
-            juce::Path path;
-            path.startNewSubPath(c.x + h, c.y);
-            path.lineTo(c.x + h + loop, c.y);
-            path.lineTo(c.x + h + loop, c.y - h - loop);
-            path.lineTo(c.x, c.y - h - loop);
-            path.lineTo(c.x, c.y - h);
-            g.setColour(voice[135] > 0 ? colour_ : colours::kDimText);
-            g.strokePath(path, juce::PathStrokeType(1.2f));
-          }
-          g.setFont(fonts::label(juce::jlimit(9.0f, 13.0f, size * 0.5f)));
-          for (int i = 0; i < 6; ++i) {
-            auto c = centre(i);
-            juce::Rectangle<float> box(c.x - size * 0.5f, c.y - size * 0.5f, size, size);
-            bool on = (voice[155] & (1u << i)) != 0;
-            float level = voice[static_cast<size_t>(i * 21 + 16)] / 99.0f;
-            g.setColour(theme_.widget);
-            g.fillRoundedRectangle(box, 3.0f);
-            if (d.carrier[i] && on) {
-              g.setColour(colour_.withAlpha(0.25f + 0.65f * level));
-              g.fillRoundedRectangle(box, 3.0f);
-            }
-            g.setColour(on ? (d.carrier[i] ? colour_ : colours::kText) : colours::kDimText.withAlpha(0.5f));
-            g.drawRoundedRectangle(box, 3.0f, 1.2f);
-            g.setColour(on ? (d.carrier[i] ? colours::kOutline : colours::kBrightText) : colours::kDimText);
-            g.drawText(juce::String(6 - i), box, juce::Justification::centred);
-          }
+          int open = fm6DrawerTab(context_, module_id_);
+          drawFm6Wiring(g, diagramArea(), voice[134], &voice, colour_, theme_.widget, open >= 0 && open < 6 ? 5 - open : -1);
         }
+
+        juce::Rectangle<float> diagramArea() const { return diagram_.toFloat().reduced(4.0f, 2.0f); }
 
         static juce::String frequencyText(const patch::Fm6Voice& voice, int i) {
           int coarse = voice[static_cast<size_t>(i * 21 + 18)], fine = voice[static_cast<size_t>(i * 21 + 19)];
@@ -3958,6 +3842,13 @@ namespace modulith::ui2 {
         void drawRow(juce::Graphics& g, const patch::Fm6Voice& voice, int n) const {
           int i = 6 - n;
           Row row = rowOf(n);
+          if (fm6DrawerTab(context_, module_id_) == n - 1) {
+            auto whole = row.number.getUnion(row.envelope).toFloat().expanded(3.0f, 1.0f);
+            g.setColour(colour_.withAlpha(0.12f));
+            g.fillRoundedRectangle(whole, 4.0f);
+            g.setColour(colour_.withAlpha(0.5f));
+            g.drawRoundedRectangle(whole, 4.0f, 1.0f);
+          }
           bool on = (voice[155] & (1u << i)) != 0;
           bool carrier = fm6::Core::isCarrier(voice[134], i);
           float text = juce::jlimit(9.5f, 13.0f, row.number.getHeight() * 0.55f);
