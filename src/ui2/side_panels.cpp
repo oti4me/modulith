@@ -660,9 +660,19 @@ namespace modulith::ui2 {
     toggle_.setBounds(getWidth() - 22, 9, 11, 11);
   }
 
-  void VoiceBar::paintOverChildren(juce::Graphics& g) {
-    drawSectionBox(g, getLocalBounds().toFloat());
+  // The modulator section's right end, as its strip is its left: a lighter end against the
+  // section's own frame (top, right and bottom), with one line down its left edge.
+  void VoiceBar::paint(juce::Graphics& g) {
+    auto end = getLocalBounds().toFloat();
+    juce::Path shape;
+    shape.addRoundedRectangle(end.getX(), end.getY(), end.getWidth(), end.getHeight(), 3.5f, 3.5f, false, true, false, true);
+    g.setColour(themed(0x0ebbbbbb));
+    g.fillPath(shape);
+    g.setColour(kLine);
+    g.fillRect(end.getX(), end.getY(), 1.0f, end.getHeight());
   }
+
+  void VoiceBar::paintOverChildren(juce::Graphics&) { }
 
   // ---------------------------------------------------------------- collapsed panel
 

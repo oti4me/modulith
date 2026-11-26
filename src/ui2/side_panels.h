@@ -100,6 +100,7 @@ namespace modulith::ui2 {
       bool collapsed() const { return collapsed_; }
       std::function<void()> onCollapseChanged;
       void resized() override;
+      void paint(juce::Graphics& g) override;
       void paintOverChildren(juce::Graphics& g) override;
 
     private:

@@ -2814,12 +2814,13 @@ namespace modulith::ui2 {
       modulation_strip_ = modulator_frame_.withWidth(32);
       modulation_power_.setBounds(modulation_strip_.getCentreX() - 7, modulation_strip_.getY() + 12, 14, 14);
       modulator_toggle_->setBounds(modulation_strip_.getCentreX() - 6, modulation_strip_.getBottom() - 26, 12, 12);
-      auto strip = modulator_frame_.withTrimmedLeft(modulation_strip_.getWidth()).reduced(kPad);
+      auto inside = modulator_frame_.withTrimmedLeft(modulation_strip_.getWidth());
       if (!fx) {
+        // The voice bar is the section's right end: its full height, up to the frame's lines.
         int bar = voice_bar_->collapsed() ? VoiceBar::kCollapsedWidth : VoiceBar::kWidth;
-        voice_bar_->setBounds(strip.removeFromRight(bar));
-        strip.removeFromRight(kPad);
+        voice_bar_->setBounds(inside.removeFromRight(bar + 1).reduced(0, 1).withTrimmedRight(1));
       }
+      auto strip = inside.reduced(kPad);
       if (add_modulator_)
         add_modulator_->setBounds(strip.removeFromRight(26));
       modulator_view_.setBounds(strip);
