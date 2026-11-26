@@ -278,6 +278,50 @@ namespace modulith::ui2 {
   };
 
   namespace {
+    // The generator column's header, as the lanes' is theirs: a plate with a band, the title and
+    // how many, then + (add a generator) and the column's menu.
+    class GeneratorsHeader : public juce::Component {
+      public:
+        GeneratorsHeader() {
+          add.setTooltip("Add a generator");
+          options.setTooltip("Expand or collapse every generator");
+          addAndMakeVisible(add);
+          addAndMakeVisible(options);
+        }
+        int count = 0;
+        IconButton add{ IconButton::Kind::kPlus };
+        IconButton options{ IconButton::Kind::kDots };
+        std::function<void()> onMenu;
+
+        void paint(juce::Graphics& g) override {
+          auto plate = getLocalBounds().toFloat().reduced(0.5f);
+          g.setColour(themed(0xff2a2c31));
+          g.fillRoundedRectangle(plate, 6.0f);
+          g.setColour(themed(0x0ebbbbbb));
+          g.fillRoundedRectangle(plate.reduced(0.5f), 5.5f);
+          g.setColour(themed(0xff121315));
+          g.drawRoundedRectangle(plate, 6.0f, 1.0f);
+          auto text = getLocalBounds().reduced(18, 0);
+          g.setFont(fonts::label(13.0f));
+          g.setColour(colours::kText);
+          juce::String title = "GENERATORS";
+          int width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), title)) + 10;
+          g.drawText(title, text.removeFromLeft(width), juce::Justification::centredLeft);
+          g.setColour(colours::kDimText);
+          g.drawText(juce::String(count), text.removeFromLeft(40), juce::Justification::centredLeft);
+        }
+        void resized() override {
+          auto bounds = getLocalBounds().reduced(8, 0);
+          options.setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(14, 14));
+          bounds.removeFromRight(8);
+          add.setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(12, 12));
+        }
+        void mouseDown(const juce::MouseEvent& event) override {
+          if (event.mods.isPopupMenu() && onMenu)
+            onMenu();
+        }
+    };
+
     // A flat text button (section headers, tabs' "+").
     class FlatButton : public juce::TextButton {
       public:
@@ -2151,6 +2195,7 @@ namespace modulith::ui2 {
     collapsed_panels_.clear();
     add_modulator_ = nullptr;
     add_chain_ = nullptr;
+    generators_header_ = nullptr;
     add_effect_ = nullptr;
     const patch::Patch& patch = context_.patch();
 
@@ -2438,12 +2483,37 @@ namespace modulith::ui2 {
       }
     }
     // "+ Generator" stays visible under the generator list (placed in resized()).
-    add_chain_ = std::make_unique<FlatButton>("+ Generator");
-    add_chain_->onClick = [this] {
-      showAddMenu(add_chain_.get(), {}, kSourceTypes,
-                  [this](const std::string& type) { context_.check(!context_.editor().addChain(type).empty()); });
-    };
-    addAndMakeVisible(*add_chain_);
+    // The column's header carries + (a generator) and the menu to expand or collapse them all.
+    {
+      auto header = std::make_unique<GeneratorsHeader>();
+      GeneratorsHeader* raw = header.get();
+      raw->count = static_cast<int>(patch.chains.size());
+      raw->add.onClick = [this, raw] {
+        showAddMenu(&raw->add, {}, kSourceTypes,
+                    [this](const std::string& type) { context_.check(!context_.editor().addChain(type).empty()); });
+      };
+      auto menu = [this, raw] {
+        juce::PopupMenu items;
+        const auto& chains = context_.patch().chains;
+        size_t folded = 0;
+        for (const patch::Chain& chain : chains)
+          folded += generators_collapsed_.count(chain.id);
+        items.addItem("Expand All Generators", folded > 0, false, [this] {
+          generators_collapsed_.clear();
+          rebuildSoon();
+        });
+        items.addItem("Collapse All Generators", folded < chains.size(), false, [this] {
+          for (const patch::Chain& chain : context_.patch().chains)
+            generators_collapsed_.insert(chain.id);
+          rebuildSoon();
+        });
+        items.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&raw->options));
+      };
+      raw->options.onClick = menu;
+      raw->onMenu = menu;
+      addAndMakeVisible(*header);
+      generators_header_ = std::move(header);
+    }
     canvas_.addAndMakeVisible(*generators);
     columns_.push_back(std::move(generators));
 
@@ -2906,7 +2976,7 @@ namespace modulith::ui2 {
     effects_view_.setVisible(!matrix);
     column_resizer_->setVisible(!matrix);
     lane_route_.setVisible(!matrix);
-    for (juce::Component* part : { static_cast<juce::Component*>(add_chain_.get()),
+    for (juce::Component* part : { static_cast<juce::Component*>(add_chain_.get()), generators_header_.get(),
                                    static_cast<juce::Component*>(add_effect_.get()), lane_tabs_.get(),
                                    static_cast<juce::Component*>(lane_level_.get()),
                                    static_cast<juce::Component*>(lane_options_.get()) })
@@ -2918,7 +2988,8 @@ namespace modulith::ui2 {
       main_view_.setVisible(false);
       column_resizer_->setVisible(false);
       lane_route_.setVisible(false);
-      for (juce::Component* part : { static_cast<juce::Component*>(add_chain_.get()), static_cast<juce::Component*>(lane_level_.get()),
+      for (juce::Component* part : { static_cast<juce::Component*>(add_chain_.get()), generators_header_.get(),
+                                     static_cast<juce::Component*>(lane_level_.get()),
                                      static_cast<juce::Component*>(lane_options_.get()) })
         if (part)
           part->setVisible(false);
@@ -2964,6 +3035,11 @@ namespace modulith::ui2 {
       // No frame around the generators (their plates group them), so no inset either: the
       // first plate's top lines up with the macro and lane frames beside it.
       auto generators = generator_frame_.withTrimmedBottom(kPad);
+      // The header, its line level with the lanes' header line, then the generators under it.
+      if (generators_header_) {
+        generators_header_->setBounds(generators.removeFromTop(30));
+        generators.removeFromTop(8);
+      }
       if (add_chain_)
         add_chain_->setBounds(generators.removeFromBottom(20));
       main_view_.setBounds(generators);
