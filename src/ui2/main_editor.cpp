@@ -873,9 +873,7 @@ namespace modulith::ui2 {
         bool can_add = true;
 
         void paint(juce::Graphics& g) override {
-          auto bounds = getLocalBounds().toFloat();
-          g.setColour(skin::kBody);
-          g.fillRect(bounds);
+          // On the lanes' header band (painted by the editor): no background of its own.
           for (size_t i = 0; i < tabs.size(); ++i) {
             auto tab = tabArea(static_cast<int>(i));
             bool on = tabs[i].first == selected;
@@ -884,7 +882,8 @@ namespace modulith::ui2 {
             g.drawFittedText(tabs[i].second.toUpperCase(), tab.toNearestInt(), juce::Justification::centred, 1, 0.7f);
             if (on) {
               g.setColour(colours::kEffect);
-              g.fillRect(tab.withTrimmedBottom(3.0f).removeFromBottom(2.0f).reduced(8.0f, 0.0f));
+              // Sitting on the header's bottom line, as a tab does.
+              g.fillRect(tab.removeFromBottom(2.0f).reduced(8.0f, 0.0f));
             }
           }
           auto add = addArea();
@@ -2761,6 +2760,7 @@ namespace modulith::ui2 {
   }
 
   void MainEditor::resized() {
+    lane_header_ = {}; // set below where the lanes show
     constexpr int kPad = 3;
     auto bounds = getLocalBounds();
     // The footer along the very bottom, under every page (and the wavetable editor).
@@ -2945,6 +2945,10 @@ namespace modulith::ui2 {
     }
     auto lanes = lane_frame_.reduced(kPad);
     auto row = lanes.removeFromTop(26);
+    // The band behind the row: inside the frame's line, down to the row's foot.
+    lane_header_ = lane_frame_.isEmpty() ? juce::Rectangle<int>()
+                                         : juce::Rectangle<int>(lane_frame_.getX() + 1, lane_frame_.getY() + 1, lane_frame_.getWidth() - 2,
+                                                                row.getBottom() - lane_frame_.getY() - 1);
     if (lane_options_)
       lane_options_->setBounds(row.removeFromRight(22).withSizeKeepingCentre(14, 14));
     else
@@ -2989,6 +2993,17 @@ namespace modulith::ui2 {
       g.drawRoundedRectangle(box.expanded(1.0f), 5.0f, 1.0f);
       g.setColour(themed(0xff161614));
       g.drawRoundedRectangle(box, 4.0f, 1.0f);
+    }
+    // The lanes' header: a band across the top of their frame, a line under it level with
+    // the line under each generator's caption beside it, the tabs sitting on that line.
+    if (!lane_header_.isEmpty() && !matrix) {
+      auto band = lane_header_.toFloat();
+      juce::Path shape;
+      shape.addRoundedRectangle(band.getX(), band.getY(), band.getWidth(), band.getHeight(), 3.5f, 3.5f, true, true, false, false);
+      g.setColour(themed(0x0ebbbbbb));
+      g.fillPath(shape);
+      g.setColour(themed(0xff1c1d20));
+      g.fillRect(band.getX(), band.getBottom(), band.getWidth(), 1.0f);
     }
     bool modulating = modulation_power_.getToggleState();
     juce::Colour title = modulating ? juce::Colour(colours::kModulation) : juce::Colour(colours::kDisabled);

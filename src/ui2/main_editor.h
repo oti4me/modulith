@@ -123,6 +123,7 @@ namespace modulith::ui2 {
       std::set<std::string>& generators_collapsed_ = context_.layout().collapsed_generators;
       // Generators showing their amp envelope drawer, under the caption.
       std::set<std::string>& envelopes_open_ = context_.layout().open_envelopes;
+      juce::Rectangle<int> lane_header_; // the band behind the lane tabs
       std::unique_ptr<VoiceBar> voice_bar_;
       std::unique_ptr<juce::Component> column_resizer_;
       std::unique_ptr<juce::Component> macro_resizer_;
