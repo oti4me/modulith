@@ -663,11 +663,10 @@ namespace modulith::ui2 {
   // The modulator section's right end, as its strip is its left: a lighter end against the
   // section's own frame (top, right and bottom), with one line down its left edge.
   void VoiceBar::paint(juce::Graphics& g) {
+    // Square: the section is flush with the window's right edge.
     auto end = getLocalBounds().toFloat();
-    juce::Path shape;
-    shape.addRoundedRectangle(end.getX(), end.getY(), end.getWidth(), end.getHeight(), 3.5f, 3.5f, false, true, false, true);
     g.setColour(themed(0x0ebbbbbb));
-    g.fillPath(shape);
+    g.fillRect(end);
     g.setColour(kLine);
     g.fillRect(end.getX(), end.getY(), 1.0f, end.getHeight());
     if (header_line_ >= 0) {

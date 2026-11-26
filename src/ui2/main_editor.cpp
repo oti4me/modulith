@@ -2861,6 +2861,8 @@ namespace modulith::ui2 {
     modulator_frame_ = bounds.removeFromBottom(modulators_collapsed_ ? kModulationHeader : modulator_height_);
     // Joined to the macro column: its left line is the macros' right one, no space between.
     modulator_frame_.setLeft(macro_frame_.getRight() - 1);
+    // And flush with the window's right edge: its right line is the window's last column.
+    modulator_frame_.setRight(getWidth());
     macro_resizer_->setBounds(macro_grip.withBottom(modulator_frame_.getY()));
     strip_resizer_->setBounds(bounds.removeFromBottom(6));
     if (keys_shown && !keys_below)
@@ -3063,7 +3065,9 @@ namespace modulith::ui2 {
       g.strokePath(outline(box, 4.0f), juce::PathStrokeType(1.0f));
     };
     draw_frame(macro_frame_, true, true, true, !flush_bottom, joined ? modulator_frame_ : juce::Rectangle<int>());
-    draw_frame(modulator_frame_, !joined, true, !joined, true, joined ? macro_frame_ : juce::Rectangle<int>());
+    // Flush with the window's right edge: square there.
+    bool flush_right = modulator_frame_.getRight() >= getWidth();
+    draw_frame(modulator_frame_, !joined, !flush_right, !joined, !flush_right, joined ? macro_frame_ : juce::Rectangle<int>());
     for (const auto& frame : { matrix ? (page_framed ? matrix_frame_ : juce::Rectangle<int>()) : juce::Rectangle<int>(),
                                matrix ? juce::Rectangle<int>() : lane_frame_, overview_frame_ }) {
       if (!frame.isEmpty())
@@ -3091,8 +3095,10 @@ namespace modulith::ui2 {
       if (reaches_right)
         band = band.withTrimmedRight(1.0f);
       juce::Path shape;
-      shape.addRoundedRectangle(band.getX(), band.getY(), band.getWidth(), band.getHeight(), 3.5f, 3.5f, true, reaches_right,
-                                modulators_collapsed_, modulators_collapsed_);
+      // Its corners follow the frame's: square where it joins the macros and at the window's edge.
+      bool round_right = reaches_right && !flush_right;
+      shape.addRoundedRectangle(band.getX(), band.getY(), band.getWidth(), band.getHeight(), 3.5f, 3.5f, !joined, round_right,
+                                modulators_collapsed_ && !joined, modulators_collapsed_ && round_right);
       g.setColour(themed(0x0ebbbbbb));
       g.fillPath(shape);
       if (!modulators_collapsed_) {
