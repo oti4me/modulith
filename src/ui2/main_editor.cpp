@@ -2947,8 +2947,9 @@ namespace modulith::ui2 {
     // The board: one body colour. Sections are boxes on it, grouped by four frames.
     g.fillAll(skin::kBody);
     bool matrix = !matrix_frame_.isEmpty();
-    // The sequencer page's sections are boxes of their own: no frame around them all.
-    bool page_framed = matrix && context_.layout().page != 2;
+    // The matrix, sequencer and advanced pages' sections are boxes of their own: no frame
+    // around them all.
+    bool page_framed = false;
     for (const auto& frame : { macro_frame_, matrix ? (page_framed ? matrix_frame_ : juce::Rectangle<int>()) : generator_frame_,
                                matrix ? juce::Rectangle<int>() : lane_frame_, modulator_frame_, overview_frame_ }) {
       if (frame.isEmpty())
