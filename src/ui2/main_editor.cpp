@@ -2780,7 +2780,8 @@ namespace modulith::ui2 {
     modulator_canvas_.divider_colour = themed(0xff1c1d20);
     for (juce::Component* item : modulator_items_) {
       auto* panel = dynamic_cast<ModulePanel*>(item);
-      int width = panel ? panel->preferredWidth(panel_height) : CollapsedPanel::kWidth;
+      auto* strip = dynamic_cast<CollapsedPanel*>(item);
+      int width = panel ? panel->preferredWidth(panel_height) : strip ? strip->preferredWidth(panel_height) : CollapsedPanel::kWidth;
       item->setBounds(x, 0, width, panel_height);
       modulator_canvas_.dividers.push_back(x + width);
       x += width + 1;

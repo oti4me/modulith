@@ -829,7 +829,7 @@ namespace modulith::ui2 {
 
         // Modulators' side strips are narrower than the positions above were drawn for:
         // everything beside the strip moves left with its edge.
-        constexpr float kModulatorStrip = 92.0f;
+        constexpr float kModulatorStrip = ModulatorStrip::kWidth;
         for (FaceSpec& spec : list) {
           if (spec.chrome != Face::Chrome::kModulatorStrip || spec.strip <= kModulatorStrip)
             continue;
@@ -4758,7 +4758,7 @@ namespace modulith::ui2 {
         case Chrome::kEffectStrip: power->setBounds(scaled(strip * 0.2f, 14, strip * 0.6f, strip * 0.6f).toNearestInt()); break;
         case Chrome::kFilterHeader: power->setBounds(scaled(10, 8, 40, 40).toNearestInt()); break;
         // Centred at the top of the strip, above the drag handle.
-        case Chrome::kModulatorStrip: power->setBounds(scaled(strip * 0.5f - 18, 16, 36, 36).toNearestInt()); break;
+        case Chrome::kModulatorStrip: power->setBounds(scaled(strip * 0.5f - 18, 16, 36, 36).toNearestInt()); break; // (ModulatorStrip::power)
         default: power->setBounds({}); break;
       }
     }
@@ -4837,7 +4837,7 @@ namespace modulith::ui2 {
         {
           // The name reads up the strip, like a generator's or an effect's, in the
           // modulator's own colour, between the drag handle and the collapse button.
-          auto text = side.withTrimmedTop(140.0f * scale_y_ + kFacePadding).withTrimmedBottom(46.0f + strip_foot_);
+          auto text = side.withTrimmedTop(140.0f * scale_y_ + kFacePadding).withTrimmedBottom(ModulatorStrip::kTitleFoot + strip_foot_);
           float size = juce::jlimit(9.0f, 22.0f, side.getWidth() * 0.5f);
           juce::Font font = fonts::light(size);
           float width = juce::GlyphArrangement::getStringWidth(font, name);

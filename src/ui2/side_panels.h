@@ -125,7 +125,9 @@ namespace modulith::ui2 {
   // its generator's insert row).
   class CollapsedPanel : public juce::Component, public juce::SettableTooltipClient, public juce::DragAndDropTarget {
     public:
-      static constexpr int kWidth = 40; // about an expanded panel's side strip
+      static constexpr int kWidth = 40; // an insert's: about an expanded panel's side strip
+      // A modulator's is its open panel's strip at this height, so folding it changes nothing there.
+      int preferredWidth(int height) const;
       CollapsedPanel(UiContext& context, const patch::Module& module);
       std::function<void()> onExpand;
       // Without its box: in a row whose lines between the items are drawn for it.
@@ -151,7 +153,6 @@ namespace modulith::ui2 {
       bool modulates_ = false; // a modulation source (else an insert)
       bool drop_hover_ = false;
       PowerDot power_; // on/off, as on the expanded panel
-      IconButton expand_{ IconButton::Kind::kExpand };
       IconButton remove_{ IconButton::Kind::kRemove };
   };
 

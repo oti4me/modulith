@@ -146,7 +146,6 @@ namespace modulith::ui2 {
       std::unique_ptr<Face> face_;
       // Sources: a row for each other generator driving this one, under the face.
       std::vector<std::unique_ptr<DriveRow>> drive_rows_;
-      std::unique_ptr<IconButton> collapse_;
       // An x at the foot of the side strip: removes the module.
       std::unique_ptr<IconButton> remove_;
       juce::String meter_text_;

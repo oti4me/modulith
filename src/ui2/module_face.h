@@ -32,6 +32,31 @@
 namespace modulith::ui2 {
   struct FaceSpec;
 
+  // A modulator's side strip, which a folded modulator draws the same way at the same width:
+  // every modulator's face is this tall in face units with a strip this wide, padded top and
+  // bottom by this many pixels (as Face lays them out).
+  struct ModulatorStrip {
+      static constexpr float kWidth = 92.0f;
+      static constexpr float kFaceHeight = 570.0f;
+      static constexpr int kPadding = 5;
+      explicit ModulatorStrip(int height) : scale(static_cast<float>(std::max(1, height - 2 * kPadding)) / kFaceHeight) { }
+      float scale; // pixels per face unit
+      float width() const { return kWidth * scale; }
+      juce::Rectangle<float> at(float x, float y, float w, float h) const {
+        return { x * scale, kPadding + y * scale, w * scale, h * scale };
+      }
+      juce::Rectangle<float> power() const { return at(kWidth * 0.5f - 18.0f, 16.0f, 36.0f, 36.0f); } // the on/off dot
+      juce::Rectangle<float> handle() const { return at(kWidth * 0.5f - 25.0f, 74.0f, 50.0f, 50.0f); } // the modulation handle
+      float titleTop() const { return 140.0f * scale + kPadding; } // the name reads up from below this
+      static constexpr float kTitleFoot = 46.0f; // ... to this far above the remove button's room
+      static constexpr float kRemoveFoot = 22.0f; // the remove button's room at the foot
+      // The remove button: square, centred, a little above the foot.
+      static juce::Rectangle<int> remove(float strip_width, int height) {
+        int size = juce::jlimit(12, 18, static_cast<int>(strip_width) - 4);
+        return { static_cast<int>(strip_width * 0.5f) - size / 2, height - size - 7, size, size };
+      }
+  };
+
   // What the face asks of its panel.
   struct FaceHost {
       std::function<void()> showModuleMenu;

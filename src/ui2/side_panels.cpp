@@ -15,6 +15,7 @@
  */
 
 #include "side_panels.h"
+#include "module_face.h"
 #include "sequencer_page.h"
 
 #include "tuning.h"
@@ -680,17 +681,10 @@ namespace modulith::ui2 {
   // ---------------------------------------------------------------- collapsed panel
 
   // The expanded panel's side strip on its own: the on/off dot, a modulator's drag handle,
-  // the name up the strip in the module's colour, and the buttons to expand and remove it.
+  // the name up the strip in the module's colour, and the button to remove it. It opens with a
+  // double-click (or its menu): no button for that.
   CollapsedPanel::CollapsedPanel(UiContext& context, const patch::Module& module) :
       context_(context), id_(module.id), type_(module.type), modulates_(module.type.rfind("mod.", 0) == 0) {
-    expand_.setTooltip("Expand");
-    expand_.onClick = [this] {
-      if (onExpand)
-        onExpand();
-    };
-    // An insert opens with a double-click (or its menu): no button for it on the strip.
-    if (modulates_)
-      addAndMakeVisible(expand_);
     remove_.setTooltip("Remove");
     remove_.onClick = [this] {
       // Removing rebuilds the editor, this strip included: after the click has returned.
@@ -715,9 +709,19 @@ namespace modulith::ui2 {
       setComponentEffect(greyEffect()); // switched off: no colour
   }
 
+  int CollapsedPanel::preferredWidth(int height) const {
+    return modulates_ ? juce::roundToInt(ModulatorStrip(height).width()) : kWidth;
+  }
+
   void CollapsedPanel::resized() {
+    if (modulates_) {
+      // Where the open panel's strip has them.
+      ModulatorStrip strip(getHeight());
+      power_.setBounds(strip.power().toNearestInt());
+      remove_.setBounds(ModulatorStrip::remove(static_cast<float>(getWidth()), getHeight()));
+      return;
+    }
     power_.setBounds(getWidth() / 2 - 7, 10, 14, 14);
-    expand_.setBounds(getWidth() / 2 - 7, getHeight() - 48, 14, 14);
     remove_.setBounds(getWidth() / 2 - 9, getHeight() - 26, 18, 18);
   }
 
@@ -728,11 +732,16 @@ namespace modulith::ui2 {
       bool connected = false;
       for (const patch::Routing& routing : context_.patch().routings)
         connected = connected || routing.source == id_;
-      drawModulationPie(g, juce::Rectangle<float>(getWidth() * 0.5f - 8.0f, 34.0f, 16.0f, 16.0f), connected);
+      drawModulationPie(g, ModulatorStrip(getHeight()).handle().withSizeKeepingCentre(16.0f, 16.0f), connected);
     }
 
     juce::String name = shortModuleName(module ? juce::String(module->name) : juce::String()).toUpperCase();
-    auto text = getLocalBounds().toFloat().withTrimmedTop(modulates_ ? 60.0f : 34.0f).withTrimmedBottom(58.0f);
+    // A modulator's name sits where its open panel's does.
+    auto text = modulates_ ? getLocalBounds()
+                                 .toFloat()
+                                 .withTrimmedTop(ModulatorStrip(getHeight()).titleTop())
+                                 .withTrimmedBottom(ModulatorStrip::kTitleFoot + ModulatorStrip::kRemoveFoot)
+                           : getLocalBounds().toFloat().withTrimmedTop(34.0f).withTrimmedBottom(58.0f);
     float size = juce::jlimit(9.0f, 22.0f, getWidth() * 0.5f);
     juce::Font font = fonts::light(size);
     float width = juce::GlyphArrangement::getStringWidth(font, name);

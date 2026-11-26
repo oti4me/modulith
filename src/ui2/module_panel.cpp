@@ -728,15 +728,7 @@ namespace modulith::ui2 {
       power_.setVisible(can_toggle && dot);
       if (handle_)
         handle_->setVisible(face_->chrome() == Face::Chrome::kModulatorStrip || role == PanelRole::kMacro);
-      if (role == PanelRole::kModulator && face_->chrome() == Face::Chrome::kModulatorStrip) {
-        collapse_ = std::make_unique<IconButton>(IconButton::Kind::kCollapse);
-        collapse_->setTooltip("Collapse");
-        collapse_->onClick = [this] {
-          if (onCollapse)
-            onCollapse();
-        };
-        addAndMakeVisible(*collapse_);
-      }
+      // A modulator folds with a double-click on its strip: no button for it.
       bool strip = face_->chrome() == Face::Chrome::kSourceStrip || face_->chrome() == Face::Chrome::kEffectStrip ||
           face_->chrome() == Face::Chrome::kModulatorStrip;
       bool removable = role == PanelRole::kSource || role == PanelRole::kInsert || role == PanelRole::kEffect ||
@@ -753,7 +745,7 @@ namespace modulith::ui2 {
           });
         };
         addAndMakeVisible(*remove_);
-        face_->setStripFoot(22.0f);
+        face_->setStripFoot(ModulatorStrip::kRemoveFoot);
       }
     }
   }
@@ -824,14 +816,8 @@ namespace modulith::ui2 {
         int size = std::max(14, getWidth() / 7);
         handle_->setBounds(getWidth() - size - 2, 2, size, size);
       }
-      if (collapse_ && handle_)
-        collapse_->setBounds(handle_->getBounds().getCentreX() - 7, getHeight() - (remove_ ? 48 : 26), 14, 14);
-      if (remove_) {
-        float strip = face_->stripWidth();
-        int size = juce::jlimit(12, 18, static_cast<int>(strip) - 4);
-        remove_->setBounds(face_bounds.getX() + static_cast<int>(strip * 0.5f) - size / 2, face_bounds.getBottom() - size - 7,
-                           size, size);
-      }
+      if (remove_)
+        remove_->setBounds(ModulatorStrip::remove(face_->stripWidth(), face_bounds.getHeight()).translated(face_bounds.getX(), face_bounds.getY()));
       return;
     }
     auto bounds = getLocalBounds();
