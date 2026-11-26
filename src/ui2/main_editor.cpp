@@ -135,6 +135,7 @@ namespace modulith::ui2 {
         int y = 0;
         fillers_.clear();
         groups_.clear();
+        dividers_.clear();
         int group = -1;
         int group_top = 0;
         auto closeGroup = [&] {
@@ -145,6 +146,7 @@ namespace modulith::ui2 {
           y += kGroupGap;
         };
         for (Item& item : items_) {
+          bool continues = item.group == group && group >= 0;
           if (item.group != group) {
             closeGroup();
             group = item.group;
@@ -152,6 +154,9 @@ namespace modulith::ui2 {
             if (group >= 0)
               y += kInset;
           }
+          // Inside a generator: a line between one part and the next, in the gap between them.
+          if (continues)
+            dividers_.push_back({ kInset + 6, y - 2, full_width - 2 * kInset - 12, 1 });
           int left = group >= 0 ? kInset : 0;
           int width = full_width - 2 * left;
           if (item.fixed > 0) {
@@ -198,6 +203,9 @@ namespace modulith::ui2 {
         g.setColour(skin::kBody);
         for (const auto& filler : fillers_)
           g.fillRect(filler);
+        g.setColour(themed(0xff1c1d20));
+        for (const auto& divider : dividers_)
+          g.fillRect(divider);
       }
 
       void track(ParamControl* control) { tracked_.push_back(control); }
@@ -235,6 +243,7 @@ namespace modulith::ui2 {
       };
       int group_ = -1;
       std::vector<juce::Rectangle<int>> groups_;
+      std::vector<juce::Rectangle<int>> dividers_;
       std::vector<Item> items_;
       std::vector<juce::Rectangle<int>> fillers_;
       std::vector<ParamControl*> tracked_;
@@ -955,12 +964,16 @@ namespace modulith::ui2 {
           // Leave room for the scrollbar whether or not it shows, so the height never jumps.
           int height = getHeight() - 6;
           int x = 0;
+          canvas_.gaps.clear();
           for (auto& item : items_) {
             auto* panel = dynamic_cast<ModulePanel*>(item.get());
             int width = panel ? panel->preferredWidth(height) : CollapsedPanel::kWidth;
+            if (x > 0)
+              canvas_.gaps.push_back(x - 2);
             item->setBounds(x, 0, width, height);
             x += width + 3;
           }
+          canvas_.repaint();
           canvas_.setSize(std::max(x - 3, 1), height);
           if (reveal >= 0 && reveal < static_cast<int>(items_.size()) && view_.getViewWidth() > 0) {
             auto bounds = items_[static_cast<size_t>(reveal)]->getBounds();
@@ -972,8 +985,17 @@ namespace modulith::ui2 {
 
       private:
         static constexpr int kToolsWidth = 26; // the bar the tools sit in
+        // The inserts side by side, a line in the gap between each two.
+        struct Canvas : juce::Component {
+            std::vector<int> gaps;
+            void paint(juce::Graphics& g) override {
+              g.setColour(themed(0xff1c1d20));
+              for (int x : gaps)
+                g.fillRect(x, 6, 1, getHeight() - 12);
+            }
+        };
         juce::Viewport view_;
-        juce::Component canvas_;
+        Canvas canvas_;
         std::vector<std::unique_ptr<juce::Component>> items_;
     };
 
@@ -2328,9 +2350,10 @@ namespace modulith::ui2 {
       if (collapsed)
         continue; // only the caption shows
       if (envelope_open)
-        generators->addPanel(std::make_unique<ModulePanel>(context_, chain.envelope, PanelRole::kAmp));
+        generators->addPanel(std::make_unique<ModulePanel>(context_, chain.envelope, PanelRole::kAmp)).setFramed(false);
       for (const patch::Module& source : chain.sources) {
         ModulePanel& panel = generators->addPanel(std::make_unique<ModulePanel>(context_, source, PanelRole::kSource));
+        panel.setFramed(false);
         panel.onCollapse = toggle;
         // A six-operator generator's drawer, under it while open.
         if (source.type == "gen.fm6" && fm6DrawerTab(context_, source.id) >= 0)
@@ -2377,6 +2400,7 @@ namespace modulith::ui2 {
             continue;
           }
           auto panel = std::make_unique<ModulePanel>(context_, insert, PanelRole::kInsert);
+          panel->setFramed(false);
           panel->onCollapse = [this, insert_id] {
             inserts_collapsed_.insert(insert_id);
             rebuildSoon();
@@ -2951,7 +2975,8 @@ namespace modulith::ui2 {
     // The matrix, sequencer and advanced pages' sections are boxes of their own: no frame
     // around them all.
     bool page_framed = false;
-    for (const auto& frame : { macro_frame_, matrix ? (page_framed ? matrix_frame_ : juce::Rectangle<int>()) : generator_frame_,
+    // The generators' plates group them: no frame around the column either.
+    for (const auto& frame : { macro_frame_, matrix ? (page_framed ? matrix_frame_ : juce::Rectangle<int>()) : juce::Rectangle<int>(),
                                matrix ? juce::Rectangle<int>() : lane_frame_, modulator_frame_, overview_frame_ }) {
       if (frame.isEmpty())
         continue;

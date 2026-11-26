@@ -41,6 +41,10 @@ namespace modulith::ui2 {
 
   class ModulePanel : public juce::Component, public juce::DragAndDropTarget {
     public:
+      // Off: no box and no body colour of its own; it sits on its generator's plate, a line
+      // between it and the next (drawn by the column).
+      void setFramed(bool framed);
+      bool framed() const { return framed_; }
       // `generic` shows every parameter in a grid (no face), for "All Parameters...".
       ModulePanel(UiContext& context, const patch::Module& module, PanelRole role, bool generic = false);
       ~ModulePanel() override;
@@ -137,6 +141,7 @@ namespace modulith::ui2 {
       std::vector<std::unique_ptr<ParamControl>> controls_;
       std::unique_ptr<juce::FileChooser> chooser_;
       bool drop_hover_ = false;
+      bool framed_ = true;
       bool highlighted_ = false;
       std::unique_ptr<Face> face_;
       // Sources: a row for each other generator driving this one, under the face.

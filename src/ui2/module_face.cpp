@@ -4794,8 +4794,10 @@ namespace modulith::ui2 {
   void Face::paint(juce::Graphics& g, const juce::String& full_name, bool enabled, const juce::String& meter) {
     juce::String name = shortName(full_name);
     auto area = bounds_.toFloat();
-    g.setColour(skin::kBody);
-    g.fillRect(area);
+    if (filled_) {
+      g.setColour(skin::kBody);
+      g.fillRect(area);
+    }
     for (const auto& header : spec_.headers) {
       g.setColour(themed(0x0abbbbbb));
       g.fillRoundedRectangle(scaled(header.getX(), header.getY(), header.getWidth(), header.getHeight()), 3.0f);

@@ -906,9 +906,16 @@ namespace modulith::ui2 {
     g.drawRoundedRectangle(bounds, 6.0f, 1.0f);
   }
 
+  void ModulePanel::setFramed(bool framed) {
+    framed_ = framed;
+    if (face_)
+      face_->setFilled(framed);
+    repaint();
+  }
+
   void ModulePanel::paintOverChildren(juce::Graphics& g) {
-    // Each section is a box sitting on the board.
-    if (face_ && face_->chrome() != Face::Chrome::kNone)
+    // Each section is a box sitting on the board (unless it sits on a generator's plate).
+    if (framed_ && face_ && face_->chrome() != Face::Chrome::kNone)
       drawSectionBox(g, getLocalBounds().toFloat());
     if (highlighted_) {
       g.setColour(themed(0xd05aa0e0));

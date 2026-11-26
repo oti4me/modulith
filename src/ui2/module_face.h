@@ -74,6 +74,8 @@ namespace modulith::ui2 {
       void setStripPixels(float pixels) { strip_pixels_ = pixels; }
       // Room kept clear at the foot of the strip (for the panel's remove button).
       void setStripFoot(float pixels) { strip_foot_ = pixels; }
+      // Off: no body colour of its own, so what it sits on (a generator's plate) shows through.
+      void setFilled(bool filled) { filled_ = filled; }
       int widthForHeight(int height) const;
       // The side strip's width in pixels, as laid out.
       float stripWidth() const;
@@ -114,6 +116,7 @@ namespace modulith::ui2 {
       float scale_x_ = 1.0f;
       float strip_foot_ = 0.0f;
       float strip_pixels_ = 0.0f; // the side strip's width when it is set from outside (0: by the face's scale)
+      bool filled_ = true;
       float scale_y_ = 1.0f;
   };
 } // namespace modulith::ui2
