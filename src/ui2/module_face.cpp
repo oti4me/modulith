@@ -936,9 +936,29 @@ namespace modulith::ui2 {
       g.strokePath(curve, juce::PathStrokeType(1.2f));
     }
 
+    // Set while a display part paints over a well already drawn for it (no second shadow).
+    bool g_well_drawn = false;
+
+    // A display sunk into the panel (a two-tone theme's): a shadow under its top edge.
+    void insetDisplay(juce::Graphics& g, juce::Rectangle<float> area, float corner) {
+      if (!activeTheme().inset_displays || g_well_drawn)
+        return;
+      juce::Graphics::ScopedSaveState state(g);
+      juce::Path shape;
+      shape.addRoundedRectangle(area, corner);
+      g.reduceClipRegion(shape);
+      float depth = std::min(8.0f, area.getHeight() * 0.25f);
+      g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.55f), 0.0f, area.getY(), juce::Colours::transparentBlack,
+                                             0.0f, area.getY() + depth, false));
+      g.fillRect(area.withHeight(depth));
+      g.setColour(juce::Colours::black.withAlpha(0.6f));
+      g.drawRoundedRectangle(area.reduced(0.5f), corner, 1.0f);
+    }
+
     void fillDisplay(juce::Graphics& g, juce::Rectangle<float> area, int vertical_lines = 8) {
       g.setColour(colours::kDisplay);
       g.fillRoundedRectangle(area, 7.0f);
+      insetDisplay(g, area, 7.0f);
       g.setColour(themed(0x20bbbbbb)); // Widget Accent 1
       for (int i = 1; i < vertical_lines; ++i) {
         float x = area.getX() + area.getWidth() * i / vertical_lines;
@@ -1058,10 +1078,35 @@ namespace modulith::ui2 {
       public:
         PartBase(UiContext& context, std::string module_id, juce::Colour colour) :
             context_(context), module_id_(std::move(module_id)), colour_(colour) {
-          if (const patch::Module* module = context_.patch().findModule(module_id_))
+          if (const patch::Module* module = context_.patch().findModule(module_id_)) {
+            type_ = module->type;
             theme_ = skin::theme(module->type);
+          }
           colour_ = theme_.line;
         }
+        // A display is drawn on the display surface (a two-tone theme's dark well); a selector
+        // or a readout on the panel says it is not one.
+        virtual bool isDisplay() const { return true; }
+        void paint(juce::Graphics& g) final {
+          ScopedSurface surface(isDisplay() ? Surface::kDisplay : currentSurface());
+          // The section's colours as they are on this surface.
+          if (!type_.empty() && themeHasSurfaces()) {
+            theme_ = skin::theme(type_);
+            colour_ = theme_.line;
+          }
+          // A two-tone theme's displays are wells sunk into the deck, whether or not the part
+          // fills a background of its own.
+          if (isDisplay() && themeHasSurfaces()) {
+            auto area = getLocalBounds().toFloat();
+            g.setColour(colours::kDisplay);
+            g.fillRoundedRectangle(area, 7.0f);
+            insetDisplay(g, area, 7.0f);
+            g_well_drawn = true;
+          }
+          paintPart(g);
+          g_well_drawn = false;
+        }
+        virtual void paintPart(juce::Graphics& g) = 0;
         // Painting uses this part's theme for curve fills.
         void useTheme() const {
           g_fill_colour = theme_.fill;
@@ -1111,6 +1156,7 @@ namespace modulith::ui2 {
         std::string module_id_;
         juce::Colour colour_;
         SectionTheme theme_;
+        std::string type_; // the module's type, for its section colours
     };
 
     // "<  name  >" over a display: arrows step, the name opens a menu.
@@ -1139,7 +1185,7 @@ namespace modulith::ui2 {
           return getLocalBounds().toFloat().removeFromTop(getHeight() * 0.2f).reduced(getWidth() * 0.02f, 0.0f);
         }
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
@@ -1349,7 +1395,7 @@ namespace modulith::ui2 {
           return getLocalBounds().toFloat().removeFromTop(getHeight() * 0.24f).reduced(getWidth() * 0.02f, 0.0f);
         }
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(colours::kDisplay);
@@ -1563,7 +1609,7 @@ namespace modulith::ui2 {
       public:
         using PartBase::PartBase;
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           fillDisplay(g, bounds, 0);
@@ -1690,7 +1736,7 @@ namespace modulith::ui2 {
           return { a, h, d, r, r + s.release * scale };
         }
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           fillDisplay(g, bounds, 8);
@@ -1861,7 +1907,7 @@ namespace modulith::ui2 {
       public:
         using PartBase::PartBase;
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           fillDisplay(g, bounds, 8);
@@ -2038,7 +2084,7 @@ namespace modulith::ui2 {
       public:
         TableShaperPart(UiContext& context, std::string id, juce::Colour colour) : PartBase(context, std::move(id), colour) { }
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
@@ -2146,7 +2192,7 @@ namespace modulith::ui2 {
       public:
         TableFilterPart(UiContext& context, std::string id, juce::Colour colour) : PartBase(context, std::move(id), colour) { }
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
@@ -2255,9 +2301,10 @@ namespace modulith::ui2 {
 
     class ShapeNamePart : public PartBase {
       public:
+        bool isDisplay() const override { return false; } // on the panel, not a display
         ShapeNamePart(UiContext& context, std::string id, juce::Colour colour, FaceHost host) :
             PartBase(context, std::move(id), colour), host_(std::move(host)) { }
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(colours::kInset.withAlpha(0.6f));
@@ -2302,9 +2349,10 @@ namespace modulith::ui2 {
     // the name opens the list of both.
     class FilterModelPart : public PartBase {
       public:
+        bool isDisplay() const override { return false; } // on the panel, not a display
         FilterModelPart(UiContext& context, std::string id, juce::Colour colour, FaceHost host, bool style) :
             PartBase(context, std::move(id), colour), host_(std::move(host)), style_(style) { }
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           const patch::Module* module = context_.patch().findModule(module_id_);
@@ -2415,8 +2463,9 @@ namespace modulith::ui2 {
     // The dots under PITCH: lit for the notes the transpose snaps to. A click opens the keys.
     class KeyDotsPart : public PartBase {
       public:
+        bool isDisplay() const override { return false; } // on the panel, not a display
         using PartBase::PartBase;
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           int bits = juce::roundToInt(param("transpose_quantize"));
           auto area = getLocalBounds().toFloat().reduced(getWidth() * 0.06f, getHeight() * 0.14f);
           float cell = area.getWidth() / 7.0f;
@@ -2460,7 +2509,7 @@ namespace modulith::ui2 {
           history_[2].fill(1.0f);
         }
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(colours::kDisplay);
@@ -2586,7 +2635,7 @@ namespace modulith::ui2 {
           return View::kCurve; // Saturation And More, Clipping, Tape, Lo-Fi
         }
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
@@ -2945,7 +2994,7 @@ namespace modulith::ui2 {
         juce::Rectangle<float> header() const { return getLocalBounds().toFloat(); }
 
         // The name between its arrows, as a table effect's (its kind is shown in the display).
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           const graph::AirwindowsInfo& info = graph::airwindowsAlgorithms()[static_cast<size_t>(current())];
           auto top = header();
@@ -3000,10 +3049,11 @@ namespace modulith::ui2 {
     // detune amount and bunched by the detune power (the bar under it, which takes the drag).
     class UnisonPart : public PartBase {
       public:
+        bool isDisplay() const override { return false; } // on the panel, not a display
         UnisonPart(UiContext& context, std::string id, juce::Colour colour) : PartBase(context, std::move(id), colour) {
           setInterceptsMouseClicks(false, false);
         }
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           auto bounds = getLocalBounds().toFloat();
           int voices = juce::jlimit(1, 16, juce::roundToInt(param("unison_voices", 1.0f)));
           const graph::ParamSpec* spec = specOf(context_, module_id_, "unison_detune");
@@ -3034,7 +3084,7 @@ namespace modulith::ui2 {
     class AnalogWavePart : public PartBase {
       public:
         using PartBase::PartBase;
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
@@ -3100,7 +3150,7 @@ namespace modulith::ui2 {
     class NoisePart : public PartBase {
       public:
         using PartBase::PartBase;
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
@@ -3169,7 +3219,7 @@ namespace modulith::ui2 {
     class CyclePart : public PartBase {
       public:
         using PartBase::PartBase;
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
@@ -3289,7 +3339,7 @@ namespace modulith::ui2 {
     class StringPart : public PartBase {
       public:
         using PartBase::PartBase;
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
@@ -3336,7 +3386,7 @@ namespace modulith::ui2 {
     class ModesPart : public PartBase {
       public:
         using PartBase::PartBase;
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
@@ -3368,7 +3418,7 @@ namespace modulith::ui2 {
       public:
         using PartBase::PartBase;
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
@@ -3559,7 +3609,7 @@ namespace modulith::ui2 {
           return getLocalBounds().toFloat().removeFromTop(getHeight() * 0.24f).reduced(getWidth() * 0.02f, 0.0f);
         }
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(colours::kDisplay);
@@ -3661,7 +3711,7 @@ namespace modulith::ui2 {
       public:
         using PartBase::PartBase;
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
@@ -4082,7 +4132,7 @@ namespace modulith::ui2 {
     class TwistWavePart : public PartBase {
       public:
         using PartBase::PartBase;
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(theme_.widget);
@@ -4138,7 +4188,7 @@ namespace modulith::ui2 {
     class RandomPart : public PartBase {
       public:
         using PartBase::PartBase;
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(colours::kDisplay);
@@ -4227,7 +4277,7 @@ namespace modulith::ui2 {
         EffectPart(UiContext& context, std::string id, juce::Colour colour, Part kind) :
             PartBase(context, std::move(id), colour), kind_(kind) { }
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           g.setColour(colours::kDisplay);
@@ -4437,6 +4487,7 @@ namespace modulith::ui2 {
     // A rate: the tempo division (or Hz) as text, with a note button to choose the sync mode.
     class TempoPart : public PartBase {
       public:
+        bool isDisplay() const override { return false; } // on the panel, not a display
         TempoPart(UiContext& context, std::string id, juce::Colour colour, std::string frequency, std::string tempo,
                   std::string sync) :
             PartBase(context, std::move(id), colour),
@@ -4448,7 +4499,7 @@ namespace modulith::ui2 {
           return bounds.removeFromRight(std::min(bounds.getWidth() * 0.28f, bounds.getHeight()));
         }
 
-        void paint(juce::Graphics& g) override {
+        void paintPart(juce::Graphics& g) override {
           useTheme();
           auto bounds = getLocalBounds().toFloat();
           auto note = noteArea();

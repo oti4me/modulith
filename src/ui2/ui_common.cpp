@@ -459,15 +459,38 @@ namespace modulith::ui2 {
     }
 
     auto body = juce::Rectangle<float>(body_radius * 2.0f, body_radius * 2.0f).withCentre(centre);
-    g.setColour(skin::kBody);
-    g.fillEllipse(body);
-    // A hairline rim in the unlit ring's colour.
-    g.setColour(themed(0xff39332e));
-    g.drawEllipse(body.reduced(0.5f), std::max(1.0f, 0.5f * u));
+    // A two-tone theme's knobs are dark caps on its light deck, lit from above, with a hand in
+    // the caps' light text; a metal theme rings them in bright steel.
+    bool two_tone = themeHasSurfaces();
+    juce::Colour cap_hand;
+    if (two_tone) {
+      const Theme& theme = activeTheme();
+      ScopedSurface caps(Surface::kCap);
+      juce::Colour top = themed(0xff2c2f33), bottom = themed(0xff141516);
+      if (theme.knob_rim) {
+        g.setColour(theme.body.brighter(0.55f));
+        g.drawEllipse(body.expanded(1.1f), std::max(1.4f, 0.75f * u));
+      }
+      g.setGradientFill(juce::ColourGradient(top.brighter(0.25f), body.getX() + body.getWidth() * 0.35f, body.getY(), bottom,
+                                             body.getX() + body.getWidth() * 0.6f, body.getBottom(), false));
+      g.fillEllipse(body);
+      g.setColour(bottom);
+      g.drawEllipse(body.reduced(0.5f), std::max(1.0f, 0.5f * u));
+      cap_hand = themed(0xffe4e5e7);
+    }
+    else {
+      g.setColour(skin::kBody);
+      g.fillEllipse(body);
+      // A hairline rim in the unlit ring's colour.
+      g.setColour(themed(0xff39332e));
+      g.drawEllipse(body.reduced(0.5f), std::max(1.0f, 0.5f * u));
+    }
 
-    juce::Colour hand = themed(0xffbbbbbb);
+    juce::Colour hand = two_tone ? cap_hand : themed(0xffbbbbbb);
     juce::String hand_text = slider.getProperties()["hand"].toString();
-    if (hand_text.isNotEmpty())
+    // (A neutral hand set by the section would be the deck's: a dark cap keeps its light one.)
+    // (On a two-tone theme's dark cap the hand is always the caps' light one.)
+    if (hand_text.isNotEmpty() && !two_tone)
       hand = juce::Colour(static_cast<juce::uint32>(hand_text.getHexValue64()));
     if (!enabled)
       hand = colours::kDisabled;
@@ -777,7 +800,8 @@ namespace modulith::ui2 {
     } // namespace
 
     // The section in the active theme: each colour of the default theme's section as the
-    // same shade of the theme's accent for that kind of module. Kept until the theme changes.
+    // same shade of the theme's accent for that kind of module, on the surface being drawn
+    // (a two-tone theme's displays differ from its deck). Kept until the theme changes.
     const SectionTheme& theme(const std::string& type) {
       static std::map<std::string, SectionTheme> cache;
       static int revision = -1;
@@ -785,7 +809,8 @@ namespace modulith::ui2 {
         cache.clear();
         revision = themeRevision();
       }
-      auto known = cache.find(type);
+      std::string key = std::to_string(static_cast<int>(currentSurface())) + type;
+      auto known = cache.find(key);
       if (known != cache.end())
         return known->second;
       SectionTheme section = referenceTheme(type);
@@ -793,7 +818,7 @@ namespace modulith::ui2 {
       for (juce::Colour* colour : { &section.arc, &section.hand, &section.line, &section.line2, &section.fill,
                                     &section.heading, &section.power, &section.thumb, &section.widget })
         *colour = themedAccent(colour->getARGB(), kind);
-      return cache.emplace(type, section).first->second;
+      return cache.emplace(key, section).first->second;
     }
 
     juce::Colour sectionColour(const std::string& type) {

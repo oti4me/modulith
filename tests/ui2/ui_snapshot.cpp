@@ -70,9 +70,25 @@ int main(int argc, char* argv[]) {
   // "--theme <name>": one of the built-in themes.
   int theme_flag = args.indexOf("--theme");
   if (theme_flag >= 0 && theme_flag + 1 < args.size()) {
-    for (const modulith::ui2::Theme& theme : modulith::ui2::builtInThemes())
-      if (juce::String(theme.name).equalsIgnoreCase(args[theme_flag + 1]))
+    for (const modulith::ui2::Theme& theme : modulith::ui2::builtInThemes()) {
+      if (!juce::String(theme.name).equalsIgnoreCase(args[theme_flag + 1]))
+        continue;
+      if (!theme.well && !theme.caps) {
         modulith::ui2::setActiveTheme(theme);
+        continue;
+      }
+      // A two-tone theme is written to a theme file and read back first: its surfaces and
+      // finishes must survive, and the snapshot is drawn from the copy.
+      modulith::ui2::Theme again;
+      bool ok = modulith::ui2::themeFromJson(nlohmann::json::parse(modulith::ui2::themeToJson(theme).dump()), again);
+      ok = ok && again.well && again.caps && again.well->body == theme.well->body && again.caps->text == theme.caps->text &&
+           again.well->accents == theme.well->accents && again.knob_rim == theme.knob_rim &&
+           again.inset_displays == theme.inset_displays && again.body == theme.body;
+      std::printf("two-tone theme file round trip: %s\n", ok ? "ok" : "FAILED");
+      if (!ok)
+        return 1;
+      modulith::ui2::setActiveTheme(again);
+    }
     args.removeRange(theme_flag, 2);
   }
   // "--skin <file>": a theme made from a skin file, by the importer; it is also written

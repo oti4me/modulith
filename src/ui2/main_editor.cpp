@@ -223,7 +223,14 @@ namespace modulith::ui2 {
         g.setColour(skin::kBody);
         for (const auto& filler : fillers_)
           g.fillRect(filler);
-        g.setColour(themed(0x0ebbbbbb));
+        // A two-tone theme's caption bands are its caps.
+        bool two_tone = themeHasSurfaces();
+        juce::Colour band_colour;
+        {
+          ScopedSurface caps(Surface::kCap);
+          band_colour = two_tone ? juce::Colour(skin::kBody) : themed(0x0ebbbbbb);
+        }
+        g.setColour(band_colour);
         for (const auto& header : headers_) {
           auto band = header.area.toFloat();
           juce::Path shape;
@@ -331,7 +338,12 @@ namespace modulith::ui2 {
           addAndMakeVisible(add);
           addAndMakeVisible(options);
         }
+        // On its header band: the caps' colours, for it and what is in it.
+        void paintOverChildren(juce::Graphics&) override { setSurface(previous_surface_); }
+        Surface previous_surface_ = Surface::kDeck;
         void paint(juce::Graphics& g) override {
+          previous_surface_ = currentSurface();
+          setSurface(Surface::kCap);
           auto bounds = getLocalBounds().reduced(10, 0);
           g.setFont(fonts::label(11.0f));
           g.setColour(themed(0xffa66c1a));
@@ -908,6 +920,7 @@ namespace modulith::ui2 {
 
         void paint(juce::Graphics& g) override {
           // On the lanes' header band (painted by the editor): no background of its own.
+          ScopedSurface caps(Surface::kCap);
           for (size_t i = 0; i < tabs.size(); ++i) {
             auto tab = tabArea(static_cast<int>(i));
             bool on = tabs[i].first == selected;
@@ -1218,9 +1231,11 @@ namespace modulith::ui2 {
   class MainEditor::TopBar : public juce::Component {
     public:
       explicit TopBar(UiContext& context) : context_(context) {
+        ScopedSurface caps(Surface::kCap); // colours fixed here are the caps'
         title_.setText(context.effectPlugin() ? "MODULITH FX" : "MODULITH", juce::dontSendNotification);
         title_.setFont(fonts::light(19.0f));
         title_.setColour(juce::Label::textColourId, colours::kAccent);
+        name_.setColour(juce::Label::textColourId, colours::kText);
         addAndMakeVisible(title_);
         name_.setFont(fonts::light(21.0f));
         name_.setJustificationType(juce::Justification::centred);
@@ -1488,7 +1503,11 @@ namespace modulith::ui2 {
         status_.setBounds(name.getX(), 31, name_width, 12);
       }
 
+      // The top bar is a cap: its colours, for it and everything in it.
+      void paintOverChildren(juce::Graphics&) override { setSurface(previous_surface_); }
       void paint(juce::Graphics& g) override {
+        previous_surface_ = currentSurface();
+        setSurface(Surface::kCap);
         g.setColour(skin::kBody);
         g.fillRect(getLocalBounds());
         // Page tabs: a grey rail along the top edge, the active page in the accent colour.
@@ -1539,6 +1558,7 @@ namespace modulith::ui2 {
       }
 
     private:
+      Surface previous_surface_ = Surface::kDeck; // put back once the children are painted
       void loadPatch() {
         juce::File root = context_.library().root();
         root.createDirectory();
@@ -1668,6 +1688,7 @@ namespace modulith::ui2 {
     public:
       static constexpr int kHeight = 20;
       explicit Footer(UiContext& context) : context_(context) {
+        ScopedSurface caps(Surface::kCap);
         readout_.setFont(fonts::label(11.0f));
         readout_.setColour(juce::Label::textColourId, colours::kDimText);
         readout_.setJustificationType(juce::Justification::centredRight);
@@ -1682,7 +1703,12 @@ namespace modulith::ui2 {
                          juce::dontSendNotification);
       }
       void resized() override { readout_.setBounds(getLocalBounds().reduced(10, 0).removeFromRight(170)); }
+      // A cap, as the top bar is.
+      void paintOverChildren(juce::Graphics&) override { setSurface(previous_surface_); }
+      Surface previous_surface_ = Surface::kDeck;
       void paint(juce::Graphics& g) override {
+        previous_surface_ = currentSurface();
+        setSurface(Surface::kCap);
         g.setColour(skin::kBody);
         g.fillRect(getLocalBounds());
         g.setColour(themed(0x14bbbbbb));
@@ -1721,7 +1747,7 @@ namespace modulith::ui2 {
     sequencer_->onExpand = [this] { resized(); };
     addChildComponent(*sequencer_);
     // The keyboard along the foot of every page (what the sequencer has chosen lit on its page).
-    keys_ = std::make_unique<KeyStrip>(context);
+    keys_ = std::make_unique<OnSurface<KeyStrip>>(context); // in a two-tone theme, on the chassis
     keys_->chosen = [this] { return sequencer_->isVisible() ? sequencer_->chosenNotes() : std::vector<int>(); };
     keys_->onMenu = [this] { keyboardMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(keys_.get())); };
     addAndMakeVisible(*keys_);
@@ -1773,11 +1799,14 @@ namespace modulith::ui2 {
       repaint();
     };
     // Minimised with a double-click on its header (no button for it); brought back with this.
-    modulator_expand_ = std::make_unique<IconButton>(IconButton::Kind::kPanel);
+    modulator_expand_ = std::make_unique<OnSurface<IconButton>>(IconButton::Kind::kPanel);
     modulator_expand_->setTooltip("Show the modulation section");
     modulator_expand_->onClick = fold;
     addChildComponent(*modulator_expand_);
-    modulation_power_.colour = colours::kModulation;
+    {
+      ScopedSurface caps(Surface::kCap); // on the header band
+      modulation_power_.colour = colours::kModulation;
+    }
     modulation_power_.setTooltip("All modulators on / off");
     modulation_power_.onClick = [this] {
       // Every modulator at once, as one step to undo.
@@ -1804,7 +1833,7 @@ namespace modulith::ui2 {
     voice_bar_->onCollapseChanged = [this] { resized(); };
     addAndMakeVisible(*voice_bar_);
     // Folded, the voice bar leaves no strip behind: this, on the modulation header, brings it back.
-    voice_show_ = std::make_unique<FlatButton>("Voice");
+    voice_show_ = std::make_unique<OnSurface<FlatButton>>("Voice");
     voice_show_->setTooltip("Show the voice settings");
     voice_show_->onClick = [this] {
       context_.layout().voice_collapsed = false;
@@ -1813,7 +1842,10 @@ namespace modulith::ui2 {
     };
     addChildComponent(*voice_show_);
     lane_route_.setFont(fonts::label(11.0f));
-    lane_route_.setColour(juce::Label::textColourId, themed(0xff9a9ca0));
+    {
+      ScopedSurface caps(Surface::kCap);
+      lane_route_.setColour(juce::Label::textColourId, themed(0xff9a9ca0));
+    }
     lane_route_.setJustificationType(juce::Justification::centredRight);
     addAndMakeVisible(lane_route_);
     modulator_view_.setViewedComponent(&modulator_canvas_, false);
@@ -2452,7 +2484,7 @@ namespace modulith::ui2 {
       }
     }
     // "+ Generator" stays visible under the generator list (placed in resized()).
-    add_chain_ = std::make_unique<FlatButton>("+ Generator");
+    add_chain_ = std::make_unique<OnSurface<FlatButton>>("+ Generator"); // on the chassis, under the plates
     add_chain_->onClick = [this] {
       showAddMenu(add_chain_.get(), {}, kSourceTypes,
                   [this](const std::string& type) { context_.check(!context_.editor().addChain(type).empty()); });
@@ -2585,7 +2617,8 @@ namespace modulith::ui2 {
       if (const graph::NodeType* type = graph::findNodeType(fader->type)) {
         for (const graph::ParamSpec& spec : type->params) {
           if (spec.name == "gain") {
-            lane_level_ = std::make_unique<ParamControl>(context_, fader->id, spec, themed(0x99bbbbbb));
+            ScopedSurface caps(Surface::kCap); // on the lanes' header band
+            lane_level_ = std::make_unique<OnSurface<ParamControl>>(context_, fader->id, spec, themed(0x99bbbbbb));
             lane_level_->setStyle(ParamControl::Style::kHSlider);
             lane_level_->setFaderLook();
             addAndMakeVisible(*lane_level_);
@@ -2593,7 +2626,7 @@ namespace modulith::ui2 {
         }
       }
       {
-        auto options = std::make_unique<IconButton>(IconButton::Kind::kDots);
+        auto options = std::make_unique<OnSurface<IconButton>>(IconButton::Kind::kDots);
         options->setTooltip(lane ? "Lane output, rename, remove" : "Remove all effects");
         options->onClick = [this, lane_id] { showLaneMenu(lane_id); };
         addAndMakeVisible(*options);
@@ -2647,7 +2680,7 @@ namespace modulith::ui2 {
     }
     // Pinned at the right of the strip (placed in resized()): add, expand all, collapse all,
     // remove all. The sequencer's lanes are strips here and removed on their own page.
-    add_modulator_ = std::make_unique<StripTools>("modulators");
+    add_modulator_ = std::make_unique<OnSurface<StripTools>>("modulators"); // on the header band
     add_modulator_->onAdd = [this](juce::Component* anchor) { showModulatorMenu(anchor); };
     add_modulator_->onExpandAll = [this] {
       collapsed_.clear();
@@ -3049,9 +3082,29 @@ namespace modulith::ui2 {
   }
 
   void MainEditor::paint(juce::Graphics& g) {
-    // The board: one body colour. Sections are boxes on it, grouped by four frames.
-    g.fillAll(skin::kBody);
     bool matrix = !matrix_frame_.isEmpty();
+    bool two_tone = themeHasSurfaces();
+    if (two_tone) {
+      // A two-tone theme: a dark chassis, each framed section's inside the panels' deck (the
+      // generators' plates are the deck themselves).
+      {
+        ScopedSurface chassis(Surface::kCap);
+        g.fillAll(themed(0xff1b1c1e));
+      }
+      g.setColour(skin::kBody);
+      for (const auto& frame : { macro_frame_, matrix ? juce::Rectangle<int>() : lane_frame_, modulator_frame_, overview_frame_,
+                                 matrix_frame_ })
+        if (!frame.isEmpty())
+          g.fillRect(frame.reduced(1));
+    }
+    else {
+      // The board: one body colour. Sections are boxes on it, grouped by four frames.
+      g.fillAll(skin::kBody);
+    }
+    // The frames, the header bands and their titles are the caps (in most themes, the same).
+    ScopedSurface caps(Surface::kCap);
+    // A header band: a faint lift over the board, or in a two-tone theme the cap itself.
+    juce::Colour band_colour = two_tone ? juce::Colour(skin::kBody) : themed(0x0ebbbbbb);
     // The matrix, sequencer and advanced pages' sections are boxes of their own: no frame
     // around them all.
     bool page_framed = false;
@@ -3096,7 +3149,7 @@ namespace modulith::ui2 {
       auto band = lane_header_.toFloat();
       juce::Path shape;
       shape.addRoundedRectangle(band.getX(), band.getY(), band.getWidth(), band.getHeight(), 3.5f, 3.5f, true, !lanes_flush, false, false);
-      g.setColour(themed(0x0ebbbbbb));
+      g.setColour(band_colour);
       g.fillPath(shape);
       g.setColour(themed(0xff1c1d20));
       g.fillRect(band.getX(), band.getBottom(), band.getWidth(), 1.0f);
@@ -3116,7 +3169,7 @@ namespace modulith::ui2 {
       bool round_right = reaches_right && !flush_right;
       shape.addRoundedRectangle(band.getX(), band.getY(), band.getWidth(), band.getHeight(), 3.5f, 3.5f, !joined, round_right,
                                 modulators_collapsed_ && !joined, modulators_collapsed_ && round_right);
-      g.setColour(themed(0x0ebbbbbb));
+      g.setColour(band_colour);
       g.fillPath(shape);
       if (!modulators_collapsed_) {
         g.setColour(themed(0xff1c1d20));

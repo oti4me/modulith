@@ -513,7 +513,8 @@ namespace modulith::ui2 {
       }
 
       void paint(juce::Graphics& g) override {
-        g.setColour(colours::kDimText.brighter(0.2f));
+        // Lifted a little on a dark panel; on a light one that would wash it out.
+        g.setColour(activeTheme().dark ? colours::kDimText.brighter(0.2f) : juce::Colour(colours::kDimText));
         g.setFont(fonts::label(11.0f));
         g.drawText("VOICE", 0, 7, getWidth(), 14, juce::Justification::centred);
         g.setColour(skin::kBodyText);

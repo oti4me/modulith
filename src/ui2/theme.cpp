@@ -100,6 +100,50 @@ namespace modulith::ui2 {
                             { { "generator", rgb(0x0f7ad6) }, { "filter", rgb(0xe2571c) }, { "envelope", rgb(0xd42a5b) },
                               { "lfo", rgb(0x1f9d4d) }, { "random", rgb(0x7a4fd6) }, { "macro", rgb(0x0b9a8f) },
                               { "effect", rgb(0x0b9a8f) }, { "modulation", rgb(0xe08a00) } }));
+
+      // Two-tone hardware themes: light metal decks, dark displays set into them, dark caps.
+      auto surface = [](Theme theme) { return std::make_shared<const Theme>(std::move(theme)); };
+      {
+        Theme steel = make("Steel Deck", false, 0x6c7781, 0x8e99a3, 0x9ea9b2, 0xadb7c0, 0x98a3ad, 0x46525c, 0x1b2227,
+                           0x0b0f12,
+                           { { "generator", rgb(0x3d9a1f) }, { "filter", rgb(0xe2601a) }, { "envelope", rgb(0xd42a62) },
+                             { "lfo", rgb(0x2f9a33) }, { "random", rgb(0x2f62d6) }, { "macro", rgb(0x0e86c4) },
+                             { "effect", rgb(0x0e86c4) }, { "modulation", rgb(0xd97a06) }, { "fx.chorus", rgb(0x4a8a10) }, { "fx.compressor", rgb(0x0b8f6c) },
+                             { "fx.delay", rgb(0xb0369e) }, { "fx.distortion", rgb(0xc41d13) }, { "fx.eq", rgb(0x5a3fd6) },
+                             { "fx.flanger", rgb(0x9a7c00) }, { "fx.phaser", rgb(0x8a36a8) }, { "fx.reverb", rgb(0xa8522f) },
+                             { "fx.filter", rgb(0xd2521a) } });
+        std::map<std::string, juce::Colour> lit = { { "generator", rgb(0x9fe05a) }, { "filter", rgb(0xff8a3d) },
+                                                    { "envelope", rgb(0xef4f86) },  { "lfo", rgb(0x7fd04f) },
+                                                    { "random", rgb(0x6b97ff) },    { "macro", rgb(0x36b6ea) },
+                                                    { "effect", rgb(0x36b6ea) },    { "modulation", rgb(0xf0a23a) } };
+        steel.well = surface(make("Steel Deck display", true, 0x05080a, 0x0b1115, 0x0d1418, 0x0f171c, 0x101a20, 0x6f8794,
+                                  0xcfe0ea, 0xeef6fb, lit));
+        steel.caps = surface(make("Steel Deck caps", true, 0x07090b, 0x101316, 0x15191d, 0x1c2228, 0x252c33, 0x8d99a3,
+                                  0xdfe6ec, 0xf4f7f9, lit));
+        steel.inset_displays = true;
+        themes.push_back(steel);
+      }
+      {
+        Theme metal = make("Modern Metal", false, 0x5c6976, 0x7f8d9a, 0x91a0ad, 0x9eacb9, 0x8d9ba8, 0x36414b, 0x12181d,
+                           0x070a0d,
+                           { { "generator", rgb(0x3f9c22) }, { "filter", rgb(0xe86a1f) }, { "envelope", rgb(0xd93268) },
+                             { "lfo", rgb(0x2e9c3a) }, { "random", rgb(0x3366e0) }, { "macro", rgb(0x1a8fd6) },
+                             { "effect", rgb(0x1a8fd6) }, { "modulation", rgb(0xdc7d0a) }, { "fx.chorus", rgb(0x4a8a10) }, { "fx.compressor", rgb(0x0b8f6c) },
+                             { "fx.delay", rgb(0xb0369e) }, { "fx.distortion", rgb(0xc41d13) }, { "fx.eq", rgb(0x5a3fd6) },
+                             { "fx.flanger", rgb(0x9a7c00) }, { "fx.phaser", rgb(0x8a36a8) }, { "fx.reverb", rgb(0xa8522f) },
+                             { "fx.filter", rgb(0xd2521a) } });
+        std::map<std::string, juce::Colour> lit = { { "generator", rgb(0xa8e35e) }, { "filter", rgb(0xff9246) },
+                                                    { "envelope", rgb(0xff5f90) },  { "lfo", rgb(0x62d85a) },
+                                                    { "random", rgb(0x6ea3ff) },    { "macro", rgb(0x3fbaff) },
+                                                    { "effect", rgb(0x3fbaff) },    { "modulation", rgb(0xffb34c) } };
+        metal.well = surface(make("Modern Metal display", true, 0x05080b, 0x0e151b, 0x121b22, 0x151e26, 0x18222b, 0x6f8696,
+                                  0xd8e8f4, 0xf0f7fc, lit));
+        metal.caps = surface(make("Modern Metal caps", true, 0x040608, 0x0d1115, 0x12171c, 0x1b2229, 0x252e37, 0x83909c,
+                                  0xe4ebf1, 0xf6f9fb, lit));
+        metal.knob_rim = true;
+        metal.inset_displays = true;
+        themes.push_back(metal);
+      }
       return themes;
     }
 
@@ -107,29 +151,51 @@ namespace modulith::ui2 {
       return 0.299f * colour.getFloatRed() + 0.587f * colour.getFloatGreen() + 0.114f * colour.getFloatBlue();
     }
 
+    // The neutral ladder of one surface: the default theme's luminances against the colours
+    // that play those parts there.
+    struct Ladder {
+        std::array<float, 12> keys{};
+        std::array<juce::Colour, 12> colours{};
+        bool dark = true;
+        juce::Colour body;
+        const Theme* theme = nullptr; // the surface's colours (its accents, when it has any)
+    };
+
     struct State {
         Theme theme = defaultTheme();
         Theme reference = defaultTheme();
         bool is_default = true;
         int revision = 0;
-        // The neutral ladder: the default theme's luminances against the active theme's colours.
-        std::array<float, 12> keys{};
-        std::array<juce::Colour, 12> colours{};
+        std::array<Ladder, 3> ladders; // by Surface
 
         State() { rebuild(); }
+
+        const Theme& surfaceTheme(Surface surface) const {
+          if (surface == Surface::kDisplay && theme.well)
+            return *theme.well;
+          if (surface == Surface::kCap && theme.caps)
+            return *theme.caps;
+          return theme;
+        }
 
         void rebuild() {
           const Theme& d = reference;
           const juce::Colour from[] = { d.shadow, d.border, d.window, d.column, d.body, d.display,
                                         d.grid,   d.disabled, d.dim, d.text, d.bright, juce::Colour(0xffffffff) };
-          // Past "bright" the default theme goes to white; a light theme goes on to black.
-          juce::Colour beyond = theme.dark ? juce::Colour(0xffffffff)
-                                           : theme.bright.interpolatedWith(juce::Colour(0xff000000), 0.6f);
-          const juce::Colour to[] = { theme.shadow, theme.border, theme.window, theme.column, theme.body, theme.display,
-                                      theme.grid,   theme.disabled, theme.dim, theme.text, theme.bright, beyond };
-          for (size_t i = 0; i < keys.size(); ++i) {
-            keys[i] = luminance(from[i]);
-            colours[i] = to[i];
+          for (Surface surface : { Surface::kDeck, Surface::kDisplay, Surface::kCap }) {
+            const Theme& t = surfaceTheme(surface);
+            Ladder& ladder = ladders[static_cast<size_t>(surface)];
+            // Past "bright" the default theme goes to white; a light theme goes on to black.
+            juce::Colour beyond = t.dark ? juce::Colour(0xffffffff) : t.bright.interpolatedWith(juce::Colour(0xff000000), 0.6f);
+            const juce::Colour to[] = { t.shadow, t.border, t.window, t.column, t.body, t.display,
+                                        t.grid,   t.disabled, t.dim, t.text, t.bright, beyond };
+            for (size_t i = 0; i < ladder.keys.size(); ++i) {
+              ladder.keys[i] = luminance(from[i]);
+              ladder.colours[i] = to[i];
+            }
+            ladder.dark = t.dark;
+            ladder.body = t.body;
+            ladder.theme = &t;
           }
         }
     };
@@ -137,6 +203,18 @@ namespace modulith::ui2 {
     State& state() {
       static State instance;
       return instance;
+    }
+
+    thread_local Surface g_surface = Surface::kDeck;
+
+    const Ladder& ladder() {
+      return state().ladders[static_cast<size_t>(g_surface)];
+    }
+
+    // The accents a surface draws with: its own, else the theme's.
+    const Theme& accentTheme() {
+      const Theme* surface = ladder().theme;
+      return surface && !surface->accents.empty() ? *surface : state().theme;
     }
 
     // The theme's accent for a kind. Effects without a colour of their own take the default
@@ -153,7 +231,7 @@ namespace modulith::ui2 {
       return juce::Colour::fromHSV(own->second.getHue(), fallback.getSaturation(), fallback.getBrightness(), 1.0f);
     }
 
-    juce::Colour neutral(const State& s, juce::Colour colour) {
+    juce::Colour neutral(const Ladder& s, juce::Colour colour) {
       float key = luminance(colour);
       size_t upper = 1;
       while (upper < s.keys.size() - 1 && s.keys[upper] < key)
@@ -167,6 +245,25 @@ namespace modulith::ui2 {
       return colour.getSaturation() > 0.35f && colour.getBrightness() > 0.2f;
     }
 
+    // WCAG relative luminance, for contrast.
+    float relativeLuminance(juce::Colour colour) {
+      auto channel = [](float c) { return c <= 0.03928f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+      return 0.2126f * channel(colour.getFloatRed()) + 0.7152f * channel(colour.getFloatGreen()) +
+             0.0722f * channel(colour.getFloatBlue());
+    }
+
+    float contrast(juce::Colour a, juce::Colour b) {
+      float x = relativeLuminance(a), y = relativeLuminance(b);
+      return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f);
+    }
+
+    // A two-tone theme's light deck: a solid accent darkened until it reads against the deck.
+    juce::Colour readableOnDeck(juce::Colour colour, juce::Colour body) {
+      for (int i = 0; i < 12 && contrast(colour, body) < 3.0f; ++i)
+        colour = colour.withMultipliedBrightness(0.86f);
+      return colour;
+    }
+
     // `colour` is a shade of `from`: the same shade of `to`.
     juce::Colour reshade(juce::Colour colour, juce::Colour from, juce::Colour to) {
       float hue = to.getHue() + (colour.getHue() - from.getHue());
@@ -178,12 +275,18 @@ namespace modulith::ui2 {
       float alpha = colour.getFloatAlpha();
       // A much darker shade of an accent is a tinted backing in the default theme: on a
       // light theme it is a light tint of the accent instead of a dark block.
-      if (!state().theme.dark && from.getBrightness() > 0.01f && colour.getBrightness() / from.getBrightness() < 0.6f)
-        return state().theme.body.interpolatedWith(to, 0.28f).withAlpha(alpha);
+      const Ladder& surface = ladder();
+      if (!surface.dark && from.getBrightness() > 0.01f && colour.getBrightness() / from.getBrightness() < 0.6f)
+        return surface.body.interpolatedWith(to, 0.28f).withAlpha(alpha);
       // Over a light body a see-through accent washes out: it is drawn more solid there.
-      if (!state().theme.dark && alpha >= 0.5f)
+      if (!surface.dark && alpha >= 0.5f)
         alpha = 1.0f - (1.0f - alpha) * (1.0f - alpha);
-      return juce::Colour::fromHSV(hue, juce::jlimit(0.0f, 1.0f, saturation), juce::jlimit(0.0f, 1.0f, brightness), alpha);
+      juce::Colour result = juce::Colour::fromHSV(hue, juce::jlimit(0.0f, 1.0f, saturation), juce::jlimit(0.0f, 1.0f, brightness), alpha);
+      // On a two-tone theme's light deck a mostly solid accent (a heading, an arc) is drawn
+      // solid, and dark enough to read.
+      if (!surface.dark && alpha >= 0.5f && (state().theme.well || state().theme.caps))
+        result = readableOnDeck(result.withAlpha(1.0f), surface.body);
+      return result;
     }
 
     float hueDistance(float a, float b) {
@@ -205,6 +308,19 @@ namespace modulith::ui2 {
     return state().revision;
   }
 
+  Surface currentSurface() {
+    return g_surface;
+  }
+
+  void setSurface(Surface surface) {
+    g_surface = surface;
+  }
+
+  bool themeHasSurfaces() {
+    const Theme& theme = state().theme;
+    return theme.well != nullptr || theme.caps != nullptr;
+  }
+
   void setActiveTheme(const Theme& theme) {
     State& s = state();
     s.theme = finish(theme);
@@ -219,8 +335,8 @@ namespace modulith::ui2 {
     if (s.is_default)
       return colour;
     if (!isAccent(colour))
-      return neutral(s, colour);
-    return reshade(colour, accentOf(s.reference, s.reference, kind), accentOf(s.theme, s.reference, kind));
+      return neutral(ladder(), colour);
+    return reshade(colour, accentOf(s.reference, s.reference, kind), accentOf(accentTheme(), s.reference, kind));
   }
 
   juce::Colour themed(juce::uint32 argb) {
@@ -229,7 +345,7 @@ namespace modulith::ui2 {
     if (s.is_default || colour.isTransparent())
       return colour;
     if (!isAccent(colour))
-      return neutral(s, colour);
+      return neutral(ladder(), colour);
     // Pure reds are warnings (clipping): they stay red in every theme.
     float hue = colour.getHue();
     if (hueDistance(hue, 0.0f) < 0.012f)
@@ -245,7 +361,7 @@ namespace modulith::ui2 {
         best = kind;
       }
     }
-    return reshade(colour, s.reference.accents.at(best), accentOf(s.theme, s.reference, best));
+    return reshade(colour, s.reference.accents.at(best), accentOf(accentTheme(), s.reference, best));
   }
 
   std::string accentKind(const std::string& type) {
@@ -313,19 +429,63 @@ namespace modulith::ui2 {
     }
   } // namespace
 
+  namespace {
+    json coloursToJson(const Theme& theme) {
+      json data;
+      data["dark"] = theme.dark;
+      json colours = json::object();
+      for (size_t i = 0; i < std::size(kNeutralNames); ++i)
+        colours[kNeutralNames[i]] = hex(theme.*kNeutralFields[i]);
+      data["colours"] = colours;
+      json accents = json::object();
+      for (const auto& [kind, colour] : theme.accents)
+        accents[kind] = hex(colour);
+      data["accents"] = accents;
+      return data;
+    }
+
+    // Neutrals (and accents) from `data`: false when a needed colour is missing or unreadable.
+    bool coloursFromJson(const json& data, Theme& result) {
+      if (!data.is_object() || !(data.count("colours") > 0) || !data.at("colours").is_object())
+        return false;
+      const json& colours = data.at("colours");
+      // The seven a theme cannot do without; the rest are derived when missing.
+      for (const char* needed : { "border", "window", "column", "body", "display", "dim", "text", "bright" }) {
+        if (!(colours.count(needed) > 0))
+          return false;
+      }
+      for (size_t i = 0; i < std::size(kNeutralNames); ++i) {
+        if ((colours.count(kNeutralNames[i]) > 0) && !readHex(colours.at(kNeutralNames[i]), result.*kNeutralFields[i]))
+          return false;
+      }
+      result.dark = data.value("dark", luminance(result.body) < 0.5f);
+      if ((data.count("accents") > 0) && data.at("accents").is_object()) {
+        for (auto it = data.at("accents").begin(); it != data.at("accents").end(); ++it) {
+          juce::Colour colour;
+          if (readHex(it.value(), colour))
+            result.accents[it.key()] = colour;
+        }
+      }
+      return true;
+    }
+  } // namespace
+
   json themeToJson(const Theme& theme) {
-    json data;
+    json data = coloursToJson(theme);
     data["modulith_theme"] = 1;
     data["name"] = theme.name;
-    data["dark"] = theme.dark;
-    json colours = json::object();
-    for (size_t i = 0; i < std::size(kNeutralNames); ++i)
-      colours[kNeutralNames[i]] = hex(theme.*kNeutralFields[i]);
-    data["colours"] = colours;
-    json accents = json::object();
-    for (const auto& [kind, colour] : theme.accents)
-      accents[kind] = hex(colour);
-    data["accents"] = accents;
+    if (theme.well || theme.caps) {
+      json surfaces = json::object();
+      if (theme.well)
+        surfaces["well"] = coloursToJson(*theme.well);
+      if (theme.caps)
+        surfaces["caps"] = coloursToJson(*theme.caps);
+      data["surfaces"] = surfaces;
+    }
+    if (theme.knob_rim)
+      data["knob_rim"] = true;
+    if (theme.inset_displays)
+      data["inset_displays"] = true;
     return data;
   }
 
@@ -335,26 +495,22 @@ namespace modulith::ui2 {
       return false;
     Theme result;
     result.name = data.value("name", std::string());
-    if (result.name.empty())
+    if (result.name.empty() || !coloursFromJson(data, result))
       return false;
-    const json& colours = data.at("colours");
-    // The seven a theme cannot do without; the rest are derived when missing.
-    for (const char* needed : { "border", "window", "column", "body", "display", "dim", "text", "bright" }) {
-      if (!(colours.count(needed) > 0))
-        return false;
-    }
-    for (size_t i = 0; i < std::size(kNeutralNames); ++i) {
-      if ((colours.count(kNeutralNames[i]) > 0) && !readHex(colours.at(kNeutralNames[i]), result.*kNeutralFields[i]))
-        return false;
-    }
-    result.dark = data.value("dark", luminance(result.body) < 0.5f);
-    if ((data.count("accents") > 0) && data.at("accents").is_object()) {
-      for (auto it = data.at("accents").begin(); it != data.at("accents").end(); ++it) {
-        juce::Colour colour;
-        if (readHex(it.value(), colour))
-          result.accents[it.key()] = colour;
+    if ((data.count("surfaces") > 0) && data.at("surfaces").is_object()) {
+      const json& surfaces = data.at("surfaces");
+      for (const char* key : { "well", "caps" }) {
+        if (!(surfaces.count(key) > 0))
+          continue;
+        Theme surface;
+        surface.name = result.name + " " + key;
+        if (!coloursFromJson(surfaces.at(key), surface))
+          return false;
+        (std::string(key) == "well" ? result.well : result.caps) = std::make_shared<const Theme>(finish(surface));
       }
     }
+    result.knob_rim = data.value("knob_rim", false);
+    result.inset_displays = data.value("inset_displays", false);
     theme = finish(result);
     return true;
   }

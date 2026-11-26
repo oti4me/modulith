@@ -30,6 +30,7 @@
 #include "json/json.h"
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -44,7 +45,28 @@ namespace modulith::ui2 {
       // Accents by kind: "generator", "filter", "envelope", "lfo", "random", "macro",
       // "effect", "modulation", and optionally one per effect ("fx.chorus", "fx.delay"...).
       std::map<std::string, juce::Colour> accents;
+      // A two-tone theme: its own neutrals (and accents, when given) for the displays set into
+      // the panels and for the header caps and chassis. Null: the ones above serve there too.
+      std::shared_ptr<const Theme> well, caps;
+      bool knob_rim = false; // knobs with a bright metal rim around a dark cap
+      bool inset_displays = false; // displays drawn sunk into the panel
   };
+
+  // Where a colour is being drawn. A two-tone theme gives each its own neutrals; every other
+  // theme has one set for all three. Painting is on the panels' deck unless it says otherwise.
+  enum class Surface { kDeck, kDisplay, kCap };
+  Surface currentSurface();
+  void setSurface(Surface surface);
+  // Colours asked for while this lives are the surface's.
+  struct ScopedSurface {
+      explicit ScopedSurface(Surface surface) : previous(currentSurface()) { setSurface(surface); }
+      ~ScopedSurface() { setSurface(previous); }
+      ScopedSurface(const ScopedSurface&) = delete;
+      ScopedSurface& operator=(const ScopedSurface&) = delete;
+      Surface previous;
+  };
+  // The active theme draws its surfaces differently (a deck, displays and caps of their own).
+  bool themeHasSurfaces();
 
   // The built-in themes; the first is the default.
   const std::vector<Theme>& builtInThemes();
@@ -93,6 +115,27 @@ namespace modulith::ui2 {
   // The chosen theme's name is kept in the person's settings; this applies it once at start.
   void loadThemePreference(const juce::File& themes_folder);
   void saveThemePreference(const std::string& name);
+  // A component (and everything inside it) drawn on another surface: a header cap's buttons
+  // and labels. Its own paint sets the surface; its children paint before it is put back.
+  template <typename C>
+  class OnSurface : public C {
+    public:
+      using C::C;
+      Surface surface = Surface::kCap;
+      void paint(juce::Graphics& g) override {
+        previous_ = currentSurface();
+        setSurface(surface);
+        C::paint(g);
+      }
+      void paintOverChildren(juce::Graphics& g) override {
+        C::paintOverChildren(g);
+        setSurface(previous_);
+      }
+
+    private:
+      Surface previous_ = Surface::kDeck;
+  };
+
   // An on/off choice about the editor kept for every project (beside the theme's).
   bool interfacePreference(const std::string& key, bool fallback);
   // `save` false: for this session only (tools that draw the editor a given way).

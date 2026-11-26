@@ -140,7 +140,7 @@ namespace modulith::ui2 {
       bool& modulators_collapsed_ = context_.layout().modulators_collapsed;
       std::unique_ptr<IconButton> modulator_expand_; // on the thin bar: bring it back
       std::unique_ptr<juce::Button> voice_show_; // on the header while the voice bar is folded away
-      PowerDot modulation_power_; // every modulator on or off
+      OnSurface<PowerDot> modulation_power_; // every modulator on or off (on the header band)
       juce::Rectangle<int> modulation_strip_;
       void refreshModulationPower();
       // The column's heading: switches between macros 1 to 8 and 9 to 16.
@@ -155,7 +155,7 @@ namespace modulith::ui2 {
       bool isEmptySpace(juce::Component* component) const;
       float& split_ = context_.layout().split;
       // Lane row: where the selected lane goes, its level, its options.
-      juce::Label lane_route_;
+      OnSurface<juce::Label> lane_route_; // on the lanes' header band
       std::unique_ptr<ParamControl> lane_level_;
       std::unique_ptr<juce::Button> lane_options_;
       juce::Rectangle<int> macro_frame_, generator_frame_, lane_frame_, modulator_frame_, matrix_frame_;

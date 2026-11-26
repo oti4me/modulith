@@ -55,6 +55,9 @@ target_sources(modulith_ui_snapshot PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui2/ui_
 modulith_configure_target(modulith_ui_snapshot GUI)
 target_link_libraries(modulith_ui_snapshot PRIVATE modulith_ui2)
 add_test(NAME ui2_snapshot COMMAND modulith_ui_snapshot "${CMAKE_CURRENT_BINARY_DIR}/ui2_snapshot.png")
+# The two-tone hardware themes: their theme file round trip, and the page drawn from the copy.
+add_test(NAME ui2_theme_steel_deck COMMAND modulith_ui_snapshot "${CMAKE_CURRENT_BINARY_DIR}/ui2_steel_deck.png" --theme "Steel Deck")
+add_test(NAME ui2_theme_modern_metal COMMAND modulith_ui_snapshot "${CMAKE_CURRENT_BINARY_DIR}/ui2_modern_metal.png" --theme "Modern Metal")
 set_tests_properties(ui2_snapshot PROPERTIES LABELS "unit")
 add_test(NAME ui2_wavetable_editor COMMAND modulith_ui_snapshot "${CMAKE_CURRENT_BINARY_DIR}/ui2_wavetable.png" --wavetable)
 set_tests_properties(ui2_wavetable_editor PROPERTIES LABELS "unit")
