@@ -278,48 +278,65 @@ namespace modulith::ui2 {
   };
 
   namespace {
-    // The generator column's header, as the lanes' is theirs: a plate with a band, the title and
-    // how many, then + (add a generator) and the column's menu.
-    class GeneratorsHeader : public juce::Component {
+    // The generator column's header, drawn as the lanes' is: the same frame (with its halo, so
+    // the component is placed 1 px larger all round), the same band, the title where a lane's
+    // tab sits with the selected tab's underline, + right after it, the menu's dots at the right.
+    class GeneratorsHeader : public juce::Component, public juce::SettableTooltipClient {
       public:
+        static constexpr int kPad = 3; // as the lanes' row sits inside their frame
         GeneratorsHeader() {
-          add.setTooltip("Add a generator");
           options.setTooltip("Expand or collapse every generator");
-          addAndMakeVisible(add);
           addAndMakeVisible(options);
         }
         int count = 0;
-        IconButton add{ IconButton::Kind::kPlus };
         IconButton options{ IconButton::Kind::kDots };
         std::function<void()> onMenu;
+        std::function<void()> onAdd;
 
         void paint(juce::Graphics& g) override {
-          auto plate = getLocalBounds().toFloat().reduced(0.5f);
-          g.setColour(themed(0xff2a2c31));
-          g.fillRoundedRectangle(plate, 6.0f);
+          auto box = frame().toFloat().reduced(0.5f);
           g.setColour(themed(0x0ebbbbbb));
-          g.fillRoundedRectangle(plate.reduced(0.5f), 5.5f);
-          g.setColour(themed(0xff121315));
-          g.drawRoundedRectangle(plate, 6.0f, 1.0f);
-          auto text = getLocalBounds().reduced(18, 0);
+          g.fillRoundedRectangle(box.reduced(0.5f), 3.5f);
+          g.setColour(themed(0x12bb7500));
+          g.drawRoundedRectangle(box.expanded(1.0f), 5.0f, 1.0f);
+          g.setColour(themed(0xff161614));
+          g.drawRoundedRectangle(box, 4.0f, 1.0f);
+
           g.setFont(fonts::label(13.0f));
-          g.setColour(colours::kText);
-          juce::String title = "GENERATORS";
-          int width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), title)) + 10;
-          g.drawText(title, text.removeFromLeft(width), juce::Justification::centredLeft);
+          auto tab = titleArea();
+          g.setColour(colours::kAccent);
+          g.drawText("GENERATORS", tab, juce::Justification::centred);
+          g.fillRect(tab.toFloat().removeFromBottom(2.0f).reduced(8.0f, 0.0f));
           g.setColour(colours::kDimText);
-          g.drawText(juce::String(count), text.removeFromLeft(40), juce::Justification::centredLeft);
+          g.drawText(juce::String(count), countArea(), juce::Justification::centred);
+          g.setColour(colours::kText);
+          g.setFont(fonts::light(20.0f));
+          g.drawText("+", addArea(), juce::Justification::centred);
         }
         void resized() override {
-          auto bounds = getLocalBounds().reduced(8, 0);
-          options.setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(14, 14));
-          bounds.removeFromRight(8);
-          add.setBounds(bounds.removeFromRight(18).withSizeKeepingCentre(12, 12));
+          options.setBounds(row().removeFromRight(22).withSizeKeepingCentre(14, 14));
         }
         void mouseDown(const juce::MouseEvent& event) override {
-          if (event.mods.isPopupMenu() && onMenu)
-            onMenu();
+          if (event.mods.isPopupMenu()) {
+            if (onMenu)
+              onMenu();
+          } else if (addArea().contains(event.getPosition()) && onAdd)
+            onAdd();
         }
+        void mouseMove(const juce::MouseEvent& event) override {
+          setTooltip(addArea().contains(event.getPosition()) ? "Add a generator" : "");
+        }
+        juce::Rectangle<int> addArea() const { return { countArea().getRight(), row().getY() + 1, 32, row().getHeight() - 2 }; }
+
+      private:
+        juce::Rectangle<int> frame() const { return getLocalBounds().reduced(1); }
+        // The lanes' row: inside the frame by the pad, the band reaching down to its foot.
+        juce::Rectangle<int> row() const { return frame().reduced(kPad, 0).withTrimmedTop(kPad).withHeight(26); }
+        juce::Rectangle<int> titleArea() const {
+          int width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::label(13.0f), "GENERATORS")) + 24;
+          return { row().getX() + 10, row().getY() + 1, width, row().getHeight() - 2 };
+        }
+        juce::Rectangle<int> countArea() const { return { titleArea().getRight(), row().getY() + 1, 22, row().getHeight() - 2 }; }
     };
 
     // A flat text button (section headers, tabs' "+").
@@ -2488,8 +2505,8 @@ namespace modulith::ui2 {
       auto header = std::make_unique<GeneratorsHeader>();
       GeneratorsHeader* raw = header.get();
       raw->count = static_cast<int>(patch.chains.size());
-      raw->add.onClick = [this, raw] {
-        showAddMenu(&raw->add, {}, kSourceTypes,
+      raw->onAdd = [this, raw] {
+        showAddMenu(raw, {}, kSourceTypes,
                     [this](const std::string& type) { context_.check(!context_.editor().addChain(type).empty()); });
       };
       auto menu = [this, raw] {
@@ -3037,7 +3054,8 @@ namespace modulith::ui2 {
       auto generators = generator_frame_.withTrimmedBottom(kPad);
       // The header, its line level with the lanes' header line, then the generators under it.
       if (generators_header_) {
-        generators_header_->setBounds(generators.removeFromTop(30));
+        // 1 px larger all round: its frame's halo lies outside, as the lanes' frame's does.
+        generators_header_->setBounds(generators.removeFromTop(30).expanded(1));
         generators.removeFromTop(8);
       }
       if (add_chain_)
