@@ -96,6 +96,9 @@ namespace modulith::ui2 {
         return result;
       }
 
+      // Flush: panels without gaps, a line after each (they meet the frame around the column).
+      void setFlush(bool flush) { flush_ = flush; }
+
       // What is added from here on belongs together (a generator: its caption, sources and
       // inserts): the column frames it and leaves a gap before the next group.
       void beginGroup() { ++group_; }
@@ -193,7 +196,12 @@ namespace modulith::ui2 {
               int x = left + static_cast<int>(in_row) * (cell + kPad);
               fillers_.push_back({ x, y, left + width - x, row_height });
             }
-            y += row_height + kPad;
+            if (flush_) {
+              dividers_.push_back({ left, y + row_height, width, 1 });
+              y += row_height + 1;
+            }
+            else
+              y += row_height + kPad;
           }
         }
         closeGroup();
@@ -262,6 +270,7 @@ namespace modulith::ui2 {
           int group = -1; // -1: on its own
       };
       int group_ = -1;
+      bool flush_ = false;
       std::vector<juce::Rectangle<int>> groups_;
       std::vector<juce::Rectangle<int>> dividers_;
       struct Header {
@@ -2555,9 +2564,12 @@ namespace modulith::ui2 {
         effects->addPanelRow(std::move(row), 2);
       }
     }
-    else
+    else {
+      // Meeting the lanes' frame and header line: no boxes, no gaps, a line after each.
+      effects->setFlush(true);
       for (const patch::Module& effect : *list)
-        effects->addPanel(std::make_unique<ModulePanel>(context_, effect, PanelRole::kEffect));
+        effects->addPanel(std::make_unique<ModulePanel>(context_, effect, PanelRole::kEffect)).setFramed(false);
+    }
     // "+ Effect" stays visible under the lane's effects (placed in resized()).
     add_effect_ = std::make_unique<FlatButton>("+ Effect");
     add_effect_->onClick = [this, lane_id] {
@@ -2991,7 +3003,8 @@ namespace modulith::ui2 {
     // Generators and lanes share the rest; the grip between them trades width.
     generator_frame_ = bounds.removeFromLeft(juce::roundToInt(bounds.getWidth() * split_));
     column_resizer_->setBounds(bounds.removeFromLeft(6));
-    lane_frame_ = bounds;
+    // Flush with the window's right edge, as the modulators below are.
+    lane_frame_ = bounds.withRight(getWidth());
     {
       // No frame around the generators (their plates group them), so no inset either: the
       // first plate's top lines up with the macro and lane frames beside it.
@@ -3017,10 +3030,11 @@ namespace modulith::ui2 {
     lane_route_.setBounds(row.removeFromRight(170));
     if (lane_tabs_)
       lane_tabs_->setBounds(row);
-    lanes.removeFromTop(kPad);
+    // The effects: right under the header's line, inside the frame's lines, "+ Effect" at the foot.
+    auto effects_area = lane_frame_.reduced(1).withTop(lane_header_.getBottom() + 1);
     if (add_effect_)
-      add_effect_->setBounds(lanes.removeFromBottom(20));
-    effects_view_.setBounds(lanes);
+      add_effect_->setBounds(effects_area.removeFromBottom(20).reduced(kPad, 0));
+    effects_view_.setBounds(effects_area);
     layoutCanvas();
     // Rebuilding the page adds its pieces last, which would put them over an open overlay:
     // the browser and the wavetable editor stay on top.
@@ -3068,8 +3082,10 @@ namespace modulith::ui2 {
     // Flush with the window's right edge: square there.
     bool flush_right = modulator_frame_.getRight() >= getWidth();
     draw_frame(modulator_frame_, !joined, !flush_right, !joined, !flush_right, joined ? macro_frame_ : juce::Rectangle<int>());
-    for (const auto& frame : { matrix ? (page_framed ? matrix_frame_ : juce::Rectangle<int>()) : juce::Rectangle<int>(),
-                               matrix ? juce::Rectangle<int>() : lane_frame_, overview_frame_ }) {
+    bool lanes_flush = !lane_frame_.isEmpty() && lane_frame_.getRight() >= getWidth();
+    if (!matrix && !lane_frame_.isEmpty())
+      draw_frame(lane_frame_, true, !lanes_flush, true, !lanes_flush, {});
+    for (const auto& frame : { matrix ? (page_framed ? matrix_frame_ : juce::Rectangle<int>()) : juce::Rectangle<int>(), overview_frame_ }) {
       if (!frame.isEmpty())
         draw_frame(frame, true, true, true, true, {});
     }
@@ -3078,7 +3094,7 @@ namespace modulith::ui2 {
     if (!lane_header_.isEmpty() && !matrix) {
       auto band = lane_header_.toFloat();
       juce::Path shape;
-      shape.addRoundedRectangle(band.getX(), band.getY(), band.getWidth(), band.getHeight(), 3.5f, 3.5f, true, true, false, false);
+      shape.addRoundedRectangle(band.getX(), band.getY(), band.getWidth(), band.getHeight(), 3.5f, 3.5f, true, !lanes_flush, false, false);
       g.setColour(themed(0x0ebbbbbb));
       g.fillPath(shape);
       g.setColour(themed(0xff1c1d20));
