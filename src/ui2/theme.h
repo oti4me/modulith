@@ -50,6 +50,7 @@ namespace modulith::ui2 {
       std::shared_ptr<const Theme> well, caps;
       bool knob_rim = false; // knobs with a bright metal rim around a dark cap
       bool inset_displays = false; // displays drawn sunk into the panel
+      bool condensed_labels = false; // labels in a condensed face (Barlow Semi Condensed), as engraved on hardware
   };
 
   // Where a colour is being drawn. A two-tone theme gives each its own neutrals; every other

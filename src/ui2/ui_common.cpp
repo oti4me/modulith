@@ -705,6 +705,12 @@ namespace modulith::ui2 {
 
     juce::Font label(float size) {
       static juce::Typeface::Ptr face = typeface(BinaryData::LatoRegular_ttf, BinaryData::LatoRegular_ttfSize);
+      // A hardware theme's labels: a condensed face, a touch larger to match Lato's x-height.
+      if (activeTheme().condensed_labels) {
+        static juce::Typeface::Ptr condensed =
+            typeface(BinaryData::BarlowSemiCondensedMedium_ttf, BinaryData::BarlowSemiCondensedMedium_ttfSize);
+        return juce::Font(juce::FontOptions(condensed).withHeight(size * 1.06f));
+      }
       return juce::Font(juce::FontOptions(face).withHeight(size));
     }
 

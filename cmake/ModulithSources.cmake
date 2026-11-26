@@ -13,6 +13,7 @@ juce_add_binary_data(modulith_resources
     "${MODULITH_ROOT}/tunings/7 Limit.scl"
     "${MODULITH_ROOT}/tunings/Pythagorean.scl"
     "${MODULITH_ROOT}/default.modulithskin"
+    "${MODULITH_ROOT}/fonts/BarlowSemiCondensed-Medium.ttf"
     "${MODULITH_ROOT}/fonts/DroidSansMono.ttf"
     "${MODULITH_ROOT}/fonts/Lato-Light.ttf"
     "${MODULITH_ROOT}/fonts/Lato-Regular.ttf"

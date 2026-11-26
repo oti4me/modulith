@@ -142,6 +142,7 @@ namespace modulith::ui2 {
                                   0xe4ebf1, 0xf6f9fb, lit));
         metal.knob_rim = true;
         metal.inset_displays = true;
+        metal.condensed_labels = true;
         themes.push_back(metal);
       }
       return themes;
@@ -486,6 +487,8 @@ namespace modulith::ui2 {
       data["knob_rim"] = true;
     if (theme.inset_displays)
       data["inset_displays"] = true;
+    if (theme.condensed_labels)
+      data["condensed_labels"] = true;
     return data;
   }
 
@@ -511,6 +514,7 @@ namespace modulith::ui2 {
     }
     result.knob_rim = data.value("knob_rim", false);
     result.inset_displays = data.value("inset_displays", false);
+    result.condensed_labels = data.value("condensed_labels", false);
     theme = finish(result);
     return true;
   }

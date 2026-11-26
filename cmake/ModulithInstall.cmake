@@ -62,6 +62,7 @@ install(FILES
     "${PROJECT_SOURCE_DIR}/fonts/LICENSE"
     "${PROJECT_SOURCE_DIR}/fonts/OFL-Lato.txt"
     "${PROJECT_SOURCE_DIR}/fonts/OFL-Montserrat.txt"
+    "${PROJECT_SOURCE_DIR}/fonts/OFL-Barlow.txt"
   DESTINATION "${MODULITH_INSTALL_DOC_DIR}/fonts" COMPONENT docs)
 
 # ---- Packaging ----------------------------------------------------------------------

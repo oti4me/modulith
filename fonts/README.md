@@ -7,6 +7,7 @@ license, which is separate from the GPLv3 that covers the source code.
 |------|--------|---------|--------------|
 | `Lato-Light.ttf`, `Lato-Regular.ttf` | Lato (Łukasz Dziedzic) | SIL Open Font License 1.1 | [`OFL-Lato.txt`](OFL-Lato.txt) |
 | `Montserrat-Light.otf`, `Montserrat-Regular.ttf` | Montserrat (The Montserrat Project Authors) | SIL Open Font License 1.1 | [`OFL-Montserrat.txt`](OFL-Montserrat.txt) |
+| `BarlowSemiCondensed-Medium.ttf` | Barlow Semi Condensed (The Barlow Project Authors), labels in the Modern Metal theme | SIL Open Font License 1.1 | [`OFL-Barlow.txt`](OFL-Barlow.txt) |
 | `Roboto-Light.ttf`, `Roboto-Regular.ttf` | Roboto (Google) | Apache License 2.0 | [`LICENSE`](LICENSE) |
 | `OpenSans-Light.ttf` | Open Sans (Google) | Apache License 2.0 | [`LICENSE`](LICENSE) |
 | `DroidSansMono.ttf` | Droid Sans Mono (Google) | Apache License 2.0 | [`LICENSE`](LICENSE) |

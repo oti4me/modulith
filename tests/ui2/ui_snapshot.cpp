@@ -83,7 +83,8 @@ int main(int argc, char* argv[]) {
       bool ok = modulith::ui2::themeFromJson(nlohmann::json::parse(modulith::ui2::themeToJson(theme).dump()), again);
       ok = ok && again.well && again.caps && again.well->body == theme.well->body && again.caps->text == theme.caps->text &&
            again.well->accents == theme.well->accents && again.knob_rim == theme.knob_rim &&
-           again.inset_displays == theme.inset_displays && again.body == theme.body;
+           again.inset_displays == theme.inset_displays && again.condensed_labels == theme.condensed_labels &&
+           again.body == theme.body;
       std::printf("two-tone theme file round trip: %s\n", ok ? "ok" : "FAILED");
       if (!ok)
         return 1;
