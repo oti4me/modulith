@@ -1990,7 +1990,7 @@ namespace modulith::ui2 {
 
   // The effects: the common ones, then Airwindows (each of its effects, by kind) and More.
   void MainEditor::showEffectMenu(juce::Component* anchor, const juce::String& heading, const std::string& lane_id) {
-    constexpr int kAirwindowsBase = 1000, kMoreBase = 500;
+    constexpr int kAirwindowsBase = 1000, kMoreBase = 500, kRemoveAll = 100000;
     juce::PopupMenu menu;
     if (heading.isNotEmpty())
       menu.addSectionHeader(heading);
@@ -2021,6 +2021,12 @@ namespace modulith::ui2 {
     for (size_t i = 0; i < kMoreEffectTypes.size(); ++i)
       more.addItem(kMoreBase + static_cast<int>(i), kMoreEffectTypes[i].second);
     menu.addSubMenu("More", more);
+    // At the foot, apart: the lane's effects all gone (one step to undo).
+    const patch::Patch& patch = context_.patch();
+    const patch::Lane* lane = patch.findLane(lane_id);
+    bool any = lane ? !lane->effects.empty() : !patch.master.effects.empty();
+    menu.addSeparator();
+    menu.addItem(kRemoveAll, "Remove All Effects", any);
 
     juce::PopupMenu::Options options;
     if (anchor)
@@ -2030,6 +2036,10 @@ namespace modulith::ui2 {
       if (!safe || result <= 0)
         return;
       patch::PatchEditor& editor = safe->context_.editor();
+      if (result == kRemoveAll) {
+        safe->context_.check(editor.clearEffects(lane_id.empty() ? std::string(patch::kMasterId) : lane_id));
+        return;
+      }
       std::string id;
       if (result >= kAirwindowsBase) {
         // The Airwindows module, already set to the effect chosen: one step to undo.
