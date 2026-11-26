@@ -1763,11 +1763,7 @@ namespace modulith::ui2 {
       resized();
       repaint();
     };
-    // The same panel icon the macros and the voice bar minimise with.
-    modulator_toggle_ = std::make_unique<IconButton>(IconButton::Kind::kPanel);
-    modulator_toggle_->setTooltip("Minimise the modulation section");
-    modulator_toggle_->onClick = fold;
-    addAndMakeVisible(*modulator_toggle_);
+    // Minimised with a double-click on its header (no button for it); brought back with this.
     modulator_expand_ = std::make_unique<IconButton>(IconButton::Kind::kPanel);
     modulator_expand_->setTooltip("Show the modulation section");
     modulator_expand_->onClick = fold;
@@ -1798,6 +1794,15 @@ namespace modulith::ui2 {
     voice_bar_ = std::make_unique<VoiceBar>(context);
     voice_bar_->onCollapseChanged = [this] { resized(); };
     addAndMakeVisible(*voice_bar_);
+    // Folded, the voice bar leaves no strip behind: this, on the modulation header, brings it back.
+    voice_show_ = std::make_unique<FlatButton>("Voice");
+    voice_show_->setTooltip("Show the voice settings");
+    voice_show_->onClick = [this] {
+      context_.layout().voice_collapsed = false;
+      resized();
+      voice_bar_->resized();
+    };
+    addChildComponent(*voice_show_);
     lane_route_.setFont(fonts::label(11.0f));
     lane_route_.setColour(juce::Label::textColourId, themed(0xff9a9ca0));
     lane_route_.setJustificationType(juce::Justification::centredRight);
@@ -2852,10 +2857,11 @@ namespace modulith::ui2 {
     bounds.removeFromBottom(kPad);
     strip_resizer_->setVisible(!modulators_collapsed_);
     modulator_view_.setVisible(!modulators_collapsed_);
-    voice_bar_->setVisible(!modulators_collapsed_ && !fx);
+    bool voice_open = !modulators_collapsed_ && !fx && !voice_bar_->collapsed();
+    voice_bar_->setVisible(voice_open);
+    voice_show_->setVisible(!modulators_collapsed_ && !fx && !voice_open);
     if (add_modulator_)
       add_modulator_->setVisible(!modulators_collapsed_);
-    modulator_toggle_->setVisible(!modulators_collapsed_);
     modulator_expand_->setVisible(modulators_collapsed_);
     // The section's header: a band across the top of its frame (the lanes' kind), on/off and
     // "MODULATION" (painted) at the left, minimise or bring back at the right.
@@ -2868,19 +2874,22 @@ namespace modulith::ui2 {
     }
     else {
       auto inside = modulator_frame_;
-      if (!fx) {
-        // The voice bar is the section's right end: its full height, up to the frame's lines.
-        int bar = voice_bar_->collapsed() ? VoiceBar::kCollapsedWidth : VoiceBar::kWidth;
-        voice_bar_->setBounds(inside.removeFromRight(bar + 1).reduced(0, 1).withTrimmedRight(1));
-      }
+      // The voice bar is the section's right end: its full height, up to the frame's lines.
+      // Folded, it goes, and the header reaches across.
+      if (voice_open)
+        voice_bar_->setBounds(inside.removeFromRight(VoiceBar::kWidth + 1).reduced(0, 1).withTrimmedRight(1));
       modulation_strip_ = inside.removeFromTop(kModulationHeader);
       auto row = header_row(modulation_strip_);
       modulation_power_.setBounds(row.withWidth(30).withSizeKeepingCentre(12, 12));
-      modulator_toggle_->setBounds(row.withLeft(row.getRight() - 30).withSizeKeepingCentre(12, 12));
-      auto strip = inside.reduced(kPad);
-      if (add_modulator_)
-        add_modulator_->setBounds(strip.removeFromRight(26));
-      modulator_view_.setBounds(strip);
+      // (No minimise button: a double-click on the header does it.)
+      // + right after the title, as the lanes' + follows their tabs.
+      if (add_modulator_) {
+        int title = juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::light(13.0f), "MODULATION"));
+        add_modulator_->setBounds(row.getX() + 30 + title + 8, row.getY(), 24, row.getHeight());
+      }
+      // "VOICE" at the right end, about where the voice bar's own title sits.
+      voice_show_->setBounds(row.withTrimmedRight(14).removeFromRight(60));
+      modulator_view_.setBounds(inside.reduced(kPad));
     }
 
     // The matrix and advanced pages take the place of the generators and the lanes.

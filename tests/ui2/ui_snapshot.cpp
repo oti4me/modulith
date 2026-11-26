@@ -399,6 +399,8 @@ int main(int argc, char* argv[]) {
       context.layout().folded_inserts.insert(chain.id);
   }
   context.layout().modulators_collapsed = fold_modulators;
+  if (std::getenv("MODULITH_SNAPSHOT_VOICE_FOLDED"))
+    context.layout().voice_collapsed = true; // the voice bar folded away
   context.layout().sequencer_settings_folded = fold_settings;
   if (folded_insert && !editor.patch().chains.empty()) {
     std::string chain = editor.patch().chains[0].id;
