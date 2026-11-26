@@ -2841,7 +2841,11 @@ namespace modulith::ui2 {
     }
     // Modulators along the bottom, the voice bar pinned at their right.
     modulator_height_ = juce::jlimit(160, std::max(160, bounds.getHeight() - 240), modulator_height_);
-    modulator_frame_ = bounds.removeFromBottom(modulators_collapsed_ ? 24 : modulator_height_);
+    // Minimised, the section is its header alone: the same height, so nothing moves in it.
+    // The frame's top line to the line under the band, as tall as the lanes' header; its row
+    // then sits level with the voice bar's title beside it.
+    constexpr int kModulationHeader = 30;
+    modulator_frame_ = bounds.removeFromBottom(modulators_collapsed_ ? kModulationHeader : modulator_height_);
     strip_resizer_->setBounds(bounds.removeFromBottom(6));
     if (keys_shown && !keys_below)
       keys_->setBounds(bounds.removeFromBottom(30).reduced(2, 0));
@@ -2853,24 +2857,26 @@ namespace modulith::ui2 {
       add_modulator_->setVisible(!modulators_collapsed_);
     modulator_toggle_->setVisible(!modulators_collapsed_);
     modulator_expand_->setVisible(modulators_collapsed_);
+    // The section's header: a band across the top of its frame (the lanes' kind), on/off and
+    // "MODULATION" (painted) at the left, minimise or bring back at the right.
+    auto header_row = [](juce::Rectangle<int> header) { return header.withTrimmedTop(1).withTrimmedBottom(1); };
     if (modulators_collapsed_) {
-      // A thin bar: on/off, "MODULATION" (painted), and the button to bring it back.
-      modulation_strip_ = {};
-      modulation_power_.setBounds(modulator_frame_.withWidth(30).withSizeKeepingCentre(12, 12));
-      modulator_expand_->setBounds(modulator_frame_.withLeft(modulator_frame_.getRight() - 30).withSizeKeepingCentre(12, 12));
+      modulation_strip_ = modulator_frame_;
+      auto row = header_row(modulation_strip_);
+      modulation_power_.setBounds(row.withWidth(30).withSizeKeepingCentre(12, 12));
+      modulator_expand_->setBounds(row.withLeft(row.getRight() - 30).withSizeKeepingCentre(12, 12));
     }
     else {
-      // The section's header: the left end of its frame, joined to the border. On/off at the
-      // top, the title up its length (painted), minimise at the foot.
-      modulation_strip_ = modulator_frame_.withWidth(32);
-      modulation_power_.setBounds(modulation_strip_.getCentreX() - 7, modulation_strip_.getY() + 12, 14, 14);
-      modulator_toggle_->setBounds(modulation_strip_.getCentreX() - 6, modulation_strip_.getBottom() - 26, 12, 12);
-      auto inside = modulator_frame_.withTrimmedLeft(modulation_strip_.getWidth());
+      auto inside = modulator_frame_;
       if (!fx) {
         // The voice bar is the section's right end: its full height, up to the frame's lines.
         int bar = voice_bar_->collapsed() ? VoiceBar::kCollapsedWidth : VoiceBar::kWidth;
         voice_bar_->setBounds(inside.removeFromRight(bar + 1).reduced(0, 1).withTrimmedRight(1));
       }
+      modulation_strip_ = inside.removeFromTop(kModulationHeader);
+      auto row = header_row(modulation_strip_);
+      modulation_power_.setBounds(row.withWidth(30).withSizeKeepingCentre(12, 12));
+      modulator_toggle_->setBounds(row.withLeft(row.getRight() - 30).withSizeKeepingCentre(12, 12));
       auto strip = inside.reduced(kPad);
       if (add_modulator_)
         add_modulator_->setBounds(strip.removeFromRight(26));
@@ -3032,29 +3038,26 @@ namespace modulith::ui2 {
     }
     bool modulating = modulation_power_.getToggleState();
     juce::Colour title = modulating ? juce::Colour(colours::kModulation) : juce::Colour(colours::kDisabled);
-    if (modulators_collapsed_) {
+    if (!modulation_strip_.isEmpty()) {
+      // The header: a band inside the frame's line, as the lanes' is. Open, a line under it and
+      // the voice bar beside it; minimised, the band is the whole bar.
+      auto header = modulation_strip_.toFloat();
+      auto band = header.withTrimmedLeft(1.0f).withTrimmedTop(1.0f).withTrimmedBottom(1.0f);
+      bool reaches_right = modulators_collapsed_ || !voice_bar_->isVisible();
+      if (reaches_right)
+        band = band.withTrimmedRight(1.0f);
+      juce::Path shape;
+      shape.addRoundedRectangle(band.getX(), band.getY(), band.getWidth(), band.getHeight(), 3.5f, 3.5f, true, reaches_right,
+                                modulators_collapsed_, modulators_collapsed_);
+      g.setColour(themed(0x0ebbbbbb));
+      g.fillPath(shape);
+      if (!modulators_collapsed_) {
+        g.setColour(themed(0xff1c1d20));
+        g.fillRect(band.getX(), band.getBottom(), band.getWidth(), 1.0f);
+      }
       g.setColour(title);
       g.setFont(fonts::light(13.0f));
-      g.drawText("MODULATION", modulator_frame_.withTrimmedLeft(30), juce::Justification::centredLeft);
-    }
-    else if (!modulation_strip_.isEmpty()) {
-      // The title reads up the strip, as on a generator's or an effect's.
-      // Part of the frame: a lighter end with a line down its right edge, no box of its own.
-      auto strip = modulation_strip_.toFloat();
-      juce::Path end;
-      end.addRoundedRectangle(strip.getX() + 1.5f, strip.getY() + 1.5f, strip.getWidth() - 1.5f, strip.getHeight() - 3.0f, 3.5f,
-                              3.5f, true, false, true, false);
-      g.setColour(themed(0x0ebbbbbb));
-      g.fillPath(end);
-      g.setColour(themed(0xff161614));
-      g.fillRect(strip.getRight() - 1.0f, strip.getY() + 1.0f, 1.0f, strip.getHeight() - 2.0f);
-      auto text = strip.withTrimmedTop(36.0f).withTrimmedBottom(38.0f);
-      juce::String name = "MODULATION";
-      juce::Font font = fonts::light(juce::jlimit(9.0f, 22.0f, strip.getWidth() * 0.5f));
-      float width = juce::GlyphArrangement::getStringWidth(font, name);
-      if (width > text.getHeight() && width > 0.0f)
-        font = fonts::light(std::max(8.0f, font.getHeight() * text.getHeight() / width));
-      skin::drawVerticalText(g, name, text, font, title);
+      g.drawText("MODULATION", band.withTrimmedLeft(29.0f), juce::Justification::centredLeft);
     }
   }
 
