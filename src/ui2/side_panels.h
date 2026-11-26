@@ -99,6 +99,14 @@ namespace modulith::ui2 {
       void refresh();
       bool collapsed() const { return collapsed_; }
       std::function<void()> onCollapseChanged;
+      // The row (in its own coordinates) of the line under the modulation header beside it,
+      // carried on across the bar to the section's end; none when negative.
+      void setHeaderLine(int y) {
+        if (y != header_line_) {
+          header_line_ = y;
+          repaint();
+        }
+      }
       void resized() override;
       void paint(juce::Graphics& g) override;
       void paintOverChildren(juce::Graphics& g) override;
@@ -107,6 +115,7 @@ namespace modulith::ui2 {
       class Content;
       UiContext& context_;
       bool& collapsed_ = context_.layout().voice_collapsed;
+      int header_line_ = -1;
       juce::Viewport view_;
       std::unique_ptr<Content> content_;
       IconButton toggle_{ IconButton::Kind::kPanel };

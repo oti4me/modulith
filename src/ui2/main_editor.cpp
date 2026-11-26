@@ -2879,6 +2879,9 @@ namespace modulith::ui2 {
       if (voice_open)
         voice_bar_->setBounds(inside.removeFromRight(VoiceBar::kWidth + 1).reduced(0, 1).withTrimmedRight(1));
       modulation_strip_ = inside.removeFromTop(kModulationHeader);
+      // The line under the header runs on across the voice bar to the section's end.
+      if (voice_open)
+        voice_bar_->setHeaderLine(modulation_strip_.getBottom() - 1 - voice_bar_->getY());
       auto row = header_row(modulation_strip_);
       modulation_power_.setBounds(row.withWidth(30).withSizeKeepingCentre(12, 12));
       // (No minimise button: a double-click on the header does it.)

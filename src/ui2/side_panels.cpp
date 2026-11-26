@@ -670,6 +670,10 @@ namespace modulith::ui2 {
     g.fillPath(shape);
     g.setColour(kLine);
     g.fillRect(end.getX(), end.getY(), 1.0f, end.getHeight());
+    if (header_line_ >= 0) {
+      g.setColour(themed(0xff1c1d20)); // the header's line, as the editor draws it
+      g.fillRect(end.getX(), static_cast<float>(header_line_), end.getWidth(), 1.0f);
+    }
   }
 
   void VoiceBar::paintOverChildren(juce::Graphics&) { }
