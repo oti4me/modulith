@@ -136,13 +136,18 @@ namespace modulith::ui2 {
         fillers_.clear();
         groups_.clear();
         dividers_.clear();
+        headers_.clear();
         int group = -1;
         int group_top = 0;
+        int parts = 0; // placed so far in the group
         auto closeGroup = [&] {
           if (group < 0)
             return;
           y += kInset - kPad;
           groups_.push_back({ 0, group_top, full_width, y - group_top });
+          // A generator shown as its caption alone: the band is the whole plate.
+          if (parts == 1)
+            headers_.push_back({ { 1, group_top + 1, full_width - 2, y - group_top - 2 }, true });
           y += kGroupGap;
         };
         for (Item& item : items_) {
@@ -151,12 +156,19 @@ namespace modulith::ui2 {
             closeGroup();
             group = item.group;
             group_top = y;
+            parts = 0;
             if (group >= 0)
               y += kInset;
           }
-          // Inside a generator: a line between one part and the next, in the gap between them.
-          if (continues)
+          // Inside a generator: its caption is a header band with a line across under it (as
+          // the lanes' header beside it); a fainter, shorter line between one part and the next.
+          if (continues && parts == 1) {
+            headers_.push_back({ { 1, group_top + 1, full_width - 2, y - 2 - group_top - 1 }, false });
+            dividers_.push_back({ 1, y - 2, full_width - 2, 1 });
+          }
+          else if (continues)
             dividers_.push_back({ kInset + 6, y - 2, full_width - 2 * kInset - 12, 1 });
+          parts++;
           int left = group >= 0 ? kInset : 0;
           int width = full_width - 2 * left;
           if (item.fixed > 0) {
@@ -203,6 +215,14 @@ namespace modulith::ui2 {
         g.setColour(skin::kBody);
         for (const auto& filler : fillers_)
           g.fillRect(filler);
+        g.setColour(themed(0x0ebbbbbb));
+        for (const auto& header : headers_) {
+          auto band = header.area.toFloat();
+          juce::Path shape;
+          shape.addRoundedRectangle(band.getX(), band.getY(), band.getWidth(), band.getHeight(), 5.5f, 5.5f, true, true, header.whole,
+                                    header.whole);
+          g.fillPath(shape);
+        }
         g.setColour(themed(0xff1c1d20));
         for (const auto& divider : dividers_)
           g.fillRect(divider);
@@ -244,6 +264,11 @@ namespace modulith::ui2 {
       int group_ = -1;
       std::vector<juce::Rectangle<int>> groups_;
       std::vector<juce::Rectangle<int>> dividers_;
+      struct Header {
+          juce::Rectangle<int> area;
+          bool whole; // the caption is all there is of the generator
+      };
+      std::vector<Header> headers_;
       std::vector<Item> items_;
       std::vector<juce::Rectangle<int>> fillers_;
       std::vector<ParamControl*> tracked_;
