@@ -2786,7 +2786,9 @@ namespace modulith::ui2 {
       macro_toggle_->setBounds(macro_frame_.withHeight(26).withSizeKeepingCentre(12, 12));
     } else {
       auto column = macro_frame_.reduced(kPad);
-      // Heading row: "MACROS" (painted) and the collapse button.
+      // Heading row: "MACROS" (painted) and the collapse button, on the same line as the
+      // generators' captions and the lane tabs beside it.
+      column.removeFromTop(4);
       auto heading = column.removeFromTop(18);
       macro_toggle_->setBounds(heading.removeFromRight(16).withSizeKeepingCentre(11, 11));
       macro_page_->setBounds(heading);
@@ -2934,7 +2936,9 @@ namespace modulith::ui2 {
     column_resizer_->setBounds(bounds.removeFromLeft(6));
     lane_frame_ = bounds;
     {
-      auto generators = generator_frame_.reduced(kPad);
+      // No frame around the generators (their plates group them), so no inset either: the
+      // first plate's top lines up with the macro and lane frames beside it.
+      auto generators = generator_frame_.withTrimmedBottom(kPad);
       if (add_chain_)
         add_chain_->setBounds(generators.removeFromBottom(20));
       main_view_.setBounds(generators);
