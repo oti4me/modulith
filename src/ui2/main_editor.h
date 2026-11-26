@@ -37,7 +37,14 @@ namespace modulith::ui2 {
   class Backdrop : public juce::Component {
     public:
       juce::Rectangle<int> extent;
-      void paint(juce::Graphics&) override { } // the board shows through between sections
+      // Lines down its height between unboxed items, at these x positions.
+      std::vector<int> dividers;
+      juce::Colour divider_colour;
+      void paint(juce::Graphics& g) override { // the board shows through between sections
+        g.setColour(divider_colour);
+        for (int x : dividers)
+          g.fillRect(x, 0, 1, getHeight());
+      }
   };
 
   class MainEditor : public juce::Component, public juce::DragAndDropContainer, private juce::Timer {

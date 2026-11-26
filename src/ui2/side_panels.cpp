@@ -741,7 +741,8 @@ namespace modulith::ui2 {
       font = fonts::light(std::max(8.0f, size * text.getHeight() / width));
     juce::Colour line = type_ == "mod.steps" ? sequencerLaneColour(context_.patch(), id_) : skin::theme(type_).line.withAlpha(1.0f);
     skin::drawVerticalText(g, name, text, font, enabled ? line : juce::Colour(colours::kDisabled));
-    drawSectionBox(g, getLocalBounds().toFloat());
+    if (framed)
+      drawSectionBox(g, getLocalBounds().toFloat());
   }
 
   void CollapsedPanel::paintOverChildren(juce::Graphics& g) {

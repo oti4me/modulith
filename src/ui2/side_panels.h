@@ -128,6 +128,8 @@ namespace modulith::ui2 {
       static constexpr int kWidth = 40; // about an expanded panel's side strip
       CollapsedPanel(UiContext& context, const patch::Module& module);
       std::function<void()> onExpand;
+      // Without its box: in a row whose lines between the items are drawn for it.
+      bool framed = true;
       void resized() override;
       void paint(juce::Graphics& g) override;
       void paintOverChildren(juce::Graphics& g) override;

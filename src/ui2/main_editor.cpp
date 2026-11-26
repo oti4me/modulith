@@ -2608,6 +2608,7 @@ namespace modulith::ui2 {
       bool lane = modulator.type == "mod.steps";
       if (lane || collapsed_.count(id)) {
         auto strip = std::make_unique<CollapsedPanel>(context_, modulator);
+        strip->framed = false; // the row draws the lines between its items
         strip->onExpand = [this, id, lane] {
           if (lane) {
             if (top_bar_->onPage)
@@ -2622,6 +2623,7 @@ namespace modulith::ui2 {
         collapsed_panels_.push_back(std::move(strip));
       } else {
         auto panel = std::make_unique<ModulePanel>(context_, modulator, PanelRole::kModulator);
+        panel->setFramed(false);
         panel->onCollapse = [this, id] {
           collapsed_.insert(id);
           rebuildSoon();
@@ -2759,14 +2761,19 @@ namespace modulith::ui2 {
     effects_canvas_.extent = { 0, 0, effects_width, effects_height };
 
     // Modulator strip: every item the strip's height; collapsed ones a fixed narrow width.
+    // No boxes and no gaps: they meet the section's frame, a line after each.
     int panel_height = std::max(80, modulator_view_.getMaximumVisibleHeight());
     int x = 0;
+    modulator_canvas_.dividers.clear();
+    modulator_canvas_.divider_colour = themed(0xff1c1d20);
     for (juce::Component* item : modulator_items_) {
       auto* panel = dynamic_cast<ModulePanel*>(item);
       int width = panel ? panel->preferredWidth(panel_height) : CollapsedPanel::kWidth;
       item->setBounds(x, 0, width, panel_height);
-      x += width + 3;
+      modulator_canvas_.dividers.push_back(x + width);
+      x += width + 1;
     }
+    modulator_canvas_.repaint();
     modulator_canvas_.setSize(std::max(x, modulator_view_.getWidth()), panel_height);
   }
 
@@ -2892,7 +2899,8 @@ namespace modulith::ui2 {
       }
       // "VOICE" at the right end, about where the voice bar's own title sits.
       voice_show_->setBounds(row.withTrimmedRight(14).removeFromRight(60));
-      modulator_view_.setBounds(inside.reduced(kPad));
+      // Right under the header's line, inside the frame's (the voice bar's line is its right).
+      modulator_view_.setBounds(inside.withTrimmedLeft(1).withTrimmedBottom(1).withTrimmedRight(voice_open ? 0 : 1));
     }
 
     // The matrix and advanced pages take the place of the generators and the lanes.
