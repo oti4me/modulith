@@ -2836,7 +2836,8 @@ namespace modulith::ui2 {
         macro_cells_[i]->setBounds(column.getX(), column.getY() + juce::roundToInt(i * (each + kPad)), column.getWidth(),
                                    juce::roundToInt(each));
     }
-    macro_resizer_->setBounds(bounds.removeFromLeft(6));
+    // (Placed below, once the modulators are: it stops where they join the macros.)
+    auto macro_grip = bounds.removeFromLeft(6);
     // The browser covers everything but the macros.
     if (browser_)
       browser_->setBounds(bounds.withTop(kTopBarHeight));
@@ -2858,6 +2859,9 @@ namespace modulith::ui2 {
     // then sits level with the voice bar's title beside it.
     constexpr int kModulationHeader = 30;
     modulator_frame_ = bounds.removeFromBottom(modulators_collapsed_ ? kModulationHeader : modulator_height_);
+    // Joined to the macro column: its left line is the macros' right one, no space between.
+    modulator_frame_.setLeft(macro_frame_.getRight() - 1);
+    macro_resizer_->setBounds(macro_grip.withBottom(modulator_frame_.getY()));
     strip_resizer_->setBounds(bounds.removeFromBottom(6));
     if (keys_shown && !keys_below)
       keys_->setBounds(bounds.removeFromBottom(30).reduced(2, 0));
@@ -3035,15 +3039,35 @@ namespace modulith::ui2 {
     // around them all.
     bool page_framed = false;
     // The generators' plates group them: no frame around the column either.
-    for (const auto& frame : { macro_frame_, matrix ? (page_framed ? matrix_frame_ : juce::Rectangle<int>()) : juce::Rectangle<int>(),
-                               matrix ? juce::Rectangle<int>() : lane_frame_, modulator_frame_, overview_frame_ }) {
-      if (frame.isEmpty())
-        continue;
+    // The modulators are joined to the macro column, sharing its right line: square corners
+    // where they meet, and neither frame's halo inside the other.
+    bool joined = !macro_frame_.isEmpty() && !modulator_frame_.isEmpty() && modulator_frame_.getX() < macro_frame_.getRight();
+    bool flush_bottom = joined && modulator_frame_.getBottom() == macro_frame_.getBottom();
+    auto draw_frame = [&g](juce::Rectangle<int> frame, bool top_left, bool top_right, bool bottom_left, bool bottom_right,
+                           juce::Rectangle<int> other) {
       auto box = frame.toFloat().reduced(0.5f);
-      g.setColour(themed(0x12bb7500));
-      g.drawRoundedRectangle(box.expanded(1.0f), 5.0f, 1.0f);
+      auto outline = [&](juce::Rectangle<float> r, float radius) {
+        juce::Path path;
+        path.addRoundedRectangle(r.getX(), r.getY(), r.getWidth(), r.getHeight(), radius, radius, top_left, top_right, bottom_left,
+                                 bottom_right);
+        return path;
+      };
+      {
+        juce::Graphics::ScopedSaveState state(g);
+        if (!other.isEmpty())
+          g.excludeClipRegion(other);
+        g.setColour(themed(0x12bb7500));
+        g.strokePath(outline(box.expanded(1.0f), 5.0f), juce::PathStrokeType(1.0f));
+      }
       g.setColour(themed(0xff161614));
-      g.drawRoundedRectangle(box, 4.0f, 1.0f);
+      g.strokePath(outline(box, 4.0f), juce::PathStrokeType(1.0f));
+    };
+    draw_frame(macro_frame_, true, true, true, !flush_bottom, joined ? modulator_frame_ : juce::Rectangle<int>());
+    draw_frame(modulator_frame_, !joined, true, !joined, true, joined ? macro_frame_ : juce::Rectangle<int>());
+    for (const auto& frame : { matrix ? (page_framed ? matrix_frame_ : juce::Rectangle<int>()) : juce::Rectangle<int>(),
+                               matrix ? juce::Rectangle<int>() : lane_frame_, overview_frame_ }) {
+      if (!frame.isEmpty())
+        draw_frame(frame, true, true, true, true, {});
     }
     // The lanes' header: a band across the top of their frame, a line under it level with
     // the line under each generator's caption beside it, the tabs sitting on that line.
