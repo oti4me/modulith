@@ -278,67 +278,6 @@ namespace modulith::ui2 {
   };
 
   namespace {
-    // The generator column's header, drawn as the lanes' is: the same frame (with its halo, so
-    // the component is placed 1 px larger all round), the same band, the title where a lane's
-    // tab sits with the selected tab's underline, + right after it, the menu's dots at the right.
-    class GeneratorsHeader : public juce::Component, public juce::SettableTooltipClient {
-      public:
-        static constexpr int kPad = 3; // as the lanes' row sits inside their frame
-        GeneratorsHeader() {
-          options.setTooltip("Expand or collapse every generator");
-          addAndMakeVisible(options);
-        }
-        int count = 0;
-        IconButton options{ IconButton::Kind::kDots };
-        std::function<void()> onMenu;
-        std::function<void()> onAdd;
-
-        void paint(juce::Graphics& g) override {
-          auto box = frame().toFloat().reduced(0.5f);
-          g.setColour(themed(0x0ebbbbbb));
-          g.fillRoundedRectangle(box.reduced(0.5f), 3.5f);
-          g.setColour(themed(0x12bb7500));
-          g.drawRoundedRectangle(box.expanded(1.0f), 5.0f, 1.0f);
-          g.setColour(themed(0xff161614));
-          g.drawRoundedRectangle(box, 4.0f, 1.0f);
-
-          g.setFont(fonts::label(13.0f));
-          auto tab = titleArea();
-          g.setColour(colours::kAccent);
-          g.drawText("GENERATORS", tab, juce::Justification::centred);
-          g.fillRect(tab.toFloat().removeFromBottom(2.0f).reduced(8.0f, 0.0f));
-          g.setColour(colours::kDimText);
-          g.drawText(juce::String(count), countArea(), juce::Justification::centred);
-          g.setColour(colours::kText);
-          g.setFont(fonts::light(20.0f));
-          g.drawText("+", addArea(), juce::Justification::centred);
-        }
-        void resized() override {
-          options.setBounds(row().removeFromRight(22).withSizeKeepingCentre(14, 14));
-        }
-        void mouseDown(const juce::MouseEvent& event) override {
-          if (event.mods.isPopupMenu()) {
-            if (onMenu)
-              onMenu();
-          } else if (addArea().contains(event.getPosition()) && onAdd)
-            onAdd();
-        }
-        void mouseMove(const juce::MouseEvent& event) override {
-          setTooltip(addArea().contains(event.getPosition()) ? "Add a generator" : "");
-        }
-        juce::Rectangle<int> addArea() const { return { countArea().getRight(), row().getY() + 1, 32, row().getHeight() - 2 }; }
-
-      private:
-        juce::Rectangle<int> frame() const { return getLocalBounds().reduced(1); }
-        // The lanes' row: inside the frame by the pad, the band reaching down to its foot.
-        juce::Rectangle<int> row() const { return frame().reduced(kPad, 0).withTrimmedTop(kPad).withHeight(26); }
-        juce::Rectangle<int> titleArea() const {
-          int width = juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::label(13.0f), "GENERATORS")) + 24;
-          return { row().getX() + 10, row().getY() + 1, width, row().getHeight() - 2 };
-        }
-        juce::Rectangle<int> countArea() const { return { titleArea().getRight(), row().getY() + 1, 22, row().getHeight() - 2 }; }
-    };
-
     // A flat text button (section headers, tabs' "+").
     class FlatButton : public juce::TextButton {
       public:
@@ -2212,7 +2151,6 @@ namespace modulith::ui2 {
     collapsed_panels_.clear();
     add_modulator_ = nullptr;
     add_chain_ = nullptr;
-    generators_header_ = nullptr;
     add_effect_ = nullptr;
     const patch::Patch& patch = context_.patch();
 
@@ -2500,37 +2438,12 @@ namespace modulith::ui2 {
       }
     }
     // "+ Generator" stays visible under the generator list (placed in resized()).
-    // The column's header carries + (a generator) and the menu to expand or collapse them all.
-    {
-      auto header = std::make_unique<GeneratorsHeader>();
-      GeneratorsHeader* raw = header.get();
-      raw->count = static_cast<int>(patch.chains.size());
-      raw->onAdd = [this, raw] {
-        showAddMenu(raw, {}, kSourceTypes,
-                    [this](const std::string& type) { context_.check(!context_.editor().addChain(type).empty()); });
-      };
-      auto menu = [this, raw] {
-        juce::PopupMenu items;
-        const auto& chains = context_.patch().chains;
-        size_t folded = 0;
-        for (const patch::Chain& chain : chains)
-          folded += generators_collapsed_.count(chain.id);
-        items.addItem("Expand All Generators", folded > 0, false, [this] {
-          generators_collapsed_.clear();
-          rebuildSoon();
-        });
-        items.addItem("Collapse All Generators", folded < chains.size(), false, [this] {
-          for (const patch::Chain& chain : context_.patch().chains)
-            generators_collapsed_.insert(chain.id);
-          rebuildSoon();
-        });
-        items.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&raw->options));
-      };
-      raw->options.onClick = menu;
-      raw->onMenu = menu;
-      addAndMakeVisible(*header);
-      generators_header_ = std::move(header);
-    }
+    add_chain_ = std::make_unique<FlatButton>("+ Generator");
+    add_chain_->onClick = [this] {
+      showAddMenu(add_chain_.get(), {}, kSourceTypes,
+                  [this](const std::string& type) { context_.check(!context_.editor().addChain(type).empty()); });
+    };
+    addAndMakeVisible(*add_chain_);
     canvas_.addAndMakeVisible(*generators);
     columns_.push_back(std::move(generators));
 
@@ -2993,7 +2906,7 @@ namespace modulith::ui2 {
     effects_view_.setVisible(!matrix);
     column_resizer_->setVisible(!matrix);
     lane_route_.setVisible(!matrix);
-    for (juce::Component* part : { static_cast<juce::Component*>(add_chain_.get()), generators_header_.get(),
+    for (juce::Component* part : { static_cast<juce::Component*>(add_chain_.get()),
                                    static_cast<juce::Component*>(add_effect_.get()), lane_tabs_.get(),
                                    static_cast<juce::Component*>(lane_level_.get()),
                                    static_cast<juce::Component*>(lane_options_.get()) })
@@ -3005,8 +2918,7 @@ namespace modulith::ui2 {
       main_view_.setVisible(false);
       column_resizer_->setVisible(false);
       lane_route_.setVisible(false);
-      for (juce::Component* part : { static_cast<juce::Component*>(add_chain_.get()), generators_header_.get(),
-                                     static_cast<juce::Component*>(lane_level_.get()),
+      for (juce::Component* part : { static_cast<juce::Component*>(add_chain_.get()), static_cast<juce::Component*>(lane_level_.get()),
                                      static_cast<juce::Component*>(lane_options_.get()) })
         if (part)
           part->setVisible(false);
@@ -3052,12 +2964,6 @@ namespace modulith::ui2 {
       // No frame around the generators (their plates group them), so no inset either: the
       // first plate's top lines up with the macro and lane frames beside it.
       auto generators = generator_frame_.withTrimmedBottom(kPad);
-      // The header, its line level with the lanes' header line, then the generators under it.
-      if (generators_header_) {
-        // 1 px larger all round: its frame's halo lies outside, as the lanes' frame's does.
-        generators_header_->setBounds(generators.removeFromTop(30).expanded(1));
-        generators.removeFromTop(8);
-      }
       if (add_chain_)
         add_chain_->setBounds(generators.removeFromBottom(20));
       main_view_.setBounds(generators);

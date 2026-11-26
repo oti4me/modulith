@@ -167,7 +167,6 @@ namespace modulith::ui2 {
       std::unique_ptr<KeyStrip> keys_;
       void rebuildSoon();
       std::unique_ptr<juce::TextButton> add_chain_;
-      std::unique_ptr<juce::Component> generators_header_; // the generator column's header
       std::unique_ptr<juce::TextButton> add_effect_;
       std::unique_ptr<juce::TextButton> add_lane_;
       std::string signature_;
