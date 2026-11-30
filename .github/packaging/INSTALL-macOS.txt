@@ -1,0 +1,35 @@
+Modulith for macOS (Apple Silicon and Intel, macOS 12 or later)
+===============================================================
+
+This is an early testing build. The full manual is at https://oti4me.github.io/modulith/
+
+Install
+-------
+Copy each item into its folder (create a folder if it is missing):
+
+  VST3/Modulith.vst3, VST3/Modulith FX.vst3
+      -> ~/Library/Audio/Plug-Ins/VST3
+  Components/Modulith.component, Components/Modulith FX.component
+      -> ~/Library/Audio/Plug-Ins/Components
+  Applications/Modulith.app, Applications/Modulith FX.app
+      -> /Applications (optional: the standalone apps)
+
+In Finder, Go > Go to Folder... and type ~/Library/Audio/Plug-Ins to get there.
+
+Allowing it to open
+-------------------
+These builds are not signed with an Apple Developer ID, so macOS stops them the first
+time. Either:
+
+  - Open System Settings > Privacy & Security after the warning and click "Open Anyway"
+    (for the standalone app), or
+  - Run this in Terminal once, for the folders you copied into:
+
+      xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Modulith*.vst3
+      xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Modulith*.component
+      xattr -dr com.apple.quarantine /Applications/Modulith*.app
+
+Then restart your DAW (or log out and in, for Audio Units) and rescan plugins.
+
+Problems and ideas: https://github.com/oti4me/modulith/issues
+Modulith is free software under the GNU GPL, version 3 or later (see LICENSE and NOTICE).

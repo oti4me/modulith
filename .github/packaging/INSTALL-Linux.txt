@@ -1,0 +1,18 @@
+Modulith for Linux (x86_64) - experimental
+==========================================
+
+This build has not been tested on Linux yet. Please report what works and what does not:
+https://github.com/oti4me/modulith/issues
+
+The manual is at https://oti4me.github.io/modulith/
+
+Install
+-------
+  VST3/*.vst3  -> ~/.vst3
+  LV2/*.lv2    -> ~/.lv2
+  Standalone/  -> run Modulith or "Modulith FX" from anywhere
+
+It needs the usual desktop audio libraries (ALSA, and JACK if you use it), FreeType,
+fontconfig and X11. It was built on Ubuntu 24.04.
+
+Modulith is free software under the GNU GPL, version 3 or later (see LICENSE and NOTICE).

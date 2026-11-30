@@ -1,0 +1,17 @@
+Modulith for Windows (64-bit, Windows 10 or later) - experimental
+=================================================================
+
+This build has not been tested on Windows yet. Please report what works and what does not:
+https://github.com/oti4me/modulith/issues
+
+The manual is at https://oti4me.github.io/modulith/
+
+Install
+-------
+Copy VST3\Modulith.vst3 and VST3\Modulith FX.vst3 into
+    C:\Program Files\Common Files\VST3
+then rescan plugins in your DAW. The standalone apps are in the Standalone folder; run them
+from anywhere. Windows SmartScreen may warn that the app is unrecognised (the build is not
+code-signed): choose "More info" and "Run anyway".
+
+Modulith is free software under the GNU GPL, version 3 or later (see LICENSE and NOTICE).

@@ -1,0 +1,231 @@
+name: Release
+
+# Builds Modulith and Modulith FX for every platform and publishes them as a GitHub
+# pre-release. Push a tag that matches the project version (v0.1.0 for VERSION 0.1.0 in
+# CMakeLists.txt) to publish; run it by hand to build the packages without publishing.
+#
+# The macOS builds are not signed with an Apple Developer ID or notarized: they are
+# ad-hoc signed, so macOS asks people to allow them on first open (the release notes say
+# how). Windows and Linux builds are experimental: if one fails, the release goes out
+# without it.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  LINUX_DEPS: >-
+    libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev
+    libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev
+    libxrender-dev libxi-dev libegl-dev libglu1-mesa-dev mesa-common-dev libfftw3-dev
+    xvfb
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the project version and check the tag
+        id: read
+        shell: bash
+        run: |
+          version=$(sed -n 's/^project(Modulith VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$version" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match the project version $version (expected v$version)."
+            exit 1
+          fi
+          echo "Modulith $version"
+
+  macos:
+    name: macOS (universal)
+    needs: version
+    runs-on: macos-15
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 1
+      - uses: lukka/get-cmake@latest
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: release-macos
+          max-size: 2G
+      - name: Configure (Apple Silicon and Intel in one build, with the tests)
+        run: cmake --preset release-universal -DMODULITH_DEVELOPER_MODE=ON
+      - name: Build
+        run: cmake --build --preset release-universal
+      - name: Test
+        run: ctest --test-dir build/release-universal --output-on-failure -j 3
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="Modulith-$VERSION-macOS"
+          rm -rf "$out" && mkdir -p "$out/VST3" "$out/Components" "$out/Applications"
+          for product in plugin:Modulith fx:"Modulith FX"; do
+            target=${product%%:*}; name=${product#*:}
+            artefacts="build/release-universal/src/modulith_${target}_artefacts/Release"
+            cp -R "$artefacts/VST3/$name.vst3" "$out/VST3/"
+            cp -R "$artefacts/AU/$name.component" "$out/Components/"
+            cp -R "$artefacts/Standalone/$name.app" "$out/Applications/"
+          done
+          # Ad-hoc signatures, so the universal binaries run on Apple Silicon.
+          for bundle in "$out"/VST3/*.vst3 "$out"/Components/*.component "$out"/Applications/*.app; do
+            codesign --force --deep --sign - "$bundle"
+          done
+          lipo -info "$out/Applications/Modulith.app/Contents/MacOS/Modulith"
+          cp LICENSE NOTICE "$out/"
+          cp .github/packaging/INSTALL-macOS.txt "$out/INSTALL.txt"
+          ditto -c -k --keepParent "$out" "$out.zip"
+          ls -la "$out.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: Modulith-*-macOS.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Windows (experimental)
+    needs: version
+    runs-on: windows-2022
+    continue-on-error: true
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 1
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: lukka/get-cmake@latest
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: release-windows
+          variant: sccache
+          max-size: 2G
+      - name: Configure
+        run: cmake --preset package
+      - name: Build
+        run: cmake --build --preset package
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="Modulith-$VERSION-Windows"
+          rm -rf "$out" && mkdir -p "$out/VST3" "$out/Standalone"
+          for product in plugin:Modulith fx:"Modulith FX"; do
+            target=${product%%:*}; name=${product#*:}
+            artefacts="build/package/src/modulith_${target}_artefacts/Release"
+            cp -R "$artefacts/VST3/$name.vst3" "$out/VST3/"
+            cp "$artefacts/Standalone/$name.exe" "$out/Standalone/"
+          done
+          cp LICENSE NOTICE "$out/"
+          cp .github/packaging/INSTALL-Windows.txt "$out/INSTALL.txt"
+          7z a -tzip "$out.zip" "$out" > /dev/null
+          ls -la "$out.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: Modulith-*-Windows.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    name: Linux (experimental)
+    needs: version
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 1
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q $LINUX_DEPS
+      - uses: lukka/get-cmake@latest
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: release-linux
+          max-size: 2G
+      - name: Configure
+        run: cmake --preset package
+      - name: Build
+        run: cmake --build --preset package
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="Modulith-$VERSION-Linux-x86_64"
+          rm -rf "$out" && mkdir -p "$out/VST3" "$out/LV2" "$out/Standalone"
+          for product in plugin:Modulith fx:"Modulith FX"; do
+            target=${product%%:*}; name=${product#*:}
+            artefacts="build/package/src/modulith_${target}_artefacts/Release"
+            cp -R "$artefacts/VST3/$name.vst3" "$out/VST3/"
+            cp -R "$artefacts/LV2/$name.lv2" "$out/LV2/"
+            cp "$artefacts/Standalone/$name" "$out/Standalone/"
+          done
+          cp LICENSE NOTICE "$out/"
+          cp .github/packaging/INSTALL-Linux.txt "$out/INSTALL.txt"
+          tar -czf "$out.tar.gz" "$out"
+          ls -la "$out.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: Modulith-*-Linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish the pre-release
+    needs: [version, macos, windows, linux]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: packages
+          merge-multiple: true
+      - name: Create the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -la packages
+          notes=$(mktemp)
+          sed "s/@VERSION@/$VERSION/g" .github/packaging/NOTES.md > "$notes"
+          for platform in Windows Linux; do
+            if ! ls packages | grep -q "$platform"; then
+              printf '\n> The %s build did not succeed this time, so it is not attached.\n' "$platform" >> "$notes"
+            fi
+          done
+          gh release create "$GITHUB_REF_NAME" packages/* \
+            --title "Modulith $VERSION (testing)" \
+            --prerelease \
+            --notes-file "$notes" \
+            --generate-notes

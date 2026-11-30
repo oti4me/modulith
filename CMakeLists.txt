@@ -5,7 +5,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
 # Version stays at the upstream value for now: presets store `synth_version` and the
 # migration code compares against it. Changing it is tracked in docs/decisions.md.
-project(Modulith VERSION 1.0.6 LANGUAGES C CXX)
+project(Modulith VERSION 0.1.0 LANGUAGES C CXX)
 
 if(APPLE)
   enable_language(OBJC OBJCXX)

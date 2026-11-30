@@ -28,9 +28,37 @@ Linux.
 
 ## Installing from GitHub Releases
 
-Ready-made builds are coming soon. There are no downloadable builds on the
-[Releases page](https://github.com/oti4me/modulith/releases) yet. Until there are, build
-Modulith from source as described below. It takes a few commands.
+Download the latest build from the [Releases page](https://github.com/oti4me/modulith/releases).
+Builds are early testing versions, marked as pre-releases.
+
+| Platform | Download | Contains |
+|:--|:--|:--|
+| macOS 12 or later (Apple Silicon and Intel) | `Modulith-<version>-macOS.zip` | VST3, Audio Unit and standalone, for Modulith and Modulith FX |
+| Windows 10 or later (experimental) | `Modulith-<version>-Windows.zip` | VST3 and standalone |
+| Linux x86_64 (experimental) | `Modulith-<version>-Linux-x86_64.tar.gz` | VST3, LV2 and standalone |
+
+Unzip the download. Each one has an `INSTALL.txt` saying where its files go. On macOS:
+
+| Copy | To |
+|:--|:--|
+| `VST3/Modulith.vst3`, `VST3/Modulith FX.vst3` | `~/Library/Audio/Plug-Ins/VST3` |
+| `Components/Modulith.component`, `Components/Modulith FX.component` | `~/Library/Audio/Plug-Ins/Components` |
+| `Applications/Modulith.app`, `Applications/Modulith FX.app` | `/Applications` (optional) |
+
+{: .warning }
+The macOS builds are not signed with an Apple Developer ID, so macOS blocks them the first
+time. After copying the plugins, run the command below once in Terminal, then restart your
+DAW. For a standalone app, open it once, then click **Open Anyway** in
+**System Settings > Privacy & Security**.
+
+```bash
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Modulith*.vst3 ~/Library/Audio/Plug-Ins/Components/Modulith*.component
+```
+
+The Windows and Linux builds have not been tested on those systems yet. If you try one,
+please say how it went in the [issues](https://github.com/oti4me/modulith/issues).
+
+You can also build Modulith yourself, as described below.
 
 ## Building from source
 

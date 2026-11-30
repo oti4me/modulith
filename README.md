@@ -10,9 +10,10 @@ effect plugin.
 
 ![The Synth page of Modulith](docs/assets/images/synth-page.png)
 
-> **Status: early testing.** Modulith is developed on macOS first. Ready-made builds are
-> coming to the [Releases page](https://github.com/oti4me/modulith/releases); until then,
-> build it from source (below). Please report problems in the issue tracker.
+> **Status: early testing.** Modulith is developed on macOS first. Download a build from the
+> [Releases page](https://github.com/oti4me/modulith/releases) (macOS; Windows and Linux
+> builds are experimental), or build it from source (below). Please report problems in the
+> issue tracker.
 
 ## Features
 
