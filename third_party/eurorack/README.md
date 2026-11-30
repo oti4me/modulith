@@ -15,7 +15,8 @@ Changed for Modulith: the three six-operator patch banks in `plaits/resources.cc
 (`syx_bank_0` to `syx_bank_2`) and the table pointing at them are removed, with their
 declarations in `plaits/resources.h`. Twist's six-operator models play Modulith's own voices
 instead, defined (with the table, `fm_patches_table`) in `src/dsp/producers/fm6/fm6_banks.cpp`.
-Nothing else in the library is changed.
+The empty `lookup_table_i32_table` in `plaits/resources.cc` is given one null entry, as
+MSVC allows no empty array (nothing reads it). Nothing else in the library is changed.
 
 Only the files the generator needs are here: no hardware, firmware, bootloader or user
 interface code. `plaits/user_data.h` (which reads the hardware's flash memory) is replaced by

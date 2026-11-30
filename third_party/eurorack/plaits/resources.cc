@@ -950,7 +950,9 @@ const int16_t* const lookup_table_i16_table[] = {
 
 
 
+// Modulith: one null entry, as MSVC allows no empty array (the table is not read).
 const int32_t* const lookup_table_i32_table[] = {
+  nullptr,
 };
 
 const int8_t lut_lpc_excitation_pulse[] = {
