@@ -38,7 +38,8 @@ Third-party components
   third_party/JUCE              JUCE 9.0.6 (git submodule, unmodified), used under AGPLv3
   third_party/json              nlohmann/json, MIT License
   third_party/concurrentqueue   moodycamel::ConcurrentQueue, Simplified BSD / Boost
-  third_party/kissfft           KISS FFT, BSD-3-Clause
+  third_party/kissfft           KISS FFT, BSD-3-Clause (one change, marked in kissfft.h: a vector
+                                in place of a variable-length array, for MSVC)
   third_party/eurorack          Macro-oscillator DSP and support code by Emilie Gillet, MIT License
                                 (the Twist generator's sound models; see its README.md)
   third_party/sst               Surge Synth Team filters, waveshapers and support code,

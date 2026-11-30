@@ -326,7 +326,9 @@ class kissfft
                 ) const
         {
             const cpx_t * twiddles = &_twiddles[0];
-            cpx_t scratchbuf[p];
+            // Modulith: a vector instead of a variable-length array, which MSVC lacks (only
+            // reached for prime factors above 5; Modulith's FFT sizes are powers of two).
+            std::vector<cpx_t> scratchbuf(p);
 
             for ( std::size_t u=0; u<m; ++u ) {
                 std::size_t k = u;
