@@ -4,15 +4,20 @@
 <script>
   // The light/dark switch: remembered for the next visit.
   (function () {
-    var button = document.querySelector('.js-theme-toggle');
-    if (!button) return;
+    // The theme may place this footer more than once (the sidebar and the small-screen menu):
+    // the script runs once per copy, so each copy wires only buttons not yet wired.
+    var buttons = Array.prototype.slice.call(document.querySelectorAll('.js-theme-toggle:not([data-wired])'));
+    if (!buttons.length) return;
+    buttons.forEach(function (b) { b.setAttribute('data-wired', '1'); });
     function isDark() {
       var sheet = document.querySelector('link[rel="stylesheet"][href*="just-the-docs-"]');
       return !!(sheet && sheet.getAttribute('href').indexOf('just-the-docs-dark.css') >= 0);
     }
-    function label() { button.textContent = isDark() ? 'Light mode' : 'Dark mode'; }
+    function label() {
+      document.querySelectorAll('.js-theme-toggle').forEach(function (b) { b.textContent = isDark() ? 'Light mode' : 'Dark mode'; });
+    }
     label();
-    button.addEventListener('click', function () {
+    buttons.forEach(function (button) { button.addEventListener('click', function () {
       var next = isDark() ? 'light' : 'dark';
       if (window.jtd && jtd.setTheme) {
         jtd.setTheme(next);
@@ -22,6 +27,6 @@
       }
       try { localStorage.setItem('modulith-docs-theme', next); } catch (e) {}
       setTimeout(label, 0);
-    });
+    }); });
   })();
 </script>
