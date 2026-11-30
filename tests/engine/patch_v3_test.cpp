@@ -883,9 +883,18 @@ TEST_CASE("patch v3: velocity tracking scales a voice by the square of its blend
     buffer.clear();
     host.processBlock(buffer, midi);
     midi.clear();
-    for (int i = 0; i < 20; ++i)
+    for (int i = 0; i < 4; ++i)
       host.processBlock(buffer, midi);
-    return buffer.getRMSLevel(0, 0, 512);
+    // The level over many blocks, not one: the unison voices' random phases make a single
+    // short block read a little high or low (enough to fail on some CPUs).
+    double sum = 0.0;
+    constexpr int kBlocks = 32;
+    for (int i = 0; i < kBlocks; ++i) {
+      host.processBlock(buffer, midi);
+      float rms = buffer.getRMSLevel(0, 0, 512);
+      sum += static_cast<double>(rms) * rms;
+    }
+    return static_cast<float>(std::sqrt(sum / kBlocks));
   };
   float untracked = level(0.0f);
   REQUIRE(untracked > 0.01f);
