@@ -454,7 +454,7 @@ namespace modulith::ui2 {
       if (!data.is_object() || !(data.count("colours") > 0) || !data.at("colours").is_object())
         return false;
       const json& colours = data.at("colours");
-      // The seven a theme cannot do without; the rest are derived when missing.
+      // The eight a theme cannot do without; the rest are derived when missing.
       for (const char* needed : { "border", "window", "column", "body", "display", "dim", "text", "bright" }) {
         if (!(colours.count(needed) > 0))
           return false;

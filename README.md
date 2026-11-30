@@ -1,33 +1,41 @@
 # Modulith
 
-Modulith is an open-source spectral-warping wavetable synthesizer, being rebuilt into a
-fully modular instrument. The aim is to add as many oscillators, filters, effects and
-modulators as your machine can run, including several of the same type, and route them
-freely.
+Modulith is a free, open-source modular software synthesizer. Add as many sound sources,
+filters, effects and modulators as your computer can run, several of the same type if you
+like, and route them where you want. It runs as a VST3 or Audio Unit instrument, or as a
+standalone app, and comes with **Modulith FX**, the same lanes, effects and modulation as an
+effect plugin.
 
-> **Status: early.** This first release is the starting codebase, cleaned and rebranded.
-> It has the same feature set as the code it comes from. The modular rebuild,
-> modernized build system and performance work are planned in [`docs/`](docs/README.md).
+**[Read the user manual](https://oti4me.github.io/modulith/)**
 
-## Features (today)
+![The Synth page of Modulith](docs/assets/images/synth-page.png)
 
-- Wavetable oscillators with spectral warping and morphing, plus a sampler
-- Filters: analog, dirty, ladder, digital, diode, formant, comb, phaser
-- Effects: chorus, compressor, delay, distortion, EQ, filter, flanger, phaser, reverb
-- Drag-and-drop modulation with real-time visual feedback: LFOs, envelopes, random
-  sources, macros, MPE
-- Wavetable editor, including import from audio
-- Formats: VST3, AU (macOS), LV2 (Linux), Standalone
+> **Status: early testing.** Modulith is developed on macOS first. Ready-made builds are
+> coming to the [Releases page](https://github.com/oti4me/modulith/releases); until then,
+> build it from source (below). Please report problems in the issue tracker.
 
-## Roadmap
+## Features
 
-See [`docs/00-roadmap.md`](docs/00-roadmap.md). In short:
+- **Generators:** sixteen kinds of sound source, among them wavetable (with an editor and
+  import from audio), analog-style, noise, sampler, granular, spectral, an SFZ multisample
+  player, string and modal physical models, and a six-operator FM engine with its own editor
+- **Inserts and effects:** filters with many models, plus reverb, delay, chorus, flanger,
+  phaser, distortion, compressor, limiter, EQ, Table Shaper, Table Filter, further effects
+  and the Airwindows collection, on up to five effect lanes and the master
+- **Modulation:** envelopes, LFOs with a shape library, random sources, sixteen macros, MPE,
+  and drag-and-drop routing; a matrix page with bipolar and stereo routings and a drawable
+  remap curve for each
+- **Sequencer:** Sequencer, Arpeggiator and Chords modes, patterns, scales and modulation
+  lanes in time with the host
+- **Presets:** a browser with folders, favourites, search and tags, and 90 factory presets
+- **Themes:** seven built-in themes, from dark to light to two hardware looks, and themes of
+  your own as JSON files
+- **Formats:** VST3, AU (macOS), LV2 (Linux), Standalone
 
-1. **Modernize:** CMake build, current JUCE and C++20, CI, tests ([plan](docs/02-modernization-plan.md))
-2. **Safety net:** golden-audio regression tests and performance baselines ([plan](docs/03-testing-strategy.md))
-3. **Go modular:** dynamic FX rack → module registry → dynamic generators, filters,
-   lanes and modulators ([design](docs/04-modular-architecture.md), [phases](docs/05-modular-roadmap.md))
-4. **Performance:** real-time safety, DSP and UI optimization, scaling to many modules ([plan](docs/06-performance-plan.md))
+## Developer docs
+
+The design notes and plans behind the rebuild are in [`docs/`](docs/README.md), starting
+with [`docs/00-roadmap.md`](docs/00-roadmap.md).
 
 ## Building
 
@@ -59,8 +67,8 @@ Presets (outputs go to `build/<preset>/`):
 
 | Target | Output |
 |--------|--------|
-| `modulith_plugin_VST3` / `_AU` / `_LV2` / `_Standalone` | `src/modulith_plugin_artefacts/<Config>/{VST3,AU,LV2,Standalone}/` (AU on macOS, LV2 on Linux) |
-| `modulith_app` | standalone app, `src/modulith_app_artefacts/<Config>/Modulith.app` |
+| `modulith_plugin_VST3` / `_AU` / `_LV2` / `_Standalone` | `src/modulith_plugin_artefacts/<Config>/{VST3,AU,LV2,Standalone}/` (AU on macOS, LV2 on Linux; the standalone app is `Standalone/Modulith.app` on macOS) |
+| `modulith_fx_VST3` / `_AU` / `_LV2` / `_Standalone` | Modulith FX, in `src/modulith_fx_artefacts/<Config>/` |
 | `modulith_headless` | command-line renderer, `src/modulith_headless_artefacts/<Config>/modulith-headless` |
 | `modulith_tests` | unit test runner (run through `ctest`) |
 
