@@ -52,8 +52,9 @@ jobs:
   macos:
     name: macOS (universal)
     needs: version
-    # The current macOS image (Apple Silicon), whatever GitHub names it.
-    runs-on: macos-latest
+    # An Intel Mac (Apple Silicon runners were not being assigned). It still builds the
+    # universal binaries, the arm64 half cross-compiled; the tests run on Intel.
+    runs-on: macos-15-intel
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
