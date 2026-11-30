@@ -52,7 +52,8 @@ jobs:
   macos:
     name: macOS (universal)
     needs: version
-    runs-on: macos-15
+    # (macos-15 arm64 runners were not being assigned; macos-14 is a separate pool.)
+    runs-on: macos-14
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
