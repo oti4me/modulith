@@ -1,0 +1,14 @@
+<script>
+  // Dark mode: the reader's choice if they made one (the toggle in the sidebar), else their
+  // system's setting. The theme's stylesheet is swapped here, in the head, so a dark page
+  // never flashes light first.
+  (function () {
+    var choice = null;
+    try { choice = localStorage.getItem('modulith-docs-theme'); } catch (e) {}
+    var dark = choice ? choice === 'dark'
+                      : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    if (!dark) return;
+    var sheet = document.querySelector('link[rel="stylesheet"][href*="just-the-docs-default.css"]');
+    if (sheet) sheet.setAttribute('href', sheet.getAttribute('href').replace('just-the-docs-default.css', 'just-the-docs-dark.css'));
+  })();
+</script>

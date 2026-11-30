@@ -1,0 +1,27 @@
+<div class="site-footer">
+  <button type="button" class="btn js-theme-toggle" aria-label="Switch between light and dark mode">Dark mode</button>
+</div>
+<script>
+  // The light/dark switch: remembered for the next visit.
+  (function () {
+    var button = document.querySelector('.js-theme-toggle');
+    if (!button) return;
+    function isDark() {
+      var sheet = document.querySelector('link[rel="stylesheet"][href*="just-the-docs-"]');
+      return !!(sheet && sheet.getAttribute('href').indexOf('just-the-docs-dark.css') >= 0);
+    }
+    function label() { button.textContent = isDark() ? 'Light mode' : 'Dark mode'; }
+    label();
+    button.addEventListener('click', function () {
+      var next = isDark() ? 'light' : 'dark';
+      if (window.jtd && jtd.setTheme) {
+        jtd.setTheme(next);
+      } else {
+        var sheet = document.querySelector('link[rel="stylesheet"][href*="just-the-docs-"]');
+        if (sheet) sheet.setAttribute('href', sheet.getAttribute('href').replace(/just-the-docs-(default|light|dark)\.css/, 'just-the-docs-' + (next === 'dark' ? 'dark' : 'default') + '.css'));
+      }
+      try { localStorage.setItem('modulith-docs-theme', next); } catch (e) {}
+      setTimeout(label, 0);
+    });
+  })();
+</script>
