@@ -94,11 +94,15 @@ jobs:
           cp LICENSE NOTICE "$out/"
           cp .github/packaging/INSTALL-macOS.txt "$out/INSTALL.txt"
           ditto -c -k --keepParent "$out" "$out.zip"
-          ls -la "$out.zip"
+          # The installer: each bundle in its folder, for all users or the current one.
+          scripts/make-macos-installer.sh "$out" "$VERSION" "$out.pkg"
+          ls -la "$out.zip" "$out.pkg"
       - uses: actions/upload-artifact@v4
         with:
           name: release-macos
-          path: Modulith-*-macOS.zip
+          path: |
+            Modulith-*-macOS.pkg
+            Modulith-*-macOS.zip
           if-no-files-found: error
           retention-days: 7
 

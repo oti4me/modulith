@@ -1,0 +1,5 @@
+#!/bin/sh
+# After the Audio Units are installed: restart the system's Audio Unit registry so hosts see
+# the new version without a log out.
+killall -9 AudioComponentRegistrar >/dev/null 2>&1 || true
+exit 0

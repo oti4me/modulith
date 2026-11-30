@@ -6,21 +6,18 @@ Read the [user manual](https://oti4me.github.io/modulith/) to get started.
 
 | Platform | File | Contains |
 |:--|:--|:--|
-| macOS 12+ (Apple Silicon and Intel) | `Modulith-@VERSION@-macOS.zip` | VST3, Audio Unit and standalone, for Modulith and Modulith FX |
+| macOS 12+ (Apple Silicon and Intel) | **`Modulith-@VERSION@-macOS.pkg`** (installer) | VST3, Audio Unit and standalone, for Modulith and Modulith FX |
+| macOS, to place the files yourself | `Modulith-@VERSION@-macOS.zip` | The same, with an `INSTALL.txt` |
 | Windows 10+ (experimental, untested) | `Modulith-@VERSION@-Windows.zip` | VST3 and standalone |
 | Linux x86_64 (experimental, untested) | `Modulith-@VERSION@-Linux-x86_64.tar.gz` | VST3, LV2 and standalone |
 
-Each download has an `INSTALL.txt` saying where the files go.
+### macOS: installing
 
-### macOS: allowing it to open
+Open `Modulith-@VERSION@-macOS.pkg` and follow the installer. It puts each plugin in its folder (for all users, or for you only) and the standalone apps in Applications. **Customize** leaves out any you don't want. Then restart your music software or rescan its plugins.
 
-These builds are not signed with an Apple Developer ID, so macOS blocks them the first time. After copying the plugins, run this once in Terminal:
+The installer is not signed with an Apple Developer ID yet, so the first time macOS says it can't be opened. Click **Done**, open **System Settings > Privacy & Security**, and click **Open Anyway** next to the message about the installer. Nothing else needs allowing: what the installer puts in place opens normally.
 
-```bash
-xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Modulith*.vst3 ~/Library/Audio/Plug-Ins/Components/Modulith*.component
-```
-
-For the standalone app, open it once, then click **Open Anyway** in System Settings > Privacy & Security.
+If you use the zip instead, see its `INSTALL.txt`; files copied by hand need the Terminal command it gives. The Windows and Linux downloads each have an `INSTALL.txt` too.
 
 ### The sampled pianos
 

@@ -33,27 +33,44 @@ Builds are early testing versions, marked as pre-releases.
 
 | Platform | Download | Contains |
 |:--|:--|:--|
-| macOS 12 or later (Apple Silicon and Intel) | `Modulith-<version>-macOS.zip` | VST3, Audio Unit and standalone, for Modulith and Modulith FX |
+| macOS 12 or later (Apple Silicon and Intel) | `Modulith-<version>-macOS.pkg` (installer) | VST3, Audio Unit and standalone, for Modulith and Modulith FX |
+| macOS, to place the files yourself | `Modulith-<version>-macOS.zip` | The same, with an `INSTALL.txt` |
 | Windows 10 or later (experimental) | `Modulith-<version>-Windows.zip` | VST3 and standalone |
 | Linux x86_64 (experimental) | `Modulith-<version>-Linux-x86_64.tar.gz` | VST3, LV2 and standalone |
 
-Unzip the download. Each one has an `INSTALL.txt` saying where its files go. On macOS:
+### macOS: the installer
 
-| Copy | To |
-|:--|:--|
-| `VST3/Modulith.vst3`, `VST3/Modulith FX.vst3` | `~/Library/Audio/Plug-Ins/VST3` |
-| `Components/Modulith.component`, `Components/Modulith FX.component` | `~/Library/Audio/Plug-Ins/Components` |
-| `Applications/Modulith.app`, `Applications/Modulith FX.app` | `/Applications` (optional) |
+Open `Modulith-<version>-macOS.pkg` and follow the steps. It installs, for each of Modulith
+and Modulith FX, the VST3 plugin, the Audio Unit and the standalone app:
+
+| Part | Installed in (for all users) | Installed in (for you only) |
+|:--|:--|:--|
+| VST3 | `/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/VST3` |
+| Audio Unit | `/Library/Audio/Plug-Ins/Components` | `~/Library/Audio/Plug-Ins/Components` |
+| Standalone app | `/Applications` | `~/Applications` |
+
+Choose **Customize** to leave any part out. Installing for all users asks for an
+administrator password. When it is done, restart your music software or rescan its plugins.
 
 {: .warning }
-The macOS builds are not signed with an Apple Developer ID, so macOS blocks them the first
-time. After copying the plugins, run the command below once in Terminal, then restart your
-DAW. For a standalone app, open it once, then click **Open Anyway** in
-**System Settings > Privacy & Security**.
+The installer is not signed with an Apple Developer ID yet, so the first time you open it
+macOS says it can't be opened. Click **Done**, open **System Settings > Privacy & Security**,
+and click **Open Anyway** next to the message about the installer. What the installer puts in
+place then opens normally; there is nothing else to allow.
+
+### macOS: placing the files yourself
+
+If you prefer the zip, copy each item from it into the folders in the table above. Files
+copied by hand keep macOS's download flag, so run this once in Terminal before opening them
+(and change the paths if you copied to `/Library`):
 
 ```bash
-xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Modulith*.vst3 ~/Library/Audio/Plug-Ins/Components/Modulith*.component
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Modulith*.vst3 ~/Library/Audio/Plug-Ins/Components/Modulith*.component /Applications/Modulith*.app
 ```
+
+### Windows and Linux
+
+Each download has an `INSTALL.txt` saying where its files go.
 
 The Windows and Linux builds have not been tested on those systems yet. If you try one,
 please say how it went in the [issues](https://github.com/oti4me/modulith/issues).
