@@ -979,9 +979,8 @@ namespace modulith::ui2 {
           view_.setScrollBarThickness(5);
           addAndMakeVisible(view_);
           view_.addMouseListener(this, true);
-          addAndMakeVisible(tools_);
         }
-        // The bar pinned at the right of the row, whatever the scroll.
+        // What the row's right-click menu does to all its inserts (not shown: no button).
         StripTools tools_{ "inserts" };
         // Right-click on the row's bare space.
         std::function<void()> onContext;
@@ -1005,7 +1004,6 @@ namespace modulith::ui2 {
         }
         void resized() override {
           auto bounds = getLocalBounds();
-          tools_.setBounds(bounds.removeFromRight(kToolsWidth));
           view_.setBounds(bounds);
           // Leave room for the scrollbar whether or not it shows, so the height never jumps.
           int height = getHeight() - 6;
@@ -1030,7 +1028,6 @@ namespace modulith::ui2 {
         }
 
       private:
-        static constexpr int kToolsWidth = 26; // the bar the tools sit in
         // The inserts side by side, a line in the gap between each two.
         struct Canvas : juce::Component {
             std::vector<int> gaps;
@@ -1784,7 +1781,7 @@ namespace modulith::ui2 {
     };
     macro_resizer_ = std::move(macro_resizer);
     addAndMakeVisible(*macro_resizer_);
-    macro_toggle_ = std::make_unique<IconButton>(IconButton::Kind::kPanel);
+    macro_toggle_ = std::make_unique<OnSurface<IconButton>>(IconButton::Kind::kPanel); // on the header band
     macro_toggle_->setTooltip("Collapse or expand the macros");
     macro_toggle_->onClick = [this] {
       macro_collapsed_ = !macro_collapsed_;
@@ -1820,7 +1817,7 @@ namespace modulith::ui2 {
     };
     addAndMakeVisible(modulation_power_);
     refreshModulationPower();
-    macro_page_ = std::make_unique<FlatButton>("MACROS 1-8");
+    macro_page_ = std::make_unique<OnSurface<FlatButton>>("MACROS 1-8"); // on the header band
     macro_page_->setTooltip("Switch between macros 1 to 8 and 9 to 16");
     macro_page_->onClick = [this] {
       context_.layout().macro_page = 1 - context_.layout().macro_page;
@@ -2246,10 +2243,7 @@ namespace modulith::ui2 {
           generators_collapsed_.insert(chain_id);
         rebuildSoon();
       };
-      header_raw->collapse = std::make_unique<IconButton>(collapsed ? IconButton::Kind::kExpand : IconButton::Kind::kCollapse);
-      header_raw->collapse->setTooltip(collapsed ? "Expand the generator" : "Collapse the generator");
-      header_raw->collapse->onClick = toggle;
-      header_raw->addAndMakeVisible(*header_raw->collapse);
+      // Collapsing is a double-click on the caption (or its right-click menu): no button for it.
       header_raw->onToggle = toggle;
       // The amp envelope: off and hidden until asked for. Its button is grey while it is
       // off and amber while it is on, on a pad while its drawer shows.
@@ -2268,22 +2262,12 @@ namespace modulith::ui2 {
                                        "): " + (envelope_open ? "hide" : "show") + " its controls");
       header_raw->envelope->onClick = toggle_envelope;
       header_raw->addAndMakeVisible(*header_raw->envelope);
-      if (!chain.inserts.empty() && !collapsed) {
-        header_raw->fold = std::make_unique<IconButton>(folded ? IconButton::Kind::kUnfold : IconButton::Kind::kFold);
-        header_raw->fold->setTooltip(folded ? "Show the inserts" : "Hide the inserts");
-        header_raw->fold->onClick = [this, chain_id, folded] {
-          if (folded)
-            inserts_folded_.erase(chain_id);
-          else
-            inserts_folded_.insert(chain_id);
-          rebuildSoon();
-        };
-        header_raw->addAndMakeVisible(*header_raw->fold);
-      }
+      // Hiding the inserts is on the right-click menu.
+      bool has_inserts = !chain.inserts.empty() && !collapsed;
       if (header_raw->level)
         generators->track(header_raw->level.get());
       // The "+" menu; on a right-click it opens at the mouse and can collapse too.
-      auto add_menu = [this, chain_id, header_raw, collapsed](bool context) {
+      auto add_menu = [this, chain_id, header_raw, collapsed, folded, has_inserts](bool context) {
         juce::PopupMenu sources, inserts, menu;
         for (size_t i = 0; i < kSourceTypes.size(); ++i)
           sources.addItem(1 + static_cast<int>(i), kSourceTypes[i].second);
@@ -2292,6 +2276,8 @@ namespace modulith::ui2 {
         if (context) {
           menu.addItem(1000, collapsed ? "Expand" : "Collapse");
           menu.addItem(1001, envelopes_open_.count(chain_id) && !collapsed ? "Hide Amp Envelope" : "Show Amp Envelope");
+          if (has_inserts)
+            menu.addItem(1002, folded ? "Show Inserts" : "Hide Inserts");
           menu.addSeparator();
         }
         menu.addSubMenu("Add Source", sources);
@@ -2302,6 +2288,10 @@ namespace modulith::ui2 {
           if (result == 1000) {
             if (!generators_collapsed_.erase(chain_id))
               generators_collapsed_.insert(chain_id);
+            rebuildSoon();
+          } else if (result == 1002) {
+            if (!inserts_folded_.erase(chain_id))
+              inserts_folded_.insert(chain_id);
             rebuildSoon();
           } else if (result == 1001) {
             if (generators_collapsed_.erase(chain_id) || !envelopes_open_.erase(chain_id))
@@ -2489,6 +2479,32 @@ namespace modulith::ui2 {
           row->add(std::move(panel));
         }
         row->tools_.setState(folded_count > 0, folded_count < chain.inserts.size(), true);
+        // No button at the row's end: a right-click on its bare space adds an insert, or
+        // expands, collapses or removes them all.
+        bool any_folded = folded_count > 0, any_open = folded_count < chain.inserts.size();
+        row->onContext = [this, chain_id, any_folded, any_open, tools = &row->tools_] {
+          juce::PopupMenu add, menu;
+          for (size_t i = 0; i < kInsertTypes.size(); ++i)
+            add.addItem(1 + static_cast<int>(i), kInsertTypes[i].second);
+          menu.addSubMenu("Add Insert", add);
+          menu.addSeparator();
+          menu.addItem(1001, "Expand All Inserts", any_folded);
+          menu.addItem(1002, "Collapse All Inserts", any_open);
+          menu.addSeparator();
+          menu.addItem(1003, "Remove All Inserts");
+          // Each choice rebuilds the editor, this row included: the callbacks are copied out.
+          auto expand = tools->onExpandAll, collapse = tools->onCollapseAll, remove = tools->onRemoveAll;
+          menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [this, chain_id, expand, collapse, remove](int result) {
+            if (result >= 1 && result <= static_cast<int>(kInsertTypes.size()))
+              addInsert(chain_id, kInsertTypes[static_cast<size_t>(result - 1)].first);
+            else if (result == 1001 && expand)
+              expand();
+            else if (result == 1002 && collapse)
+              collapse();
+            else if (result == 1003 && remove)
+              remove();
+          });
+        };
         insert_strips_.push_back([raw = row.get()](float pixels) { raw->setStripWidth(pixels); });
         generators->addFixed(std::move(row), InsertRow::kHeight);
       }
@@ -2723,6 +2739,7 @@ namespace modulith::ui2 {
     macro_page_->setButtonText(macro_width_ >= 96 ? "MACROS " + pages : pages);
     for (int i = page * 8; i < page * 8 + 8 && i < patch::kNumMacros; ++i) {
       auto cell = std::make_unique<MacroCell>(context_, i);
+      cell->framed = false; // one strip: the column draws the lines between
       addAndMakeVisible(*cell);
       macro_cells_.push_back(std::move(cell));
     }
@@ -2875,22 +2892,27 @@ namespace modulith::ui2 {
       cell->setVisible(!macro_collapsed_);
     macro_resizer_->setVisible(!macro_collapsed_);
     macro_page_->setVisible(!macro_collapsed_);
+    // The column is one strip: a header band (its line level with the lanes' header line),
+    // then the macros edge to edge inside the frame, a line between each.
+    macro_dividers_.clear();
+    auto inner = macro_frame_.reduced(1);
+    macro_header_ = inner.removeFromTop(28);
     if (macro_collapsed_) {
-      macro_toggle_->setBounds(macro_frame_.withHeight(26).withSizeKeepingCentre(12, 12));
+      macro_toggle_->setBounds(macro_header_.withSizeKeepingCentre(12, 12));
     } else {
-      auto column = macro_frame_.reduced(kPad);
-      // Heading row: "MACROS" (painted) and the collapse button, on the same line as the
-      // generators' captions and the lane tabs beside it.
-      column.removeFromTop(4);
-      auto heading = column.removeFromTop(18);
+      auto heading = macro_header_.reduced(kPad, 0);
       macro_toggle_->setBounds(heading.removeFromRight(16).withSizeKeepingCentre(11, 11));
-      macro_page_->setBounds(heading);
-      column.removeFromTop(kPad - 1);
+      macro_page_->setBounds(heading.withSizeKeepingCentre(heading.getWidth(), 18));
+      macro_dividers_.push_back(inner.removeFromTop(1));
       int count = std::max<int>(1, static_cast<int>(macro_cells_.size()));
-      float each = (column.getHeight() - (count - 1) * kPad) / static_cast<float>(count);
-      for (size_t i = 0; i < macro_cells_.size(); ++i)
-        macro_cells_[i]->setBounds(column.getX(), column.getY() + juce::roundToInt(i * (each + kPad)), column.getWidth(),
-                                   juce::roundToInt(each));
+      float each = (inner.getHeight() - (count - 1)) / static_cast<float>(count);
+      for (size_t i = 0; i < macro_cells_.size(); ++i) {
+        int top = inner.getY() + juce::roundToInt(i * (each + 1.0f));
+        int bottom = inner.getY() + juce::roundToInt((i + 1) * (each + 1.0f)) - 1;
+        macro_cells_[i]->setBounds(inner.getX(), top, inner.getWidth(), bottom - top);
+        if (i + 1 < macro_cells_.size())
+          macro_dividers_.push_back({ inner.getX(), bottom, inner.getWidth(), 1 });
+      }
     }
     // (Placed below, once the modulators are: it stops where they join the macros.)
     auto macro_grip = bounds.removeFromLeft(6);
@@ -3152,6 +3174,19 @@ namespace modulith::ui2 {
     for (const auto& frame : { matrix ? (page_framed ? matrix_frame_ : juce::Rectangle<int>()) : juce::Rectangle<int>(), overview_frame_ }) {
       if (!frame.isEmpty())
         draw_frame(frame, true, true, true, true, {});
+    }
+    // The macros' header band (open: a line under it) and the lines between the macros.
+    if (!macro_header_.isEmpty()) {
+      auto band = macro_header_.toFloat();
+      juce::Path shape;
+      shape.addRoundedRectangle(band.getX(), band.getY(), band.getWidth(), band.getHeight(), 3.5f, 3.5f, true, true, macro_collapsed_,
+                                macro_collapsed_ && !joined);
+      g.setColour(band_colour);
+      g.fillPath(shape);
+      ScopedSurface deck(Surface::kDeck);
+      g.setColour(themed(0xff1c1d20));
+      for (const auto& divider : macro_dividers_)
+        g.fillRect(divider);
     }
     // The lanes' header: a band across the top of their frame, a line under it level with
     // the line under each generator's caption beside it, the tabs sitting on that line.

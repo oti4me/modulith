@@ -337,7 +337,8 @@ namespace modulith::ui2 {
   }
 
   void MacroCell::paintOverChildren(juce::Graphics& g) {
-    drawSectionBox(g, getLocalBounds().toFloat());
+    if (framed)
+      drawSectionBox(g, getLocalBounds().toFloat());
   }
 
   void MacroCell::mouseDown(const juce::MouseEvent& event) {

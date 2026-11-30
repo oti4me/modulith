@@ -4354,11 +4354,39 @@ namespace modulith::ui2 {
               break;
             }
             case Part::kChorus: {
-              // Live: one bar per delay line at its delay (0 to 70 ms across), sliding as the
-              // chorus's own LFO moves them. Silent: where the lines rest.
+              // Live: one bar per delay line at its delay, sliding as the chorus's own LFO moves
+              // them. Silent: where the lines rest. Across: no delay to a little past the
+              // longest the lines reach, so they spread over the display.
               int pairs = juce::jlimit(1, 4, juce::roundToInt(param("voices", 4.0f)));
               juce::Colour bar = colour_.withAlpha(0.55f);
               auto mid = area.withSizeKeepingCentre(area.getWidth(), area.getHeight() * 0.5f);
+              float depth = juce::jlimit(0.0f, 1.0f, param("mod_depth", 0.5f));
+              float d1 = std::pow(2.0f, param("delay_1", 0.0f)), d2 = std::pow(2.0f, param("delay_2", 0.0f));
+              float span = juce::jlimit(0.004f, 0.07f, 1.35f * std::max(d1, d2) * (1.0f + 0.5f * depth));
+              {
+                // Behind them, the sweep: each line's delay over time (down the display), swinging
+                // around its base delay by the depth, the lines a little out of step.
+                for (int pair = 0; pair < pairs; ++pair) {
+                  for (int lane = 0; lane < 4; ++lane) {
+                    float base = lane < 2 ? d1 : d2;
+                    float swing = base * 0.5f * depth;
+                    float phase = lane * 0.25f + pair * 0.11f;
+                    juce::Path sweep;
+                    for (int i = 0; i <= 48; ++i) {
+                      float t = i / 48.0f;
+                      float delay = base + swing * std::sin(juce::MathConstants<float>::twoPi * (1.5f * t + phase));
+                      float x = area.getX() + juce::jlimit(0.0f, 1.0f, delay / span) * area.getWidth();
+                      float y = area.getY() + t * area.getHeight();
+                      if (i == 0)
+                        sweep.startNewSubPath(x, y);
+                      else
+                        sweep.lineTo(x, y);
+                    }
+                    g.setColour(colour_.withAlpha(0.28f));
+                    g.strokePath(sweep, juce::PathStrokeType(std::max(1.0f, stroke * 0.8f)));
+                  }
+                }
+              }
               for (int pair = 0; pair < pairs; ++pair) {
                 for (int lane = 0; lane < 4; ++lane) {
                   float frequency = 0.0f;
@@ -4369,7 +4397,7 @@ namespace modulith::ui2 {
                     float d1 = param("delay_1", 0.0f), d2 = param("delay_2", 0.0f);
                     delay = std::pow(2.0f, lane < 2 ? d1 : d2); // the two base delays (seconds, log2)
                   }
-                  float x = area.getX() + juce::jlimit(0.0f, 1.0f, delay / 0.07f) * area.getWidth();
+                  float x = area.getX() + juce::jlimit(0.0f, 1.0f, delay / span) * area.getWidth();
                   g.setColour(bar);
                   g.fillRect(x - stroke, mid.getY(), stroke * 2.0f, mid.getHeight());
                 }
@@ -4849,9 +4877,21 @@ namespace modulith::ui2 {
       g.setColour(skin::kBody);
       g.fillRect(area);
     }
+    // The bands behind a heading and its values; in a two-tone theme, dark readouts set into
+    // the deck (their text is drawn on the display surface too).
+    bool two_tone = themeHasSurfaces();
     for (const auto& header : spec_.headers) {
-      g.setColour(themed(0x0abbbbbb));
-      g.fillRoundedRectangle(scaled(header.getX(), header.getY(), header.getWidth(), header.getHeight()), 3.0f);
+      auto band = scaled(header.getX(), header.getY(), header.getWidth(), header.getHeight());
+      if (two_tone) {
+        ScopedSurface display(Surface::kDisplay);
+        g.setColour(colours::kDisplay);
+        g.fillRoundedRectangle(band, 3.0f);
+        insetDisplay(g, band, 3.0f);
+      }
+      else {
+        g.setColour(themed(0x0abbbbbb));
+        g.fillRoundedRectangle(band, 3.0f);
+      }
     }
     juce::Colour title = enabled ? skin::theme(type_).heading : colours::kDisabled;
     float strip = spec_.strip;
@@ -4938,7 +4978,12 @@ namespace modulith::ui2 {
     }
     for (const FaceText& text : spec_.texts) {
       auto where = scaled(text.x, text.y, text.w, text.h);
-      g.setColour(colours::kText);
+      // A heading on a two-tone readout band is the display's light text.
+      bool on_band = false;
+      if (two_tone)
+        for (const auto& header : spec_.headers)
+          on_band = on_band || scaled(header.getX(), header.getY(), header.getWidth(), header.getHeight()).intersects(where);
+      ScopedSurface surface(on_band ? Surface::kDisplay : currentSurface());
       g.setColour(skin::kBodyText);
       g.setFont(fonts::label(juce::jlimit(12.0f, 17.0f, where.getHeight() * 0.78f)));
       g.drawFittedText(text.text, where.toNearestInt(), juce::Justification::centred, 1, 0.75f);

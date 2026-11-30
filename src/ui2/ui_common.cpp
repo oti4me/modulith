@@ -16,6 +16,8 @@
 
 #include "ui_common.h"
 
+#include <optional>
+
 #include "synth_parameters.h"
 
 #include <cmath>
@@ -518,7 +520,14 @@ namespace modulith::ui2 {
     auto bounds = juce::Rectangle<float>(x, y, width, height);
     juce::Colour colour = slider.findColour(juce::Slider::rotarySliderFillColourId);
     if (kind == "value") {
-      // Draggable value text ("16v", "180", "100%").
+      // Draggable value text ("16v", "180", "100%"). In a two-tone theme, a readout: light
+      // text on a dark box set into the deck.
+      std::optional<ScopedSurface> display;
+      if (themeHasSurfaces()) {
+        display.emplace(Surface::kDisplay);
+        g.setColour(colours::kDisplay);
+        g.fillRoundedRectangle(bounds.reduced(1.0f, 2.0f), 3.0f);
+      }
       // A step greyer than the headings they sit beside.
       g.setColour(slider.isMouseOverOrDragging() ? colours::kBrightText : skin::kBodyText.withMultipliedAlpha(0.7f));
       g.setFont(fonts::label(juce::jlimit(12.5f, 20.0f, bounds.getHeight() * 0.62f)));

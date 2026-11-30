@@ -70,6 +70,8 @@ namespace modulith::ui2 {
       std::function<void(int)> choose;
       bool arrows = true;
       juce::Colour colour = colours::kText;
+      // Shown, dimmed, while the choice is "None": what the selector is for, not a dash.
+      juce::String placeholder;
 
       void paint(juce::Graphics& g) override {
         auto bounds = getLocalBounds().toFloat();
@@ -88,8 +90,11 @@ namespace modulith::ui2 {
                             : juce::jlimit(11.0f, 19.0f, bounds.getHeight() * 0.42f);
         g.setFont(arrows ? fonts::label(size) : fonts::light(size));
         juce::String text = name ? name(index ? index() : 0) : juce::String();
-        if (arrows && text.equalsIgnoreCase("none"))
-          text = "---";
+        if (arrows && text.equalsIgnoreCase("none")) {
+          text = placeholder.isNotEmpty() ? placeholder : juce::String("Off");
+          if (hover_ != 2)
+            g.setColour(colours::kDimText);
+        }
         g.drawFittedText(arrows ? text.toUpperCase() : text, bounds.toNearestInt(), juce::Justification::centred, 1, 0.7f);
       }
 
@@ -288,6 +293,7 @@ namespace modulith::ui2 {
         break;
       case Kind::kChoice:
         selector_ = std::make_unique<Selector>();
+        selector_->placeholder = label_.getText();
         selector_->count = [steps] { return steps + 1; };
         selector_->name = [details](int i) { return juce::String(details->string_lookup[i]); };
         selector_->index = [this] {
@@ -381,6 +387,8 @@ namespace modulith::ui2 {
 
   void ParamControl::setLabel(const juce::String& text) {
     label_.setText(text.toUpperCase(), juce::dontSendNotification);
+    if (selector_)
+      selector_->placeholder = label_.getText();
     if (toggle_)
       toggle_->setButtonText(text);
     label_.setVisible(kind_ == Kind::kKnob && style_ == Style::kKnob && text.isNotEmpty());

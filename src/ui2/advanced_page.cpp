@@ -16,6 +16,8 @@
 
 #include "advanced_page.h"
 
+#include <optional>
+
 #include "matrix_page.h"
 #include "param_control.h"
 #include "side_panels.h"
@@ -452,6 +454,10 @@ namespace modulith::ui2 {
         auto scope = area.removeFromTop((area.getHeight() - 6.0f) * 0.5f);
         area.removeFromTop(6.0f);
         auto spectrum = area;
+        // The two displays are wells in a two-tone theme (their colours until the ticks below).
+        std::optional<ScopedSurface> well;
+        if (themeHasSurfaces())
+          well.emplace(Surface::kDisplay);
         juce::Colour colour = colours::kAccent;
 
         // Oscilloscope: from a rising zero crossing, so a steady note stands still.
@@ -514,6 +520,7 @@ namespace modulith::ui2 {
           g.setColour(colour);
           g.strokePath(curve, juce::PathStrokeType(1.4f));
         }
+        well.reset();
         g.setFont(fonts::label(9.5f));
         g.setColour(kNote);
         auto ticks = spectrum.withY(spectrum.getBottom() + 2.0f).withHeight(14.0f);

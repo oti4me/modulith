@@ -317,6 +317,10 @@ namespace modulith::ui2 {
     g_surface = surface;
   }
 
+  bool surfaceIsDark() {
+    return ladder().dark;
+  }
+
   bool themeHasSurfaces() {
     const Theme& theme = state().theme;
     return theme.well != nullptr || theme.caps != nullptr;

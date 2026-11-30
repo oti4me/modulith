@@ -524,6 +524,11 @@ namespace modulith::ui2 {
         juce::Colour lit = accent();
         g.setColour(themed(0xff0c0d0f));
         g.fillRoundedRectangle(area, 3.0f);
+        // White keys are light and black keys dark in every theme: on a light surface the
+        // neutrals run the other way, so the two swap.
+        bool dark = surfaceIsDark();
+        juce::Colour white_key = themed(dark ? 0xffd9dade : 0xff1b1c20);
+        juce::Colour black_key = themed(dark ? 0xff1b1c20 : 0xffd9dade);
         std::array<float, 128> left = {};
         int index = 0;
         for (int note = kLow; note <= kHigh; ++note) {
@@ -532,7 +537,7 @@ namespace modulith::ui2 {
           float x = area.getX() + index * key;
           left[static_cast<size_t>(note)] = x;
           auto body = juce::Rectangle<float>(x + 0.75f, area.getY(), key - 1.5f, area.getHeight() - 1.0f);
-          juce::Colour fill = themed(0xffd9dade);
+          juce::Colour fill = white_key;
           if (held(note))
             fill = lit;
           else if (sounding(note))
@@ -550,7 +555,7 @@ namespace modulith::ui2 {
             continue;
           float x = left[static_cast<size_t>(note - 1)] + key * 0.69f;
           auto body = juce::Rectangle<float>(x, area.getY(), key * 0.62f, area.getHeight() * 0.6f);
-          juce::Colour fill = themed(0xff1b1c20);
+          juce::Colour fill = black_key;
           if (held(note))
             fill = lit;
           else if (sounding(note))

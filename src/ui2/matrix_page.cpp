@@ -16,6 +16,8 @@
 
 #include "matrix_page.h"
 
+#include <optional>
+
 #include "line_generator.h"
 #include "side_panels.h"
 
@@ -442,6 +444,10 @@ namespace modulith::ui2 {
         g.setColour(themed(0xff9a9ca0));
         g.drawText("REMAP", 16, 8, 60, 20, juce::Justification::centredLeft);
         auto area = display();
+        // The curve's display is a well in a two-tone theme (its own colours until the labels).
+        std::optional<ScopedSurface> well;
+        if (themeHasSurfaces())
+          well.emplace(Surface::kDisplay);
         g.setColour(colours::kDisplay);
         g.fillRoundedRectangle(area, 7.0f);
         if (!routing) {
@@ -499,6 +505,7 @@ namespace modulith::ui2 {
           g.setColour(colour);
           g.drawEllipse(juce::Rectangle<float>(9.0f, 9.0f).withCentre(at), 1.5f);
         }
+        well.reset();
         g.setFont(fonts::label(10.0f));
         g.setColour(themed(0xff9a9ca0));
         g.drawText("SOURCE IN", area.withY(area.getBottom() + 4.0f).withHeight(14.0f), juce::Justification::centredLeft);

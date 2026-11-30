@@ -729,6 +729,7 @@ namespace modulith::ui2 {
   }
 
   void Fm6Drawer::paintEnvelope(juce::Graphics& g, const Fm6Voice& voice) {
+    ScopedSurface display(themeHasSurfaces() ? Surface::kDisplay : currentSurface()); // a well in a two-tone theme
     auto area = envelope_area_.toFloat();
     g.setColour(colours::kDisplay);
     g.fillRoundedRectangle(area, 5.0f);
@@ -795,6 +796,7 @@ namespace modulith::ui2 {
   }
 
   void Fm6Drawer::paintScaling(juce::Graphics& g, const Fm6Voice& voice, juce::Rectangle<float> area) {
+    ScopedSurface display(themeHasSurfaces() ? Surface::kDisplay : currentSurface());
     int b = opBase(tab_ + 1);
     g.setColour(colours::kDisplay);
     g.fillRoundedRectangle(area, 5.0f);
@@ -854,6 +856,7 @@ namespace modulith::ui2 {
       g.strokePath(path, juce::PathStrokeType(1.4f));
     }
     // A preview: the wave as it fades in over the delay.
+    ScopedSurface display(themeHasSurfaces() ? Surface::kDisplay : currentSurface());
     auto area = scaling_area_.toFloat();
     g.setColour(colours::kDisplay);
     g.fillRoundedRectangle(area, 5.0f);
@@ -900,9 +903,12 @@ namespace modulith::ui2 {
 
   void Fm6Drawer::paintVoice(juce::Graphics& g, const Fm6Voice& voice) {
     auto area = wiring_area_.toFloat();
-    g.setColour(colours::kDisplay);
-    g.fillRoundedRectangle(area, 5.0f);
-    drawFm6Wiring(g, area.reduced(12.0f, 10.0f), voice[134], &voice, accent(), colours::kDisplay, -1, true, 34.0f);
+    {
+      ScopedSurface display(themeHasSurfaces() ? Surface::kDisplay : currentSurface());
+      g.setColour(colours::kDisplay);
+      g.fillRoundedRectangle(area, 5.0f);
+      drawFm6Wiring(g, area.reduced(12.0f, 10.0f), voice[134], &voice, accent(), colours::kDisplay, -1, true, 34.0f);
+    }
     g.setColour(colours::kDimText);
     g.setFont(fonts::label(11.0f));
     g.drawText("Click an operator to open it", wiring_area_.withY(wiring_area_.getBottom() + 4).withHeight(16),

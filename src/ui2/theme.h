@@ -68,6 +68,8 @@ namespace modulith::ui2 {
   };
   // The active theme draws its surfaces differently (a deck, displays and caps of their own).
   bool themeHasSurfaces();
+  // The surface being drawn on is dark (its neutrals run light on dark).
+  bool surfaceIsDark();
 
   // The built-in themes; the first is the default.
   const std::vector<Theme>& builtInThemes();

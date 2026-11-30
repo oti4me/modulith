@@ -65,6 +65,8 @@ namespace modulith::ui2 {
       MacroCell(UiContext& context, int index);
       ~MacroCell() override;
       void refresh();
+      // Without its box: in the macro column, whose lines between the cells are drawn for it.
+      bool framed = true;
       // The animation tick: the knob shows where modulation has taken the macro.
       void animate() {
         if (knob_)
