@@ -3,9 +3,15 @@ cmake_minimum_required(VERSION 3.22)
 # Must be set before project(). Current Apple toolchains (SDK 27) require >= 12.0.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
-# Version stays at the upstream value for now: presets store `synth_version` and the
-# migration code compares against it. Changing it is tracked in docs/decisions.md.
+# The product version. File formats carry their own frozen version (see D-010 in
+# docs/decisions.md), so this follows Modulith's releases; a release tag must match it.
 project(Modulith VERSION 0.1.0 LANGUAGES C CXX)
+
+# MSVC defines M_PI and friends only when asked (the vendored eurorack code and the FM
+# engine use them).
+if(MSVC)
+  add_compile_definitions(_USE_MATH_DEFINES)
+endif()
 
 if(APPLE)
   enable_language(OBJC OBJCXX)
