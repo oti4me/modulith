@@ -52,8 +52,8 @@ jobs:
   macos:
     name: macOS (universal)
     needs: version
-    # (macos-15 arm64 runners were not being assigned; macos-14 is a separate pool.)
-    runs-on: macos-14
+    # The current macOS image (Apple Silicon), whatever GitHub names it.
+    runs-on: macos-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:

@@ -100,9 +100,11 @@ target_include_directories(modulith_twist
   PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/producers/twist"
   PRIVATE "${MODULITH_ROOT}/third_party/eurorack")
 target_compile_definitions(modulith_twist PRIVATE TEST)
-# The library marks functions with GCC attributes (always_inline...), which MSVC lacks.
+# The library marks functions with GCC attributes (always_inline...), which MSVC lacks: a
+# header that makes them vanish is included first (a function-like macro can't go on cl's
+# command line).
 if(MSVC)
-  target_compile_definitions(modulith_twist PRIVATE "__attribute__(x)=")
+  target_compile_options(modulith_twist PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/producers/twist/msvc_attributes.h")
 endif()
 target_compile_options(modulith_twist PRIVATE -w)
 set_target_properties(modulith_twist PROPERTIES POSITION_INDEPENDENT_CODE ON)
