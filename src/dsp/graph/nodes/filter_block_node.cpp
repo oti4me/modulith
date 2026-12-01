@@ -23,6 +23,11 @@
 // Our four lanes are two voices' left and right; Surge's quad units process four values at
 // once, so one unit serves both voices and both sides.
 
+// First: SIMDe (under the Surge headers) takes HUGE_VAL being defined to mean <cmath> is
+// in, and calls std::floor and friends. With MSVC an intrinsics header defines it through
+// <math.h> alone.
+#include <cmath>
+
 #include "sst/filters.h"
 #include "sst/waveshapers.h"
 #include "sst/basic-blocks/dsp/Clippers.h"
