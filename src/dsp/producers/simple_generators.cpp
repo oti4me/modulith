@@ -1518,7 +1518,8 @@ namespace modulith {
     data->bands.assign(static_cast<size_t>(data->frames) * kBands, 0.0f);
     data->loudness.assign(static_cast<size_t>(data->frames), 0.0f);
     FourierTransform transform(kFrameBits);
-    std::vector<mono_float> frame(static_cast<size_t>(size) + 2);
+    // The transform works in place on 2 * size floats (the kissfft backend uses all of them).
+    std::vector<mono_float> frame(static_cast<size_t>(size) * 2);
     std::vector<mono_float> window(static_cast<size_t>(size));
     for (int i = 0; i < size; ++i)
       window[static_cast<size_t>(i)] = 0.5f - 0.5f * std::cos(kTwoPi * i / size);
