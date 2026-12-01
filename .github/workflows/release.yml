@@ -14,10 +14,11 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      linux_only:
-        description: "Build only the Linux package (to check it quickly)"
-        type: boolean
-        default: false
+      only:
+        description: "Build only one platform (to check it quickly)"
+        type: choice
+        options: [all, macos, windows, linux]
+        default: all
 
 concurrency:
   group: release-${{ github.ref }}
@@ -57,7 +58,7 @@ jobs:
   macos:
     name: macOS (universal)
     needs: version
-    if: ${{ !inputs.linux_only }}
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'macos' }}
     # An Intel Mac (Apple Silicon runners were not being assigned). It still builds the
     # universal binaries, the arm64 half cross-compiled; the tests run on Intel.
     runs-on: macos-15-intel
@@ -115,7 +116,7 @@ jobs:
   windows:
     name: Windows (experimental)
     needs: version
-    if: ${{ !inputs.linux_only }}
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'windows' }}
     runs-on: windows-2022
     continue-on-error: true
     env:
@@ -164,6 +165,7 @@ jobs:
     needs: version
     # The oldest supported Ubuntu, so the binaries run on distributions with an older C
     # library too (Ubuntu 22.04, Debian 12 and newer).
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'linux' }}
     runs-on: ubuntu-22.04
     continue-on-error: true
     env:

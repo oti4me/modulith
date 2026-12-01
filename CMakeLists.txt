@@ -8,9 +8,12 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 project(Modulith VERSION 0.1.0 LANGUAGES C CXX)
 
 # MSVC defines M_PI and friends only when asked (the vendored eurorack code and the FM
-# engine use them).
+# engine use them). It also reports __cplusplus as 199711 unless told otherwise, which
+# the Surge libraries' C++20 check and SIMDe's <cmath> include read; and the sources are
+# UTF-8.
 if(MSVC)
   add_compile_definitions(_USE_MATH_DEFINES)
+  add_compile_options(/Zc:__cplusplus /utf-8)
 endif()
 
 if(APPLE)
