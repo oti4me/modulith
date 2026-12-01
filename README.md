@@ -73,10 +73,11 @@ Presets (outputs go to `build/<preset>/`):
 | `modulith_headless` | command-line renderer, `src/modulith_headless_artefacts/<Config>/modulith-headless` |
 | `modulith_tests` | unit test runner (run through `ctest`) |
 
-Example: render the init patch as a C-major chord.
+Example: render a render spec (a patch with note events; the golden cases in
+`tests/golden/cases_v3` are examples) to a WAV file.
 
 ```bash
-build/release/src/modulith_headless_artefacts/Release/modulith-headless -o chord.wav -l 2 -m C3,E3,G3
+build/release/src/modulith_headless_artefacts/Release/modulith-headless --spec tests/golden/cases_v3/v3_init_chord.json -o chord.wav
 ```
 
 Install or package a build (the layout is documented in

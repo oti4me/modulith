@@ -108,7 +108,7 @@ jobs:
         shell: bash
         run: |
           headless=$(find build/ci/src/modulith_headless_artefacts -type f \( -name modulith-headless -o -name modulith-headless.exe \) | head -1)
-          "$headless" -o "$PWD/smoke.wav" -l 2 -m C3,E3,G3
+          "$headless" --spec tests/golden/cases_v3/v3_init_chord.json -o "$PWD/smoke.wav"
           test -s smoke.wav
 
       - name: Golden renders for this platform
