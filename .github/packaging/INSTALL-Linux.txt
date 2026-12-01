@@ -8,11 +8,31 @@ The manual is at https://oti4me.github.io/modulith/
 
 Install
 -------
-  VST3/*.vst3  -> ~/.vst3
-  LV2/*.lv2    -> ~/.lv2
-  Standalone/  -> run Modulith or "Modulith FX" from anywhere
+From this folder, in a terminal:
 
-It needs the usual desktop audio libraries (ALSA, and JACK if you use it), FreeType,
-fontconfig and X11. It was built on Ubuntu 24.04.
+  ./install.sh                 for you only (no password needed)
+  sudo ./install.sh --system   for every user on this computer
+
+For you only, it puts:
+  the VST3 plugins in   ~/.vst3
+  the LV2 plugins in    ~/.lv2
+  the standalone apps   ~/.local/bin/modulith and ~/.local/bin/modulith-fx
+and adds Modulith and Modulith FX to your applications menu. With --system they go in
+/usr/local/lib/vst3, /usr/local/lib/lv2 and /usr/local/bin instead.
+
+Then restart your music software or rescan its plugins. Running install.sh again
+installs a newer version over the old one.
+
+To remove it:  ./install.sh --uninstall   (add --system, with sudo, if you installed it
+that way). Your presets and files in ~/Music/Modulith are kept.
+
+To place the files yourself instead: VST3/*.vst3 into ~/.vst3, LV2/*.lv2 into ~/.lv2,
+and run the programs in Standalone/ from anywhere.
+
+Requirements
+------------
+x86_64 Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 or newer), and
+the usual desktop audio libraries: ALSA (and JACK if you use it), FreeType, fontconfig
+and X11.
 
 Modulith is free software under the GNU GPL, version 3 or later (see LICENSE and NOTICE).

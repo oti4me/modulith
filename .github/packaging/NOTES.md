@@ -9,7 +9,7 @@ Read the [user manual](https://oti4me.github.io/modulith/) to get started.
 | macOS 12+ (Apple Silicon and Intel) | **`Modulith-@VERSION@-macOS.pkg`** (installer) | VST3, Audio Unit and standalone, for Modulith and Modulith FX |
 | macOS, to place the files yourself | `Modulith-@VERSION@-macOS.zip` | The same, with an `INSTALL.txt` |
 | Windows 10+ (experimental, untested) | `Modulith-@VERSION@-Windows.zip` | VST3 and standalone |
-| Linux x86_64 (experimental, untested) | `Modulith-@VERSION@-Linux-x86_64.tar.gz` | VST3, LV2 and standalone |
+| Linux x86_64 (experimental, untested) | `Modulith-@VERSION@-Linux-x86_64.tar.gz` | VST3, LV2 and standalone, with an install script |
 
 ### macOS: installing
 
@@ -17,7 +17,15 @@ Open `Modulith-@VERSION@-macOS.pkg` and follow the installer. It puts each plugi
 
 The installer is not signed with an Apple Developer ID yet, so the first time macOS says it can't be opened. Click **Done**, open **System Settings > Privacy & Security**, and click **Open Anyway** next to the message about the installer. Nothing else needs allowing: what the installer puts in place opens normally.
 
-If you use the zip instead, see its `INSTALL.txt`; files copied by hand need the Terminal command it gives. The Windows and Linux downloads each have an `INSTALL.txt` too.
+If you use the zip instead, see its `INSTALL.txt`; files copied by hand need the Terminal command it gives.
+
+### Linux: installing
+
+Unpack `Modulith-@VERSION@-Linux-x86_64.tar.gz` and run `./install.sh` inside it. It puts the VST3 and LV2 plugins and the standalone apps in your home folder and adds them to your applications menu (`sudo ./install.sh --system` installs for every user; `--uninstall` removes it). It needs glibc 2.35 or later: Ubuntu 22.04, Debian 12, Fedora 36 or newer.
+
+### Windows: installing
+
+See the `INSTALL.txt` in the download.
 
 ### The sampled pianos
 

@@ -36,7 +36,7 @@ Builds are early testing versions, marked as pre-releases.
 | macOS 12 or later (Apple Silicon and Intel) | `Modulith-<version>-macOS.pkg` (installer) | VST3, Audio Unit and standalone, for Modulith and Modulith FX |
 | macOS, to place the files yourself | `Modulith-<version>-macOS.zip` | The same, with an `INSTALL.txt` |
 | Windows 10 or later (experimental) | `Modulith-<version>-Windows.zip` | VST3 and standalone |
-| Linux x86_64 (experimental) | `Modulith-<version>-Linux-x86_64.tar.gz` | VST3, LV2 and standalone |
+| Linux x86_64 (experimental) | `Modulith-<version>-Linux-x86_64.tar.gz` | VST3, LV2 and standalone, with an install script |
 
 ### macOS: the installer
 
@@ -68,9 +68,31 @@ copied by hand keep macOS's download flag, so run this once in Terminal before o
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Modulith*.vst3 ~/Library/Audio/Plug-Ins/Components/Modulith*.component /Applications/Modulith*.app
 ```
 
-### Windows and Linux
+### Linux
 
-Each download has an `INSTALL.txt` saying where its files go.
+The Linux download needs x86_64 Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12,
+Fedora 36 or newer), with ALSA (and JACK if you use it), FreeType, fontconfig and X11.
+Unpack it, then run its install script from the unpacked folder:
+
+```bash
+tar xzf Modulith-<version>-Linux-x86_64.tar.gz
+cd Modulith-<version>-Linux-x86_64
+./install.sh
+```
+
+| Part | Installed in (for you only) | With `sudo ./install.sh --system` (all users) |
+|:--|:--|:--|
+| VST3 | `~/.vst3` | `/usr/local/lib/vst3` |
+| LV2 | `~/.lv2` | `/usr/local/lib/lv2` |
+| Standalone apps | `~/.local/bin/modulith`, `~/.local/bin/modulith-fx` | `/usr/local/bin` |
+
+It also adds Modulith and Modulith FX to your applications menu. Run it again to install a
+newer version over the old one. `./install.sh --uninstall` removes everything it installed
+(add `--system`, with `sudo`, for an all-users install). Your presets and files are kept.
+
+### Windows
+
+The Windows download has an `INSTALL.txt` saying where its files go.
 
 The Windows and Linux builds have not been tested on those systems yet. If you try one,
 please say how it went in the [issues](https://github.com/oti4me/modulith/issues).
