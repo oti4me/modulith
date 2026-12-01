@@ -137,8 +137,9 @@ function(modulith_configure_target target)
   endif()
 
   if(WIN32)
+    # Windows 10, the oldest JUCE 9 supports (its DirectWrite text needs the Windows 10 API).
     target_compile_definitions(${target} PRIVATE
-      WINVER=0x0601 _WIN32_WINNT=0x0601 _ENABLE_EXTENDED_ALIGNED_STORAGE)
+      WINVER=0x0A00 _WIN32_WINNT=0x0A00 _ENABLE_EXTENDED_ALIGNED_STORAGE)
   endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm")
     target_compile_definitions(${target} PRIVATE JUCE_OPENGL_ES=1)
