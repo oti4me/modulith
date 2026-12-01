@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- The Modulith app icon for Linux desktops: the ring and V marks (icons/modulith_ring.svg,
+     icons/modulith_v.svg) in white on a dark rounded square. -->
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 1701 1701" width="256" height="256">
+  <rect x="0" y="0" width="1701" height="1701" rx="320" ry="320" fill="#1c1d21"/>
+  <g transform="translate(850.5 850.5) scale(0.82) translate(-850.5 -850.5)">
+    <path fill="#ffffff" d="M 850.5,50.5 A 800,800 0 1 1 850.5,1650.5 A 800,800 0 1 1 850.5,50.5 Z M 850.5,160.5 A 690,690 0 1 0 850.5,1540.5 A 690,690 0 1 0 850.5,160.5 Z"/>
+    <path fill="#ffffff" d="M 470.5,1190.5 L 470.5,550.5 L 628,550.5 L 850.5,870.5 L 1073,550.5 L 1230.5,550.5 L 1230.5,1190.5 L 1080.5,1190.5 L 1080.5,780.9 L 850.5,1043 L 620.5,780.9 L 620.5,1190.5 Z"/>
+  </g>
+</svg>

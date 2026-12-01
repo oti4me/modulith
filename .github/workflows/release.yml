@@ -13,6 +13,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      linux_only:
+        description: "Build only the Linux package (to check it quickly)"
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -26,7 +31,7 @@ env:
     libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev
     libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev
     libxrender-dev libxi-dev libegl-dev libglu1-mesa-dev mesa-common-dev libfftw3-dev
-    xvfb
+    xvfb desktop-file-utils
 
 jobs:
   version:
@@ -52,6 +57,7 @@ jobs:
   macos:
     name: macOS (universal)
     needs: version
+    if: ${{ !inputs.linux_only }}
     # An Intel Mac (Apple Silicon runners were not being assigned). It still builds the
     # universal binaries, the arm64 half cross-compiled; the tests run on Intel.
     runs-on: macos-15-intel
@@ -109,6 +115,7 @@ jobs:
   windows:
     name: Windows (experimental)
     needs: version
+    if: ${{ !inputs.linux_only }}
     runs-on: windows-2022
     continue-on-error: true
     env:
@@ -155,7 +162,9 @@ jobs:
   linux:
     name: Linux (experimental)
     needs: version
-    runs-on: ubuntu-24.04
+    # The oldest supported Ubuntu, so the binaries run on distributions with an older C
+    # library too (Ubuntu 22.04, Debian 12 and newer).
+    runs-on: ubuntu-22.04
     continue-on-error: true
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -192,8 +201,28 @@ jobs:
           done
           cp LICENSE NOTICE "$out/"
           cp .github/packaging/INSTALL-Linux.txt "$out/INSTALL.txt"
+          cp packaging/linux/install.sh packaging/linux/modulith.svg "$out/"
+          chmod 755 "$out/install.sh"
+          # The newest C library and C++ runtime versions the binaries ask for.
+          for binary in "$out/Standalone/Modulith" "$out/VST3/Modulith.vst3/Contents/x86_64-linux/Modulith.so"; do
+            echo "$binary needs:" $(objdump -T "$binary" | grep -o 'GLIBC_[0-9.]*\|GLIBCXX_[0-9.]*' | sort -uV | awk -F_ '{v[$1]=$2} END {for (k in v) print k "_" v[k]}')
+          done
           tar -czf "$out.tar.gz" "$out"
           ls -la "$out.tar.gz"
+      - name: Check the install script
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="Modulith-$VERSION-Linux-x86_64"
+          home=$(mktemp -d)
+          HOME="$home" sh "$out/install.sh"
+          test -x "$home/.local/bin/modulith"
+          test -f "$home/.vst3/Modulith.vst3/Contents/x86_64-linux/Modulith.so"
+          test -f "$home/.lv2/Modulith FX.lv2/manifest.ttl"
+          desktop-file-validate "$home/.local/share/applications/"*.desktop || true
+          ! ldd "$home/.local/bin/modulith" | grep 'not found'
+          HOME="$home" sh "$out/install.sh" --uninstall
+          test ! -e "$home/.vst3/Modulith.vst3"
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux

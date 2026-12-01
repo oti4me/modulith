@@ -1,9 +1,0 @@
-[Desktop Entry]
-Name=Modulith
-GenericName=Synthesizer
-Comment=Spectral-warping wavetable synthesizer
-Exec=modulith %f
-Terminal=false
-Type=Application
-Categories=Audio;AudioVideo;Music;
-Keywords=synth;synthesizer;wavetable;music;
