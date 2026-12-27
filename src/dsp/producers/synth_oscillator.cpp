@@ -21,6 +21,7 @@
 #include "matrix.h"
 #include "wavetable.h"
 
+#include <algorithm>
 #include <climits>
 
 namespace modulith {
@@ -572,8 +573,14 @@ namespace modulith {
     for (int v = 0; v < kNumVoicesPerProcess; ++v) {
       if (reset_mask[v * 2]) {
         for (int i = 0; i < kNumPolyPhase; ++i) {
-          uint32_t random_phase_left = random_generator_.next() * random_amount[2 * v] * INT_MAX;
-          uint32_t random_phase_right = random_generator_.next() * random_amount[2 * v + 1] * INT_MAX;
+          // Upstream converted the random -1..1 value straight to unsigned, which C++ leaves
+          // undefined for negatives: clang on ARM clamps them to 0, GCC on x86 does not, so
+          // Linux built different start phases (and, with stereo spread, left and right
+          // apart: issue #9). The clamp is the ARM result, so macOS renders are unchanged.
+          uint32_t random_phase_left =
+              static_cast<uint32_t>(std::max(0.0f, random_generator_.next() * random_amount[2 * v] * INT_MAX));
+          uint32_t random_phase_right =
+              static_cast<uint32_t>(std::max(0.0f, random_generator_.next() * random_amount[2 * v + 1] * INT_MAX));
           phases_[i].set(2 * v, random_phase_left);
           phases_[i].set(2 * v + 1, random_phase_right);
 
