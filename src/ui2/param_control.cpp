@@ -24,7 +24,7 @@ namespace modulith::ui2 {
     menu_click_ = event.mods.isPopupMenu();
     if (menu_click_)
       return;
-    if (event.mods.isAltDown() && !event.mods.isPopupMenu() && canEditDepth && canEditDepth()) {
+    if (canEditDepth && canEditDepth(event.position, event.mods.isAltDown())) {
       editing_depth_ = true;
       last_y_ = event.position.y;
       if (depthStart)
@@ -272,9 +272,12 @@ namespace modulith::ui2 {
           context_.editor().endGesture();
         };
         slider_.onValueChange = [this] { setValue(static_cast<float>(slider_.getValue())); };
-        // Option-drag: the depth of the most recent routing into this parameter.
-        slider_.canEditDepth = [this] {
-          depth_routing_.clear();
+        // A drag from a routing's handle sets that routing's amount; Option-drag anywhere,
+        // the most recent routing's.
+        slider_.canEditDepth = [this](juce::Point<float> position, bool alt) {
+          depth_routing_ = handleAt(position);
+          if (!depth_routing_.empty() || !alt)
+            return !depth_routing_.empty();
           for (const patch::Routing& routing : context_.patch().routings) {
             if (routing.target == address())
               depth_routing_ = routing.id;
@@ -282,6 +285,8 @@ namespace modulith::ui2 {
           return !depth_routing_.empty();
         };
         slider_.depthStart = [this] {
+          depth_dragging_ = true;
+          showHandleLabel(depth_routing_);
           context_.editor().beginGesture();
           if (const patch::Routing* routing = context_.patch().findRouting(depth_routing_))
             depth_start_ = routing->amount;
@@ -293,9 +298,16 @@ namespace modulith::ui2 {
           patch::Routing changed = *routing;
           changed.amount = juce::jlimit(-1.0f, 1.0f, routing->amount + delta);
           context_.check(context_.editor().setRouting(changed));
+          showHandleLabel(depth_routing_);
           repaint();
         };
-        slider_.depthEnd = [this] { context_.editor().endGesture(); };
+        slider_.depthEnd = [this] {
+          depth_dragging_ = false;
+          context_.editor().endGesture();
+          handle_hover_ = slider_.isMouseOver() ? handleAt(slider_.getMouseXYRelative().toFloat()) : std::string();
+          showHandleLabel(handle_hover_);
+          repaint();
+        };
         slider_.addMouseListener(this, false);
         addAndMakeVisible(slider_);
         break;
@@ -339,7 +351,69 @@ namespace modulith::ui2 {
     refresh();
   }
 
-  ParamControl::~ParamControl() = default;
+  // "LFO 1  40%" in a small dark tag, its dot in the source's colour.
+  class ParamControl::HandleLabel : public juce::Component {
+    public:
+      HandleLabel() { setInterceptsMouseClicks(false, false); }
+      juce::String text;
+      juce::Colour colour;
+
+      int preferredWidth() const {
+        return juce::roundToInt(juce::GlyphArrangement::getStringWidth(fonts::label(12.0f), text)) + 30;
+      }
+      void paint(juce::Graphics& g) override {
+        auto bounds = getLocalBounds().toFloat();
+        g.setColour(themed(0xf01c1d21));
+        g.fillRoundedRectangle(bounds, 5.0f);
+        g.setColour(colour.withAlpha(0.8f));
+        g.drawRoundedRectangle(bounds.reduced(0.5f), 5.0f, 1.0f);
+        g.fillEllipse(juce::Rectangle<float>(7.0f, 7.0f).withCentre({ bounds.getX() + 12.0f, bounds.getCentreY() }));
+        g.setColour(colours::kText);
+        g.setFont(fonts::label(12.0f));
+        g.drawText(text, bounds.withTrimmedLeft(21.0f).withTrimmedRight(8.0f), juce::Justification::centredLeft, false);
+      }
+  };
+
+  ParamControl::~ParamControl() {
+    if (handle_label_ && handle_label_->getParentComponent())
+      handle_label_->getParentComponent()->removeChildComponent(handle_label_.get());
+  }
+
+  void ParamControl::showHandleLabel(const std::string& routing_id) {
+    const patch::Routing* routing = routing_id.empty() ? nullptr : context_.patch().findRouting(routing_id);
+    juce::Component* top = getTopLevelComponent();
+    if (!routing || !top || top == this) {
+      if (handle_label_)
+        handle_label_->setVisible(false);
+      return;
+    }
+    if (!handle_label_)
+      handle_label_ = std::make_unique<HandleLabel>();
+    if (handle_label_->getParentComponent() != top)
+      top->addChildComponent(*handle_label_);
+    const patch::Module* source = context_.patch().findModule(routing->source);
+    juce::String name = source ? juce::String(source->name) : juce::String(routing->source);
+    int percent = juce::roundToInt(routing->amount * 100.0f);
+    juce::String amount = (routing->bipolar ? juce::String::fromUTF8("\xc2\xb1") : juce::String(percent > 0 ? "+" : "")) +
+                          juce::String(routing->bipolar ? std::abs(percent) : percent) + "%";
+    handle_label_->text = name + "  " + amount + (routing->bypass ? "  (bypassed)" : "");
+    handle_label_->colour = routing->bypass ? juce::Colour(colours::kDisabled)
+                                            : source ? skin::theme(source->type).line.withAlpha(1.0f)
+                                                     : juce::Colour(colours::kModulation);
+    // Centred above the control, or below it where the editor's top edge is in the way.
+    auto area = top->getLocalArea(this, getLocalBounds());
+    int width = handle_label_->preferredWidth();
+    int height = 24;
+    int y = area.getY() - height - 4;
+    if (y < 0)
+      y = area.getBottom() + 4;
+    int x = juce::jlimit(0, std::max(0, top->getWidth() - width), area.getCentreX() - width / 2);
+    handle_label_->setBounds(x, y, width, height);
+    handle_label_->setVisible(true);
+    handle_label_->toFront(false);
+    handle_label_->repaint();
+  }
+
 
   void ParamControl::setValue(float value) {
     const patch::Module* module = context_.patch().findModule(module_id_);
@@ -548,14 +622,46 @@ namespace modulith::ui2 {
 
     // The outer ring: how far each routing can take the value. They share the one ring
     // (thin, as the skin has it), so any number of routings stays inside the control.
+    // At rest they are the modulation colour; under the mouse each takes its source's
+    // colour, as the right-click menu shows them, so they can be told apart.
     std::string target = address();
+    float shown = depth_dragging_ ? 1.0f : juce::jlimit(0.0f, 1.0f, hover_);
+    auto routingColour = [&](const patch::Routing& routing) {
+      if (routing.bypass)
+        return juce::Colour(colours::kDisabled);
+      juce::Colour rest = colours::kModulation.withAlpha(0.7f);
+      const patch::Module* source = context_.patch().findModule(routing.source);
+      if (!source)
+        return rest;
+      return rest.interpolatedWith(skin::theme(source->type).line.withAlpha(1.0f), shown);
+    };
     for (const patch::Routing& routing : context_.patch().routings) {
       if (routing.target != target)
         continue;
       float from = routing.bipolar ? position - routing.amount * 0.5f : position;
       float to = routing.bipolar ? position + routing.amount * 0.5f : position + routing.amount;
-      arc(knob.amount_radius, from, to, routing.bypass ? colours::kDisabled : colours::kModulation.withAlpha(0.7f),
-          std::max(1.0f, 0.7f * knob.u));
+      arc(knob.amount_radius, from, to, routingColour(routing), std::max(1.0f, 0.7f * knob.u));
+    }
+
+    // Under the mouse: a handle at the end of each routing's arc, to drag its amount.
+    if (hover_ > 0.05f || depth_dragging_) {
+      for (const patch::Routing& routing : context_.patch().routings) {
+        if (routing.target != target)
+          continue;
+        float to = routing.bipolar ? position + routing.amount * 0.5f : position + routing.amount;
+        float angle = params.startAngleRadians + juce::jlimit(0.0f, 1.0f, to) * sweep;
+        juce::Point<float> at(knob.centre.x + knob.amount_radius * std::sin(angle),
+                              knob.centre.y - knob.amount_radius * std::cos(angle));
+        bool active = routing.id == handle_hover_ || (depth_dragging_ && routing.id == depth_routing_);
+        float radius = std::max(2.5f, (active ? 1.9f : 1.4f) * knob.u);
+        float alpha = shown;
+        g.setColour(routingColour(routing).withAlpha(alpha));
+        g.fillEllipse(juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(at));
+        if (active) {
+          g.setColour(colours::kText.withMultipliedAlpha(alpha));
+          g.drawEllipse(juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(at), 1.0f);
+        }
+      }
     }
 
     // The inner ring: the live meter, from where the knob sits to where modulation has
@@ -576,6 +682,55 @@ namespace modulith::ui2 {
   void ParamControl::mouseDown(const juce::MouseEvent& event) {
     if (event.mods.isPopupMenu())
       showMenu();
+  }
+
+  std::string ParamControl::handleAt(juce::Point<float> in_slider) const {
+    if (kind_ != Kind::kKnob || (style_ != Style::kKnob && style_ != Style::kBigKnob))
+      return {};
+    auto local = slider_.getLocalBounds().toFloat();
+    KnobGeometry knob = knobGeometry(local);
+    auto params = slider_.getRotaryParameters();
+    float sweep = params.endAngleRadians - params.startAngleRadians;
+    float range = spec_.max - spec_.min;
+    float position = range > 0.0f ? static_cast<float>((slider_.getValue() - spec_.min) / range) : 0.0f;
+    float reach = std::max(6.0f, 3.0f * knob.u);
+    std::string found;
+    float best = reach;
+    for (const patch::Routing& routing : context_.patch().routings) {
+      if (routing.target != address())
+        continue;
+      float to = routing.bipolar ? position + routing.amount * 0.5f : position + routing.amount;
+      float angle = params.startAngleRadians + juce::jlimit(0.0f, 1.0f, to) * sweep;
+      juce::Point<float> at(knob.centre.x + knob.amount_radius * std::sin(angle),
+                            knob.centre.y - knob.amount_radius * std::cos(angle));
+      float distance = at.getDistanceFrom(in_slider);
+      if (distance <= best) {
+        best = distance;
+        found = routing.id;
+      }
+    }
+    return found;
+  }
+
+  void ParamControl::mouseMove(const juce::MouseEvent& event) {
+    std::string under = handleAt(event.getEventRelativeTo(&slider_).position);
+    if (under == handle_hover_)
+      return;
+    handle_hover_ = under;
+    slider_.setMouseCursor(under.empty() ? juce::MouseCursor::NormalCursor : juce::MouseCursor::UpDownResizeCursor);
+    if (!depth_dragging_)
+      showHandleLabel(under);
+    repaint();
+  }
+
+  void ParamControl::mouseExit(const juce::MouseEvent&) {
+    if (handle_hover_.empty())
+      return;
+    handle_hover_.clear();
+    if (!depth_dragging_)
+      showHandleLabel({});
+    slider_.setMouseCursor(juce::MouseCursor::NormalCursor);
+    repaint();
   }
 
   namespace {
