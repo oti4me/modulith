@@ -117,6 +117,27 @@ TEST_CASE("patch v3: the init patch is valid and plays", "[patch3]") {
   CHECK(host.engine.numActiveVoices() == 0);
 }
 
+TEST_CASE("patch v3: the init patch is mono, on every platform", "[patch3]") {
+  // Issue #9 heard the init patch as wide or phasey on Windows. With one unison voice and no
+  // effects nothing should differ between the channels: left and right must be identical,
+  // here and on the Windows and Linux CI runners (whose FFT backend differs from macOS).
+  Host host;
+  for (int note : { 48, 52, 55, 60 })
+    host.engine.voices().noteOn(note, 1.0f, 0, 0);
+  float loudest = 0.0f;
+  float difference = 0.0f;
+  for (int b = 0; b < 200; ++b) {
+    host.engine.process(kBlock);
+    for (int i = 0; i < kBlock; ++i) {
+      const poly_float& sample = host.engine.output().buffer[i];
+      loudest = std::max(loudest, std::abs(sample[0]));
+      difference = std::max(difference, std::abs(sample[0] - sample[1]));
+    }
+  }
+  CHECK(loudest > 0.05f);
+  CHECK(difference == 0.0f);
+}
+
 TEST_CASE("patch v3: JSON round-trips exactly and rejects other formats", "[patch3]") {
   Host host;
   PatchEditor& editor = *host.editor;
