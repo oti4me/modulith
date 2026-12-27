@@ -132,6 +132,9 @@ namespace modulith::patch {
       bool keyHeld(int note) const {
         return note >= 0 && note < 128 && (held_keys_[static_cast<size_t>(note >> 5)].load(std::memory_order_relaxed) >> (note & 31)) & 1u;
       }
+      // The editor's keyboard: a key goes down (velocity 0 to 1) or up. It plays at the start
+      // of the next block, as a note on MIDI channel 1 would. Message thread.
+      void playKey(int note, float velocity, bool down);
       // Whether the note sequencer is sounding a note now. Any thread.
       bool sequencerSounding(int note) const { return sequencer_.sounding(note); }
       // The keys the arpeggiator goes by, in the order they went down; how many. Any thread.
@@ -173,6 +176,16 @@ namespace modulith::patch {
 
       void refreshBindings();
       void refreshMidiBindings();
+      // Audio thread: one MIDI message, at `offset` samples into the sub-block.
+      void handleMidi(const uint8_t* data, int num_bytes, int offset, bool sequencing) MODULITH_NONBLOCKING;
+      // The editor's keys, queued from the message thread to the audio thread.
+      struct KeyEvent {
+          uint8_t note = 0;
+          uint8_t velocity = 0; // 0: the key went up
+      };
+      static constexpr int kKeyQueueSize = 256;
+      juce::AbstractFifo key_fifo_{ kKeyQueueSize };
+      std::array<KeyEvent, kKeyQueueSize> key_queue_{};
       // Audio thread: a controller moved.
       void controlChange(int cc, int value) MODULITH_NONBLOCKING;
       void applyMpe() { midi_.setMpeEnabled(mpe_forced_ || editor_->patch().voice.mpe); }

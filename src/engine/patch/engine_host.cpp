@@ -254,6 +254,51 @@ namespace modulith::patch {
       binding->node->param(binding->param).set(binding->min + normalized * (binding->max - binding->min));
   }
 
+  void EngineHost::playKey(int note, float velocity, bool down) {
+    if (note < 0 || note > 127)
+      return;
+    auto slot = key_fifo_.write(1);
+    if (slot.blockSize1 == 0)
+      return; // the audio thread has stopped reading; the key is dropped
+    key_queue_[static_cast<size_t>(slot.startIndex1)] = {
+      static_cast<uint8_t>(note), static_cast<uint8_t>(down ? std::clamp(juce::roundToInt(velocity * 127.0f), 1, 127) : 0)
+    };
+  }
+
+  void EngineHost::handleMidi(const uint8_t* data, int num_bytes, int offset, bool sequencing) MODULITH_NONBLOCKING {
+    int status = num_bytes >= 3 ? data[0] & 0xf0 : 0;
+    int channel = num_bytes >= 1 ? data[0] & 0x0f : 0;
+    if (status == 0xb0) {
+      controlChange(data[1] & 0x7f, data[2] & 0x7f);
+      // All sound off, all notes off: the sequencer's too.
+      if (sequencing && ((data[1] & 0x7f) == 120 || (data[1] & 0x7f) == 123))
+        sequencer_.allKeysUp(offset);
+    }
+    if (status == 0x90 && data[2] > 0)
+      heard_[static_cast<size_t>((data[1] & 0x7f) % 12)].fetch_add(1, std::memory_order_relaxed);
+    // The keys down, for the editor's keyboard.
+    if (status == 0x90 || status == 0x80) {
+      int note = data[1] & 0x7f;
+      uint32_t bit = 1u << (note & 31);
+      if (status == 0x90 && data[2] > 0)
+        held_keys_[static_cast<size_t>(note >> 5)].fetch_or(bit, std::memory_order_relaxed);
+      else
+        held_keys_[static_cast<size_t>(note >> 5)].fetch_and(~bit, std::memory_order_relaxed);
+    }
+    else if (status == 0xb0 && ((data[1] & 0x7f) == 120 || (data[1] & 0x7f) == 123)) {
+      for (auto& word : held_keys_)
+        word.store(0, std::memory_order_relaxed);
+    }
+    if (sequencing && status == 0x90 && data[2] > 0)
+      sequencer_.keyDown(data[1] & 0x7f, (data[2] & 0x7f) / 127.0f, channel, offset);
+    else if (sequencing && (status == 0x80 || status == 0x90)) {
+      if (!sequencer_.keyUp(data[1] & 0x7f, offset))
+        midi_.process(data, num_bytes, offset);
+    }
+    else
+      midi_.process(data, num_bytes, offset);
+  }
+
   void EngineHost::processBlock(AudioBuffer<float>& buffer, const MidiBuffer& midi, bool read_input) MODULITH_NONBLOCKING {
     int total = buffer.getNumSamples();
     int channels = buffer.getNumChannels();
@@ -266,40 +311,23 @@ namespace modulith::patch {
       // releases, when they come, pass straight through).
       if (sequencer_.takeSwitchedOn())
         engine_.voices().allNotesOff(0);
+      // The editor's keys first, at the block's start.
+      if (start == 0) {
+        auto keys = key_fifo_.read(key_fifo_.getNumReady());
+        auto play = [&](int first, int count) {
+          for (int i = first; i < first + count; ++i) {
+            const KeyEvent& key = key_queue_[static_cast<size_t>(i)];
+            uint8_t data[3] = { static_cast<uint8_t>(key.velocity ? 0x90 : 0x80), key.note,
+                                static_cast<uint8_t>(key.velocity ? key.velocity : 64) };
+            handleMidi(data, 3, 0, sequencing);
+          }
+        };
+        play(keys.startIndex1, keys.blockSize1);
+        play(keys.startIndex2, keys.blockSize2);
+      }
       for (; event != midi.cend() && (*event).samplePosition < start + samples; ++event) {
         const MidiMessageMetadata message = *event;
-        int status = message.numBytes >= 3 ? message.data[0] & 0xf0 : 0;
-        int channel = message.numBytes >= 1 ? message.data[0] & 0x0f : 0;
-        int offset = std::max(0, message.samplePosition - start);
-        if (status == 0xb0) {
-          controlChange(message.data[1] & 0x7f, message.data[2] & 0x7f);
-          // All sound off, all notes off: the sequencer's too.
-          if (sequencing && ((message.data[1] & 0x7f) == 120 || (message.data[1] & 0x7f) == 123))
-            sequencer_.allKeysUp(offset);
-        }
-        if (status == 0x90 && message.data[2] > 0)
-          heard_[static_cast<size_t>((message.data[1] & 0x7f) % 12)].fetch_add(1, std::memory_order_relaxed);
-        // The keys down, for the editor's keyboard.
-        if (status == 0x90 || status == 0x80) {
-          int note = message.data[1] & 0x7f;
-          uint32_t bit = 1u << (note & 31);
-          if (status == 0x90 && message.data[2] > 0)
-            held_keys_[static_cast<size_t>(note >> 5)].fetch_or(bit, std::memory_order_relaxed);
-          else
-            held_keys_[static_cast<size_t>(note >> 5)].fetch_and(~bit, std::memory_order_relaxed);
-        }
-        else if (status == 0xb0 && ((message.data[1] & 0x7f) == 120 || (message.data[1] & 0x7f) == 123)) {
-          for (auto& word : held_keys_)
-            word.store(0, std::memory_order_relaxed);
-        }
-        if (sequencing && status == 0x90 && message.data[2] > 0)
-          sequencer_.keyDown(message.data[1] & 0x7f, (message.data[2] & 0x7f) / 127.0f, channel, offset);
-        else if (sequencing && (status == 0x80 || status == 0x90)) {
-          if (!sequencer_.keyUp(message.data[1] & 0x7f, offset))
-            midi_.process(message.data, message.numBytes, offset);
-        }
-        else
-          midi_.process(message.data, message.numBytes, offset);
+        handleMidi(message.data, message.numBytes, std::max(0, message.samplePosition - start), sequencing);
       }
       if (sequencing)
         sequencer_.process(samples, sample_rate_, engine_.beatsPerSecond(),
