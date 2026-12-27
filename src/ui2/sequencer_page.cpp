@@ -476,6 +476,90 @@ namespace modulith::ui2 {
   // and the notes of its scale marked.
   KeyStrip::KeyStrip(UiContext& context) : context_(context) { setInterceptsMouseClicks(true, false); }
 
+      KeyStrip::~KeyStrip() { release(); }
+
+      // The same layout paint() draws: white keys side by side, black keys over the upper 60%
+      // of the gap between two white keys.
+      int KeyStrip::noteAt(juce::Point<float> point, float* velocity) const {
+        auto black = [](int note) {
+          int pitch = note % 12;
+          return pitch == 1 || pitch == 3 || pitch == 6 || pitch == 8 || pitch == 10;
+        };
+        auto area = getLocalBounds().toFloat();
+        if (!area.contains(point))
+          return -1;
+        int whites = 0;
+        for (int note = kLow; note <= kHigh; ++note)
+          whites += black(note) ? 0 : 1;
+        float key = area.getWidth() / static_cast<float>(whites);
+        float black_height = area.getHeight() * 0.6f;
+        // Lower on a key plays it harder.
+        auto hit = [&](int note, float height) {
+          if (velocity)
+            *velocity = juce::jlimit(0.2f, 1.0f, 0.2f + 0.8f * (point.y - area.getY()) / height);
+          return note;
+        };
+        int index = 0;
+        std::array<float, 128> left = {};
+        for (int note = kLow; note <= kHigh; ++note) {
+          if (!black(note))
+            left[static_cast<size_t>(note)] = area.getX() + key * static_cast<float>(index++);
+        }
+        if (point.y < area.getY() + black_height) {
+          for (int note = kLow + 1; note <= kHigh; ++note) {
+            if (!black(note))
+              continue;
+            float x = left[static_cast<size_t>(note - 1)] + key * 0.69f;
+            if (point.x >= x && point.x < x + key * 0.62f)
+              return hit(note, black_height);
+          }
+        }
+        int white = juce::jlimit(0, whites - 1, static_cast<int>((point.x - area.getX()) / key));
+        for (int note = kLow; note <= kHigh; ++note) {
+          if (!black(note) && white-- == 0)
+            return hit(note, area.getHeight());
+        }
+        return -1;
+      }
+
+      void KeyStrip::press(int note, float velocity) {
+        if (note == playing_)
+          return;
+        release();
+        if (note < 0)
+          return;
+        context_.host().playKey(note, velocity, true);
+        playing_ = note;
+      }
+
+      void KeyStrip::release() {
+        if (playing_ < 0)
+          return;
+        context_.host().playKey(playing_, 0.0f, false);
+        playing_ = -1;
+      }
+
+      void KeyStrip::mouseDown(const juce::MouseEvent& event) {
+        if (event.mods.isPopupMenu()) {
+          if (onMenu)
+            onMenu();
+          return;
+        }
+        float velocity = 1.0f;
+        int note = noteAt(event.position, &velocity);
+        press(note, velocity);
+      }
+
+      void KeyStrip::mouseDrag(const juce::MouseEvent& event) {
+        if (event.mods.isPopupMenu())
+          return;
+        float velocity = 1.0f;
+        int note = noteAt(event.position, &velocity);
+        press(note, velocity);
+      }
+
+      void KeyStrip::mouseUp(const juce::MouseEvent&) { release(); }
+
       void KeyStrip::animate() {
         if (chosen) {
           std::vector<int> now = chosen();

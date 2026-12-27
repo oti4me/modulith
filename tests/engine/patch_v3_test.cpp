@@ -402,6 +402,39 @@ TEST_CASE("patch v3: the engine host plays MIDI in any block size and maps host 
   CHECK(host.hostParameterName(EngineHost::kFirstMacroParameter) == "Macro 1");
 }
 
+TEST_CASE("patch v3: the editor's keyboard plays notes through the engine host", "[patch3]") {
+  // Issue #8: keys clicked on the editor's keyboard go down and up like MIDI notes.
+  EngineHost host;
+  Patch init = initPatch();
+  init.voice.oversampling = 1;
+  REQUIRE(host.editor().load(init));
+  host.prepare(kSampleRate);
+  host.idle();
+
+  AudioBuffer<float> buffer(2, 512);
+  MidiBuffer midi;
+  host.processBlock(buffer, midi);
+  CHECK(buffer.getRMSLevel(0, 0, 512) < 1e-6f);
+
+  host.playKey(60, 1.0f, true);
+  for (int i = 0; i < 20; ++i)
+    host.processBlock(buffer, midi);
+  CHECK(host.keyHeld(60));
+  CHECK(buffer.getRMSLevel(0, 0, 512) > 0.05f);
+
+  host.playKey(60, 0.0f, false);
+  for (int i = 0; i < 200; ++i)
+    host.processBlock(buffer, midi);
+  CHECK_FALSE(host.keyHeld(60));
+  CHECK(buffer.getRMSLevel(0, 0, 512) < 1e-4f);
+
+  // Out-of-range keys are ignored.
+  host.playKey(-1, 1.0f, true);
+  host.playKey(128, 1.0f, true);
+  host.processBlock(buffer, midi);
+  CHECK(buffer.getRMSLevel(0, 0, 512) < 1e-4f);
+}
+
 TEST_CASE("patch v3: module settings paste between modules of the same type", "[patch3]") {
   Host host;
   PatchEditor& editor = *host.editor;

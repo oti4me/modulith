@@ -24,6 +24,10 @@
 #include "fm6_voice.h"
 #include "fm6_drawer.h"
 #include "main_editor.h"
+#include "node_library.h"
+#include "synth_parameters.h"
+#include "ui_common.h"
+#include "module_panel.h"
 #include "shape_browser.h"
 #include "chord_edit.h"
 #include "wavetable_component_factory.h"
@@ -206,6 +210,38 @@ int main(int argc, char* argv[]) {
   args.removeString("--generators2");
   bool reopen = args.contains("--reopen");
   args.removeString("--reopen");
+  // "--parse": every parameter's display text types back in as the same value (issue #3).
+  if (args.contains("--parse")) {
+    int checked = 0;
+    int failed = 0;
+    for (const modulith::graph::NodeType* type : modulith::graph::allNodeTypes()) {
+      for (const modulith::graph::ParamSpec& spec : type->params) {
+        for (int step = 0; step <= 8; ++step) {
+          float value = step == 8 ? spec.default_value : spec.min + (spec.max - spec.min) * step / 7.0f;
+          if (spec.details && spec.details->value_scale == modulith::ValueDetails::kIndexed)
+            value = std::round(value);
+          juce::String shown = modulith::ui2::formatValue(spec, value);
+          float typed = 0.0f;
+          bool parsed = modulith::ui2::parseValue(spec, shown, typed);
+          ++checked;
+          // Read back, it shows the same (or, at a rounding boundary such as 9.999 / 10.0,
+          // the same number to within 0.1%).
+          juce::String again = parsed ? modulith::ui2::formatValue(spec, typed) : juce::String();
+          double a = shown.getDoubleValue(), b = again.getDoubleValue();
+          bool same = again == shown || (again.containsAnyOf("0123456789") && std::abs(a - b) <= 1e-3 * std::max(1.0, std::abs(a)));
+          if (!parsed || !same) {
+            if (++failed <= 20)
+              std::cerr << type->id << "." << spec.name << ": \"" << shown << "\" reads back as \""
+                        << (parsed ? modulith::ui2::formatValue(spec, typed) : juce::String("nothing")) << "\"\n";
+          }
+        }
+      }
+    }
+    std::cout << checked << " values typed back, " << failed << " differed\n";
+    return failed == 0 ? 0 : 1;
+  }
+  bool drop = args.contains("--drop");
+  args.removeString("--drop");
   if (args.isEmpty()) {
     std::cerr << "usage: modulith-ui-snapshot <out.png> [patch.modulith] [--browser <preset folder>]\n";
     return 2;
@@ -636,6 +672,76 @@ int main(int argc, char* argv[]) {
   modulith::ui2::MainEditor main(context);
   main.setSize(modulith::ui2::MainEditor::kDefaultWidth, fx ? modulith::ui2::MainEditor::kDefaultFxHeight :
                gallery || generators2 || generators3 ? 2300 : tall ? 1500 : modulith::ui2::MainEditor::kDefaultHeight);
+  if (drop) {
+    // Issue #2: an audio file dropped on the wavetable generator becomes its wavetable, on
+    // the sampler its sample; a text file is refused, and so is audio on an effect.
+    juce::File folder = juce::File::createTempFile("modulith-drop");
+    folder.createDirectory();
+    juce::File wav = folder.getChildFile("Dropped Tone.wav");
+    {
+      juce::WavAudioFormat format;
+      auto stream = wav.createOutputStream();
+      std::unique_ptr<juce::AudioFormatWriter> writer(format.createWriterFor(stream.release(), 44100.0, 1, 16, {}, 0));
+      juce::AudioBuffer<float> tone(1, 8192);
+      for (int i = 0; i < tone.getNumSamples(); ++i)
+        tone.setSample(0, i, 0.5f * std::sin(i * 2.0f * juce::MathConstants<float>::pi * 220.0f / 44100.0f));
+      writer->writeFromAudioSampleBuffer(tone, 0, tone.getNumSamples());
+    }
+    juce::File text = folder.getChildFile("notes.txt");
+    text.replaceWithText("not audio");
+    std::vector<modulith::ui2::ModulePanel*> panels;
+    std::function<void(juce::Component&)> collect = [&](juce::Component& c) {
+      if (auto* panel = dynamic_cast<modulith::ui2::ModulePanel*>(&c))
+        panels.push_back(panel);
+      for (auto* child : c.getChildren())
+        collect(*child);
+    };
+    collect(main);
+    int failures = 0;
+    auto fail = [&](const std::string& why) {
+      std::cerr << "drop: " << why << "\n";
+      ++failures;
+    };
+    auto stateName = [&](const std::string& id) {
+      const modulith::patch::Module* module = editor.patch().findModule(id);
+      if (!module || !module->state.is_object())
+        return std::string();
+      // A wavetable keeps its name at the top; a sample under "sample" (or the first slot).
+      if (module->state.count("name") && module->state["name"].is_string())
+        return module->state["name"].get<std::string>();
+      return module->state.dump();
+    };
+    int dropped = 0;
+    for (modulith::ui2::ModulePanel* panel : panels) {
+      const modulith::patch::Module* module = editor.patch().findModule(panel->moduleId());
+      if (!module)
+        continue;
+      juce::StringArray audio{ wav.getFullPathName() };
+      juce::StringArray other{ text.getFullPathName() };
+      bool takes = module->type == "gen.wavetable" || module->type == "gen.sampler";
+      if (panel->isInterestedInFileDrag(other))
+        fail(module->type + " wants a text file");
+      if (module->type.rfind("gen.", 0) != 0 && panel->isInterestedInFileDrag(audio))
+        fail(module->type + " wants audio");
+      if (!takes)
+        continue;
+      if (!panel->isInterestedInFileDrag(audio)) {
+        fail(module->type + " refuses audio");
+        continue;
+      }
+      std::string id = panel->moduleId();
+      panel->filesDropped(audio, 10, 10);
+      editor.idle();
+      if (stateName(id).find("Dropped Tone") == std::string::npos)
+        fail(module->type + " did not load the dropped file: " + stateName(id).substr(0, 120));
+      ++dropped;
+    }
+    if (dropped < 2)
+      fail("expected a wavetable and a sampler in the demo patch, dropped on " + std::to_string(dropped));
+    folder.deleteRecursively();
+    std::cout << "dropped on " << dropped << " generators, " << failures << " failures\n";
+    return failures == 0 ? 0 : 1;
+  }
   if (!fm6_id.empty() && std::getenv("MODULITH_SNAPSHOT_FM6_DRIVE")) {
     // Drives the six-operator drawer (open on operator 2) with the mouse and checks each edit
     // reached the voice.
