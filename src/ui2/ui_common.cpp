@@ -21,6 +21,7 @@
 #include "synth_parameters.h"
 
 #include <cmath>
+#include <limits>
 
 namespace modulith::ui2 {
   bool UiContext::modulated(const std::string& target) {
@@ -123,6 +124,51 @@ namespace modulith::ui2 {
     if (details->value_scale == ValueDetails::kIndexed)
       decimals = 0;
     return juce::String(adjusted, decimals) + juce::String(details->display_units);
+  }
+
+  bool parseValue(const graph::ParamSpec& spec, const juce::String& text, float& value) {
+    juce::String trimmed = text.trim();
+    const ValueDetails* details = spec.details;
+    if (details && details->value_scale == ValueDetails::kIndexed && details->string_lookup) {
+      int count = static_cast<int>(details->max - details->min) + 1;
+      for (int i = 0; i < count; ++i) {
+        if (trimmed.equalsIgnoreCase(juce::String(details->string_lookup[i]).trim())) {
+          value = details->min + static_cast<float>(i);
+          return true;
+        }
+      }
+    }
+    if (!trimmed.containsAnyOf("0123456789"))
+      return false;
+    // The leading number; what follows it (units) is ignored, but for a "k" (2k, 2 kHz).
+    double number = trimmed.getDoubleValue();
+    juce::String rest = trimmed.trimCharactersAtStart("+-.0123456789 ").trim();
+    if (rest.startsWithIgnoreCase("k"))
+      number *= 1000.0;
+
+    double raw = number;
+    if (details) {
+      // formatValue backwards.
+      if (details->display_multiply != 0.0f)
+        raw /= details->display_multiply;
+      // Shown inverted (a rate as a period): 0 is the shortest period there is.
+      if (details->display_invert)
+        raw = raw != 0.0 ? 1.0 / raw : std::numeric_limits<double>::max();
+      raw -= details->post_offset;
+      switch (details->value_scale) {
+        case ValueDetails::kQuadratic: raw = std::copysign(std::sqrt(std::abs(raw)), raw); break;
+        case ValueDetails::kCubic: raw = std::cbrt(raw); break;
+        case ValueDetails::kQuartic: raw = std::pow(std::max(raw, 0.0), 0.25); break;
+        case ValueDetails::kExponential: raw = std::log2(std::max(raw, 1e-30)); break;
+        case ValueDetails::kSquareRoot: raw = raw * raw; break;
+        case ValueDetails::kIndexed: raw = std::round(raw); break;
+        default: break;
+      }
+    }
+    if (!std::isfinite(raw))
+      return false;
+    value = juce::jlimit(spec.min, spec.max, static_cast<float>(raw));
+    return true;
   }
 
   float paramValue(const patch::Module& module, const graph::ParamSpec& spec) {

@@ -234,6 +234,9 @@ namespace modulith::ui2 {
 
   // Display text for a parameter value, using the upstream display rules.
   juce::String formatValue(const graph::ParamSpec& spec, float value);
+  // The value typed text stands for, in formatValue's terms ("440 Hz", "50%", "-6", "2k", a
+  // choice's name), clamped to the parameter's range. False when it holds no number or name.
+  bool parseValue(const graph::ParamSpec& spec, const juce::String& text, float& value);
   // The parameter's current value in the patch (its default when not stored).
   float paramValue(const patch::Module& module, const graph::ParamSpec& spec);
   // A short display name for a node type.

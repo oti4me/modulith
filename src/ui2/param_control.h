@@ -142,6 +142,9 @@ namespace modulith::ui2 {
       juce::Colour colour_;
       void setValue(float value);
       void showMenu();
+      // Typing a value: a field over the control, Return to set, Escape to leave it.
+      void showValueEntry();
+      void commitValueEntry();
 
       UiContext& context_;
       std::string module_id_;
@@ -156,6 +159,7 @@ namespace modulith::ui2 {
       bool white_pointer_ = false;
       std::function<juce::String(float)> formatter_;
       juce::Label label_;
+      juce::TextEditor entry_;
       bool drag_hover_ = false;
       bool dragging_ = false;
       // Where modulation has taken the value (raw units), while its node is sounding.

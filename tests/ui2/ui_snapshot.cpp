@@ -24,6 +24,9 @@
 #include "fm6_voice.h"
 #include "fm6_drawer.h"
 #include "main_editor.h"
+#include "node_library.h"
+#include "synth_parameters.h"
+#include "ui_common.h"
 #include "module_panel.h"
 #include "shape_browser.h"
 #include "chord_edit.h"
@@ -207,6 +210,36 @@ int main(int argc, char* argv[]) {
   args.removeString("--generators2");
   bool reopen = args.contains("--reopen");
   args.removeString("--reopen");
+  // "--parse": every parameter's display text types back in as the same value (issue #3).
+  if (args.contains("--parse")) {
+    int checked = 0;
+    int failed = 0;
+    for (const modulith::graph::NodeType* type : modulith::graph::allNodeTypes()) {
+      for (const modulith::graph::ParamSpec& spec : type->params) {
+        for (int step = 0; step <= 8; ++step) {
+          float value = step == 8 ? spec.default_value : spec.min + (spec.max - spec.min) * step / 7.0f;
+          if (spec.details && spec.details->value_scale == modulith::ValueDetails::kIndexed)
+            value = std::round(value);
+          juce::String shown = modulith::ui2::formatValue(spec, value);
+          float typed = 0.0f;
+          bool parsed = modulith::ui2::parseValue(spec, shown, typed);
+          ++checked;
+          // Read back, it shows the same (or, at a rounding boundary such as 9.999 / 10.0,
+          // the same number to within 0.1%).
+          juce::String again = parsed ? modulith::ui2::formatValue(spec, typed) : juce::String();
+          double a = shown.getDoubleValue(), b = again.getDoubleValue();
+          bool same = again == shown || (again.containsAnyOf("0123456789") && std::abs(a - b) <= 1e-3 * std::max(1.0, std::abs(a)));
+          if (!parsed || !same) {
+            if (++failed <= 20)
+              std::cerr << type->id << "." << spec.name << ": \"" << shown << "\" reads back as \""
+                        << (parsed ? modulith::ui2::formatValue(spec, typed) : juce::String("nothing")) << "\"\n";
+          }
+        }
+      }
+    }
+    std::cout << checked << " values typed back, " << failed << " differed\n";
+    return failed == 0 ? 0 : 1;
+  }
   bool drop = args.contains("--drop");
   args.removeString("--drop");
   if (args.isEmpty()) {
