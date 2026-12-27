@@ -136,7 +136,8 @@ jobs:
         shell: bash
         run: |
           curl -fsSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_VERSION}/${{ matrix.pluginval }}"
-          unzip -q pluginval.zip -d pluginval
+          # The Windows runner image has no unzip; it has 7-Zip.
+          if [ "$RUNNER_OS" = "Windows" ]; then 7z x -y -opluginval pluginval.zip > /dev/null; else unzip -q pluginval.zip -d pluginval; fi
           case "$RUNNER_OS" in
             macOS)   pv=pluginval/pluginval.app/Contents/MacOS/pluginval ;;
             Windows) pv=pluginval/pluginval.exe ;;
