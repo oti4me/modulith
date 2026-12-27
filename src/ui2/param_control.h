@@ -142,6 +142,7 @@ namespace modulith::ui2 {
 
       class Selector;
       class Toggle;
+      class HandleLabel;
 
       std::string address() const { return module_id_ + "." + spec_.name; }
       juce::Colour colour_;
@@ -160,6 +161,10 @@ namespace modulith::ui2 {
       // is over the knob) is under the mouse; dragging it sets that routing's amount.
       std::string handle_hover_;
       std::string handleAt(juce::Point<float> in_slider) const;
+      // Over the editor, above the knob: which routing the hovered or dragged handle is, and
+      // its amount. Hidden with an empty id.
+      std::unique_ptr<HandleLabel> handle_label_;
+      void showHandleLabel(const std::string& routing_id);
       std::unique_ptr<Selector> selector_;
       std::unique_ptr<Toggle> toggle_;
       Style style_ = Style::kKnob;
