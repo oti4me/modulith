@@ -1701,22 +1701,48 @@ namespace modulith::ui2 {
         std::vector<float> gains_;
     };
 
-    // The envelope's shape, with draggable points: attack, decay/sustain and release.
+    // The envelope's shape, with draggable points (attack, decay/sustain and release) and a
+    // handle in the middle of each of those stages that bends it (double-click: back to the
+    // default bend).
     class EnvelopePart : public PartBase {
       public:
         using PartBase::PartBase;
 
         struct Shape {
             float delay, attack, hold, decay, sustain, release, window;
+            // The stages' bends, as the engine takes them (attack_power, decay_power,
+            // release_power): positive bows a stage upward, negative sags it.
+            float attack_power, decay_power, release_power;
         };
+
+        // The curve parameters, their defaults and the dragged handle that sets each.
+        static constexpr const char* kPowerNames[3] = { "attack_power", "decay_power", "release_power" };
+        static constexpr float kPowerDefaults[3] = { 0.0f, -2.0f, -2.0f };
+        static constexpr float kMaxPower = 20.0f;
+
+        // How far through a stage the level is at `x` (0 to 1) of its time: the engine's
+        // futils::powerScale.
+        static float bend(float x, float power) {
+          if (std::abs(power) < 0.01f)
+            return x;
+          return (std::exp(power * x) - 1.0f) / (std::exp(power) - 1.0f);
+        }
 
         Shape shape() const {
           auto time = [&](const char* name) {
             float v = param(name);
             return v * v * v * v; // upstream quartic time curve
           };
-          Shape s{ time("delay"), time("attack"), time("hold"), time("decay"), juce::jlimit(0.0f, 1.0f, param("sustain")),
-                   time("release"), 0.0f };
+          Shape s{ time("delay"),
+                   time("attack"),
+                   time("hold"),
+                   time("decay"),
+                   juce::jlimit(0.0f, 1.0f, param("sustain")),
+                   time("release"),
+                   0.0f,
+                   param(kPowerNames[0], kPowerDefaults[0]),
+                   param(kPowerNames[1], kPowerDefaults[1]),
+                   param(kPowerNames[2], kPowerDefaults[2]) };
           float total = s.delay + s.attack + s.hold + s.decay + s.release;
           s.window = std::max(1.0f, total * 1.25f + 0.3f);
           return s;
@@ -1734,6 +1760,28 @@ namespace modulith::ui2 {
           float d = h + s.decay * scale;
           float r = d + sustain_time * scale;
           return { a, h, d, r, r + s.release * scale };
+        }
+
+        // The level `x` (0 to 1) of the way through stage `stage` (0 attack, 1 decay, 2 release),
+        // as the engine moves it: the attack's bend is negated, so that for every stage a
+        // positive bend bows the line upward.
+        static float stageLevel(const Shape& s, int stage, float x) {
+          switch (stage) {
+            case 0: return bend(x, -s.attack_power);
+            case 1: return 1.0f - (1.0f - s.sustain) * bend(x, s.decay_power);
+            default: return s.sustain * (1.0f - bend(x, s.release_power));
+          }
+        }
+
+        // Where each stage's bend handle sits: the middle of the stage, on the curve.
+        std::array<juce::Point<float>, 3> bendHandles(const Shape& s) const {
+          auto area = plot();
+          auto p = points(s);
+          float start = area.getX() + s.delay * (area.getWidth() / s.window);
+          auto y = [&](float level) { return area.getBottom() - level * area.getHeight(); };
+          return { juce::Point<float>((start + p[0]) * 0.5f, y(stageLevel(s, 0, 0.5f))),
+                   juce::Point<float>((p[1] + p[2]) * 0.5f, y(stageLevel(s, 1, 0.5f))),
+                   juce::Point<float>((p[3] + p[4]) * 0.5f, y(stageLevel(s, 2, 0.5f))) };
         }
 
         void paintPart(juce::Graphics& g) override {
@@ -1759,14 +1807,28 @@ namespace modulith::ui2 {
           juce::Path curve;
           curve.startNewSubPath(area.getX(), y(0.0f));
           curve.lineTo(start, y(0.0f));
-          curve.lineTo(p[0], y(1.0f));
+          // Each stage as the engine bends it.
+          auto stage = [&](int index, float from, float to) {
+            constexpr int kSteps = 48;
+            for (int i = 1; i <= kSteps; ++i) {
+              float x = i / static_cast<float>(kSteps);
+              curve.lineTo(from + (to - from) * x, y(stageLevel(s, index, x)));
+            }
+          };
+          stage(0, start, p[0]);
           curve.lineTo(p[1], y(1.0f));
-          curve.lineTo(p[2], y(s.sustain));
+          stage(1, p[1], p[2]);
           curve.lineTo(p[3], y(s.sustain));
-          curve.lineTo(p[4], y(0.0f));
+          stage(2, p[3], p[4]);
           fillCurve(g, curve, area, colour_, area.getBottom());
           g.setColour(colour_);
           float r = std::max(4.0f, bounds.getHeight() * 0.022f);
+          // The bend handles: small and solid, so they read as different from the points.
+          for (auto point : bendHandles(s)) {
+            float small = r * 0.7f;
+            g.setColour(colour_.withAlpha(dragging_ >= 3 || isMouseOverOrDragging() ? 0.95f : 0.6f));
+            g.fillEllipse(point.x - small, point.y - small, small * 2.0f, small * 2.0f);
+          }
           for (auto point : { juce::Point<float>(p[0], y(1.0f)), juce::Point<float>(p[2], y(s.sustain)),
                               juce::Point<float>(p[4], y(0.0f)) }) {
             g.setColour(colours::kDisplay);
@@ -1779,12 +1841,15 @@ namespace modulith::ui2 {
           // The drawn curve as level for a position across the plot.
           float xs[] = { area.getX(), start, p[0], p[1], p[2], p[3], p[4], area.getRight() };
           float levels[] = { 0.0f, 0.0f, 1.0f, 1.0f, s.sustain, s.sustain, 0.0f, 0.0f };
+          // The attack, decay and release spans (1, 3 and 5) follow their bends.
           auto onCurve = [&](float t) {
             float x = area.getX() + t * area.getWidth();
             for (int i = 0; i < 7; ++i) {
               if (x <= xs[i + 1] || i == 6) {
                 float span = xs[i + 1] - xs[i];
                 float f = span > 0.001f ? juce::jlimit(0.0f, 1.0f, (x - xs[i]) / span) : 1.0f;
+                if (i == 1 || i == 3 || i == 5)
+                  return juce::Point<float>(x, y(stageLevel(s, i / 2, f)));
                 return juce::Point<float>(x, y(levels[i] + (levels[i + 1] - levels[i]) * f));
               }
             }
@@ -1850,8 +1915,11 @@ namespace modulith::ui2 {
           auto y = [&](float level) { return area.getBottom() - level * area.getHeight(); };
           dragging_ = -1;
           float best = 14.0f;
-          juce::Point<float> candidates[] = { { p[0], y(1.0f) }, { p[2], y(s.sustain) }, { p[4], y(0.0f) } };
-          for (int i = 0; i < 3; ++i) {
+          auto handles = bendHandles(s);
+          // 0 to 2: the attack, decay/sustain and release points; 3 to 5: the bend handles.
+          juce::Point<float> candidates[] = { { p[0], y(1.0f) }, { p[2], y(s.sustain) }, { p[4], y(0.0f) },
+                                              handles[0],        handles[1],              handles[2] };
+          for (int i = 0; i < 6; ++i) {
             float distance = candidates[i].getDistanceFrom(event.position);
             if (distance < best) {
               best = distance;
@@ -1859,6 +1927,11 @@ namespace modulith::ui2 {
             }
           }
           window_ = s.window;
+          if (dragging_ >= 3) {
+            float powers[] = { s.attack_power, s.decay_power, s.release_power };
+            drag_power_ = powers[dragging_ - 3];
+            drag_y_ = event.position.y;
+          }
           if (dragging_ >= 0)
             context_.editor().beginGesture();
         }
@@ -1869,6 +1942,14 @@ namespace modulith::ui2 {
           Shape s = shape();
           auto p = points(s);
           auto area = plot();
+          if (dragging_ >= 3) {
+            // Up bows the stage upward. Shift: finer.
+            float per_pixel = event.mods.isShiftDown() ? 0.02f : 0.12f;
+            float power = juce::jlimit(-kMaxPower, kMaxPower, drag_power_ + (drag_y_ - event.position.y) * per_pixel);
+            context_.editor().setParam(module_id_, kPowerNames[dragging_ - 3], power);
+            repaint();
+            return;
+          }
           float seconds_per_pixel = window_ / area.getWidth();
           auto setTime = [&](const char* name, float seconds) {
             context_.editor().setParam(module_id_, name, std::pow(std::max(0.0f, seconds), 0.25f));
@@ -1888,10 +1969,22 @@ namespace modulith::ui2 {
           if (dragging_ >= 0)
             context_.editor().endGesture();
           dragging_ = -1;
+          repaint();
+        }
+
+        // On a bend handle: back to the default bend (inside the gesture mouseDown began).
+        void mouseDoubleClick(const juce::MouseEvent&) override {
+          if (dragging_ < 3)
+            return;
+          context_.editor().setParam(module_id_, kPowerNames[dragging_ - 3], kPowerDefaults[dragging_ - 3]);
+          drag_power_ = kPowerDefaults[dragging_ - 3];
+          repaint();
         }
 
       private:
         int dragging_ = -1;
+        float drag_power_ = 0.0f; // a bend handle's value when the drag began
+        float drag_y_ = 0.0f;
         float window_ = 1.0f;
         Trail trail_;
         bool live_ = false;
