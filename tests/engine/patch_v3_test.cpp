@@ -170,7 +170,7 @@ TEST_CASE("patch v3: the init patch is mono, on every platform", "[patch3]") {
   float worst = 0.0f;
   for (const Variant& variant : variants) {
     Result result = measure(variant.notes, variant.setup);
-    UNSCOPED_INFO(variant.name << ": loudest " << result.loudest << ", left - right up to " << result.difference
+    WARN(variant.name << ": loudest " << result.loudest << ", left - right up to " << result.difference
                                << (result.first >= 0 ? ", first at sample " + std::to_string(result.first) : std::string()));
     CHECK(result.loudest > 0.05f);
     worst = std::max(worst, result.difference);
