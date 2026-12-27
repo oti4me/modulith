@@ -39,7 +39,7 @@ namespace modulith::ui2 {
     kAmp // a generator's amp envelope drawer: on/off, no menu, not movable
   };
 
-  class ModulePanel : public juce::Component, public juce::DragAndDropTarget {
+  class ModulePanel : public juce::Component, public juce::DragAndDropTarget, public juce::FileDragAndDropTarget {
     public:
       // Off: no box and no body colour of its own; it sits on its generator's plate, a line
       // between it and the next (drawn by the column).
@@ -86,6 +86,13 @@ namespace modulith::ui2 {
       void itemDragExit(const SourceDetails& details) override;
       void itemDropped(const SourceDetails& details) override;
 
+      // Files dragged in from outside: audio or a wavetable onto a wavetable generator, audio
+      // onto a sampler, granular or spectral generator, an .sfz onto the multisample player.
+      bool isInterestedInFileDrag(const juce::StringArray& files) override;
+      void fileDragEnter(const juce::StringArray& files, int x, int y) override;
+      void fileDragExit(const juce::StringArray& files) override;
+      void filesDropped(const juce::StringArray& files, int x, int y) override;
+
     private:
       class DragHandle;
       class Waveform;
@@ -117,6 +124,10 @@ namespace modulith::ui2 {
       void stepSample(int direction);
       void showSampleMenu();
       void loadWavetableAudio(int style);
+      void loadWavetableAudioFile(const juce::File& file, int style);
+      void loadSfzFile(const juce::File& file);
+      // The first of `files` this module takes, or none.
+      juce::File droppable(const juce::StringArray& files) const;
       void setFm(int slot, juce::ComboBox& box);
       void stepBasicShape(int direction);
       int currentShape() const;

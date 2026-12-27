@@ -18,6 +18,7 @@
 #include "module_panel.h"
 
 #include "line_generator.h"
+#include "multisample.h"
 #include "node_library.h"
 #include "sample_source.h"
 #include "shape_browser.h"
@@ -1512,23 +1513,91 @@ namespace modulith::ui2 {
     chooser_->launchAsync(
         juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
         [safe, style](const juce::FileChooser& chooser) {
-          if (!safe || chooser.getResult() == juce::File())
-            return;
-          juce::AudioFormatManager formats;
-          formats.registerBasicFormats();
-          std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(chooser.getResult()));
-          if (!reader)
-            return;
-          int samples = static_cast<int>(std::min<juce::int64>(reader->lengthInSamples, 1 << 22));
-          juce::AudioBuffer<float> audio(1, samples);
-          reader->read(&audio, 0, samples, 0, true, false);
-          Wavetable wavetable(kNumOscillatorWaveFrames);
-          WavetableCreator creator(&wavetable);
-          creator.initFromAudioFile(audio.getReadPointer(0), samples, static_cast<int>(reader->sampleRate),
-                                    static_cast<WavetableCreator::AudioFileLoadStyle>(style), FileSource::kWaveBlend);
-          creator.setName(chooser.getResult().getFileNameWithoutExtension().toStdString());
-          safe->context_.check(safe->context_.editor().setState(safe->module_id_, creator.stateToJson()));
+          if (safe && chooser.getResult() != juce::File())
+            safe->loadWavetableAudioFile(chooser.getResult(), style);
         });
+  }
+
+  void ModulePanel::loadWavetableAudioFile(const juce::File& file, int style) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
+    if (!reader) {
+      if (context_.report)
+        context_.report("Could not read " + file.getFileName().toStdString());
+      return;
+    }
+    int samples = static_cast<int>(std::min<juce::int64>(reader->lengthInSamples, 1 << 22));
+    juce::AudioBuffer<float> audio(1, samples);
+    reader->read(&audio, 0, samples, 0, true, false);
+    Wavetable wavetable(kNumOscillatorWaveFrames);
+    WavetableCreator creator(&wavetable);
+    creator.initFromAudioFile(audio.getReadPointer(0), samples, static_cast<int>(reader->sampleRate),
+                              static_cast<WavetableCreator::AudioFileLoadStyle>(style), FileSource::kWaveBlend);
+    creator.setName(file.getFileNameWithoutExtension().toStdString());
+    context_.check(context_.editor().setState(module_id_, creator.stateToJson()));
+  }
+
+  void ModulePanel::loadSfzFile(const juce::File& file) {
+    std::string error, warning;
+    if (!patch::loadSfz(file, &error, &warning)) {
+      if (context_.report)
+        context_.report(error);
+      return;
+    }
+    if (!warning.empty() && context_.report)
+      context_.report(warning);
+    json state;
+    state["sfz"] = file.getFullPathName().toStdString();
+    context_.check(context_.editor().setState(module_id_, state));
+  }
+
+  juce::File ModulePanel::droppable(const juce::StringArray& files) const {
+    if (role_ != PanelRole::kSource)
+      return {};
+    bool wavetable = type_ == "gen.wavetable";
+    bool sample = type_ == "gen.sampler" || type_ == "gen.grain" || type_ == "gen.spectral";
+    bool sfz = type_ == "gen.multi";
+    for (const juce::String& path : files) {
+      juce::File file(path);
+      juce::String extension = file.getFileExtension().toLowerCase();
+      bool audio = extension == ".wav" || extension == ".aif" || extension == ".aiff" || extension == ".flac";
+      bool table = extension == ".modtable" || extension == ".vitaltable";
+      if (((wavetable || sample) && audio) || (wavetable && table) || (sfz && extension == ".sfz"))
+        return file;
+    }
+    return {};
+  }
+
+  bool ModulePanel::isInterestedInFileDrag(const juce::StringArray& files) {
+    return droppable(files) != juce::File();
+  }
+
+  void ModulePanel::fileDragEnter(const juce::StringArray&, int, int) {
+    drop_hover_ = true;
+    repaint();
+  }
+
+  void ModulePanel::fileDragExit(const juce::StringArray&) {
+    drop_hover_ = false;
+    repaint();
+  }
+
+  void ModulePanel::filesDropped(const juce::StringArray& files, int, int) {
+    drop_hover_ = false;
+    repaint();
+    juce::File file = droppable(files);
+    if (file == juce::File())
+      return;
+    juce::String extension = file.getFileExtension().toLowerCase();
+    if (type_ == "gen.multi")
+      loadSfzFile(file);
+    else if (type_ != "gen.wavetable")
+      loadSampleFile(file); // into the shown slot, for the granular generator
+    else if (extension == ".modtable" || extension == ".vitaltable")
+      loadWavetableFile(file);
+    else
+      loadWavetableAudioFile(file, WavetableCreator::kWavetableSplice);
   }
 
   void ModulePanel::loadSample() {
