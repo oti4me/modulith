@@ -111,6 +111,7 @@ namespace modulith {
     protected:
       void processTrigger();
       void processControlRate(int num_samples);
+      void syncToSong(int num_samples);
 
       poly_float processAudioRateEnvelope(int num_samples, poly_float current_phase, poly_float current_offset,
                                           poly_float delta_offset);
@@ -134,6 +135,10 @@ namespace modulith {
       LineGenerator* source_;
 
       std::shared_ptr<double> sync_seconds_;
+      // Sync mode: where the song should be next block if it plays on without a jump, and
+      // whether the phase has been placed from the song since Sync was chosen.
+      double expected_sync_seconds_ = 0.0;
+      bool song_synced_ = false;
 
       MODULITH_LEAK_DETECTOR(SynthLfo)
   };
