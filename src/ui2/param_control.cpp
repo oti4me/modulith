@@ -244,6 +244,14 @@ namespace modulith::ui2 {
     label_.setMinimumHorizontalScale(0.6f);
     addAndMakeVisible(label_);
 
+    entry_.setFont(fonts::label(12.0f));
+    entry_.setJustification(juce::Justification::centred);
+    entry_.setSelectAllWhenFocused(true);
+    entry_.onReturnKey = [this] { commitValueEntry(); };
+    entry_.onEscapeKey = [this] { entry_.setVisible(false); };
+    entry_.onFocusLost = [this] { commitValueEntry(); };
+    addChildComponent(entry_);
+
     switch (kind_) {
       case Kind::kKnob:
         slider_.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
@@ -339,6 +347,39 @@ namespace modulith::ui2 {
       return;
     context_.check(context_.editor().setParam(module_id_, spec_.name, value));
     repaint();
+  }
+
+  void ParamControl::showValueEntry() {
+    // A custom display (a formatter) may not read back, so its field takes the raw value.
+    float value = static_cast<float>(slider_.getValue());
+    entry_.setText(formatter_ ? juce::String(value, 3) : formatValue(spec_, value), false);
+    int height = juce::jlimit(18, 24, getHeight());
+    entry_.setBounds(getLocalBounds().withSizeKeepingCentre(std::max(getWidth(), 56), height));
+    entry_.setVisible(true);
+    entry_.toFront(true);
+    entry_.grabKeyboardFocus();
+    entry_.selectAll();
+  }
+
+  void ParamControl::commitValueEntry() {
+    if (!entry_.isVisible())
+      return;
+    entry_.setVisible(false);
+    juce::String text = entry_.getText();
+    float value = 0.0f;
+    bool parsed = false;
+    if (formatter_) {
+      parsed = text.containsAnyOf("0123456789");
+      value = juce::jlimit(spec_.min, spec_.max, text.getFloatValue());
+    } else {
+      parsed = parseValue(spec_, text, value);
+    }
+    if (!parsed)
+      return;
+    if (spec_.details && spec_.details->value_scale == ValueDetails::kIndexed)
+      value = std::round(value);
+    setValue(value);
+    refresh();
   }
 
   void ParamControl::refresh() {
@@ -941,6 +982,8 @@ namespace modulith::ui2 {
     int cc = context_.editor().midiMappingFor(target);
     if (cc >= 0)
       add("Clear MIDI CC " + juce::String(cc), [this, target] { context_.check(context_.editor().clearMidiMapping(target)); });
+    if (kind_ == Kind::kKnob)
+      add("Type a Value...", [this] { showValueEntry(); });
     add("Reset to Default", [this] {
       setValue(spec_.default_value);
       refresh();
