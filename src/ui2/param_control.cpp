@@ -24,7 +24,7 @@ namespace modulith::ui2 {
     menu_click_ = event.mods.isPopupMenu();
     if (menu_click_)
       return;
-    if (event.mods.isAltDown() && !event.mods.isPopupMenu() && canEditDepth && canEditDepth()) {
+    if (canEditDepth && canEditDepth(event.position, event.mods.isAltDown())) {
       editing_depth_ = true;
       last_y_ = event.position.y;
       if (depthStart)
@@ -264,9 +264,12 @@ namespace modulith::ui2 {
           context_.editor().endGesture();
         };
         slider_.onValueChange = [this] { setValue(static_cast<float>(slider_.getValue())); };
-        // Option-drag: the depth of the most recent routing into this parameter.
-        slider_.canEditDepth = [this] {
-          depth_routing_.clear();
+        // A drag from a routing's handle sets that routing's amount; Option-drag anywhere,
+        // the most recent routing's.
+        slider_.canEditDepth = [this](juce::Point<float> position, bool alt) {
+          depth_routing_ = handleAt(position);
+          if (!depth_routing_.empty() || !alt)
+            return !depth_routing_.empty();
           for (const patch::Routing& routing : context_.patch().routings) {
             if (routing.target == address())
               depth_routing_ = routing.id;
@@ -274,6 +277,7 @@ namespace modulith::ui2 {
           return !depth_routing_.empty();
         };
         slider_.depthStart = [this] {
+          depth_dragging_ = true;
           context_.editor().beginGesture();
           if (const patch::Routing* routing = context_.patch().findRouting(depth_routing_))
             depth_start_ = routing->amount;
@@ -287,7 +291,11 @@ namespace modulith::ui2 {
           context_.check(context_.editor().setRouting(changed));
           repaint();
         };
-        slider_.depthEnd = [this] { context_.editor().endGesture(); };
+        slider_.depthEnd = [this] {
+          depth_dragging_ = false;
+          context_.editor().endGesture();
+          repaint();
+        };
         slider_.addMouseListener(this, false);
         addAndMakeVisible(slider_);
         break;
@@ -517,6 +525,27 @@ namespace modulith::ui2 {
           std::max(1.0f, 0.7f * knob.u));
     }
 
+    // Under the mouse: a handle at the end of each routing's arc, to drag its amount.
+    if (hover_ > 0.05f || depth_dragging_) {
+      for (const patch::Routing& routing : context_.patch().routings) {
+        if (routing.target != target)
+          continue;
+        float to = routing.bipolar ? position + routing.amount * 0.5f : position + routing.amount;
+        float angle = params.startAngleRadians + juce::jlimit(0.0f, 1.0f, to) * sweep;
+        juce::Point<float> at(knob.centre.x + knob.amount_radius * std::sin(angle),
+                              knob.centre.y - knob.amount_radius * std::cos(angle));
+        bool active = routing.id == handle_hover_ || (depth_dragging_ && routing.id == depth_routing_);
+        float radius = std::max(2.5f, (active ? 1.9f : 1.4f) * knob.u);
+        float alpha = depth_dragging_ ? 1.0f : juce::jlimit(0.0f, 1.0f, hover_);
+        g.setColour((routing.bypass ? colours::kDisabled : colours::kModulation).withMultipliedAlpha(alpha));
+        g.fillEllipse(juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(at));
+        if (active) {
+          g.setColour(colours::kText.withMultipliedAlpha(alpha));
+          g.drawEllipse(juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(at), 1.0f);
+        }
+      }
+    }
+
     // The inner ring: the live meter, from where the knob sits to where modulation has
     // taken the value. Left and right are drawn apart where they differ.
     if (live_valid_ && range > 0.0f) {
@@ -535,6 +564,51 @@ namespace modulith::ui2 {
   void ParamControl::mouseDown(const juce::MouseEvent& event) {
     if (event.mods.isPopupMenu())
       showMenu();
+  }
+
+  std::string ParamControl::handleAt(juce::Point<float> in_slider) const {
+    if (kind_ != Kind::kKnob || (style_ != Style::kKnob && style_ != Style::kBigKnob))
+      return {};
+    auto local = slider_.getLocalBounds().toFloat();
+    KnobGeometry knob = knobGeometry(local);
+    auto params = slider_.getRotaryParameters();
+    float sweep = params.endAngleRadians - params.startAngleRadians;
+    float range = spec_.max - spec_.min;
+    float position = range > 0.0f ? static_cast<float>((slider_.getValue() - spec_.min) / range) : 0.0f;
+    float reach = std::max(6.0f, 3.0f * knob.u);
+    std::string found;
+    float best = reach;
+    for (const patch::Routing& routing : context_.patch().routings) {
+      if (routing.target != address())
+        continue;
+      float to = routing.bipolar ? position + routing.amount * 0.5f : position + routing.amount;
+      float angle = params.startAngleRadians + juce::jlimit(0.0f, 1.0f, to) * sweep;
+      juce::Point<float> at(knob.centre.x + knob.amount_radius * std::sin(angle),
+                            knob.centre.y - knob.amount_radius * std::cos(angle));
+      float distance = at.getDistanceFrom(in_slider);
+      if (distance <= best) {
+        best = distance;
+        found = routing.id;
+      }
+    }
+    return found;
+  }
+
+  void ParamControl::mouseMove(const juce::MouseEvent& event) {
+    std::string under = handleAt(event.getEventRelativeTo(&slider_).position);
+    if (under == handle_hover_)
+      return;
+    handle_hover_ = under;
+    slider_.setMouseCursor(under.empty() ? juce::MouseCursor::NormalCursor : juce::MouseCursor::UpDownResizeCursor);
+    repaint();
+  }
+
+  void ParamControl::mouseExit(const juce::MouseEvent&) {
+    if (handle_hover_.empty())
+      return;
+    handle_hover_.clear();
+    slider_.setMouseCursor(juce::MouseCursor::NormalCursor);
+    repaint();
   }
 
   namespace {

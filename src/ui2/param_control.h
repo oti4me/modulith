@@ -25,10 +25,13 @@
 namespace modulith::ui2 {
   // A rotary slider whose Option-drag edits modulation depth instead of the value.
   // The editor's slider: the left button moves it (alt-drag sets a modulation depth where
-  // there is one); the right button never does, so a menu can open without a change.
+  // there is one, as does a drag that starts on a routing's handle); the right button never
+  // does, so a menu can open without a change.
   class KnobSlider : public juce::Slider {
     public:
-      std::function<bool()> canEditDepth;
+      // Whether a press at `position` (slider coordinates; `alt`: Option held) edits a
+      // modulation depth rather than the value.
+      std::function<bool(juce::Point<float> position, bool alt)> canEditDepth;
       std::function<void()> depthStart;
       std::function<void(float delta)> depthDrag;
       std::function<void()> depthEnd;
@@ -122,6 +125,8 @@ namespace modulith::ui2 {
       void resized() override;
       void paintOverChildren(juce::Graphics& g) override;
       void mouseDown(const juce::MouseEvent& event) override;
+      void mouseMove(const juce::MouseEvent& event) override;
+      void mouseExit(const juce::MouseEvent& event) override;
 
       bool isInterestedInDragSource(const SourceDetails& details) override;
       void itemDragEnter(const SourceDetails& details) override;
@@ -150,6 +155,11 @@ namespace modulith::ui2 {
       KnobSlider slider_;
       std::string depth_routing_;
       float depth_start_ = 0.0f;
+      bool depth_dragging_ = false;
+      // Knobs: the routing whose handle (a dot at the end of its arc, shown while the mouse
+      // is over the knob) is under the mouse; dragging it sets that routing's amount.
+      std::string handle_hover_;
+      std::string handleAt(juce::Point<float> in_slider) const;
       std::unique_ptr<Selector> selector_;
       std::unique_ptr<Toggle> toggle_;
       Style style_ = Style::kKnob;
