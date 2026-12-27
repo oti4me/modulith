@@ -50,15 +50,22 @@ namespace modulith::ui2 {
       // The animation tick: repaints when what is lit changes.
       void animate();
       void paint(juce::Graphics& g) override;
+      ~KeyStrip() override;
       // Right-click: where the keyboard goes, or hiding it.
       std::function<void()> onMenu;
-      void mouseDown(const juce::MouseEvent& event) override {
-        if (event.mods.isPopupMenu() && onMenu)
-          onMenu();
-      }
+      // Click a key to play it, lower on the key for louder; drag to slide across keys.
+      void mouseDown(const juce::MouseEvent& event) override;
+      void mouseDrag(const juce::MouseEvent& event) override;
+      void mouseUp(const juce::MouseEvent& event) override;
 
     private:
+      // The key under a point (-1: none), and how hard a click there plays it (0 to 1).
+      int noteAt(juce::Point<float> point, float* velocity = nullptr) const;
+      void press(int note, float velocity);
+      void release();
+
       UiContext& context_;
+      int playing_ = -1; // the key the mouse holds down
       std::array<juce::uint32, 8> shown_ = {};
       std::vector<int> chosen_;
   };
