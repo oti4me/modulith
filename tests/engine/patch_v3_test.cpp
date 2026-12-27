@@ -458,6 +458,36 @@ TEST_CASE("patch v3: tempo-synced phases follow the song position", "[patch3]") 
   CHECK(difference > 0.01f);
 }
 
+TEST_CASE("patch v3: a global LFO in Sync mode takes its phase from the song position", "[patch3]") {
+  // A 1 Hz global LFO on the master gain. It gets no notes, so only the song position can
+  // place it (issue #7): jumping by whole cycles changes nothing, by half a cycle it does.
+  auto render = [](double jump) {
+    Host host;
+    PatchEditor& editor = *host.editor;
+    REQUIRE(editor.setParam(editor.patch().chains[0].sources[0].id, "random_phase", 0.0f));
+    std::string lfo = editor.addModulator("mod.lfo.global");
+    REQUIRE_FALSE(lfo.empty());
+    REQUIRE(editor.setParam(lfo, "sync", 0.0f));      // seconds, not tempo
+    REQUIRE(editor.setParam(lfo, "frequency", 0.0f)); // 2^0 = 1 Hz
+    REQUIRE(editor.setParam(lfo, "sync_type", 1.0f)); // Sync
+    REQUIRE_FALSE(editor.addRouting(lfo, std::string(kMasterId) + ".gain", 1.0f).empty());
+    host.engine.voices().noteOn(48, 1.0f, 0, 0);
+    host.render(40);
+    host.engine.setSongPosition(10.0 + jump);
+    std::vector<float> after = host.render(80);
+    return after;
+  };
+  auto difference = [](const std::vector<float>& a, const std::vector<float>& b) {
+    float largest = 0.0f;
+    for (size_t i = 0; i < a.size(); ++i)
+      largest = std::max(largest, std::abs(a[i] - b[i]));
+    return largest;
+  };
+  std::vector<float> at_ten = render(0.0);
+  CHECK(difference(at_ten, render(3.0)) < 1e-3f);
+  CHECK(difference(at_ten, render(0.5)) > 0.01f);
+}
+
 TEST_CASE("patch v3: MIDI learn maps a controller to a parameter", "[patch3]") {
   EngineHost host;
   Patch init = initPatch();

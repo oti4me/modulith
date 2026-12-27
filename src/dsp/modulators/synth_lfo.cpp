@@ -430,6 +430,29 @@ namespace modulith {
     output(kOscFrequency)->buffer[0] = frequency;
   }
 
+  // Sync places the phase by the song position. A note does that in processTrigger; this
+  // does it whenever the song position jumps (the host transport starting, a seek, a loop),
+  // which is the only cue a global LFO gets, having no notes. Between jumps the LFO runs on
+  // at its own rate, so modulating that rate never makes the phase jump.
+  void SynthLfo::syncToSong(int num_samples) {
+    static constexpr double kJumpSeconds = 0.001;
+
+    int sync_type = input(kSyncType)->at(0)[0];
+    if (sync_type != kSync) {
+      song_synced_ = false;
+      return;
+    }
+
+    double seconds = *sync_seconds_;
+    if (!song_synced_ || std::abs(seconds - expected_sync_seconds_) > kJumpSeconds) {
+      poly_float sync_phase = utils::getCycleOffsetFromSeconds(seconds, input(kFrequency)->at(0));
+      control_rate_state_.offset = sync_phase;
+      audio_rate_state_.offset = sync_phase;
+      song_synced_ = true;
+    }
+    expected_sync_seconds_ = seconds + num_samples / static_cast<double>(getSampleRate());
+  }
+
   void SynthLfo::process(int num_samples) {
     bool control_rate = isControlRate();
     if (was_control_rate_ && !control_rate)
@@ -437,6 +460,7 @@ namespace modulith {
     was_control_rate_ = control_rate;
 
     processTrigger();
+    syncToSong(num_samples);
 
     if (!control_rate)
       processAudioRate(num_samples);
