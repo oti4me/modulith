@@ -560,7 +560,11 @@ namespace modulith::ui2 {
         const graph::ParamSpec* spec = specOf("voice.pitch", name);
         if (!spec)
           return;
-        auto control = std::make_unique<ParamControl>(context_, patch::kVoiceId, *spec, themed(0x99bbbbbb));
+        // A toggle lights in the same orange as Legato and MPE; the grey of the knob arcs is
+        // too close to the dim "off" text to tell the two states apart.
+        juce::Colour colour =
+            style == ParamControl::Style::kTextToggle ? themed(0xffbe7c14) : themed(0x99bbbbbb);
+        auto control = std::make_unique<ParamControl>(context_, patch::kVoiceId, *spec, colour);
         control->setStyle(style);
         if (style == ParamControl::Style::kValue)
           control->setFormatter([](float value) { return juce::String(juce::roundToInt(value)); });
