@@ -5,7 +5,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
 # The product version. File formats carry their own frozen version (see D-010 in
 # docs/decisions.md), so this follows Modulith's releases; a release tag must match it.
-project(Modulith VERSION 0.1.0 LANGUAGES C CXX)
+project(Modulith VERSION 0.2.0 LANGUAGES C CXX)
 
 # MSVC defines M_PI and friends only when asked (the vendored eurorack code and the FM
 # engine use them). It also reports __cplusplus as 199711 unless told otherwise, which
