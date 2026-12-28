@@ -70,10 +70,8 @@ jobs:
           submodules: true
           fetch-depth: 1
       - uses: lukka/get-cmake@latest
-      - uses: hendrikmuhs/ccache-action@v1.2
-        with:
-          key: release-macos
-          max-size: 2G
+      # No compiler cache here: on the Intel runner Homebrew builds ccache's dependencies
+      # from source, which stalled the v0.2.0 release for hours. The build doesn't need it.
       - name: Configure (Apple Silicon and Intel in one build, with the tests)
         run: cmake --preset release-universal -DMODULITH_DEVELOPER_MODE=ON
       - name: Build
