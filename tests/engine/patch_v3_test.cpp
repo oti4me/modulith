@@ -117,6 +117,67 @@ TEST_CASE("patch v3: the init patch is valid and plays", "[patch3]") {
   CHECK(host.engine.numActiveVoices() == 0);
 }
 
+TEST_CASE("patch v3: the init patch is mono, on every platform", "[patch3]") {
+  // Issue #9 heard the init patch as wide or phasey on Windows. With one unison voice and no
+  // effects nothing should differ between the channels: left and right must be identical,
+  // here and on the Windows and Linux CI runners (whose FFT backend differs from macOS).
+  // Each variant reports its own difference, so a failing platform's log shows which setting
+  // the channels part on.
+  struct Result {
+      float loudest = 0.0f;
+      float difference = 0.0f;
+      int first = -1; // the first sample where they differ
+  };
+  auto measure = [](std::vector<int> notes, std::function<void(PatchEditor&, const std::string&)> setup) {
+    Host host;
+    std::string osc = host.editor->patch().chains[0].sources[0].id;
+    if (setup)
+      setup(*host.editor, osc);
+    host.render(1);
+    for (int note : notes)
+      host.engine.voices().noteOn(note, 1.0f, 0, 0);
+    Result result;
+    for (int b = 0; b < 200; ++b) {
+      host.engine.process(kBlock);
+      for (int i = 0; i < kBlock; ++i) {
+        const poly_float& sample = host.engine.output().buffer[i];
+        result.loudest = std::max(result.loudest, std::abs(sample[0]));
+        float difference = std::abs(sample[0] - sample[1]);
+        if (difference > 0.0f && result.first < 0)
+          result.first = b * kBlock + i;
+        result.difference = std::max(result.difference, difference);
+      }
+    }
+    return result;
+  };
+  auto param = [](const char* name, float value) {
+    return [name, value](PatchEditor& editor, const std::string& osc) { REQUIRE(editor.setParam(osc, name, value)); };
+  };
+  struct Variant {
+      const char* name;
+      std::vector<int> notes;
+      std::function<void(PatchEditor&, const std::string&)> setup;
+  };
+  std::vector<Variant> variants = {
+    { "chord", { 48, 52, 55, 60 }, nullptr },
+    { "one note", { 48 }, nullptr },
+    { "chord, no phase randomization", { 48, 52, 55, 60 }, param("random_phase", 0.0f) },
+    { "one note, no phase randomization", { 48 }, param("random_phase", 0.0f) },
+    { "chord, no stereo spread", { 48, 52, 55, 60 }, param("stereo_spread", 0.0f) },
+    { "chord, unison blend 0", { 48, 52, 55, 60 }, param("unison_blend", 0.0f) },
+    { "chord, unison detune 0", { 48, 52, 55, 60 }, param("unison_detune", 0.0f) },
+  };
+  float worst = 0.0f;
+  for (const Variant& variant : variants) {
+    Result result = measure(variant.notes, variant.setup);
+    WARN(variant.name << ": loudest " << result.loudest << ", left - right up to " << result.difference
+                               << (result.first >= 0 ? ", first at sample " + std::to_string(result.first) : std::string()));
+    CHECK(result.loudest > 0.05f);
+    worst = std::max(worst, result.difference);
+  }
+  CHECK(worst == 0.0f);
+}
+
 TEST_CASE("patch v3: JSON round-trips exactly and rejects other formats", "[patch3]") {
   Host host;
   PatchEditor& editor = *host.editor;
