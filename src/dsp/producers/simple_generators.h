@@ -89,6 +89,12 @@ namespace modulith {
       }
       // Whether a voice starts a new note this block.
       bool starting(poly_mask reset_mask, int voice) const { return reset_mask[voice * 2] != 0; }
+      // The sample a voice's new note starts at in this block (0 when it carries on). The
+      // output before it is silenced, so a voice runs only from there: a note then starts at
+      // its set phase wherever it falls in the block.
+      int startSample(poly_mask reset_mask, int voice) const {
+        return starting(reset_mask, voice) ? input(kReset)->source->trigger_offset[voice * 2] : 0;
+      }
 
       // The frequency each lane plays: note, transpose (snapped to the chosen keys), tune.
       poly_float noteFrequency() const;

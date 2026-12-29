@@ -180,9 +180,14 @@ namespace modulith {
       }
     }
 
+    const int from[2] = { startSample(reset_mask, 0), startSample(reset_mask, 1) };
     for (int i = 0; i < num_samples; ++i) {
       mono_float lanes[4];
       for (int v = 0; v < 2; ++v) {
+        if (i < from[v]) {
+          lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
+          continue;
+        }
         Voice& voice = voices_[v];
         const Block& block = blocks[v];
         // What sets the strings going this sample.
@@ -314,9 +319,14 @@ namespace modulith {
       }
     }
 
+    const int from[2] = { startSample(reset_mask, 0), startSample(reset_mask, 1) };
     for (int i = 0; i < num_samples; ++i) {
       mono_float lanes[4];
       for (int v = 0; v < 2; ++v) {
+        if (i < from[v]) {
+          lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
+          continue;
+        }
         Voice& voice = voices_[v];
         Block& block = blocks[v];
         for (int m = 0; m < 3; ++m)
@@ -449,9 +459,14 @@ namespace modulith {
       }
     }
 
+    const int from[2] = { startSample(reset_mask, 0), startSample(reset_mask, 1) };
     for (int i = 0; i < num_samples; ++i) {
       mono_float lanes[4];
       for (int v = 0; v < 2; ++v) {
+        if (i < from[v]) {
+          lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
+          continue;
+        }
         Voice& voice = voices_[v];
         const Block& block = blocks[v];
         mono_float sides[2] = { 0.0f, 0.0f };
@@ -547,9 +562,14 @@ namespace modulith {
       }
     }
 
+    const int from[2] = { startSample(reset_mask, 0), startSample(reset_mask, 1) };
     for (int i = 0; i < num_samples; ++i) {
       mono_float lanes[4];
       for (int v = 0; v < 2; ++v) {
+        if (i < from[v]) {
+          lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
+          continue;
+        }
         Voice& voice = voices_[v];
         const Block& block = blocks[v];
         mono_float left = 0.0f, right = 0.0f;
@@ -691,9 +711,14 @@ namespace modulith {
       block.burst_scale = 2.0f / std::sqrt(static_cast<mono_float>(std::max(2, voice.burst_total)));
     }
 
+    const int from[2] = { startSample(reset_mask, 0), startSample(reset_mask, 1) };
     for (int i = 0; i < num_samples; ++i) {
       mono_float lanes[4];
       for (int v = 0; v < 2; ++v) {
+        if (i < from[v]) {
+          lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
+          continue;
+        }
         Voice& voice = voices_[v];
         const Block& block = blocks[v];
         mono_float excitation = 0.0f;
@@ -834,9 +859,14 @@ namespace modulith {
                                                   t * (3.0f * (p[1] - p[2]) + p[3] - p[0])));
     };
 
+    const int from[2] = { startSample(reset_mask, 0), startSample(reset_mask, 1) };
     for (int i = 0; i < num_samples; ++i) {
       mono_float lanes[4];
       for (int v = 0; v < 2; ++v) {
+        if (i < from[v]) {
+          lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
+          continue;
+        }
         Voice& voice = voices_[v];
         const Block& block = blocks[v];
         mono_float left = 0.0f, right = 0.0f;
@@ -1135,9 +1165,14 @@ namespace modulith {
     };
 
     double places[2] = { 0.0, 0.0 };
+    const int from[2] = { startSample(reset_mask, 0), startSample(reset_mask, 1) };
     for (int i = 0; i < num_samples; ++i) {
       mono_float lanes[4];
       for (int v = 0; v < 2; ++v) {
+        if (i < from[v]) {
+          lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
+          continue;
+        }
         Voice& voice = voices_[v];
         const Block& block = blocks[v];
         if (available == 0) {
@@ -1355,8 +1390,9 @@ namespace modulith {
       for (int k = 0; k < kMaxPartials; ++k) {
         mono_float target = targets[k] * scale;
         mono_float level = start ? target : voice.level[k];
+        // A new note: back by its start in the block, so the partial is at 0 when it sounds.
         if (start)
-          voice.phase[k] = 0.0f;
+          voice.phase[k] = -steps[k] * startSample(reset_mask, v);
         if (target == 0.0f && level == 0.0f) {
           voice.phase[k] = std::fmod(voice.phase[k] + steps[k] * n, kTwoPi);
           continue;
@@ -1465,9 +1501,14 @@ namespace modulith {
       }
     }
 
+    const int from[2] = { startSample(reset_mask, 0), startSample(reset_mask, 1) };
     for (int i = 0; i < num_samples; ++i) {
       mono_float lanes[4];
       for (int v = 0; v < 2; ++v) {
+        if (i < from[v]) {
+          lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
+          continue;
+        }
         Voice& voice = voices_[v];
         const Block& block = blocks[v];
         mono_float left = 0.0f, right = 0.0f;
@@ -1662,8 +1703,9 @@ namespace modulith {
       for (int k = 0; k < kMaxPartials; ++k) {
         mono_float target = targets[k] * scale;
         mono_float level = start ? target : voice.level[k];
+        // A new note: back by its start in the block, so the partial is at 0 when it sounds.
         if (start)
-          voice.phase[k] = 0.0f;
+          voice.phase[k] = -steps[k] * startSample(reset_mask, v);
         if (target == 0.0f && level == 0.0f) {
           voice.phase[k] = std::fmod(voice.phase[k] + steps[k] * n, kTwoPi);
           continue;
@@ -1825,9 +1867,14 @@ namespace modulith {
       mix_step[v] = (mix - voice.mix) / num_samples;
     }
 
+    const int from[2] = { startSample(reset_mask, 0), startSample(reset_mask, 1) };
     for (int i = 0; i < num_samples; ++i) {
       mono_float lanes[4];
       for (int v = 0; v < 2; ++v) {
+        if (i < from[v]) {
+          lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
+          continue;
+        }
         Voice& voice = *voices_[v];
         voice.between += step;
         while (voice.between >= 1.0f) {
