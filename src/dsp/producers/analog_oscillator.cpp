@@ -103,6 +103,7 @@ namespace modulith {
     // Per voice: this block's settings, and what its unison voices are doing.
     struct Block {
         int shape, sub_shape, unison;
+        int from; // the sample a new note starts at: the voice runs only from there
         bool synced;
         mono_float increment, delta_increment;
         mono_float width, delta_width;
@@ -134,6 +135,9 @@ namespace modulith {
       block.synced = sync > 0.0005f;
 
       bool reset = reset_mask[lane] != 0;
+      // The output before a new note's start is silenced, so the voice waits for it: the
+      // note then starts at its set phase wherever it falls in the block.
+      block.from = reset ? input(kReset)->source->trigger_offset[lane] : 0;
       if (reset || !voice.primed) {
         // A new note: every unison voice starts at the set phase, moved by its share of the
         // random phase.
@@ -196,6 +200,10 @@ namespace modulith {
       for (int v = 0; v < 2; ++v) {
         Voice& voice = voices_[v];
         Block& block = blocks[v];
+        if (i < block.from) {
+          lanes[v * 2] = lanes[v * 2 + 1] = 0.0f;
+          continue;
+        }
         mono_float driven_pitch = pitch_drive ? std::exp2(pitch_drive[i][v * 2] * (1.0f / 12.0f)) : 1.0f;
         block.increment += block.delta_increment;
         block.width += block.delta_width;

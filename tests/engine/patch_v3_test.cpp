@@ -6071,3 +6071,77 @@ TEST_CASE("six-operator FM: each algorithm hears the operators the original does
     CHECK(count == kCarriers[a]);
   }
 }
+
+namespace {
+  // Plays one note starting `offset` samples into the first block on a patch whose only
+  // source is a generator of `type`, and returns the left channel from the note's start.
+  std::vector<float> playFromOffset(const std::string& type,
+                                    const std::function<void(PatchEditor&, const std::string&)>& configure,
+                                    int offset) {
+    EngineHost host(0);
+    Patch init = initPatch();
+    init.voice.oversampling = 1;
+    REQUIRE(host.editor().load(init));
+    std::string chain = host.editor().patch().chains[0].id;
+    std::string old = host.editor().patch().chains[0].sources[0].id;
+    std::string id = host.editor().addSource(chain, type);
+    REQUIRE(!id.empty());
+    REQUIRE(host.editor().removeModule(old));
+    if (configure)
+      configure(host.editor(), id);
+    host.prepare(kSampleRate);
+    host.idle();
+    AudioBuffer<float> buffer(2, 256);
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::noteOn(1, 57, 1.0f), offset);
+    std::vector<float> left;
+    for (int b = 0; b < 12; ++b) {
+      buffer.clear();
+      host.processBlock(buffer, midi);
+      midi.clear();
+      for (int i = 0; i < 256; ++i)
+        left.push_back(buffer.getSample(0, i));
+    }
+    left.erase(left.begin(), left.begin() + offset);
+    left.resize(2048);
+    return left;
+  }
+} // namespace
+
+TEST_CASE("patch v3: with no random phase, a note sounds the same wherever it starts in the block", "[patch3]") {
+  struct Case {
+      std::string type;
+      std::function<void(PatchEditor&, const std::string&)> configure;
+  };
+  auto no_random = [](PatchEditor& editor, const std::string& id) {
+    REQUIRE(editor.setParam(id, "random_phase", 0.0f));
+  };
+  std::vector<Case> cases = {
+    { "gen.analog", no_random },
+    { "gen.analog",
+      [](PatchEditor& editor, const std::string& id) {
+        REQUIRE(editor.setParam(id, "random_phase", 0.0f));
+        REQUIRE(editor.setParam(id, "sub_level", 1.0f));
+      } },
+    { "gen.wavetable", no_random },
+    { "gen.sine", nullptr },
+    { "gen.fm", nullptr },
+    { "gen.alias", nullptr },
+    { "gen.harmonic", nullptr },
+    { "gen.twist", nullptr },
+    // (The modal and string generators are struck with noise, so they differ by design.)
+  };
+  for (const Case& c : cases) {
+    std::vector<float> first = playFromOffset(c.type, c.configure, 0);
+    REQUIRE(rms(first) > 0.001f);
+    for (int offset : { 37, 100, 201 }) {
+      std::vector<float> later = playFromOffset(c.type, c.configure, offset);
+      // Past the first block, so only the oscillator's phase is compared.
+      float difference = 0.0f;
+      for (size_t i = 512; i < first.size(); ++i)
+        difference = std::max(difference, std::abs(first[i] - later[i]));
+      WARN(c.type << " offset " << offset << ": largest difference " << difference);
+      CHECK(difference < 1.0e-4f);
+    }
+  }
+}
